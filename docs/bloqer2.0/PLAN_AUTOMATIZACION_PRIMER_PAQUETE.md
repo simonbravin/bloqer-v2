@@ -611,4 +611,6 @@ Se corrigieron los estilos compartidos de abastecimiento, las etiquetas e instru
 
 La inspección de F4/G1/H4/E1/E2 no encontró persistencia paralela adicional en esos flujos. **Los datos históricos de producción no se pudieron comprobar:** Neon no expuso el proyecto y la conexión PostgreSQL devolvió `P1001` antes de ejecutar consultas. Quedan pendientes el contraste de restricciones/índices efectivos y los agregados de posibles duplicados cuando se restablezca el acceso.
 
+La primera CI del lote detectó un bloqueo de actualización al desconciliar en escritorio/tablet. Se acotó la invalidación de match/unmatch a los consumidores de esos cambios, conservando servicios y reglas financieras; el informe separa esa corrida fallida de la validación del head corregido en [PR #42](https://github.com/simonbravin/bloqer-v2/pull/42).
+
 El próximo cierre debe informar: **qué se corrigió**, **qué se comprobó y dónde**, **qué sigue pendiente** y **con qué continúa el plan**. Mantener separados el cierre de F4/G1/H4, este lote de calidad, los cinco pilotos/avisos y el backlog no seleccionado.
