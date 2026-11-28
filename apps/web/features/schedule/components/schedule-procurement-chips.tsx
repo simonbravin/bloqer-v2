@@ -24,7 +24,7 @@ export function ScheduleProcurementChips({
       {p.expectedDeliveryDate ? (
         <Badge
           variant="outline"
-          className="text-[10px] px-1 py-0 font-normal"
+          className="text-xs px-1 py-0 font-normal"
           title="Fecha prometida de entrega en OC confirmada"
         >
           Entrega OC {formatDateAr(p.expectedDeliveryDate)}
@@ -33,7 +33,7 @@ export function ScheduleProcurementChips({
       {p.latestReceiptDate ? (
         <Badge
           variant="outline"
-          className="text-[10px] px-1 py-0 font-normal text-emerald-700 dark:text-emerald-400"
+          className="text-xs px-1 py-0 font-normal text-emerald-700 dark:text-emerald-400"
           title="Última recepción confirmada"
         >
           Última recepción {formatDateAr(p.latestReceiptDate)}
@@ -42,7 +42,7 @@ export function ScheduleProcurementChips({
       {p.deliveryAfterSiblingStart ? (
         <Badge
           variant="outline"
-          className="text-[10px] px-1 py-0 font-normal border-amber-500/50 text-amber-800 dark:text-amber-300"
+          className="text-xs px-1 py-0 font-normal border-amber-500/50 text-amber-800 dark:text-amber-300"
           title="La entrega prometida es posterior al inicio de una tarea hermana con la misma EDT"
         >
           Entrega después del inicio

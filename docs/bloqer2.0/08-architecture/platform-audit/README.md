@@ -6,6 +6,10 @@ Este registro permite retomar la auditoría global de Bloqer o revisar un área 
 
 **AG-00 a AG-13 publicadas.** [Publicación AG-13](./2026-11-05-ag-13-publication.md), PR #11 y Production `f3b76b37`. [AG-14 cerrada localmente](./2026-11-05-ag-14-cross-regression.md). La revisión integral de UX/UI queda pendiente.
 
+## Revisión incremental competitiva — 28/11/2026
+
+[Informe UX/UI, reutilización y ERD](./2026-11-28-competitive-ux-erd.md): correcciones en abastecimiento, importación bancaria e índice de entrega; documentación de revisiones alineada con D-146 y plan actualizado. Tipos, lint, 31 pruebas de ayuda e índice AI comprobados localmente. La CI y publicación se registran en la entrega de la rama `codex/competitive-quality-20261128`. La conexión productiva no respondió: no se certifican datos históricos ni se cierra una auditoría global.
+
 ## Corte inicial: 03/11/2026
 
 **Actualización de publicación, 04/11/2026:** AG-00 a AG-04 y los cambios previos pendientes se integraron en [PR #3](https://github.com/simonbravin/bloqer-v2/pull/3) y Vercel confirmó Production para `3407c023`. [Registro de publicación](./2026-11-04-ag-00-ag-04-publication.md): CI, build y 2.129 pruebas aprobadas; 70 migraciones productivas existentes verificadas solo en lectura, sin pendientes. Smoke público de acceso/recuperación aprobado; workflows autenticados del portal no ejecutados. Los cierres locales siguientes se conservan como evidencia de su momento.

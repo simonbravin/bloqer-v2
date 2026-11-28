@@ -14,6 +14,7 @@ export const DOCUMENT_DELIVERY_ARTICLES: HelpArticle[] = [{
   steps: [
     "Desde Documentos, abrí Índice de entrega.",
     "Buscá por archivo o descripción y elegí categoría y estado: Activos, Archivados o Activos y archivados. Aplicar filtros vuelve a la primera página.",
+    "Si no hay resultados, cambiá la búsqueda o usá Limpiar filtros: vuelve a la primera página de Activos, sin búsqueda ni categoría.",
     "Revisá el responsable, la fecha y hora de registro, y las revisiones anteriores o siguientes visibles. Abrir archivo permite consultar el detalle y su historial.",
     "Original registrado indica que hubo una carga confirmada. Para comprobar que los bytes sigan accesibles, abrí Historial → Verificar archivo guardado.",
     "Exportar descarga CSV, Excel o PDF con todos los archivos de los filtros, aunque estés viendo una página intermedia. La vista muestra 25 por página.",
@@ -27,6 +28,6 @@ export const DOCUMENT_DELIVERY_ARTICLES: HelpArticle[] = [{
     "Si supera 10.000 archivos, acotá la búsqueda o categoría. No se genera un archivo parcial.",
   ],
   relatedSlugs: ["ver-y-descargar-documento", "organizar-carpetas-de-documentos", "exportar-reportes-csv-pdf"],
-  keywords: ["índice de entrega", "dossier", "cierre de obra", "documentación final", "garantías", "original registrado", "revisiones", "autor", "fecha y hora", "exportar documentos", "Excel", "PDF"],
+  keywords: ["índice de entrega", "dossier", "cierre de obra", "documentación final", "garantías", "original registrado", "revisiones", "autor", "fecha y hora", "exportar documentos", "Excel", "PDF", "sin resultados", "limpiar filtros"],
   guideRef: "§8.4",
 }];

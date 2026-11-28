@@ -872,38 +872,56 @@ stateDiagram-v2
 
 ---
 
-## 26. Document y DocumentVersion
+## 26. DocumentAttachment — documentos y revisiones
 
-> Módulo: [`02-modules/DOCUMENTS.md`](../02-modules/DOCUMENTS.md). Un **Document** es el contenedor lógico; las **versiones** son entidades hijas cuando el tenant habilita versionado ([Q-008]).
+> Módulo: [`02-modules/DOCUMENTS.md`](../02-modules/DOCUMENTS.md). **D-146** resuelve Q-008 reutilizando `DocumentAttachment`: cada revisión tiene metadata y original propios y enlaza su predecesora mediante `replacesAttachmentId`. No existe una tabla `DocumentVersion` ni un enum de estados de versión separado. El diseño previo se conserva únicamente como histórico en §26.3.
 
-### 26.1 `Document.status`
+### 26.1 `DocumentAttachment.status` (`DocumentStatus`)
 
 ```mermaid
 stateDiagram-v2
-  [*] --> ACTIVE
+  [*] --> UPLOADING : iniciar carga presignada
+  [*] --> ACTIVE : carga directa o metadata
+  UPLOADING --> ACTIVE : verificar y confirmar
+  UPLOADING --> DELETED : cancelar intento o limpieza interna
   ACTIVE --> ARCHIVED : archivar
   ARCHIVED --> ACTIVE : reactivar
-  ACTIVE --> DELETED : baja logica
-  ARCHIVED --> DELETED : baja logica
+  ACTIVE --> DELETED : biblioteca sin revisiones
+  ARCHIVED --> DELETED : biblioteca sin revisiones
   DELETED --> [*]
 ```
 
-#### Tabla — Document
+#### Tabla — DocumentAttachment
 
 | Desde | Hacia | Evento |
 |---|---|---|
+| Sin registro | `UPLOADING` | `document.upload_initiated` |
+| Sin registro | `ACTIVE` | `document.uploaded` (carga directa) o `document.created` (API explícita de metadata) |
+| `UPLOADING` | `ACTIVE` | `document.upload_confirmed` |
+| `UPLOADING` | `DELETED` | `document.deleted` al cancelar el intento; `document.stale_upload_batch_cleaned` en la limpieza interna de intentos abandonados |
 | `ACTIVE` | `ARCHIVED` | `document.archived` |
 | `ARCHIVED` | `ACTIVE` | `document.reactivated` |
 | `ACTIVE` | `DELETED` | `document.deleted` (soft-delete) |
 | `ARCHIVED` | `DELETED` | `document.deleted` |
 
-#### Reglas críticas (Document)
+#### Reglas críticas (DocumentAttachment)
 
 - `DELETED` conserva trazabilidad; el binario puede mantenerse por retención legal.
-- Comprobantes fiscales: preferir `ARCHIVED` antes que `DELETED`.
-- Baja lógica iniciada por el usuario: solo biblioteca de obra (`linkedEntityType = PROJECT`). Los adjuntos de entidades operativas se archivan ([D-111](../00-product/DECISION_LOG.md#d-111--eliminar-solo-documentos-de-biblioteca-no-adjuntos-operativos)).
+- Los adjuntos confirmados ligados a comprobantes fiscales se archivan (`ARCHIVED`); no se eliminan.
+- `UPLOADING` no acredita un archivo confirmado; el flujo presignado verifica los bytes antes de pasar a `ACTIVE`. `ACTIVE` por sí solo tampoco acredita un original: la API explícita de metadata conserva registros `PLACEHOLDER` sin bytes.
+- Baja lógica de archivos confirmados: solo biblioteca de obra (`linkedEntityType = PROJECT` o enlace nulo heredado) sin cadena de revisiones confirmadas. Los adjuntos de entidades operativas y los originales de una cadena se archivan ([D-111](../00-product/DECISION_LOG.md#d-111--eliminar-solo-documentos-de-biblioteca-no-adjuntos-operativos), [D-146](../00-product/DECISION_LOG.md#d-146--versionado-simple-de-adjuntos-conservando-cada-original)). Cancelar un intento `UPLOADING` no elimina una revisión confirmada.
+- La limpieza de intentos abandonados es un servicio interno autorizado, sin ruta HTTP ni cron expuesto en este alcance; no elimina objetos R2.
 
-### 26.2 `DocumentVersion.status`
+### 26.2 Revisiones — D-146
+
+- Iniciar la carga de una revisión mantiene activa la predecesora. Confirmar la nueva revisión y archivar la anterior es una operación atómica; la carga directa realiza el mismo archivo de la predecesora junto con la creación confirmada.
+- Una fila puede tener como máximo una sucesora confirmada (`ACTIVE` o `ARCHIVED`); puede haber varios intentos `UPLOADING` que todavía no la sustituyen. FK compuesta por tenant, CHECK contra autorreferencia e índice único parcial respaldan esta relación; los servicios comprueban además empresa, obra y entidad.
+- Restaurar una fila `ARCHIVED` conserva su semántica y sus vínculos. No se impone una sola fila `ACTIVE` en toda la cadena: una predecesora restaurada no pierde su sucesora ni habilita otra rama. Para continuar la cadena se requiere la última revisión confirmada activa.
+- Se reutilizan `document.uploaded` o `document.upload_confirmed` y `document.archived`. No se escribe `SUPERSEDED` ni se emiten eventos `document_version.*`. Detalle físico en [Document storage data model](../08-architecture/DOCUMENT_STORAGE_DATA_MODEL.md).
+
+### 26.3 Diseño anterior de DocumentVersion — histórico, sustituido por D-146
+
+El siguiente diseño conceptual se conserva como antecedente. **No describe la implementación vigente ni autoriza crear una tabla, estados o eventos de versión paralelos.** D-146 lo sustituyó por §26.1–26.2.
 
 ```mermaid
 stateDiagram-v2
@@ -916,7 +934,7 @@ stateDiagram-v2
   ARCHIVED --> [*]
 ```
 
-#### Tabla — DocumentVersion
+#### Tabla histórica — DocumentVersion
 
 | Desde | Hacia | Evento |
 |---|---|---|
@@ -926,7 +944,7 @@ stateDiagram-v2
 | `ACTIVE` | `ARCHIVED` | `document_version.archived` |
 | `SUPERSEDED` | `ARCHIVED` | `document_version.archived` |
 
-#### Reglas críticas (DocumentVersion)
+#### Reglas del diseño histórico (sin vigencia)
 
 - Una sola versión **`ACTIVE`** por documento cuando el versionado está activo.
 - Sustitución publica la nueva como `ACTIVE` y marca la anterior `SUPERSEDED`.
@@ -1013,9 +1031,10 @@ stateDiagram-v2
 | User | INVITED, ACTIVE, SUSPENDED, ARCHIVED, CANCELLED |
 | Contact | ACTIVE, ARCHIVED |
 | Account | ACTIVE, INACTIVE, CLOSED |
-| Document | ACTIVE, ARCHIVED, DELETED |
-| DocumentVersion | DRAFT, ACTIVE, SUPERSEDED, ARCHIVED |
+| DocumentAttachment | UPLOADING, ACTIVE, ARCHIVED, DELETED |
 | ScheduleItem | PLANNED, IN_PROGRESS, BLOCKED, COMPLETED, CANCELLED |
+
+`DocumentVersion` no forma parte de las máquinas vigentes; su propuesta anterior a D-146 se conserva en §26.3.
 
 ---
 
@@ -1053,3 +1072,7 @@ flowchart TD
 ```
 
 No se envía, aprueba ni adjudica una compra por recibir la respuesta. Guards, campos y eventos: ADR-021. Todos los eventos nuevos son auditoría transaccional; no implican mensajes externos.
+
+## Hallazgo — estados documentales alineados con D-146 (28/11/2026)
+
+La antigua sección de `DocumentVersion` y la tabla resumen presentaban como vigentes estados de un diseño sustituido. §26.1–26.2 y el resumen se alinean con `DocumentStatus` y los servicios actuales; §26.3 conserva el antecedente histórico. Esta corrección no cambia transiciones ni impone una única fila `ACTIVE` en toda la cadena de revisiones.

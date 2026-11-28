@@ -214,15 +214,22 @@ La **facturación** no emite transición de `Certification.status` ([BR-CERT-007
 | `subcontract_certification.rejected` | `ISSUED` → `REJECTED` |
 | `subcontract_certification.cancelled` | → `CANCELLED` |
 
-### 2.14c Document / DocumentVersion
+### 2.14c DocumentAttachment y revisiones — D-146
 
 | Evento | Cuándo |
 |---|---|
-| `document.archived` / `document.reactivated` / `document.deleted` | transiciones de `Document.status` |
-| `document_version.published` | `DRAFT` → `ACTIVE` |
-| `document_version.superseded` | `ACTIVE` → `SUPERSEDED` |
-| `document_version.archived` | versión archivada |
-| `document_version.discarded` | borrador descartado |
+| `document.created` | Alta `ACTIVE` mediante la API explícita de metadata; no acredita un original almacenado |
+| `document.uploaded` | Carga directa confirmada y creación `ACTIVE` |
+| `document.upload_initiated` | Inicio de carga presignada, fila `UPLOADING` |
+| `document.upload_confirmed` | Bytes verificados: `UPLOADING` → `ACTIVE` |
+| `document.archived` | `ACTIVE` → `ARCHIVED`, por acción autorizada o al confirmar una sucesora |
+| `document.reactivated` | `ARCHIVED` → `ACTIVE`, conservando sus vínculos de revisión |
+| `document.deleted` | Baja lógica autorizada; incluye cancelar un intento `UPLOADING`, no eliminar originales de una cadena confirmada |
+| `document.stale_upload_batch_cleaned` | Auditoría del servicio interno de limpieza de intentos abandonados `UPLOADING` → `DELETED`; no borra objetos R2 ni implica un cron o ruta HTTP expuestos |
+
+La nueva revisión y el archivo de su predecesora se confirman en una transacción con estos eventos existentes. No se crea una entidad `DocumentVersion` ni se emiten eventos `document_version.*`; límites D-111/D-146 y estados vigentes en [`STATE_MACHINES.md`](./STATE_MACHINES.md) §26.
+
+**Histórico sustituido por D-146:** `document_version.published`, `document_version.superseded`, `document_version.archived` y `document_version.discarded` pertenecían al diseño conceptual anterior, conservado en `STATE_MACHINES.md` §26.3. No son eventos implementados por el versionado actual.
 
 ### 2.14d ScheduleItem
 
@@ -451,3 +458,7 @@ Auditoría transaccional, sin envío de mensajes: `procurement_quote_invitation.
 - Definir esquema concreto del payload por evento.
 - Definir reintentos y dead-letter.
 - Definir si los eventos son consumidos sincrónicamente (in-process) o asincrónicamente (workers).
+
+## Hallazgo — eventos documentales alineados con D-146 (28/11/2026)
+
+El catálogo de §2.14c conservaba eventos `document_version.*` del diseño anterior. Se explicitan los eventos `document.*` que emiten los servicios vigentes y se identifican los anteriores como históricos; esta corrección no crea eventos, automatizaciones ni envíos nuevos.

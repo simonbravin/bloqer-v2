@@ -15,6 +15,7 @@ import {
   startBankReconciliation,
   unmatchBankReconciliationLine,
   ServiceError,
+  type BankReconciliationView,
 } from "@bloqer/services";
 import {
   addBankStatementLineSchema,
@@ -67,6 +68,15 @@ function handle(err: unknown): { error: string } {
 function revalidateSession(id: string) {
   revalidatePath("/tesoreria/conciliacion");
   revalidatePath(`/tesoreria/conciliacion/${id}`);
+}
+
+/** Matching changes reconciliation status, not cash amounts or accounting entries. */
+function revalidateReconciliationMatch(session: Pick<BankReconciliationView, "accountId">) {
+  revalidatePath("/tesoreria/conciliacion");
+  // Cancelled sessions may overlap this period and display the same candidates.
+  revalidatePath("/tesoreria/conciliacion/[reconciliationId]", "page");
+  revalidatePath(`/tesoreria/cuentas/${session.accountId}`);
+  revalidatePath("/finanzas/transacciones");
 }
 
 export async function createBankReconciliationAction(
@@ -202,10 +212,8 @@ export async function matchBankReconciliationLineAction(
   const parsed = matchBankReconciliationSchema.safeParse(data);
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
   try {
-    await matchBankReconciliationLine(parsed.data, ctx);
-    revalidateOperationalFinancePaths();
-    revalidatePath("/dashboard");
-    revalidateSession(parsed.data.reconciliationId);
+    const session = await matchBankReconciliationLine(parsed.data, ctx);
+    revalidateReconciliationMatch(session);
     return { ok: true };
   } catch (err) {
     return handle(err);
@@ -220,10 +228,8 @@ export async function unmatchBankReconciliationLineAction(
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Id inválido" };
   const ctx = await getCtx();
   try {
-    await unmatchBankReconciliationLine(parsed.data.matchId, ctx);
-    revalidateOperationalFinancePaths();
-    revalidatePath("/dashboard");
-    revalidateSession(parsed.data.reconciliationId);
+    const session = await unmatchBankReconciliationLine(parsed.data.matchId, ctx);
+    revalidateReconciliationMatch(session);
     return { ok: true };
   } catch (err) {
     return handle(err);

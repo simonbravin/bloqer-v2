@@ -32,7 +32,7 @@ Q-069/Q-070/Q-071 aprobadas en D-122/D-123/D-124: comprobar error funcional por 
 
 Historia a comprobar: **usuario autenticado → PDF/foto de factura → lectura revisable → confirmación humana → borrador AP con original adjunto**. El PDF de OC tiene un recorrido independiente: preparar, revisar y descargar sin cambiar su estado.
 
-Este procedimiento complementa el [plan del primer paquete](../PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md#12-seguimiento-de-los-diez-bloques--20112026). La tanda de CI con datos sintéticos ya comprueba login, alta manual abierta/cancelada y PDF privado en tres tamaños; no acredita extracción con el proveedor, guardado/adjunto real ni el piloto humano.
+Este procedimiento complementa el [seguimiento de los diez bloques](../PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md#seguimiento-bloques) y el [estado vigente del plan](../PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md#26-estado-vigente-y-continuidad--28112026). CI comprueba recorridos con SQL descartable y transportes simulados; esa evidencia no acredita precisión del proveedor de IA, conservación remota del original, entrega a destinatarios ni el piloto humano.
 
 ### Antes de activar la lectura
 

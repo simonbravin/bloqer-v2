@@ -467,7 +467,7 @@ export const TREASURY_ARTICLES: HelpArticle[] = [
     hrefs: [{ kind: "company", path: "/tesoreria/conciliacion", label: "Conciliación" }],
     steps: [
       "Tesorería → Conciliación → Nueva.",
-      "Importá CSV/OFX o cargá líneas del extracto. Si el OFX/QFX declara otra moneda, elegí el extracto de esa cuenta y moneda. Podés importar archivos sin moneda declarada. Si una fila XFER de OFX no indica + o -, corregí el archivo o ingresá esa línea manualmente.",
+      "Elegí un archivo en Importar CSV de extracto o Importar OFX / QFX, o cargá líneas manualmente. Si el OFX/QFX declara otra moneda, elegí el extracto de esa cuenta y moneda. Podés importar archivos sin moneda declarada. Si una fila XFER de OFX no indica + o -, corregí el archivo o ingresá esa línea manualmente.",
       "En el extracto, elegí Pendientes o Todas. Buscá por descripción o referencia y recorré las páginas de diez líneas. Los filtros no cambian saldos ni condiciones de cierre.",
       "Elegí una línea. Revisá las coincidencias posibles del mismo importe y dirección; podés buscar por descripción del movimiento. Compará las fechas y descripciones: incluso una única coincidencia requiere revisión manual.",
       "Seleccioná un movimiento, revisá Par a confirmar y usá Emparejar seleccionados. Cambiar línea, búsqueda o página descarta la selección correspondiente. Si creás un movimiento desde una línea de una cuenta extranjera, ingresá el tipo de cambio de esa operación.",

@@ -393,17 +393,19 @@ export function BankReconciliationWorkspace({ session, candidates, canEdit }: Pr
         <div className="rounded-lg border bg-card p-4 space-y-4">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <h3 className="font-semibold">Importar CSV de extracto</h3>
-              <p className="text-xs text-muted-foreground">
+              <h3><Label htmlFor="reconciliation-csv-import" className="text-base font-semibold">Importar CSV de extracto</Label></h3>
+              <p id="reconciliation-csv-format" className="text-xs text-muted-foreground">
                 Columnas: fecha, descripcion, monto, direccion [, referencia]. Separador , o ;.
               </p>
             </div>
             <div>
               <Input
+                id="reconciliation-csv-import"
                 type="file"
                 accept=".csv,text/csv"
+                aria-describedby="reconciliation-csv-format"
                 disabled={isPending}
-                className="max-w-xs cursor-pointer text-sm"
+                className="min-h-11 max-w-xs cursor-pointer"
                 onChange={(e) => {
                   const f = e.target.files?.[0] ?? null;
                   handleCsvFile(f);
@@ -414,17 +416,19 @@ export function BankReconciliationWorkspace({ session, candidates, canEdit }: Pr
           </div>
           <div className="flex flex-col gap-2 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <h3 className="font-semibold">Importar OFX / QFX</h3>
-              <p className="text-xs text-muted-foreground">
+              <h3><Label htmlFor="reconciliation-ofx-import" className="text-base font-semibold">Importar OFX / QFX</Label></h3>
+              <p id="reconciliation-ofx-format" className="text-xs text-muted-foreground">
                 OFX 1.x (SGML): transacciones STMTTRN con DTPOSTED y TRNAMT. Máx. 500 líneas. Para XFER, el monto necesita signo explícito: + para crédito o − para débito.
               </p>
             </div>
             <div>
               <Input
+                id="reconciliation-ofx-import"
                 type="file"
                 accept=".ofx,.qfx,application/x-ofx,application/vnd.intu.qfx"
+                aria-describedby="reconciliation-ofx-format"
                 disabled={isPending}
-                className="max-w-xs cursor-pointer text-sm"
+                className="min-h-11 max-w-xs cursor-pointer"
                 onChange={(e) => {
                   const f = e.target.files?.[0] ?? null;
                   handleOfxFile(f);
