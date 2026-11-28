@@ -72,7 +72,7 @@ test("supplier responds without a session, Compras reviews and imports once", as
     });
     const send = supplier.getByRole("button", { name: "Confirmar y enviar respuesta", exact: true });
     await send.click();
-    await expect(supplier.getByRole("alert")).toHaveText("No pudimos confirmar la operación. Intentá de nuevo; el reintento conserva esta respuesta.");
+    await expect(supplier.locator("form").getByRole("alert")).toHaveText("No pudimos confirmar la operación. Intentá de nuevo; el reintento conserva esta respuesta.");
     expect(storedResponseStatus).toBe(200);
     // Independent read proves that the aborted browser response was already saved.
     expect(await (await supplierContext.request.get(endpoint)).json()).toEqual({ state: "sent" });
