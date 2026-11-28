@@ -1,7 +1,12 @@
 import { expect, test } from "@playwright/test";
 
+// Capability URLs/cookies must not enter automatic network traces or screenshots.
+// Keep only the explicit, token-free review screenshots and pilot summary below.
+test.use({ trace: "off", screenshot: "off", video: "off" });
+
 test("supplier responds without a session, Compras reviews and imports once", async ({ page, browser }, testInfo) => {
   test.setTimeout(180_000);
+  const startedAt = Date.now();
   const index = ["desktop", "tablet", "phone"].indexOf(testInfo.project.name);
   expect(index).toBeGreaterThanOrEqual(0);
   const requestId = `a0000e20-0000-4000-8000-00000000000${index + 1}`;
@@ -20,6 +25,8 @@ test("supplier responds without a session, Compras reviews and imports once", as
   await expect(share).toBeVisible();
   const link = await share.inputValue();
   expect(link).toMatch(/\/cotizar\/[a-f0-9-]+#token=[a-f0-9]{64}$/);
+  await page.reload();
+  await expect(share).toHaveCount(0);
   const supplierContext = await browser.newContext({ viewport: page.viewportSize()! });
   try {
     const supplier = await supplierContext.newPage();
@@ -50,8 +57,32 @@ test("supplier responds without a session, Compras reviews and imports once", as
     await expect(supplier.getByText("Revisá los datos antes de confirmar", { exact: true })).toBeVisible();
     expect(await supplier.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
     await testInfo.attach("supplier-review", { body: await supplier.screenshot({ fullPage: true }), contentType: "image/png" });
-    await supplier.getByRole("button", { name: "Confirmar y enviar respuesta", exact: true }).click();
+    // Let the real server commit, then lose only its acknowledgement in transit.
+    // The retry must reach the same HTTP handler/SQL with the same reviewed body.
+    const submittedBodies: string[] = [];
+    let storedResponseStatus: number | null = null;
+    await supplier.route(endpoint, async route => {
+      if (route.request().method() !== "POST") { await route.continue(); return; }
+      submittedBodies.push(route.request().postData() ?? "");
+      if (submittedBodies.length !== 1) { await route.continue(); return; }
+      const saved = await route.fetch();
+      storedResponseStatus = saved.status();
+      await saved.dispose();
+      await route.abort("failed");
+    });
+    const send = supplier.getByRole("button", { name: "Confirmar y enviar respuesta", exact: true });
+    await send.click();
+    await expect(supplier.locator("form").getByRole("alert")).toHaveText("No pudimos confirmar la operación. Intentá de nuevo; el reintento conserva esta respuesta.");
+    expect(storedResponseStatus).toBe(200);
+    // Independent read proves that the aborted browser response was already saved.
+    expect(await (await supplierContext.request.get(endpoint)).json()).toEqual({ state: "sent" });
+    await expect(supplier.getByLabel("Precio unitario", { exact: true })).toHaveValue("1.200,50");
+    await expect(send).toBeEnabled();
+    await send.click();
     await expect(supplier.getByRole("heading", { name: "Respuesta recibida", exact: true })).toBeVisible();
+    expect(submittedBodies).toHaveLength(2);
+    expect(submittedBodies[1]).toBe(submittedBodies[0]);
+    await supplier.unroute(endpoint);
     await supplier.reload();
     await expect(supplier.getByRole("heading", { name: "Respuesta recibida", exact: true })).toBeVisible();
     await page.reload();
@@ -96,7 +127,9 @@ test("supplier responds without a session, Compras reviews and imports once", as
       await panelB.getByLabel("Proveedor", { exact: true }).click(); await buyerB.getByRole("option").first().click();
       await panelB.getByRole("button", { name: "Crear enlace", exact: true }).click();
       const shareB = panelB.getByLabel("Enlace para el proveedor"); await expect(shareB).toBeVisible();
-      const linkB = await shareB.inputValue(); const tabB = await supplierContext.newPage();
+      const linkB = await shareB.inputValue();
+      await buyerB.reload(); await expect(shareB).toHaveCount(0);
+      const tabB = await supplierContext.newPage();
       await tabB.goto(linkB);
       await expect(tabB.getByText(/Empresa B de prueba de enlaces · Obra B/)).toBeVisible();
       await expect(tabB.getByLabel("Precio unitario", { exact: true })).toHaveValue("");
@@ -117,5 +150,19 @@ test("supplier responds without a session, Compras reviews and imports once", as
       await expect(denied.getByRole("alert").filter({ hasText: "El enlace no está disponible" })).toContainText("El enlace no está disponible");
       await expect(denied.getByLabel("Precio unitario", { exact: true })).toHaveCount(0);
     } finally { await deniedContext.close(); }
+    await testInfo.attach("supplier-link-pilot", {
+      body: JSON.stringify({
+        environment: "disposable-ci",
+        database: "bloqer_ci_pilot",
+        sourceSha: process.env.GITHUB_SHA ?? null,
+        viewport: testInfo.project.name,
+        completedAt: new Date().toISOString(),
+        durationMs: Date.now() - startedAt,
+        savedBeforeAcknowledgementLoss: storedResponseStatus === 200,
+        identicalSubmissionAttempts: submittedBodies.length,
+        checks: ["anonymous-access", "no-internal-data", "csrf-rejection", "saved-response-retry", "reload", "review-and-import", "immutable-original", "company-isolation", "revocation", "missing-capability"],
+      }, null, 2),
+      contentType: "application/json",
+    });
   } finally { await supplierContext.close(); }
 });
