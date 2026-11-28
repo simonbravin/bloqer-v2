@@ -150,6 +150,8 @@ describe("D-149 supplier quote links on isolated SQL", { skip: process.env.BLOQE
     const reviewed = { ...original, notes: "Reviewed by Compras" };
     const [first, second] = await Promise.all([importSupplierQuoteInvitation(a.id, a.requestId, reviewed, "", ctx), importSupplierQuoteInvitation(a.id, a.requestId, reviewed, "", ctx)]);
     assert.equal(first.id, second.id);
+    assert.equal(await prisma.procurementQuote.count({ where: { purchaseRequestId: a.requestId } }), 1);
+    assert.equal((await prisma.purchaseRequest.findUniqueOrThrow({ where: { id: a.requestId } })).status, "SUBMITTED");
     const quote = await prisma.procurementQuote.findUniqueOrThrow({ where: { id: first.id } });
     assert.equal(quote.status, "RECEIVED"); assert.equal(quote.notes, reviewed.notes); assert.equal(quote.totalAmount.toString(), "36.3");
     const stored = await prisma.procurementQuoteInvitation.findUniqueOrThrow({ where: { id: a.id } });

@@ -243,6 +243,8 @@ En un entorno aislado con datos sintéticos, habilitar explícitamente el flag y
 
 Evidencia mantenida: `supplier-quote-invitation.test.ts` (política), `supplier-quote-invitation.live.test.ts` (SQL real descartable), `supplier-quote-link.spec.ts` (desktop/tablet/phone con login fixture e invitado). Un resultado de CI no acredita activación productiva ni entrega de un enlace a un proveedor real.
 
+**Reintento de resultado incierto (ensayo aislado autorizado el 28/11):** enviar la respuesta al servidor real y cortar únicamente su confirmación hacia el navegador. Comprobar por lectura independiente que ya está recibida; conservar el formulario y reintentar con el mismo cuerpo. Debe mostrar Respuesta recibida, continuar tras recarga e incorporarse una única vez por Compras. La suite SQL confirma una cotización, SC Enviada y ninguna OC. Mantener este caso en el spec existente, sin endpoint de pruebas ni scripts sobre datos de clientes. El adjunto `supplier-link-pilot` del reporte identifica versión, entorno y viewport sin capacidades de acceso; resultados y límites se registran en el PR.
+
 ## Verificación SQL mantenida del esquema al desplegar
 
 El build existente `packages/database/scripts/vercel-migrate-if-needed.mjs` ejecuta, después de `migrate deploy`, `verifyDeploymentSchema` sobre la misma `DIRECT_URL` validada por `vercel-migration-target.mjs`. Producción solo admite `ep-cold-mouse-appkpn84` / `neondb` / `public`; un preview no puede apuntar a ese compute. Usa las credenciales del despliegue sin copiarlas al repositorio ni imprimirlas.
