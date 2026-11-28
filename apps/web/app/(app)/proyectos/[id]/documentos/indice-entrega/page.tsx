@@ -5,6 +5,7 @@ import { ProjectPageHeader } from "@/components/layout/project-page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ListEmptyState } from "@/components/ui/list-empty-state";
 import { CATEGORY_LABELS, DocumentCategoryBadge } from "@/features/documents/components/document-category-badge";
 import { DocumentProvenance } from "@/features/documents/components/document-provenance";
 import { DocumentStatusBadge } from "@/features/documents/components/document-status-badge";
@@ -38,6 +39,7 @@ export default async function DocumentDeliveryIndexPage({ params, searchParams }
     throw error;
   }
   const exportParams = { search: data.filters.search, status: data.filters.status, category: data.filters.category };
+  const hasFilters = Boolean(data.filters.search || data.filters.category || data.filters.status !== "ACTIVE");
   const pageHref = (page: number) => `/proyectos/${id}/documentos/indice-entrega?${new URLSearchParams({ ...exportParams, page: String(page) })}`;
   return <PageShell variant="default" className="space-y-5">
     <ProjectPageHeader title="Índice de entrega" subtitle={`${data.projectCode} · ${data.projectName}`} actions={<>
@@ -69,11 +71,18 @@ export default async function DocumentDeliveryIndexPage({ params, searchParams }
           {!row.previous && !row.next ? <p className="mt-1 text-muted-foreground">Sin revisiones vinculadas visibles</p> : null}
         </div>
         <div className="flex flex-wrap items-start gap-2 lg:justify-end">
-          <Button asChild variant="outline" className="min-h-11"><a href={row.href}>Abrir archivo</a></Button>
-          {row.originalRegistered ? <Button asChild variant="outline" className="min-h-11"><a href={`/api/documents/${row.id}/download?disposition=attachment`}>Descargar original</a></Button> : null}
+          <Button asChild variant="outline" className="min-h-11"><a href={row.href} aria-label={`Abrir archivo: ${row.fileName}`}>Abrir archivo</a></Button>
+          {row.originalRegistered ? <Button asChild variant="outline" className="min-h-11"><a href={`/api/documents/${row.id}/download?disposition=attachment`} aria-label={`Descargar original: ${row.fileName}`}>Descargar original</a></Button> : null}
         </div>
       </li>)}
-      {!data.rows.length ? <li className="p-6 text-sm text-muted-foreground">No hay documentos para los filtros seleccionados.</li> : null}
+      {!data.rows.length ? <li>
+        <ListEmptyState
+          title="No hay documentos para los filtros seleccionados."
+          description="Probá otra búsqueda o cambiá el estado o la categoría."
+          className="border-0 p-6"
+          action={hasFilters ? <Button asChild variant="outline" className="min-h-11"><a href={`/proyectos/${id}/documentos/indice-entrega`}>Limpiar filtros</a></Button> : undefined}
+        />
+      </li> : null}
     </ol>
     <nav aria-label="Páginas del índice" className="flex flex-wrap items-center justify-between gap-3 text-sm">
       <p>Página {data.page} de {data.pages} · {data.total} archivos</p>

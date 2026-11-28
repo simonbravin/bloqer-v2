@@ -1,17 +1,17 @@
 # Plan de automatización — primer paquete
 
 > **Fecha de apertura:** 19/11/2026.  
-> **Estado al 27/11/2026:** F1–F3 y compras entregados; F4, G1 y H4 implementados en el corte final seleccionado (§25). Pilotos y diferidos se mantienen separados. La publicación se acredita con el merge y los checks de su entrega.
+> **Estado al 28/11/2026:** F4, G1 y H4 integrados mediante PR #41, con CI aprobada y despliegue exitoso informado por Vercel para `main 970cb79`. Las entregas previas de compras y F1–F3 se conservan. Quedan cinco pilotos operativos, comprobación de avisos y los pendientes/diferidos explícitos (§26); las 40 oportunidades no se declaran completas.
 > **Origen:** relevamiento «Bloqer: competencia, IA y automatización operativa», 19/11/2026: 40 oportunidades en 10 categorías.  
 > **Relación con otros planes:** complementa el [roadmap técnico](./08-architecture/IMPLEMENTATION_ROADMAP.md) y el [roadmap de Bloqer AI](./BLOQER_AI_ROADMAP.md). Sus etapas P0/P1a son lotes de esta iniciativa; no reemplazan las fases generales 0–5 ni las versiones V1–V4 de AI.
 
-**Seguimiento vigente:** [diez bloques y próximo corte (§12)](#12-seguimiento-de-los-diez-bloques--27112026). Por pedido del Owner, cada cierre de trabajo debe indicar qué se implementó, qué se comprobó, qué falta y los próximos pasos vinculados con los bloques A–J. Conservar estos diez bloques; no reemplazarlos por otra numeración ni confundirlos con las etapas P0/P1a/P1b/P1c.
+**Seguimiento vigente:** [diez bloques (§12)](#seguimiento-bloques) y [cierre comprobado, pendientes y lote actual (§26)](#26-estado-vigente-y-continuidad--28112026). Por pedido del Owner, cada cierre de trabajo debe indicar qué se implementó, qué se comprobó, qué falta y los próximos pasos vinculados con los bloques A–J. Conservar estos diez bloques; no reemplazarlos por otra numeración ni confundirlos con las etapas P0/P1a/P1b/P1c.
 
-Diseño técnico del lote inicial: [ADR-019 — lectura asistida efímera de comprobantes y documento individual de OC](./08-architecture/ARCHITECTURE_DECISION_RECORDS.md#adr-019--lectura-asistida-efímera-de-comprobantes-y-documento-individual-de-oc). Las autorizaciones y entregas posteriores se registran en §§10–25; este ADR inicial no autoriza por sí solo nuevos proveedores, dependencias, persistencia ni reglas financieras.
+Diseño técnico del lote inicial: [ADR-019 — lectura asistida efímera de comprobantes y documento individual de OC](./08-architecture/ARCHITECTURE_DECISION_RECORDS.md#adr-019--lectura-asistida-efímera-de-comprobantes-y-documento-individual-de-oc). Las autorizaciones y entregas posteriores se registran en §§10–26; este ADR inicial no autoriza por sí solo nuevos proveedores, dependencias, persistencia ni reglas financieras.
 
 ## 1. Objetivo y alcance autorizado
 
-> Alcance inicial del 19/11/2026. Para el estado vigente y el cierre seleccionado, consultar §§12 y 25; los apartados históricos no sustituyen esas autorizaciones posteriores.
+> Alcance inicial del 19/11/2026. Para el estado vigente y el cierre seleccionado, consultar §§12, 25 y 26; los apartados históricos no sustituyen esas autorizaciones posteriores.
 
 El primer paquete busca reducir carga y seguimiento manual sobre circuitos existentes: preparar una factura de proveedor para revisión y disponer de una OC individual compartible. Antes de incorporar canales se revisan horarios, entrega de avisos, controles de IA, consultas y coherencia documental. La autorización permite trabajar en ese primer paquete y en sus condiciones previas; el resto de las 40 oportunidades queda visible como backlog para decidir por etapas.
 
@@ -108,7 +108,7 @@ El prototipo autorizado usa el proveedor IA actual; la validación de esta entre
 
 ## 4. Matriz completa de 40 oportunidades
 
-Los identificadores conservan la correspondencia con el relevamiento. **Etapa** expresa secuencia propuesta, no aprobación automática ni un cambio de prioridad del roadmap AI. La columna Estado se consolidó al 27/11/2026 con las entregas posteriores: implementado no acredita piloto ni activación. Las oportunidades no seleccionadas permanecen como backlog explícito; evidencia histórica en §§8–24 y cierre vigente en §25.
+Los identificadores conservan la correspondencia con el relevamiento. **Etapa** expresa secuencia propuesta, no aprobación automática ni un cambio de prioridad del roadmap AI. La columna Estado se consolidó al 28/11/2026 con las entregas posteriores: implementado no acredita piloto ni activación. Las oportunidades no seleccionadas permanecen como backlog explícito; evidencia histórica en §§8–25 y cierre vigente en §26.
 
 | ID | Categoría | Oportunidad | Etapa / encaje en este paquete | Estado |
 |---|---|---|---|---|
@@ -135,15 +135,15 @@ Los identificadores conservan la correspondencia con el relevamiento. **Etapa** 
 | F1 | Dirección, finanzas y análisis | Brief de dirección con fuentes | P2; cifras, alcance, moneda y registros verificables | Resumen para decidir publicado (#37), con cifras y fuentes |
 | F2 | Dirección, finanzas y análisis | Conciliación asistida | P2; candidatos sobre importación existente y confirmación | Revisión de conciliación publicada (#39), con búsqueda/paginación y confirmación manual |
 | F3 | Dirección, finanzas y análisis | Anomalías para revisar | P2; evidencia sin acusaciones ni corrección automática | Avisos con evidencia publicados (#40); sin detector ni umbrales nuevos |
-| F4 | Dirección, finanzas y análisis | Escenarios de caja | P2/P3; supuestos separados del saldo real | Implementado: vencidas desde hoy y futuras desde vencimiento, Q-098/D-150; validación del corte en §25 |
-| G1 | Obra, planificación y conectividad | Abastecimiento de próximas semanas | P2; extender vínculos de tareas y recepciones existentes | Implementado: fechas, cantidades pendientes, advertencias en móvil y PDF/Excel; §25 |
+| F4 | Dirección, finanzas y análisis | Escenarios de caja | P2/P3; supuestos separados del saldo real | Integrado en #41: vencidas desde hoy y futuras desde vencimiento, Q-098/D-150; CI y publicación en §26 |
+| G1 | Obra, planificación y conectividad | Abastecimiento de próximas semanas | P2; extender vínculos de tareas y recepciones existentes | Integrado en #41: fechas, cantidades pendientes, advertencias en móvil y PDF/Excel; §26 |
 | G2 | Obra, planificación y conectividad | Borradores offline acotados | P2; conflicto, dispositivo y revalidación | No seleccionado para este cierre; requiere diseño de conflicto y revalidación |
 | G3 | Obra, planificación y conectividad | Búsqueda documental con citas | P2/P3; permisos, versiones, página e índice propios | No seleccionado para este cierre; ayuda AI no equivale a búsqueda de archivos privados |
 | G4 | Obra, planificación y conectividad | Inspecciones y observaciones | P2/P3; dominio y evidencia de cierre por definir | No seleccionado para este cierre; dominio y evidencia de cierre por definir |
 | H1 | Contratos, cliente y cierre de obra | RFI formal | P2/P3; Q-057/D-122 y módulo propio | No seleccionado para este cierre; conserva Q-057/D-122 |
 | H2 | Contratos, cliente y cierre de obra | Cambio de alcance respaldado | P2/P3; contrato, costo/plazo y aprobación separados | No seleccionado para este cierre; requiere contrato y aprobación propios |
 | H3 | Contratos, cliente y cierre de obra | Portal de cliente/subcontratista | P2/P3; un público y permisos propios primero | No seleccionado para este cierre; requiere público y permisos propios |
-| H4 | Contratos, cliente y cierre de obra | Dossier de entrega y garantías | P2/P3; respaldo existente y faltantes explícitos | Índice documental implementado (§25); garantías y cierre contractual completo fuera del alcance |
+| H4 | Contratos, cliente y cierre de obra | Dossier de entrega y garantías | P2/P3; respaldo existente y faltantes explícitos | Índice documental integrado en #41 (§26); garantías y cierre contractual completo fuera del alcance |
 | I1 | Integraciones, APIs y ecosistema | Email y conexiones documentales | Después del ingreso web validado; conectores con alcance acotado | Diferido por el Owner |
 | I2 | Integraciones, APIs y ecosistema | API/webhooks con caso concreto | P3; contratos, credenciales y alcance por integración | Diferido por el Owner |
 | I3 | Integraciones, APIs y ecosistema | MCP sobre el registry actual | P3 del relevamiento / V4 del roadmap AI | Diferido por el Owner |
@@ -197,13 +197,13 @@ Cero accesos cruzados y cero escrituras no confirmadas son condiciones de seguri
 | Control distribuido y presupuesto AI | [P-AI-QUOTA-01](./08-architecture/PENDING_ARCHITECTURE_ITEMS.md): chat/extracción comparten contador solo dentro de cada instancia; no es cuota monetaria ni límite global |
 | Número fiscal y duplicados | [Q-093](./00-product/OPEN_QUESTIONS.md#q-093--referencia-fiscal-y-duplicados-en-captura-de-facturas) abierta: lectura informativa; no se simula referencia fiscal con número interno |
 | Idempotencia durable del alta DRAFT | [Q-094](./00-product/OPEN_QUESTIONS.md#q-094--idempotencia-durable-del-alta-manual-de-borrador-ap) abierta: preservar ID conocido/evitar reintento incierto no garantiza recuperación entre dispositivos o tras cerrar el formulario |
-| Horarios configurables del digest | [Q-095](./00-product/OPEN_QUESTIONS.md#q-095--horarios-configurables-del-digest-frente-a-ejecución-diaria) abierta: advertencia de incompatibilidad; pendiente elegir opciones acotadas o scheduler frecuente con infraestructura compatible |
+| Horarios configurables del digest | [Q-095](./00-product/OPEN_QUESTIONS.md#q-095--horarios-configurables-del-digest-frente-a-ejecución-diaria) resuelta por D-147: resumen diario con opciones compatibles y validación del servidor; entrega efectiva y recuperación durable siguen pendientes, sin scheduler frecuente nuevo |
 | Q-061: regularización histórica | Mantener reglas vigentes; no cambiar unidad/vigencia histórica para pasar controles |
 | Q-062: factura multi-OC | No duplicar el comprobante para simular soporte |
 | Q-063 / ADR-013: anticipo sin factura | No crear cuenta puente ni aplicación a CxP por este plan |
 | D-128 / Q-076: saldo de OC sin recibir | Mantener como alcance separado |
 | Q-057 / D-122: RFI/cambios formales | No presentarlos como variantes de incidencias o adendas ya implementadas |
-| Activación y publicación | Sin cambios DB ni deploy en este corte; registrar commit/entorno/flags/smoke por separado cuando se publique |
+| Activación y publicación | Entregas integradas y evidencia de publicación registradas en §§10–26; comprobar por separado valores efectivos de flags, entorno y piloto antes de activar capacidades opcionales |
 
 La entrega coordina los cambios de Guía, Help, `DECISION_LOG`, ADR y preguntas abiertas. Las observaciones de este plan remiten a esos documentos; no sustituyen su resolución ni crean nuevas reglas.
 
@@ -369,9 +369,12 @@ Para el piloto representativo siguen pendientes: entorno remoto comprobado, cuen
 
 El checkout local conserva la rama original y sus cambios porque `.git` es de solo lectura en este entorno. La integración remota preserva las entregas previas de `main`; no se hizo reset, limpieza ni sustitución de los cambios locales. P0 distribuido/outbox/Q-093/Q-094/Q-095 y P1b/P1c mantienen los límites y decisiones de §§3 y 7.
 
+<a id="seguimiento-bloques"></a>
+<a id="12-seguimiento-de-los-diez-bloques--20112026"></a>
+
 ## 12. Seguimiento de los diez bloques — 27/11/2026
 
-Los diez bloques son las categorías A–J del relevamiento original, con cuatro oportunidades cada una (§4). Su estado describe esta iniciativa de automatización, no la ausencia de los módulos operativos que Bloqer ya tiene. La secuencia de entrega sigue siendo P0/P1a, después P1b/P1c y los lotes P2/P3.
+Los diez bloques son las categorías A–J del relevamiento original, con cuatro oportunidades cada una (§4). Su estado describe esta iniciativa de automatización, no la ausencia de los módulos operativos que Bloqer ya tiene. La secuencia de entrega sigue siendo P0/P1a, después P1b/P1c y los lotes P2/P3. **Tabla actualizada al 28/11/2026:** resultados y continuidad en §26; se conserva el encabezado para las referencias históricas.
 
 | # / bloque | Área original | Avance comprobado de esta iniciativa | Próximo paso |
 |---|---|---|---|
@@ -380,9 +383,9 @@ Los diez bloques son las categorías A–J del relevamiento original, con cuatro
 | 3 / C | Avisos relevantes y pendientes | Resumen diario y horarios corregidos; aceptación del proveedor diferenciada de entrega | Comprobar recepción efectiva y recuperación de fallos; outbox no cerrado |
 | 4 / D | Audio y asistente que prepara acciones | Audio → solicitud de compra implementado con revisión (D-148); contexto de chat aislado | Piloto y activación controlada; parte diario diferido |
 | 5 / E | Compras y proveedores | E1–E4 implementados: cotizaciones, enlaces, evidencia de entregas y seguimiento OC–recepción–factura | Pilotos/activación de lectura IA y enlaces; no se promete puntaje de proveedor |
-| 6 / F | Dirección, finanzas y análisis | F1 resumen con fuentes, F2 revisión de conciliación y F3 avisos publicados (#37/#39/#40); F4 implementado con Q-098/D-150 | Cierre del corte F4/G1/H4 según evidencia de su PR (§25); luego piloto de uso |
-| 7 / G | Obra, planificación y conectividad | G1 implementado: fechas, cantidades pendientes por línea, advertencias en móvil y exportación PDF/Excel | Cierre del corte (§25); offline, búsqueda privada e inspecciones no seleccionados |
-| 8 / H | Contratos, cliente y cierre de obra | H4 implementado: índice documental con autores, fechas, revisiones y originales registrados; CSV/Excel/PDF | Cierre del corte (§25); RFI, cambio formal, portal y garantías completas no seleccionados |
+| 6 / F | Dirección, finanzas y análisis | F1–F3 publicados (#37/#39/#40); F4 integrado y desplegado según #41, con Q-098/D-150 y CI aprobada | Revisar UX y uso operativo del alcance existente; no hay desarrollo F4 pendiente (§26) |
+| 7 / G | Obra, planificación y conectividad | G1 integrado y desplegado según #41: fechas, cantidades por línea, advertencias móviles y PDF/Excel | Revisar UX/reutilización; offline, búsqueda privada e inspecciones no seleccionados |
+| 8 / H | Contratos, cliente y cierre de obra | H4 integrado y desplegado según #41: índice con autores, fechas, revisiones y originales registrados; CSV/Excel/PDF | Revisar UX/coherencia documental; RFI, cambio formal, portal y garantías completas no seleccionados |
 | 9 / I | Integraciones, APIs y ecosistema | Diferido por indicación del Owner; GitHub/CI/Vercel existentes operativos | Mantener diferido; abrir cada integración por su caso de uso |
 | 10 / J | Confiabilidad, datos y adopción | Pruebas, SQL y restauración aislada disponibles; Guía/Help mantenidos | Pilotos, cuotas distribuidas, datos maestros y backup independiente/restauración real |
 
@@ -547,19 +550,65 @@ Baseline remoto comprobado: `main cc127ee7527437a58e1c49550bee121139d9f050` (PR 
 | G1 | Fechas prometidas/última recepción, cantidades por OC/renglón/unidad y advertencia D-104 en escritorio/celular y exportación. | Misma lectura autorizada y reglas de cantidades existentes, sin sumar unidades distintas ni equiparar última recepción con entrega completa. |
 | H4 | Índice paginado y CSV/Excel/PDF de archivos autorizados: autor, fecha/hora, estado, revisión anterior/siguiente y original registrado. | Aplicar alcance de cada entidad padre y ambos extremos de la revisión; no exportar URLs firmadas ni afirmar verificación física de bytes. |
 
-La Guía, Help y conocimiento AI describen el resultado implementado. La aceptación combina pruebas pertinentes, SQL descartable, lint/tipos, compilación y recorridos responsive en CI. Los resultados efectivos se registran al completar la entrega; esta selección no acredita pruebas ni publicación por sí misma. No incorpora dependencias, entidades persistidas, migraciones ni servicios externos.
+La Guía, Help y conocimiento AI describen el resultado implementado. La aceptación combina pruebas pertinentes, SQL descartable, lint/tipos, compilación y recorridos responsive en CI. La evidencia final del corte está registrada en §26; la selección por sí misma no acredita pruebas ni publicación. No incorporó dependencias, entidades persistidas, migraciones ni servicios externos.
 
 **Pendientes separados del desarrollo seleccionado:** pilotos reales de factura/audio/cotización/enlace externo y uso de compartir; entrega efectiva/recuperación de avisos; WhatsApp oficial; integraciones diferidas; cuotas distribuidas, datos maestros y backup independiente real. Las pruebas sintéticas no resuelven estos puntos y los flags existentes no se activan por publicar el código.
 
 **Implementación G1/H4:** lectura de abastecimiento compartida con control de OC separado del permiso a solicitudes; las fuentes incongruentes se identifican como parciales. Índice documental con 25 filas por página y exportación del alcance completo, originales/revisiones autorizados y metadatos históricos sin original identificados. Fixture documental mantenida para CI con 28 registros sintéticos sin bytes almacenados. Pruebas SQL de ambos frentes y recorridos en los tres tamaños acompañan la entrega; no se escriben datos de clientes.
 
-**Verificación local:** 92 casos distintos aprobados entre ayuda (31), documentos/abastecimiento/exportaciones (40), interacción del cronograma (10), render PDF (5) y cálculo de caja (6), además de lint de archivos afectados. Comprobación TypeScript de las fuentes aisladas con declaraciones instaladas aprobada; la comprobación canónica, SQL, build y navegador quedan en CI. Los intentos locales de PDF desde la raíz no tomaban el JSX del paquete; ejecutar con su configuración correcta aprobó los cinco casos. No se alteró el código para eludir esa comprobación.
+**Verificación local del corte:** 92 casos distintos aprobados entre ayuda (31), documentos/abastecimiento/exportaciones (40), interacción del cronograma (10), render PDF (5) y cálculo de caja (6), además de lint de archivos afectados. Comprobación TypeScript de las fuentes aisladas con declaraciones instaladas aprobada; la comprobación canónica, SQL, build y navegador se completaron después en CI (§26). Los intentos locales de PDF desde la raíz no tomaban el JSX del paquete; ejecutar con su configuración correcta aprobó los cinco casos. No se alteró el código para eludir esa comprobación.
 
-**F4 implementado con supuesto explícito:** el Owner resolvió Q-098 el 27/11/2026 y se registró D-150 antes de implementar el cálculo. Las vencidas parten de hoy y las futuras de su vencimiento; se compara para hoy o una fecha futura, sin cambiar registros. El panel conserva la base, indica fuentes parciales y requiere Aplicar para cambiar resultados; Limpiar descarta también borradores sin aplicar. Pruebas SQL mantenidas cubren aislamiento, roles, módulos, saldos netos, fechas y ausencia de mutaciones; el recorrido responsive cubre comparación, limpieza y entrada inválida. F4 se incorpora a la misma entrega de G1/H4. Tras publicar las tres capacidades quedarán los pilotos y diferidos descritos arriba, no otras oportunidades implícitamente aprobadas.
+**F4 implementado con supuesto explícito:** el Owner resolvió Q-098 el 27/11/2026 y se registró D-150 antes de implementar el cálculo. Las vencidas parten de hoy y las futuras de su vencimiento; se compara para hoy o una fecha futura, sin cambiar registros. El panel conserva la base, indica fuentes parciales y requiere Aplicar para cambiar resultados; Limpiar descarta también borradores sin aplicar. Pruebas SQL mantenidas cubren aislamiento, roles, módulos, saldos netos, fechas y ausencia de mutaciones; el recorrido responsive cubre comparación, limpieza y entrada inválida. F4 se integró con G1/H4 en #41. Después de esa entrega permanecen los pilotos y diferidos descritos arriba, no otras oportunidades implícitamente aprobadas.
 
-**Registro de entrega:** los checks del [PR #41](https://github.com/simonbravin/bloqer-v2/pull/41) identifican el commit validado, las pruebas SQL/navegador y la compilación. El merge y su estado Vercel acreditan la publicación. No se da por aprobado un check pendiente ni se usa el piloto sintético como evidencia de uso real. Con ese cierre quedan **0 desarrollos pendientes de las tres entregas seleccionadas**, manteniendo los pilotos y diferidos explícitos de esta sección.
+**Registro de entrega:** [PR #41](https://github.com/simonbravin/bloqer-v2/pull/41) integrado mediante `main 970cb79a770423ba2f2f4512e0145fcc0c0f6906`, con CI aprobada y despliegue exitoso informado por Vercel para ese commit (§26). Quedan **0 desarrollos pendientes de esas tres entregas seleccionadas**. Este cierre no cuenta como piloto real ni como finalización de las 40 oportunidades; los pendientes operativos, decisiones y diferidos permanecen explícitos.
 
 **Navegación de los reportes:** CI detectó clics válidos y respuestas RSC 200 completas que dejaban caja e índice sin aplicar la navegación, con la transición aún pendiente y sin errores del navegador. La firma coincide con [React #37830](https://github.com/react/react/issues/37830) y el antecedente [Next #86151](https://github.com/vercel/next.js/issues/86151); el resultado observado se conserva en el PR. F4 usa formulario GET y enlaces nativos; H4 mantiene ese mismo contrato de filtros, paginación y fuentes; el acceso a OC desde el nuevo detalle de abastecimiento usa también GET. La URL conserva los filtros ajenos a la comparación y Limpiar descarta sus borradores. Esto recarga la página completa, sin cambiar datos, controles de permisos, dependencias ni tiempos de las pruebas. El diagnóstico acotado de navegador queda mantenido en CI.
 La recarga reinicia también la conversación temporal del asistente, como cualquier recarga completa; Guía y Help lo explicitan. No se amplía el cambio a la navegación compartida de la aplicación.
 
 **Actualización de conciliación:** las acciones ya invalidan la sesión en el servidor y devuelven la vista actualizada. Se elimina el segundo `router.refresh()` del cliente para no encadenar otra transición sobre la misma operación. Se conservan filtros, bloqueo de operaciones, confirmaciones y servicios; el recorrido existente de emparejar/desconciliar mantiene sus aserciones y tiempos, con diagnóstico de red agregado para este alcance.
+
+## 26. Estado vigente y continuidad — 28/11/2026
+
+### Cierre comprobado de F4/G1/H4
+
+- **Integración:** [PR #41](https://github.com/simonbravin/bloqer-v2/pull/41), merge `970cb79a770423ba2f2f4512e0145fcc0c0f6906`. Su árbol `8d41502f365affd68c248e29118ab4a83dda6856` coincide con el árbol validado del head `94358f36477af07c37ab34cf977e16573a88e2f9`.
+- **Validación:** [CI #583 del PR](https://github.com/simonbravin/bloqer-v2/actions/runs/46044572648) aprobada: SQL descartable, restauración, lint, tipos, unitarias, índice AI, compilación y 92 recorridos de navegador (15 públicos y 77 autenticados). Permaneció un caso autenticado omitido por su condición previa de viewport; el job de entorno E2E externo se omitió por falta de secretos, mientras la suite autenticada con Postgres descartable sí se ejecutó. La [corrida automática de `main`](https://github.com/simonbravin/bloqer-v2/actions/runs/46046383777) también terminó con `quality` aprobado, comprobado el 28/11.
+- **Publicación:** Vercel informó despliegue exitoso para el merge `970cb79` ([despliegue](https://vercel.com/simons-projects-6be5b5cc/bloqer-v2-web/FjHqzVuTLrLWuVykngB5tJbdXM1n)). Esta evidencia del commit y los ensayos aislados no sustituyen una inspección autenticada del portal ni los pilotos con proveedores reales.
+
+F4/G1/H4 cerraron el último lote de implementación elegido. Las 40 oportunidades siguen siendo una matriz de selección: las no elegidas, las decisiones abiertas y los pilotos no se convierten en completados por integrar ese lote.
+
+### Cinco pilotos y comprobación de avisos pendientes
+
+Los recorridos y casos negativos se mantienen en [DEPLOYMENT_SMOKE_TEST](./08-architecture/DEPLOYMENT_SMOKE_TEST.md); esta tabla fija el resultado que falta registrar, sin dar por ejecutado otro ensayo.
+
+| ID | Frente operativo | Evidencia necesaria para cerrar |
+|---|---|---|
+| A2 | Factura asistida | Lectura con el proveedor, revisión, un borrador AP y original efectivamente guardado/descargable; medir correcciones, tiempo y consumo, con casos que vuelvan a carga manual |
+| B1 | Compartir OC | PDF y mensaje comprobados en dispositivo real; compartir a un destino de prueba acordado y constatar recepción por separado de la descarga |
+| D1 | Audio a solicitud | Micrófono/archivo y transcripción reales, faltantes/cancelación, revisión y exactamente un DRAFT conservado; alternativa manual disponible |
+| E1 | Cotización desde archivo | Lectura real, correspondencias e importes revisados, oferta RECEIVED y original adjunto por el flujo vigente, sin adjudicación |
+| E2 | Enlace de proveedor | Activación acotada, respuesta pública, recarga/reintento, revisión e incorporación única; revocación, vencimiento y aislamiento comprobados |
+| C2/C4 | Avisos | Configuración y recepción efectiva verificadas; registrar aceptación, fallo o incertidumbre sin equiparar `SENT` con entrega, manteniendo aparte la recuperación durable pendiente |
+
+Antes de cada piloto, registrar entorno y versión, cuenta/tenant/empresa/obra, responsable, casos y mediciones. Las capacidades opcionales están apagadas por defecto en código; su valor efectivo en el entorno debe comprobarse. La configuración y autorización de un piloto no se deducen del despliegue. No usar datos de clientes, activar globalmente ni enviar a terceros para completar una casilla sin el alcance operativo correspondiente.
+
+### Infraestructura, decisiones y backlog separados
+
+| Pendiente | Tratamiento vigente |
+|---|---|
+| P-EMAIL-06 / P-EMAIL-04 | Resolver la política de aceptación incierta y recuperación del digest; una outbox necesita su contrato durable y ADR. D-147 resolvió la selección de horarios compatibles, no estos puntos |
+| P-AI-QUOTA-01 | Contador compartido entre instancias y, si se solicita, presupuesto de consumo. El límite actual en memoria no acredita ninguna de esas garantías |
+| Q-093 / Q-094 | Definir referencia fiscal/deduplicación y recuperación durable del alta AP incierta; reintentar un adjunto sobre un ID conocido no resuelve ambos contratos |
+| J4 | Backup independiente real, destino/custodia, retención y restauración medida; el ensayo sintético de CI ya existe y no sustituye esa copia |
+| B2/B3/B4 e I1–I4 | Canal oficial de WhatsApp y ampliaciones de comunicaciones/integraciones pendientes o diferidas; cada una conserva su alcance y condiciones |
+| Resto no seleccionado de §4 | Bandeja documental por lote, remitos, escáner/dedupe entre canales, parte diario por audio, tools WRITE, offline, búsqueda privada, inspecciones, RFI/cambios formales, portales, garantías y limpieza integral de datos maestros requieren selección/diseño propios |
+
+### Lote UX/UI, reutilización y coherencia ERD — correcciones implementadas
+
+El Owner pidió revisar y corregir experiencia, reutilización de componentes y coherencia entre ERD, schema y funcionalidades. Base de revisión: `main 970cb79`. Se preservan los 303 cambios previos del checkout y se trabaja en una copia aislada contrastada con los 2.918 blobs de esa base. El alcance inicial revisa las funciones competitivas y sus componentes/relaciones inmediatas; no es una certificación global de la base de datos ni una autorización para fusionar registros, alterar reglas financieras o agregar persistencia.
+
+Se corrigieron los estilos compartidos de abastecimiento, las etiquetas e instrucciones accesibles de importación bancaria, y el estado vacío y enlaces del índice de entrega. Se alinearon Documentos, estados, eventos y ERD con D-146, conservando las entidades existentes. Guía, ayuda e índice AI actualizados. Tipos, lint, 31 pruebas de ayuda y el índice de 656 fragmentos aprobaron localmente. El [informe del lote](./08-architecture/platform-audit/2026-11-28-competitive-ux-erd.md) registra evidencia y límites; CI, integración y publicación se registran en la entrega de la rama `codex/competitive-quality-20261128`.
+
+La inspección de F4/G1/H4/E1/E2 no encontró persistencia paralela adicional en esos flujos. **Los datos históricos de producción no se pudieron comprobar:** Neon no expuso el proyecto y la conexión PostgreSQL devolvió `P1001` antes de ejecutar consultas. Quedan pendientes el contraste de restricciones/índices efectivos y los agregados de posibles duplicados cuando se restablezca el acceso.
+
+El próximo cierre debe informar: **qué se corrigió**, **qué se comprobó y dónde**, **qué sigue pendiente** y **con qué continúa el plan**. Mantener separados el cierre de F4/G1/H4, este lote de calidad, los cinco pilotos/avisos y el backlog no seleccionado.

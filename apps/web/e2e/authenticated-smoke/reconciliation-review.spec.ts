@@ -10,6 +10,8 @@ test("reconciliation reviews ambiguous matches, pages and searches without chang
   await page.getByRole("button", { name: "Iniciar sesión", exact: true }).click();
   await expect(page).toHaveURL(/\/dashboard(?:\?|$)/, { timeout: 30_000 });
   await page.goto(`/tesoreria/conciliacion/${sessionId}`);
+  await expect(page.getByLabel("Importar CSV de extracto", { exact: true })).toHaveAccessibleDescription(/Columnas: fecha, descripcion, monto, direccion/);
+  await expect(page.getByLabel("Importar OFX / QFX", { exact: true })).toHaveAccessibleDescription(/OFX 1\.x \(SGML\)/);
   const lines = page.getByRole("region", { name: "Líneas del extracto", exact: true });
   const movements = page.getByRole("region", { name: "Revisar coincidencias", exact: true });
   await expect(lines.getByRole("button", { name: "Pendientes (12)", exact: true })).toHaveAttribute("aria-pressed", "true");

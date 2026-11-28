@@ -9,6 +9,8 @@
 
 **D-127 — identificación de recepciones:** `PurchaseReceipt.number` es entero nullable con índice único `(tenantId, companyId, number)`. El service layer asigna correlativo por empresa bajo bloqueo de Company dentro de la transacción; no se reutiliza al anular. Los registros anteriores mantienen NULL/UUID, sin backfill. Migración aditiva `20261104183000_purchase_receipt_company_number`; aplicar antes del cliente nuevo. No cambia el modelo de aislamiento ni introduce una entidad.
 
+**D-146 — revisiones de documentos:** el versionado reutiliza `DocumentAttachment`, con `tenantId` obligatorio y `replacesAttachmentId` nullable. Cada revisión conserva su fila y objeto; no existe una tabla `DocumentVersion` paralela. La FK compuesta `(tenantId, replacesAttachmentId) → (tenantId, id)` impide referencias a otro tenant; CHECK contra autorreferencia e índice único parcial limitan a una sucesora confirmada (`ACTIVE`/`ARCHIVED`), sin impedir intentos `UPLOADING`. Los servicios validan empresa, obra y entidad y archivan la predecesora al confirmar la sucesora en la misma transacción. Restaurar un archivado no altera esa relación. Migración `20261121000000_document_revisions`, sin backfill; detalle en [Document storage data model](./DOCUMENT_STORAGE_DATA_MODEL.md).
+
 **D-118 — renglones de cotización:** `procurement_quote_lines.offerKind` es nullable, enum `QuoteLineOfferKind` (`QUOTED`, `NOT_QUOTED`, `BONIFIED`), sin default/backfill. Conserva PK/FK y la unicidad cotización/ítem; no agrega una entidad operativa. Históricos quedan null. Aplicar la migración aditiva antes del cliente nuevo; un rollback de código conserva columna/enum. Revisar ceros pendientes en el servicio, sin revalidar adjudicaciones existentes.
 
 Representar el dominio como **modelo relacional multitenant** con **UUIDs**, **decimales para dinero**, **polimorfismos** como `(entity_type, entity_id)`, y **ledger** (`account_movement`) como núcleo de tesorería. El ERD técnico **respeta** modular monolith, service layer y aislamiento por `tenant_id` ([`ARCHITECTURE_OVERVIEW.md`](./ARCHITECTURE_OVERVIEW.md), [`MULTITENANCY_ARCHITECTURE.md`](./MULTITENANCY_ARCHITECTURE.md)).
@@ -82,7 +84,8 @@ erDiagram
   BANK_RECONCILIATION ||--o{ BANK_RECONCILIATION_MATCH : "session"
   BANK_RECONCILIATION_MATCH }o--|| ACCOUNT_MOVEMENT : "reconciles"
 
-  DOCUMENT_ATTACHMENT }o--o| TENANT : "scoped"
+  DOCUMENT_ATTACHMENT }o--|| TENANT : "tenant obligatorio"
+  DOCUMENT_ATTACHMENT |o--o{ DOCUMENT_ATTACHMENT : "predecesora e intentos D-146"
   AUDIT_LOG }o--|| TENANT : "scoped"
   NOTIFICATION }o--|| USER : "recipient"
 
@@ -187,6 +190,7 @@ erDiagram
 | `stock_transfer` | 2× `stock_movement` con `transfer_id` ([R-INT-013](../01-domain/ENTITY_RELATIONSHIPS.md)) |
 | `budget` `CLOSED` | Sin mutación de WBS/cost items; solo whitelist metadata ([D-030](../00-product/DECISION_LOG.md)) |
 | `period` cerrado | Bloqueo de mutación de movimientos en rango ([R-INT-009](../01-domain/ENTITY_RELATIONSHIPS.md)) |
+| `document_attachment` → predecesora | 0..1 predecesora del mismo tenant; una sola sucesora confirmada y varios intentos pendientes posibles. Empresa, obra y entidad coherentes; las revisiones confirmadas se conservan mediante archivo ([D-146]) |
 
 ## Entidades a revisar antes del Prisma final
 
@@ -219,5 +223,9 @@ La revisión del 11/11/2026 detectó que el diagrama histórico todavía atribu�
 
 Tabla `procurement_quote_invitations`: PK UUID; FKs obligatorias `tenantId`, `companyId`, `projectId`, `purchaseRequestId`, `supplierContactId`. `tokenHash` SHA-256 único VARCHAR(64); `expiresAt`, `revokedAt/revokedBy`; `requestSnapshot` JSONB y `requestFingerprint` VARCHAR(64); `responsePayload` JSONB, `responseHash` VARCHAR(64), `respondedAt`; `importedQuoteId` FK única nullable con SET NULL, `importedAt/importedBy`; `createdBy/updatedBy`, timestamps. Referencias de actor escalares conservan trazabilidad histórica.
 
-Índices de listado `(tenantId,purchaseRequestId)` y `(tenantId,companyId,projectId)`. Índice único parcial pendiente `(tenantId,purchaseRequestId,supplierContactId)` con `revokedAt IS NULL AND respondedAt IS NULL`. CHECK de completitud de respuesta y de incorporación con respuesta/revisor. Las FKs simples no sustituyen las comprobaciones cruzadas del servicio. Bloqueos Project → PurchaseRequest → Invitation; incorporación y creación de cotización en una transacción. Migración aditiva `20261123180000_supplier_quote_invitations`, sin backfill.
+Índices de listado `(tenantId,purchaseRequestId)` y `(tenantId,companyId,projectId)`. La migración define el índice único parcial `quote_invitation_one_pending` **para invitaciones pendientes**, sobre `(tenantId,purchaseRequestId,supplierContactId)` con `revokedAt IS NULL AND respondedAt IS NULL`. CHECK de completitud de respuesta y de incorporación con respuesta/revisor. Las FKs simples no sustituyen las comprobaciones cruzadas del servicio. Bloqueos Project → PurchaseRequest → Invitation; incorporación y creación de cotización en una transacción. Migración aditiva `20261123180000_supplier_quote_invitations`, sin backfill. La definición en el repositorio no acredita por sí sola su aplicación a una base desplegada.
+
+## Hallazgo — relación documental y D-146 (28/11/2026)
+
+El diagrama anterior marcaba como opcional el tenant de `DocumentAttachment`, en contradicción con su FK obligatoria y las reglas de aislamiento. Se corrige esa cardinalidad y se hace explícita la relación de revisiones existente. La propuesta histórica de `DocumentVersion`, sustituida por D-146, no requiere ni autoriza una tabla adicional; se conserva como antecedente en `STATE_MACHINES.md` §26.3. Esta alineación documental no modifica schema, migraciones ni datos.
 

@@ -25,23 +25,23 @@ Pérdida de respaldo contractual y fiscal disperso en carpetas locales; bibliote
 - Límite tamaño tenant ([`MASTER_DATA.md`](../01-domain/MASTER_DATA.md) `documents_max_size_mb`).
 
 ## 5. Datos que produce (outputs)
-- **Document** con versionado simple opcional ([Q-008]).
+- Filas **DocumentAttachment**: cada revisión conserva metadata y original propios y enlaza su predecesora mediante `replacesAttachmentId` ([D-146], Q-008 resuelta).
 - Filas `DocumentFolder` (SYSTEM / USER) por proyecto.
 - URLs firmadas para descarga segura.
 
 ## 6. Entidades principales
-- **DocumentAttachment**, **DocumentFolder** ([D-113]). **DocumentVersion** (si versión simple, [Q-008]).
+- **DocumentAttachment**, **DocumentFolder** ([D-113]). El versionado simple reutiliza `DocumentAttachment`; no crea una entidad o tabla `DocumentVersion` paralela ([D-146]).
 
 ## 7. Estados y transiciones
-**`Document`:** `ACTIVE` ↔ `ARCHIVED`, `DELETED` (soft-delete). **`DocumentVersion`:** `DRAFT` → `ACTIVE` → `SUPERSEDED` / `ARCHIVED`. Ver [`STATE_MACHINES.md`](../01-domain/STATE_MACHINES.md) §26. Carpetas SYSTEM no tienen lifecycle; USER se crean/renombran/borran (vacías).
+**`DocumentAttachment.status` (`DocumentStatus`):** `UPLOADING` → `ACTIVE` al confirmar una carga presignada; la carga directa confirmada y la API explícita de metadata crean `ACTIVE`. Un intento incompleto puede pasar a `DELETED`. Los archivos confirmados admiten `ACTIVE` ↔ `ARCHIVED`; la baja lógica a `DELETED` conserva los límites D-111/D-146. Confirmar una nueva revisión archiva su predecesora en la misma transacción, sin estado `SUPERSEDED` ni lifecycle separado. Restaurar un archivado no modifica la cadena ni impone una única fila `ACTIVE` en ella. Ver [`STATE_MACHINES.md`](../01-domain/STATE_MACHINES.md) §26. Carpetas SYSTEM no tienen lifecycle; USER se crean/renombran/borran (vacías).
 
 ## 8. Acciones disponibles
 - Subir, renombrar, archivar.
 - Crear / renombrar / borrar carpetas USER bajo Planos o General; mover documentos de biblioteca entre destinos permitidos ([D-113]).
-- Reemplazar creando nueva versión ([Q-008]).
+- Subir una nueva revisión conservando el original anterior ([D-146], Q-008 resuelta).
 - **Ver** (icono de ojo; PDF e imágenes): abre en **pestaña nueva** con URL firmada `Content-Disposition: inline` (no reemplaza la sesión de Bloqer).
 - **Descargar** (icono de descarga): URL firmada con `Content-Disposition: attachment` (desktop y celular). HEIC/HEIF no tiene preview garantizado en todos los browsers; siempre se puede descargar.
-- **Eliminar** (soft-delete, [D-111](../00-product/DECISION_LOG.md#d-111--eliminar-solo-documentos-de-biblioteca-no-adjuntos-operativos)): solo documentos de la **biblioteca de la obra** (`linkedEntityType = PROJECT`), p. ej. planos reemplazados. No se eliminan adjuntos de factura, libro de obra, cotización, OC, certificación, presupuesto ni subcontrato — ahí solo se archiva.
+- **Eliminar** archivos confirmados (soft-delete, [D-111](../00-product/DECISION_LOG.md#d-111--eliminar-solo-documentos-de-biblioteca-no-adjuntos-operativos)): solo documentos de la **biblioteca de la obra** (`linkedEntityType = PROJECT` o enlace nulo heredado) que no formen parte de una cadena de revisiones confirmadas ([D-146]). Los originales de una cadena se conservan mediante archivo. No se eliminan adjuntos confirmados de factura, libro de obra, cotización, OC, certificación, presupuesto ni subcontrato — ahí solo se archiva.
 
 ## 9. Pantallas y vistas necesarias
 - **Índice de entrega** (`/proyectos/[id]/documentos/indice-entrega`), desde Documentos: consulta de archivos activos/archivados autorizados, con búsqueda por nombre/descripción, categoría y estado. Muestra 25 por página, responsable, fecha/hora de registro, original registrado y vínculos a revisión anterior/siguiente. No numera revisiones ni equipara el estado activo con vigencia contractual. Los vínculos revalidan tenant, empresa efectiva, obra y entidad; solo se exponen extremos autorizados y coherentes. `R2` confirmado indica original registrado, no una comprobación física actual; esta se hace desde Historial → Verificar archivo guardado. No incluye `UPLOADING` ni `DELETED`. CSV, Excel y PDF exportan todas las filas de los filtros, sin truncado; máximo 10.000, con error explícito que pide acotar filtros. Incluyen trazabilidad, contexto de obra/empresa y fecha UTC; CSV/Excel conservan rutas autenticadas, sin URLs firmadas ni claves de almacenamiento. El índice no contiene los originales, no es un backup y no acredita completitud contractual, garantías, aprobación ni cierre de obra. Consulta sin cambios de metadata o carpetas.
@@ -58,7 +58,7 @@ Pérdida de respaldo contractual y fiscal disperso en carpetas locales; bibliote
 ## 10. Reglas de negocio
 - Comprobantes legales emitidos deben conservar PDF original ([trazabilidad]).
 - Borrado físico prohibido si entidad padre operativa existe — solo archivar el adjunto ([D-111]).
-- Baja lógica (`DELETED`) permitida en la biblioteca de obra (documentos no ligados a un comprobante u operación), p. ej. para dejar solo el plano vigente.
+- Baja lógica (`DELETED`) permitida en archivos confirmados de biblioteca sin cadena de revisiones (documentos no ligados a un comprobante u operación). Una revisión confirmada y sus predecesoras se conservan mediante archivo ([D-146]).
 - Auto-filing y destinos de biblioteca según [D-113]; aislamiento `tenantId` + `projectId` en carpetas y asserts de `folderId`.
 
 ## 11. Validaciones
@@ -83,7 +83,7 @@ _No aplica._
 La biblioteca, el enlace directo y la descarga comprueban tenant, empresa, acceso a la obra y permiso de lectura del módulo padre. Archivar o adjuntar también requiere el permiso de la operación de origen. Mutar carpetas exige editar documentos del proyecto.
 
 ## 17. Eventos disparados / consumidos
-- `document.archived`, `document.reactivated`, `document.deleted`; `document_version.*` según [`EVENTS_AND_AUTOMATIONS.md`](../01-domain/EVENTS_AND_AUTOMATIONS.md) §2.14c.
+- `document.created` (metadata), `document.uploaded` (carga directa), `document.upload_initiated` / `document.upload_confirmed` (carga presignada), `document.archived`, `document.reactivated` y `document.deleted`, según [`EVENTS_AND_AUTOMATIONS.md`](../01-domain/EVENTS_AND_AUTOMATIONS.md) §2.14c. Las revisiones reutilizan esos eventos; no se emiten `document_version.*`.
 - `document_folder.created` / `renamed` / `deleted` / `moved` (auditoría).
 
 ## 18. Fase de implementación
@@ -91,3 +91,7 @@ La biblioteca, el enlace directo y la descarga comprueban tenant, empresa, acces
 
 ## 19. Preguntas abiertas
 - Q-008 resuelta: versionado simple según D-146; despliegue/migración acreditados en el PR correspondiente. Tipos archivo: Q-020.
+
+## Hallazgo — alineación con D-146 (28/11/2026)
+
+Las referencias anteriores a una entidad `DocumentVersion` y a `SUPERSEDED` pertenecían al diseño conceptual previo a D-146. Se alinean entidades, estados y eventos con `DocumentAttachment` y la implementación vigente, sin crear otra tabla ni cambiar reglas. El diseño sustituido se conserva como histórico en `STATE_MACHINES.md` §26.3; la relación física y sus restricciones están en [Document storage data model](../08-architecture/DOCUMENT_STORAGE_DATA_MODEL.md).

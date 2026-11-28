@@ -89,7 +89,7 @@ export function ScheduleFieldTaskCard({
           EDT {primary.wbsCode} · {primary.wbsName}
         </p>
       ) : null}
-      <ScheduleProcurementChips item={{ procurement: item.procurement ?? null }} className="mt-2 flex flex-wrap gap-2 [&_span]:text-xs" />
+      <ScheduleProcurementChips item={{ procurement: item.procurement ?? null }} className="mt-2 flex flex-wrap gap-2" />
     </button>
   );
 }

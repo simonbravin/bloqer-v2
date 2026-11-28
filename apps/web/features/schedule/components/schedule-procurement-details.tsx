@@ -14,7 +14,7 @@ export function ScheduleProcurementDetails({ projectId, procurement }: {
   return (
     <section aria-label="Abastecimiento de la tarea" className="min-w-0 space-y-3 rounded-lg border p-3">
       <h3 className="font-medium">Abastecimiento</h3>
-      <ScheduleProcurementChips item={{ procurement }} className="flex flex-wrap items-center gap-2 [&_span]:text-xs" />
+      <ScheduleProcurementChips item={{ procurement }} className="flex flex-wrap items-center gap-2" />
       <p className="text-xs text-muted-foreground">OC abiertas vinculadas a la EDT. La última recepción puede ser parcial; no acredita abastecimiento completo.</p>
       {procurement.incompleteSources ? <p className="text-sm text-amber-800 dark:text-amber-300">Hay vínculos inconsistentes. Revisá los documentos antes de interpretar cantidades o fechas; la información es parcial.</p> : null}
       {procurement.pendingLines == null ? <p className="text-sm text-muted-foreground">Las cantidades y las OC requieren permiso para consultar órdenes de compra.</p> : procurement.pendingLines.length > 0 ? (
