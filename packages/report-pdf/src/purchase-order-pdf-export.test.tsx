@@ -101,3 +101,10 @@ test("a denied order never triggers branding reads or PDF rendering", async () =
   await assert.rejects(loaded.export(), /Acceso denegado/);
   assert.deepEqual(loaded.calls, ["read"]);
 });
+
+test("the same commercial snapshot and timestamp yield identical stored PDF bytes", async () => {
+  const document = fixture(2);
+  const first = await renderReportPdfToBuffer(<PurchaseOrderDocumentPdf document={document} branding={branding} />);
+  const second = await renderReportPdfToBuffer(<PurchaseOrderDocumentPdf document={document} branding={branding} />);
+  assert.deepEqual(first, second, "B2 retries must reuse the exact immutable PDF through Documentos idempotency");
+});

@@ -332,3 +332,5 @@ export { configureWhatsAppConnection, disableWhatsAppConnection, recordWhatsAppC
 export { recoverWhatsAppAttempts } from "./communications/whatsapp-delivery.service";
 export { reconcileWhatsAppEvents } from "./communications/whatsapp-status.service";
 export { handleWhatsAppWebhook } from "./communications/whatsapp-webhook-http";
+export { getPurchaseOrderWhatsApp, inspectPurchaseOrderWhatsAppTemplate, preparePurchaseOrderWhatsApp, getPurchaseOrderWhatsAppReview, sendPurchaseOrderWhatsApp } from "./communications/purchase-order-whatsapp.service";
+export type { PreparePurchaseOrderWhatsAppInput, PurchaseOrderWhatsAppRenderer } from "./communications/purchase-order-whatsapp.service";

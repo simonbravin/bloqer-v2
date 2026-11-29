@@ -40,7 +40,7 @@ export function PurchaseOrderDocumentPdf({ document, branding }: {
   // Supplier copies omit the internal generating user's identity, including fallback emails.
   const publicBranding = { ...branding, generatedByLabel: null };
   return (
-    <Document title={`Orden de compra ${document.code}`} author={document.company.name}>
+    <Document title={`Orden de compra ${document.code}`} author={document.company.name} creationDate={new Date(branding.generatedAtIso)} modificationDate={new Date(branding.generatedAtIso)}>
       <Page size="A4" style={styles.page}>
         <View fixed style={styles.header}>
           <View style={styles.headerTop}>

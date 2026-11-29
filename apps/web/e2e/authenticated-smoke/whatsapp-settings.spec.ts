@@ -36,3 +36,26 @@ test("Meta endpoint is public only at the exact path and rejects unverified call
   expect(callback.status()).toBe(503); // CI has no Meta configuration; the channel stays off.
   expect(callback.headers()["cache-control"]).toBe("no-store");
 });
+
+test("OC WhatsApp entry and history are usable with the channel off on every viewport", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByLabel("Email", { exact: true }).fill(process.env.E2E_USER_EMAIL!);
+  await page.getByLabel("Contraseña", { exact: true }).fill(process.env.E2E_USER_PASSWORD!);
+  await page.getByRole("button", { name: "Iniciar sesión", exact: true }).click();
+  await expect(page).toHaveURL(/\/dashboard(?:\?|$)/, { timeout: 30_000 });
+  const order = "/proyectos/a0000010-0000-4000-8000-000000000010/ordenes-compra/a0000020-0000-4000-8000-000000000020";
+  await page.goto(order);
+  await page.getByRole("link", { name: "WhatsApp y seguimiento", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`${order}/whatsapp$`));
+  await expect(page.getByRole("heading", { name: /· WhatsApp/ })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "El canal oficial está deshabilitado" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Historial de esta OC" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Confirmar envío por WhatsApp" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Actualizar historial", exact: true }).click();
+  await expect(page.getByText("Todavía no hay entregas por WhatsApp.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Actualizar historial", exact: true })).toBeEnabled();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.getByRole("link", { name: "Volver a la OC" }).click();
+  await expect(page).toHaveURL(new RegExp(`${order}$`));
+});

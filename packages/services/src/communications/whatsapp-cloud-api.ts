@@ -1,6 +1,6 @@
 /**
  * Internal transport only (ADR-022). The caller must authorize, persist an attempt
- * and resolve consent/template/credentials before calling. No runtime callers yet.
+ * and resolve consent/template/credentials before calling. B2 supplies that boundary.
  * Never retries: an absent acknowledgment may still mean Meta accepted a message.
  */
 export type WhatsAppTemplateInput = {
