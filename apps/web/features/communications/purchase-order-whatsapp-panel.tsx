@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef, useState } from "react";
-import Link from "next/link";
 import type { getPurchaseOrderWhatsApp, getPurchaseOrderWhatsAppReview, inspectPurchaseOrderWhatsAppTemplate } from "@bloqer/services";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -51,9 +50,9 @@ export function PurchaseOrderWhatsAppPanel({ projectId, purchaseOrderId, initial
   }
   const latest = review?.attempts[0];
   const canSend = review && !review.cancelled && review.body !== null && latest && ["PREPARED", "REJECTED"].includes(latest.status) && !latest.busy && !state.unavailable;
-  return <div className="mt-6 space-y-6">
+  return <div className="mt-6 space-y-6" data-testid="order-whatsapp-panel" aria-busy={busy}>
     <p className="text-sm text-muted-foreground">El envío y la lectura no confirman la OC, la recepción de mercadería ni el pago.</p>
-    {state.unavailable && <div role="status" className="rounded-lg border bg-muted/30 p-4 text-sm"><p>{state.unavailable}</p><Link className="mt-2 inline-block underline" href={`/configuracion/whatsapp?empresa=${state.companyId}`}>Configuración de WhatsApp</Link></div>}
+    {state.unavailable && <div role="status" className="rounded-lg border bg-muted/30 p-4 text-sm"><p>{state.unavailable}</p><a className="mt-2 inline-block underline" href={`/configuracion/whatsapp?empresa=${state.companyId}`}>Configuración de WhatsApp</a></div>}
     {error && <p role="alert" className="rounded-lg border border-destructive p-3 text-sm text-destructive">{error}</p>}
     {busy && <p role="status" className="text-sm">Procesando…</p>}
     {review ? <section aria-label="Revisión de la entrega" className="space-y-4 rounded-lg border p-4">

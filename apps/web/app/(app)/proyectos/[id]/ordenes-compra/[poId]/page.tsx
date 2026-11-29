@@ -278,7 +278,7 @@ export default async function OrdenCompraDetailPage({ params, searchParams }: Pa
         </div>
           <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:justify-end">
             <PurchaseOrderDocumentActions projectId={id} purchaseOrderId={poId} code={order.code} />
-            {canEditPo && <Button asChild variant="outline" className={actionBtn}><Link href={`${poPath}/whatsapp`}>WhatsApp y seguimiento</Link></Button>}
+            {canEditPo && <Button asChild variant="outline" className={actionBtn}><a href={`${poPath}/whatsapp`}>WhatsApp y seguimiento</a></Button>}
             {isDraft && canEditPo && (
               <>
                 <Button asChild variant="outline" className={actionBtn}>

@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getPurchaseOrderWhatsApp, getPurchaseOrderWhatsAppReview, ServiceError } from "@bloqer/services";
 import { buildTenantServiceContext } from "@/lib/tenant-service-context";
@@ -19,7 +18,7 @@ export default async function PurchaseOrderWhatsAppPage({ params, searchParams }
     const review = query.delivery ? await getPurchaseOrderWhatsAppReview(poId, id, query.delivery, ctx) : null;
     return <PageShell>
       <PageListHeader title={`${initial.code} · WhatsApp`} subtitle="Revisá el destinatario, el mensaje y el PDF antes de confirmar cada envío."
-        actions={<Button asChild variant="outline"><Link href={`/proyectos/${id}/ordenes-compra/${poId}`}>Volver a la OC</Link></Button>} />
+        actions={<Button asChild variant="outline"><a href={`/proyectos/${id}/ordenes-compra/${poId}`}>Volver a la OC</a></Button>} />
       <PurchaseOrderWhatsAppPanel projectId={id} purchaseOrderId={poId} initial={initial} initialReview={review} />
     </PageShell>;
   } catch (error) {

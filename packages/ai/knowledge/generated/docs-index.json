@@ -1,12 +1,12 @@
 {
   "version": "2",
-  "generatedAt": "2026-11-29T16:15:06.957Z",
-  "sourceHash": "90b2220a12ec439696f74808cc03eb8f4dd2523562ab50212b3c7ebfe87c48dd",
+  "generatedAt": "2026-11-29T18:29:36.002Z",
+  "sourceHash": "f5675b52480f1c4d94e7f1b39728750276408e54149f7402abd3156ebb6c0b00",
   "sources": [
     {
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
-      "sha256": "cecda3df0389d5a62b638b1c3ed4ffd1b25d085de68d0abc62a70ab5b1bd5b2e",
-      "bytes": 251172
+      "sha256": "299471d82ea0684cde6d958cf9d140037a88b6fd4102e5fcd09a2d0eb3696b7c",
+      "bytes": 251330
     },
     {
       "path": "docs/bloqer2.0/00-product/GLOSSARY.md",
@@ -679,7 +679,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "4. Tesorería (nivel empresa)",
-      "text": "dos**. El movimiento pasa a **Conciliado**. Cambiar línea, búsqueda o página descarta la selección correspondiente. Los filtros no cambian saldos ni condiciones de cierre y ninguna coincidencia se confirma automáticamente."
+      "text": "dos**. El movimiento pasa a **Conciliado**. Al emparejar o usar **Desconciliar**, las líneas, el conteo de pendientes y los candidatos se actualizan con el resultado guardado, conservando los filtros. Cambiar línea, búsqueda o página descarta la selección correspondiente. Los filtros no cambian saldos ni condiciones de cierre y ninguna coincidencia se confirma automáticamente."
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#74",

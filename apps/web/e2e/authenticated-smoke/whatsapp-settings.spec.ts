@@ -24,8 +24,7 @@ test("WhatsApp administration is usable without a number and never pretends send
   const recoveryResponse = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === "/configuracion/whatsapp");
   await page.getByRole("button", { name: "Revisar estados pendientes", exact: true }).click();
   const recovered = await recoveryResponse;
-  expect(recovered.ok()).toBe(true);
-  expect(await recovered.finished()).toBeNull();
+  expect([200, 303]).toContain(recovered.status());
   await expect(page).toHaveURL(/notice=/, { timeout: 30_000 });
   await expect(page.getByRole("status").filter({ hasText: "No se reenviaron mensajes" })).toBeVisible({ timeout: 30_000 });
   await expect(company).toHaveValue(options[0]!);
@@ -60,7 +59,9 @@ test("OC WhatsApp entry and history are usable with the channel off on every vie
   await page.getByRole("button", { name: "Actualizar historial", exact: true }).click();
   const refreshed = await historyResponse;
   expect(refreshed.ok()).toBe(true);
-  expect(await refreshed.finished()).toBeNull();
+  // RSC readers may cancel the HTTP stream after consuming the result. Assert
+  // the completed UI state instead of waiting for transport EOF.
+  await expect(page.getByTestId("order-whatsapp-panel")).toHaveAttribute("aria-busy", "false");
   await expect(page.getByText("Todavía no hay entregas por WhatsApp.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Actualizar historial", exact: true })).toBeEnabled();
   await expect(page.locator("main").getByRole("alert")).toHaveCount(0);

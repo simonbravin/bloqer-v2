@@ -817,3 +817,5 @@ La evidencia final de CI, merge y deploy se registra en el PR de esta entrega; n
 | Cierre operativo | Calidad de datos, pilotos por rol, capacitación, límites/errores visibles y prueba de recuperación; backup externo sigue postergado y MCP sigue como expansión posterior |
 
 No presentar B2 publicado como WhatsApp completo ni como cierre de todo el programa. Conservar separadas implementación, despliegue y activación/piloto.
+
+**Correcciones de estabilidad durante B2 (checks en el PR):** navegación completa de documento al entrar/salir de WhatsApp y después de acciones administrativas, conservando empresa y resultado; no se depende de que una transición RSC posterior a la mutación se aplique. Las pruebas esperan el resultado visible, no EOF del stream RSC (su lector puede cancelarlo después de consumirlo). El CI también reprodujo una vista demorada al desconciliar: match/unmatch ahora devuelven sesión y candidatos autorizados, aplicados directamente y protegidos contra una respuesta anterior por updatedAt. Sin cambios de importes, reglas ni permisos financieros.
