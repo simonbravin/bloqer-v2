@@ -170,7 +170,7 @@ Plan de trabajo: [INDARI_CASA_HOGAR_IMPROVEMENT_PLAN.md](./INDARI_CASA_HOGAR_IMP
 
 ## P-COMMS-01 — Entrega durable y canal oficial de WhatsApp
 
-- **Estado:** diseño pendiente, incorporado al plan integral el 28/11/2026; no implementado ni aprobado como ADR.
+- **Estado:** contrato concreto propuesto el 29/11/2026 en [ADR-022](./ARCHITECTURE_DECISION_RECORDS.md#adr-022--whatsapp-oficial-y-entrega-recuperable-por-empresa) y [WHATSAPP_DELIVERY_CONTRACT](./WHATSAPP_DELIVERY_CONTRACT.md); pendiente de aprobación antes de persistencia/rutas/activación. La preparación aislada del protocolo no cierra B2/B3.
 - **Alcance:** B2/B3/B4 + C4/J1. Reutilizar servicios, permisos y PDF comercial vigentes; no duplicar aprobación, confirmación de OC ni recepción.
 - **Decisión de entrada:** Q-099 (identidad/número y alcance empresarial). Definir proveedor y acceso efectivo; no incorporar dependencias ni credenciales persistidas sin el contrato correspondiente.
 - **Entregable previo a código:** ADR y contrato de persistencia con tenant/empresa, permisos de conexión/envío, protección y rotación de credenciales, relación con la operación, retención, consentimiento y baja, auditoría, política de reintento y recuperación de resultado incierto. Los nombres de entidades, campos, estados y eventos se definirán en sus documentos canónicos; este pendiente no los crea.

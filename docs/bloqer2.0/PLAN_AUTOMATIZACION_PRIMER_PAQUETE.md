@@ -752,3 +752,19 @@ El Owner seleccionó **A2, factura asistida**, y autorizó commit/push a `main`,
 
 **Lo que resta para terminar el plan:** se conserva el orden completo de §28: base de canales/cupos/recuperación → WhatsApp → notificaciones relevantes → documentos por lote/dedupe y pilotos A/E → remitos/recepción y casos financieros → audio/obra/offline → contratos/RFI/cambios/portal → correo de ingreso/API/webhooks → recuperación operativa y adopción. Los pilotos A2/B1/D1/E1/E2 y la recepción efectiva C2/C4 mantienen evidencia independiente. Backup externo conserva su postergación; MCP sigue como expansión posterior. No se informa un porcentaje de terminación: estas oportunidades tienen alcances y dependencias distintos.
 
+<a id="whatsapp-base"></a>
+
+## 30. Base de WhatsApp B2/B3 — 29/11/2026
+
+El Owner autorizó continuar con el próximo paso recomendado después de publicar A2 en `main 137abdf` (Vercel confirmó el despliegue; el piloto remoto A2 sigue separado). Se concreta la preparación de WhatsApp oficial sobre [ADR-022](./08-architecture/ARCHITECTURE_DECISION_RECORDS.md#adr-022--whatsapp-oficial-y-entrega-recuperable-por-empresa) y el [contrato revisable](./08-architecture/WHATSAPP_DELIVERY_CONTRACT.md).
+
+**Preparado:** propuesta de número propio por Company, Cloud API directa, conexión/consentimiento/entrega/intento/evento con scope obligatorio, permisos, secreto cifrado, recepción firmada y recuperación de incertidumbre. Se solicitó aprobación del contrato antes de nuevos campos/estados/permisos, conforme a AGENTS.md; la instrucción general de continuar no se convirtió en aprobación retroactiva de un schema que no se había presentado.
+
+**Implementación independiente:** adaptador interno y pruebas mantenidas en `packages/services/src/communications/`. Arma plantillas y efectúa un único POST cuando un futuro servicio autorizado lo invoque; distingue aceptación con `wamid`, rechazo explícito e incertidumbre. No repite ante timeout, 5xx, redirect o respuesta incompleta. Verifica handshake/firma sobre bytes y normaliza lotes de estados, conservando WABA/número/BSUID, correlación y hash de evento; detecta contenido no soportado. No existe todavía ruta pública, cola, integración de UI, llamada desde negocio ni almacenamiento de credenciales para WhatsApp.
+
+**Validación local:** 26 casos aprobados, tipos estrictos y lint correctos. Incluye alteración de firmas/bytes, límites, lotes multinúmero, BSUID sin teléfono, duplicados/fuera de orden, error sin filtración, una sola llamada y salida antes de enviar ante inputs inválidos. Todo transporte es sintético. Los checks completos y la publicación se vinculan al PR de esta entrega; no se declara un piloto real por estos resultados. La preparación no cambia Help/Guía/knowledge de funciones disponibles (`sin impacto documental/AI`).
+
+**Siguiente paso concreto:** aprobar ADR-022/contrato y trasladar el modelo a documentos canónicos; implementar repositorios/servicios con transacciones y pruebas de dos empresas/dos workers; después endpoint, conexión/historial, B2 y avisos B3. La prueba externa exige cuenta/plantillas y destinatario autorizado. B4, recuperación de email P-EMAIL-06 y cuotas compartidas IA mantienen su alcance propio. Ningún número, token real o envío a terceros se configuró en esta preparación.
+
+**Restante del programa:** siguen las nueve entregas de §28. Esta base técnica avanza las dos primeras, pero no las cierra; documentos/pilotos, relevancia de avisos, recepción/finanzas, audio/obra/offline, contratos/portal, correo/API y recuperación/adopción conservan sus pendientes. MCP permanece posterior.
+
