@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { formatMoneyAmount } from "@/lib/format-money";
 import { formatDate } from "@/lib/format";
 import { Button } from "@/components/ui/button";
@@ -83,7 +83,15 @@ function ReconciliationPager({ page, total, pending, onPage }: { page: number; t
   </div>;
 }
 
-export function BankReconciliationWorkspace({ session, candidates, canEdit }: Props) {
+export function BankReconciliationWorkspace({ session: initialSession, candidates: initialCandidates, canEdit }: Props) {
+  const [view, setView] = useState({ session: initialSession, candidates: initialCandidates });
+  useEffect(() => {
+    // A late RSC response from the previous operation cannot overwrite a newer
+    // committed match/unmatch result. Dates are existing server revision data.
+    setView(current => current.session.id !== initialSession.id || new Date(initialSession.updatedAt).getTime() >= new Date(current.session.updatedAt).getTime()
+      ? { session: initialSession, candidates: initialCandidates } : current);
+  }, [initialSession, initialCandidates]);
+  const { session, candidates } = view;
   const [error, setError] = useState<string | null>(null);
   const { pending: isPending, run: runOperation, isBusy } = useOperationalAction({ onError: setError });
   const [selectedLineId, setSelectedLineId] = useState<string | null>(null);
@@ -136,7 +144,7 @@ export function BankReconciliationWorkspace({ session, candidates, canEdit }: Pr
   }
 
   function run(
-    action: () => Promise<{ ok: true } | { error: string }>,
+    action: () => Promise<{ ok: true; view?: { session: BankReconciliationView; candidates: Candidate[] } } | { error: string }>,
     successToast?: string,
   ) {
     if (isBusy()) return Promise.resolve();
@@ -147,6 +155,9 @@ export function BankReconciliationWorkspace({ session, candidates, canEdit }: Pr
         setError(res.error);
         toast.error(res.error);
       } else {
+        // Apply the authorized server result immediately; RSC revalidation also
+        // updates the surrounding page but must not strand the working rows.
+        if (res.view) setView(res.view);
         setDialog(null);
         setSelectedLineId(null);
         setSelectedMovementId(null);

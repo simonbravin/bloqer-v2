@@ -1,13 +1,11 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { configureWhatsAppConnection, disableWhatsAppConnection, recordWhatsAppConsent, optOutWhatsAppRecipient, recoverWhatsAppAttempts, reconcileWhatsAppEvents, getWhatsAppCompanySelection, ServiceError } from "@bloqer/services";
 import { buildTenantServiceContext } from "@/lib/tenant-service-context";
 
 const path = "/configuracion/whatsapp";
 export async function whatsappAdminAction(form: FormData) {
-  const originalCtx = await buildTenantServiceContext(); if (!originalCtx) redirect("/login");
+  const originalCtx = await buildTenantServiceContext(); if (!originalCtx) return "/login";
   const text = (key: string) => String(form.get(key) ?? "").trim();
   const destination = new URLSearchParams();
   for (const key of ["page", "recipientPage", "reconcileAfter"]) if (text(key)) destination.set(key, text(key));
@@ -35,9 +33,8 @@ export async function whatsappAdminAction(form: FormData) {
     }
   } catch (error) {
     destination.set("actionError", error instanceof ServiceError ? error.message : "No se pudo completar la operación. Intentá nuevamente.");
-    redirect(`${path}?${destination}`);
+    return `${path}?${destination}`;
   }
-  revalidatePath(path);
   destination.set("notice", message);
-  redirect(`${path}?${destination}`);
+  return `${path}?${destination}`;
 }

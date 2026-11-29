@@ -786,3 +786,36 @@ Owner aprobó íntegramente el contrato publicado y avisó que tendrá el númer
 **Resto del programa:** continúan las nueve entregas grandes de §28: base de recuperación/cuotas; WhatsApp B2/B3/B4; notificaciones relevantes; lotes/dedupe/recuperación de documentos; remitos/cotizaciones/casos financieros; audio y obra/offline; contratos/clientes; correo/API/webhooks; fiabilidad/adopción/backup. Esta entrega avanza la primera y segunda; no las cierra enteras. A2/E1/E2 y audio conservan sus pilotos pendientes. Backup externo y expansión MCP siguen diferidos como se acordó.
 
 La evidencia final de CI, merge y deploy se registra en el PR de esta entrega; no confundir tests con activación externa.
+
+<a id="whatsapp-b2"></a>
+
+## 32. B2 — envío individual de OC y seguimiento — 29/11/2026
+
+**Continuidad para otro chat:** Owner autorizó B2, commit/push a main y mantener el plan. Entrega B2 y evidencia de checks/publicación: [PR #47](https://github.com/simonbravin/bloqer-v2/pull/47). Base publicada: `8e0a52f`, PR #46, con sus tres observaciones de revisión corregidas. Contrato D-151/ADR-022 aprobado; el número llegará próximamente. No volver a pedir aprobación de ese contrato ni activar envíos por interpretar la autorización de desarrollo como permiso para mensajes a terceros.
+
+**Implementado en B2:** acceso **WhatsApp y seguimiento** desde la OC; diagnóstico cuando falta configuración; consulta de plantilla aprobada de Meta por nombre/idioma; variables explícitas y vista previa del mensaje; PDF comercial B1 privado e inmutable, original visible y reutilización idempotente ante interrupciones; confirmación explícita; media por bytes y un solo POST de mensaje por intento; historial paginado, estados externos, reintento manual únicamente de rechazos confirmados. Se revalidan empresa/obra, permisos, proveedor, consentimiento, OC, datos comerciales, plantilla y hash del archivo. Un resultado incierto conserva evidencia y no se reenvía. El estado operativo/financiero de la compra no cambia por el envío.
+
+**Alcance técnico:** sin migraciones, estados, dependencias ni scheduler nuevos. Snapshot JSON versión 2 compatible con versión 1. El renderer comercial se compone desde web, sin ciclo services → report-pdf. Este corte admite encabezado DOCUMENT, cuerpo posicional y pie estático, sin botones; una plantilla incompatible se rechaza antes del mensaje. UI, Guía §9.2/§22, Help y knowledge AI se actualizan juntos.
+
+**Verificación:** seis pruebas de plantilla/media y cuatro de PDF pasan localmente, incluida igualdad exacta de bytes al repetir el mismo snapshot. Nueve casos B2 añadidos a la suite SQL descartable cubren concurrencia, interrupción tras guardar PDF, preview, rechazo/incertidumbre, archivo alterado, revocación antes de subir media y antes de enviar, y empresa ajena. Smoke autenticado comprueba entrada desde la OC, canal apagado e historial en tres tamaños. Ejecución integral de SQL, tipos, navegador, build y publicación se acredita en el PR de B2; no equivale a piloto externo.
+
+**Pendiente de operación real:** número y cuenta Meta, credencial válida, plantilla aprobada, webhook suscripto y destinatarios expresamente autorizados para el piloto. Canal apagado por defecto; no se configuraron secretos ni se enviaron mensajes reales. Los conectores Neon/Vercel no exponen este proyecto en la sesión; la evidencia de despliegue se toma del estado Vercel del commit y del CI, que valida el target productivo y el schema existente.
+
+**Próximo paso: B3.** Avisos de aprobación con enlace autenticado, opt-in, audiencia y permisos vigentes; descartar resueltos antes de enviar. Precisar y documentar el disparador efectivo sobre la entrega durable, sin modificar horarios de email. El número pendiente no impide ese desarrollo. Después, piloto controlado cuando estén los activos reales; B4 incorpora respuestas de proveedor y baja automática con revisión interna.
+
+**Lo restante para terminar A–J (mantiene §28):**
+
+| Frente | Qué queda |
+|---|---|
+| Canales / fiabilidad | B3, B4, piloto WhatsApp; recuperación del email P-EMAIL-06; cuotas compartidas IA; monitoreo y recuperación operativa |
+| Notificaciones | Relevancia por rol/obra, supresión de resueltas/repetidas y validación de recepción efectiva |
+| Documentos / compras | Lotes, dedupe Q-093, alta recuperable Q-094, remitos → recepción propuesta, ampliar cotizaciones y cerrar pilotos A2/E1/E2 |
+| Finanzas | Casos documentados Q-061/062/063/076 y validación por caso; no alterar reglas sin su decisión correspondiente |
+| Audio / obra | Piloto de SC por audio, partes asistidos, borradores offline y consultas documentales privadas con referencias |
+| Contratos / clientes | RFI, cambios contractuales, portal limitado y dossier; contratos de dominio pendientes |
+| Integraciones | Correo de ingreso documental, API y webhooks con permisos/recuperación; cada integración externa requiere caso concreto |
+| Cierre operativo | Calidad de datos, pilotos por rol, capacitación, límites/errores visibles y prueba de recuperación; backup externo sigue postergado y MCP sigue como expansión posterior |
+
+No presentar B2 publicado como WhatsApp completo ni como cierre de todo el programa. Conservar separadas implementación, despliegue y activación/piloto.
+
+**Correcciones de estabilidad durante B2 (checks en el PR):** navegación completa de documento al entrar/salir de WhatsApp y después de acciones administrativas, conservando empresa y resultado; no se depende de que una transición RSC posterior a la mutación se aplique. Las pruebas esperan el resultado visible, no EOF del stream RSC (su lector puede cancelarlo después de consumirlo). El CI también reprodujo una vista demorada al desconciliar: match/unmatch ahora devuelven sesión y candidatos autorizados, aplicados directamente y protegidos contra una respuesta anterior por updatedAt. Sin cambios de importes, reglas ni permisos financieros.

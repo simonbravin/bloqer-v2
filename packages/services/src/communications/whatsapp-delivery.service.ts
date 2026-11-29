@@ -8,7 +8,12 @@ import { assertWhatsAppActor, assertWhatsAppProject, whatsappScope } from "./wha
 import { buildWhatsAppTemplatePayload, type WhatsAppSendResult } from "./whatsapp-cloud-api";
 import { whatsappPayloadHash } from "./whatsapp-delivery-policy";
 
-const snapshotSchema = z.object({ version: z.literal(1), to: z.string().regex(/^[1-9]\d{6,14}$/), sourceHash: z.string().regex(/^[a-f0-9]{64}$/), bodyParameters: z.array(z.string()).max(20), filename: z.string().optional(), urlButton: z.object({ index: z.number().int(), value: z.string() }).optional() }).strict();
+const legacySnapshotSchema = z.object({ version: z.literal(1), to: z.string().regex(/^[1-9]\d{6,14}$/), sourceHash: z.string().regex(/^[a-f0-9]{64}$/), bodyParameters: z.array(z.string()).max(20), filename: z.string().optional(), urlButton: z.object({ index: z.number().int(), value: z.string() }).optional() }).strict();
+export const whatsappSnapshotSchema = z.discriminatedUnion("version", [legacySnapshotSchema, legacySnapshotSchema.extend({
+  version: z.literal(2), commercialHash: z.string().regex(/^[a-f0-9]{64}$/), generatedAt: z.string().datetime(),
+  template: z.object({ id: z.string(), name: z.string(), language: z.string(), body: z.string().max(4096), footer: z.string().max(1024).nullable(), parameterCount: z.number().int().min(0).max(20) }).strict(),
+}).strict()]);
+const snapshotSchema = whatsappSnapshotSchema;
 export type WhatsAppDeliverySnapshot = z.infer<typeof snapshotSchema>;
 type SourceInput = { purchaseOrderId: string | null; notificationId: string | null; documentId: string | null; documentSha256: string | null };
 type PrepareInput = SourceInput & { requestKey: string; recipientId: string; templateName: string; templateLanguage: string; snapshot: WhatsAppDeliverySnapshot };
@@ -47,7 +52,7 @@ async function validateSource(source: SourceInput, recipientId: string, ctx: Ser
   return { recipient, connection, projectId: order.projectId, sourceHash: fingerprint({ id: notice.id, actionUrl: notice.actionUrl, order }) };
 }
 
-/** Internal boundary for future B2/B3 producers; not exposed by an HTTP action or the public services barrel. */
+/** Internal boundary for authorized product producers; never accepts an untrusted PDF or snapshot from HTTP. */
 export async function prepareWhatsAppDelivery(input: PrepareInput, ctx: ServiceContext) {
   available();
   const parsed = snapshotSchema.safeParse(input.snapshot);

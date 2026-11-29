@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHmac, randomBytes, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { prisma } from "@bloqer/database";
 import { assertAuditDatabaseIdentity } from "../testing/audit-fixture";
@@ -7,6 +7,9 @@ import type { ServiceContext } from "../types";
 import { configureWhatsAppConnection, disableWhatsAppConnection, getWhatsAppAdministration, getWhatsAppCompanySelection, optOutWhatsAppRecipient, recordWhatsAppConsent } from "./whatsapp-admin.service";
 import { beginWhatsAppDispatch, claimWhatsAppDelivery, completeWhatsAppDispatch, getWhatsAppSourceFingerprint, prepareWhatsAppDelivery, recoverWhatsAppAttempts, retryRejectedWhatsAppDelivery } from "./whatsapp-delivery.service";
 import { ingestWhatsAppWebhook, reconcileWhatsAppEvents } from "./whatsapp-status.service";
+import { getPurchaseOrderWhatsApp, getPurchaseOrderWhatsAppReview, preparePurchaseOrderWhatsApp, sendPurchaseOrderWhatsApp } from "./purchase-order-whatsapp.service";
+import { whatsappPayloadHash } from "./whatsapp-delivery-policy";
+import { withIdempotentCreate } from "../idempotency/idempotency";
 
 describe("D-151 durable WhatsApp on disposable SQL (no external network)", { skip: process.env.BLOQER_AUDIT_LIVE !== "1", concurrency: false }, () => {
   const tenantId = randomUUID(), foreignTenantId = randomUUID(), companyId = randomUUID(), otherCompanyId = randomUUID(), foreignCompanyId = randomUUID();
@@ -255,5 +258,121 @@ describe("D-151 durable WhatsApp on disposable SQL (no external network)", { ski
     await assert.rejects(() => prisma.whatsAppRecipient.create({ data: { tenantId, companyId: otherCompanyId, connectionId: f.connection.id, contactId: supplierId, phoneNumber: "5491112345678", consentGrantedAt: new Date(), consentEvidence: "Synthetic" } }));
     await assert.rejects(() => prisma.whatsAppDeliveryAttempt.create({ data: { tenantId, companyId, deliveryId: f.delivery.id, number: 2, callbackToken: randomUUID() } }));
     await assert.rejects(() => prisma.whatsAppConnection.create({ data: { tenantId, companyId: foreignCompanyId, wabaId: "1234", phoneNumberId: "5678", displayPhoneNumber: "+541112345678", verifiedAt: new Date(), accessTokenCiphertext: "not-a-real-credential", credentialKeyVersion: "ci" } }));
+  });
+
+  async function productFixture() {
+    const f = await fixture();
+    const template = { id: "123456", name: "oc_proveedor", language: "es_AR", body: "Adjuntamos {{1}}.", footer: "Solicitá la baja a la empresa.", parameterCount: 1 };
+    const input = { requestKey: randomUUID(), recipientId: f.recipient.id, name: template.name, language: template.language, bodyParameters: ["OC sintética"], templateHash: whatsappPayloadHash(template) };
+    let messages = 0, media = 0, lastPdfId = "";
+    const files = new Map<string, Buffer>();
+    const dependencies: NonNullable<Parameters<typeof preparePurchaseOrderWhatsApp>[5]> = {
+      template: async () => template,
+      savePdf: async (upload, bytes) => {
+        const contentSha256 = createHash("sha256").update(bytes).digest("hex");
+        const document = await withIdempotentCreate({
+          findExisting: () => prisma.documentAttachment.findFirst({ where: { tenantId, idempotencyKey: upload.idempotencyKey } }),
+          payloadsMatch: existing => existing.contentSha256 === contentSha256 && existing.linkedEntityId === f.order.id,
+          create: () => prisma.documentAttachment.create({ data: {
+          tenantId, companyId, projectId, idempotencyKey: upload.idempotencyKey, originalFileName: upload.originalFileName, fileName: upload.originalFileName,
+          mimeType: "application/pdf", sizeBytes: bytes.length, storageProvider: "R2", storageKey: `${tenantId}/${projectId}/${randomUUID()}/oc.pdf`,
+          linkedEntityType: "PURCHASE_ORDER", linkedEntityId: f.order.id, contentSha256, uploadedBy: actorUserId,
+        } }),
+        });
+        assert.equal(document.contentSha256, contentSha256); lastPdfId = document.id; files.set(document.id, bytes); return { documentId: document.id, storageConfigured: true };
+      },
+      readPdf: async id => ({ body: files.get(id)!, mimeType: "application/pdf", originalFileName: "OC.pdf", sizeBytes: files.get(id)!.length }),
+      media: async () => { media++; return "987654"; },
+      send: async () => { messages++; return { kind: "accepted", messageId: `wamid.${randomUUID()}` }; },
+    };
+    const render: Parameters<typeof preparePurchaseOrderWhatsApp>[4] = async (document, _project, _ctx, time) => ({ buffer: Buffer.from(`%PDF-synthetic\n${JSON.stringify({ document, time })}`), filename: "OC.pdf" });
+    const prepare = () => preparePurchaseOrderWhatsApp(f.order.id, projectId, input, ctx, render, dependencies);
+    const review = (id: string) => getPurchaseOrderWhatsAppReview(f.order.id, projectId, id, ctx);
+    const send = (id: string, attemptId: string) => sendPurchaseOrderWhatsApp(f.order.id, projectId, id, attemptId, ctx, dependencies);
+    return { ...f, template, input, dependencies, prepare, review, send, counts: () => ({ messages, media }), pdfId: () => lastPdfId };
+  }
+  it("B2 preparation preserves a private exact PDF, preview and one intent across concurrent clicks and replay", async () => {
+    const f = await productFixture();
+    const replies = await Promise.all([f.prepare(), f.prepare()]);
+    assert.equal(replies[0]!.id, replies[1]!.id); assert.deepEqual(f.counts(), { messages: 0, media: 0 });
+    assert.equal(await prisma.documentAttachment.count({ where: { tenantId, linkedEntityId: f.order.id, idempotencyKey: { not: null } } }), 1);
+    const review = await f.review(replies[0]!.id);
+    assert.equal(review.body, "Adjuntamos OC sintética."); assert.equal(review.documentId, f.pdfId()); assert.equal(review.attempts.length, 1);
+    const history = await getPurchaseOrderWhatsApp(f.order.id, projectId, ctx);
+    assert.equal(history.code, `OC-${String(f.order.number).padStart(3, "0")}`);
+    assert.ok(history.history.some(row => row.id === review.id));
+    f.input.bodyParameters = ["Otro texto"];
+    await assert.rejects(f.prepare); assert.equal(f.counts().messages, 0);
+  });
+  it("B2 concurrent confirmations send once and repeated confirmation only reads the existing acceptance", async () => {
+    const f = await productFixture(), prepared = await f.prepare(), review = await f.review(prepared.id);
+    const attempts = await Promise.allSettled([f.send(prepared.id, review.attempts[0]!.id), f.send(prepared.id, review.attempts[0]!.id)]);
+    assert.ok(attempts.some(r => r.status === "fulfilled")); assert.equal(f.counts().messages, 1);
+    await f.send(prepared.id, review.attempts[0]!.id); assert.equal(f.counts().messages, 1);
+    assert.equal((await f.review(prepared.id)).attempts[0]!.status, "ACCEPTED");
+    assert.equal((await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: f.order.id } })).status, "APPROVED");
+  });
+  it("B2 recovers a crash after the private PDF was stored without duplicating the original", async () => {
+    const f = await productFixture(), save = f.dependencies.savePdf;
+    f.dependencies.savePdf = async (...args) => { await save(...args); throw new Error("synthetic interruption after storage"); };
+    await assert.rejects(f.prepare);
+    assert.equal(await prisma.whatsAppDelivery.count({ where: { tenantId, requestKey: f.input.requestKey } }), 0);
+    f.dependencies.savePdf = save;
+    const result = await f.prepare(); assert.ok(result.id);
+    assert.equal(await prisma.documentAttachment.count({ where: { tenantId, linkedEntityId: f.order.id, idempotencyKey: { not: null } } }), 1);
+    assert.equal(f.counts().messages, 0);
+  });
+  it("B2 template change releases PREPARED without sending, so the same reviewed preparation can resume after restoration", async () => {
+    const f = await productFixture(), prepared = await f.prepare(), review = await f.review(prepared.id);
+    const original = f.dependencies.template;
+    f.dependencies.template = async () => ({ ...f.template, body: "Otro {{1}}" });
+    await assert.rejects(() => f.send(prepared.id, review.attempts[0]!.id));
+    assert.equal(f.counts().messages, 0); assert.equal((await f.review(prepared.id)).attempts[0]!.busy, false);
+    f.dependencies.template = original; await f.send(prepared.id, review.attempts[0]!.id); assert.equal(f.counts().messages, 1);
+  });
+  it("B2 rechecks commercial party data and consent before the message POST", async () => {
+    const f = await productFixture(), prepared = await f.prepare(), review = await f.review(prepared.id);
+    await prisma.contact.update({ where: { id: supplierId }, data: { legalName: "Changed supplier name" } });
+    try { await assert.rejects(() => f.send(prepared.id, review.attempts[0]!.id)); assert.deepEqual(f.counts(), { messages: 0, media: 0 }); }
+    finally { await prisma.contact.update({ where: { id: supplierId }, data: { legalName: "Synthetic supplier" } }); }
+    f.dependencies.media = async () => { await optOutWhatsAppRecipient(f.recipient.id, ctx); return "123"; };
+    await assert.rejects(() => f.send(prepared.id, review.attempts[0]!.id)); assert.equal(f.counts().messages, 0);
+    assert.equal((await f.review(prepared.id)).cancelled, true);
+  });
+  it("B2 corrupted PDF and failed media cannot start a message; valid media can resume PREPARED", async () => {
+    const f = await productFixture(), prepared = await f.prepare(), review = await f.review(prepared.id), read = f.dependencies.readPdf;
+    f.dependencies.readPdf = async () => ({ body: Buffer.from("corrupt"), mimeType: "application/pdf", originalFileName: "OC.pdf", sizeBytes: 7 });
+    await assert.rejects(() => f.send(prepared.id, review.attempts[0]!.id)); assert.deepEqual(f.counts(), { messages: 0, media: 0 });
+    f.dependencies.readPdf = read; const media = f.dependencies.media; f.dependencies.media = async () => null;
+    await assert.rejects(() => f.send(prepared.id, review.attempts[0]!.id)); assert.equal((await f.review(prepared.id)).attempts[0]!.status, "PREPARED");
+    f.dependencies.media = media; await f.send(prepared.id, review.attempts[0]!.id); assert.equal(f.counts().messages, 1);
+  });
+  it("B2 consent withdrawn during template lookup blocks even the PDF media upload", async () => {
+    const f = await productFixture(), prepared = await f.prepare(), review = await f.review(prepared.id);
+    f.dependencies.template = async () => { await optOutWhatsAppRecipient(f.recipient.id, ctx); return f.template; };
+    await assert.rejects(() => f.send(prepared.id, review.attempts[0]!.id));
+    assert.deepEqual(f.counts(), { messages: 0, media: 0 });
+    assert.equal((await f.review(prepared.id)).attempts[0]!.busy, false);
+  });
+  it("B2 uncertainty never resends and explicit rejection alone allows a fresh manual attempt", async () => {
+    const f = await productFixture(), prepared = await f.prepare(), review = await f.review(prepared.id);
+    let posts = 0; f.dependencies.send = async () => { posts++; return { kind: "unconfirmed", reason: "transport" }; };
+    await f.send(prepared.id, review.attempts[0]!.id); await f.send(prepared.id, review.attempts[0]!.id);
+    assert.equal(posts, 1); assert.equal((await f.review(prepared.id)).attempts[0]!.status, "UNKNOWN");
+    const rejected = await productFixture(), other = await rejected.prepare(), before = await rejected.review(other.id);
+    rejected.dependencies.send = async () => ({ kind: "rejected", httpStatus: 400, errorCode: 132000 });
+    await rejected.send(other.id, before.attempts[0]!.id);
+    rejected.dependencies.send = async () => ({ kind: "accepted", messageId: `wamid.${randomUUID()}` });
+    await rejected.send(other.id, before.attempts[0]!.id);
+    assert.equal((await rejected.review(other.id)).attempts.length, 2);
+    await assert.rejects(() => rejected.send(other.id, before.attempts[0]!.id));
+  });
+  it("B2 cross-company, wrong project and revoked actor cannot preview or send", async () => {
+    const f = await productFixture(), prepared = await f.prepare(), review = await f.review(prepared.id);
+    await assert.rejects(() => getPurchaseOrderWhatsAppReview(f.order.id, projectId, prepared.id, { ...ctx, companyId: otherCompanyId }));
+    await assert.rejects(() => getPurchaseOrderWhatsAppReview(f.order.id, randomUUID(), prepared.id, ctx));
+    await prisma.userMembership.update({ where: { userId_tenantId: { userId: actorUserId, tenantId } }, data: { roles: ["VIEWER"] } });
+    try { await assert.rejects(() => f.send(prepared.id, review.attempts[0]!.id)); assert.equal(f.counts().messages, 0); }
+    finally { await prisma.userMembership.update({ where: { userId_tenantId: { userId: actorUserId, tenantId } }, data: { roles: ["OWNER"] } }); }
   });
 });
