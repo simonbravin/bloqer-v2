@@ -13,6 +13,8 @@ import { ServiceError, type ServiceContext } from "../types";
 import { createDocumentFolder, listProjectDocumentFolders, moveDocumentFolder } from "./document-folder.service";
 import { exportDocumentHistory, getDocumentHistory } from "./document-history.service";
 import { parseBuiltCsv } from "../report-exports/csv-export.service";
+import { createSupplierInvoice } from "../ap/supplier-invoice.service";
+import { buildSupplierInvoiceDocumentPreview } from "../ap/supplier-invoice-document-preview.service";
 import {
   archiveDocument,
   confirmDocumentUpload,
@@ -90,6 +92,7 @@ describe("AG-13 document parent and company scopes on isolated SQL", {
         tenantId, companyId, roles, userId: actorUserId, status: "ACTIVE",
       })) });
       await tx.contact.create({ data: { id: supplierId, tenantId, legalName: "Contacto de prueba", country: "AR" } });
+      await tx.contactRole.create({ data: { tenantId, contactId: supplierId, role: "SUPPLIER" } });
       await tx.project.create({ data: {
         id: projectId, tenantId, companyId: null, name: "Obra compartida de prueba", code: "AG13-DOCS", status: "ACTIVE",
         clientContactId: supplierId, country: "AR",
@@ -113,9 +116,11 @@ describe("AG-13 document parent and company scopes on isolated SQL", {
         await tx.documentAttachment.deleteMany({ where: { tenantId } });
         await tx.documentFolder.updateMany({ where: { tenantId, kind: "USER" }, data: { parentId: null } });
         await tx.documentFolder.deleteMany({ where: { tenantId } });
+        await tx.supplierInvoiceLine.deleteMany({ where: { invoice: { tenantId } } });
         await tx.supplierInvoice.deleteMany({ where: { tenantId } });
         await tx.projectMembership.deleteMany({ where: { tenantId } });
         await tx.project.deleteMany({ where: { tenantId } });
+        await tx.contactRole.deleteMany({ where: { tenantId } });
         await tx.contact.deleteMany({ where: { tenantId } });
         await tx.userMembership.deleteMany({ where: { tenantId } });
         await tx.company.deleteMany({ where: { tenantId } });
@@ -126,6 +131,60 @@ describe("AG-13 document parent and company scopes on isolated SQL", {
       clearProjectAccessModeCache();
       await prisma.$disconnect();
     }
+  });
+
+  it("preserves one reviewed AP draft and its original when attachment confirmation is retried", async () => {
+    // Real AP/document services and SQL; only extraction input and SDK transport are synthetic.
+    const preview = buildSupplierInvoiceDocumentPreview({
+      documentKind: "INVOICE", invoiceLetter: "C", currency: "ARS",
+      supplierName: "Contacto de prueba", supplierTaxId: null, fiscalReference: "PRUEBA-A2",
+      issueDate: "2026-11-28", dueDate: "2026-12-28", pricesIncludeTax: false,
+      iibbPerceptionRate: "0", iibbPerceptionAmount: "0", subtotal: "200", taxTotal: "0", total: "200",
+      hasUnsupportedTaxes: false,
+      lines: [{ description: "PRUEBA A2 SIN VALIDEZ FISCAL", quantity: "2", unitPrice: "100", taxRate: "0", discountPercent: "0" }],
+    });
+    assert.equal(preview.canApply, true);
+    const beforeInvoices = await prisma.supplierInvoice.count({ where: { tenantId } });
+    const draft = await createSupplierInvoice({
+      projectId: null, supplierContactId: supplierId, currency: "ARS", invoiceLetter: "C",
+      issueDate: preview.issueDate!, dueDate: preview.dueDate!, pricesIncludeTax: false,
+      iibbPerceptionRate: preview.iibbPerceptionRate!,
+      lines: preview.lines.map((line, sortOrder) => ({
+        description: line.description!, quantity: line.quantity!, unitPrice: line.unitPrice!,
+        taxRate: line.taxRate!, discountPct: line.discountPercent!, sortOrder,
+      })),
+    }, owner);
+    await withSyntheticStorageObjects(async (objects) => {
+      const bytes = Buffer.from("%PDF-1.7\nPRUEBA A2 SIN VALIDEZ FISCAL\nTOTAL ARS 200.00");
+      const input = { ...invoiceUpload(draft.id, null), sizeBytes: bytes.length };
+      const first = await initiateDocumentUpload(input, owner);
+      await assert.rejects(confirmDocumentUpload(first.documentId, owner), { code: "VALIDATION" });
+      const retry = await initiateDocumentUpload(input, owner);
+      assert.equal(retry.documentId, first.documentId);
+      const pending = await prisma.documentAttachment.findUniqueOrThrow({ where: { id: first.documentId } });
+      objects.set(pending.storageKey, bytes);
+      await confirmDocumentUpload(first.documentId, owner);
+      // A lost acknowledgment after persistence must not produce a second attachment/event.
+      await confirmDocumentUpload(first.documentId, owner);
+      const replay = await initiateDocumentUpload(input, owner);
+      assert.equal(replay.documentId, first.documentId);
+      assert.equal(replay.status, "ACTIVE");
+      const original = await getDocumentById(first.documentId, owner);
+      assert.equal(original.companyId, companyA);
+      assert.equal(original.uploadedBy, owner.actorUserId);
+      assert.equal(original.linkedEntityId, draft.id);
+      assert.deepEqual((await getDocumentFileBytes(first.documentId, owner)).body, bytes);
+      await assert.rejects(getDocumentFileBytes(first.documentId, sibling), denied);
+      assert.equal(await prisma.documentAttachment.count({ where: { tenantId, linkedEntityId: draft.id } }), 1);
+      assert.equal(await prisma.auditLog.count({ where: { tenantId, entityId: first.documentId, action: "document.upload_confirmed" } }), 1);
+    });
+    const stored = await prisma.supplierInvoice.findUniqueOrThrow({ where: { id: draft.id } });
+    assert.equal(stored.status, "DRAFT");
+    assert.equal(stored.totalAmount.toFixed(2), "200.00");
+    assert.equal(await prisma.supplierInvoice.count({ where: { tenantId } }), beforeInvoices + 1);
+    assert.equal(await prisma.payable.count({ where: { tenantId } }), 0);
+    assert.equal(await prisma.payment.count({ where: { tenantId } }), 0);
+    assert.equal(await prisma.accountMovement.count({ where: { tenantId } }), 0);
   });
 
   it("inherits each parent company on a shared project and enforces its role on every surface", async () => {
