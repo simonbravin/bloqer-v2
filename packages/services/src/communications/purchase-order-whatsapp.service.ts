@@ -8,7 +8,7 @@ import { ServiceError, type ServiceContext } from "../types";
 import { assertWhatsAppProject } from "./whatsapp-access";
 import { sendWhatsAppTemplate } from "./whatsapp-cloud-api";
 import { decryptWhatsAppCredential } from "./whatsapp-credentials";
-import { beginWhatsAppDispatch, claimWhatsAppDelivery, completeWhatsAppDispatch, prepareWhatsAppDelivery, retryRejectedWhatsAppDelivery, whatsappSnapshotSchema } from "./whatsapp-delivery.service";
+import { beginWhatsAppDispatch, claimWhatsAppDelivery, completeWhatsAppDispatch, getWhatsAppSourceFingerprint, prepareWhatsAppDelivery, retryRejectedWhatsAppDelivery, whatsappSnapshotSchema } from "./whatsapp-delivery.service";
 import { summarizeWhatsAppEvents, whatsappPayloadHash } from "./whatsapp-delivery-policy";
 import { fetchWhatsAppDocumentTemplate, renderWhatsAppTemplateText, uploadWhatsAppPdf } from "./whatsapp-purchase-order-api";
 
@@ -147,6 +147,10 @@ export async function sendPurchaseOrderWhatsApp(purchaseOrderId: string, project
     if (!template || whatsappPayloadHash(template) !== whatsappPayloadHash(snapshot.template)) throw changed();
     const file = await dependencies.readPdf(row.documentId, source.current);
     if (file.mimeType !== "application/pdf" || createHash("sha256").update(file.body).digest("hex") !== row.documentSha256) throw changed();
+    // Template/storage I/O may take time. Revalidate before exposing any PDF bytes to Meta, then again before the message POST.
+    const beforeMedia = await buildPurchaseOrderDocument(purchaseOrderId, projectId, source.current);
+    if (whatsappPayloadHash(beforeMedia.document) !== snapshot.commercialHash
+      || await getWhatsAppSourceFingerprint(row, row.recipientId, source.current) !== snapshot.sourceHash) throw changed();
     const mediaId = await dependencies.media(file.body, snapshot.filename, source.cloud);
     if (!mediaId) throw new ServiceError("CONFLICT", "No se pudo preparar el PDF en WhatsApp. El mensaje no se inició; podés volver a confirmar esta entrega.");
     const commercial = await buildPurchaseOrderDocument(purchaseOrderId, projectId, source.current);

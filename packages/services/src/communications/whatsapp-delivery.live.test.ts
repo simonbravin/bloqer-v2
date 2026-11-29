@@ -333,7 +333,7 @@ describe("D-151 durable WhatsApp on disposable SQL (no external network)", { ski
   it("B2 rechecks commercial party data and consent before the message POST", async () => {
     const f = await productFixture(), prepared = await f.prepare(), review = await f.review(prepared.id);
     await prisma.contact.update({ where: { id: supplierId }, data: { legalName: "Changed supplier name" } });
-    try { await assert.rejects(() => f.send(prepared.id, review.attempts[0]!.id)); assert.equal(f.counts().messages, 0); }
+    try { await assert.rejects(() => f.send(prepared.id, review.attempts[0]!.id)); assert.deepEqual(f.counts(), { messages: 0, media: 0 }); }
     finally { await prisma.contact.update({ where: { id: supplierId }, data: { legalName: "Synthetic supplier" } }); }
     f.dependencies.media = async () => { await optOutWhatsAppRecipient(f.recipient.id, ctx); return "123"; };
     await assert.rejects(() => f.send(prepared.id, review.attempts[0]!.id)); assert.equal(f.counts().messages, 0);
@@ -346,6 +346,13 @@ describe("D-151 durable WhatsApp on disposable SQL (no external network)", { ski
     f.dependencies.readPdf = read; const media = f.dependencies.media; f.dependencies.media = async () => null;
     await assert.rejects(() => f.send(prepared.id, review.attempts[0]!.id)); assert.equal((await f.review(prepared.id)).attempts[0]!.status, "PREPARED");
     f.dependencies.media = media; await f.send(prepared.id, review.attempts[0]!.id); assert.equal(f.counts().messages, 1);
+  });
+  it("B2 consent withdrawn during template lookup blocks even the PDF media upload", async () => {
+    const f = await productFixture(), prepared = await f.prepare(), review = await f.review(prepared.id);
+    f.dependencies.template = async () => { await optOutWhatsAppRecipient(f.recipient.id, ctx); return f.template; };
+    await assert.rejects(() => f.send(prepared.id, review.attempts[0]!.id));
+    assert.deepEqual(f.counts(), { messages: 0, media: 0 });
+    assert.equal((await f.review(prepared.id)).attempts[0]!.busy, false);
   });
   it("B2 uncertainty never resends and explicit rejection alone allows a fresh manual attempt", async () => {
     const f = await productFixture(), prepared = await f.prepare(), review = await f.review(prepared.id);
