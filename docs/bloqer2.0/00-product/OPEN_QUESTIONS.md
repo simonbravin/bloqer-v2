@@ -840,6 +840,7 @@
 ### Q-099 — Identidad y alcance del canal oficial de WhatsApp
 
 - **Fecha:** 28/11/2026. **Estado:** ABIERTA; planificación solicitada por el Owner al retomar las diez categorías.
+- **Continuación 29/11:** el Owner autorizó avanzar con el siguiente paso sugerido después de A2. Se preparó la opción recomendada de número propio por Company en [ADR-022/contrato](../08-architecture/WHATSAPP_DELIVERY_CONTRACT.md), incluyendo persistencia, consentimiento/baja, permisos y tratamiento de incertidumbre. Se solicita aprobar ese contrato concreto antes de nuevas tablas y permisos; la orden de continuar no se registra como aprobación de campos que todavía no se habían presentado.
 - **Base comprobada:** B1 genera PDF/mensaje y usa el share nativo del dispositivo. No existen conector oficial, recepción de webhooks ni registro operativo de mensajes de WhatsApp.
 - **Decisión inmediata consultada:** número propio por empresa (recomendado para identidad y separación) o un número general de Bloqer. La recomendación no se considera aprobación mientras no haya respuesta. Precisar también si «empresa» corresponde a `Company` dentro del tenant o si varios emisores legales compartirán identidad antes del ADR.
 - **Alternativas:** (1) identidad/número por empresa, con conexión y gestión por sus administradores; (2) número de plataforma, con identificación explícita de cada empresa y reglas de enrutamiento/replies; (3) conservar el envío manual mientras se habilita el canal oficial. Ninguna opción autoriza enviar a contactos reales sin el alcance operativo correspondiente.

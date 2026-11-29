@@ -26,6 +26,8 @@ Traducir la **fuente de verdad funcional** (producto, dominio, finanzas, fórmul
 14. [`SECURITY_ARCHITECTURE.md`](./SECURITY_ARCHITECTURE.md) — amenazas y controles.
 15. [`ARCHITECTURE_DECISION_RECORDS.md`](./ARCHITECTURE_DECISION_RECORDS.md) — ADRs iniciales e índice.
 
+Propuesta de integración: [`WHATSAPP_DELIVERY_CONTRACT.md`](./WHATSAPP_DELIVERY_CONTRACT.md) — contrato B2/B3 por empresa (ADR-022, pendiente de aprobación); la preparación del protocolo no implica activación del canal.
+
 ### Modelo de datos / ERD técnico (PostgreSQL · listo para Prisma, sin schema)
 
 16. [`TECHNICAL_ERD.md`](./TECHNICAL_ERD.md) — ERD técnico alto nivel (Mermaid), integridad.  

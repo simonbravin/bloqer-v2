@@ -376,6 +376,16 @@ Una única raíz nueva `ProcurementQuoteInvitation` / `procurement_quote_invitat
 - `apps/web/middleware.ts`: allowlist pública actual y patrón de separación de tokens de membresía; no reutilizar la membresía como acceso de proveedor.
 - [OWASP, controles de tokens](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html): referencia técnica sobre aleatoriedad, uso único, vencimiento y evitar filtraciones. Es un contexto de recuperación de contraseña, no una especificación de negocio de cotizaciones ni respaldo del plazo propuesto de siete días.
 
+## ADR-022 — WhatsApp oficial y entrega recuperable por empresa
+
+- **Fecha:** 2026-11-29. **Estado:** PROPUESTO; no autoriza todavía nuevos campos, estados, permisos o migraciones.
+- **Contexto:** continuación B2/B3 solicitada después de A2 (`main 137abdf`). B1 comparte el documento manualmente; no registra envío oficial. Q-099 y P-COMMS-01 requieren concretar identidad, persistencia y recuperación antes de escribir el canal operativo.
+- **Propuesta revisable:** [WHATSAPP_DELIVERY_CONTRACT.md](./WHATSAPP_DELIVERY_CONTRACT.md). Número propio por Company, Meta Cloud API directa, cinco raíces con tenant/Company obligatorio, intención/intento durable, consentimiento/baja, callbacks firmados y recuperación de aceptación incierta sin reenvío automático. B2 explícito y B3 con enlace autenticado; B4 posterior. Incluye campos, estados, permisos, aislamiento, protección de credenciales, retención propuesta y pruebas de aceptación.
+- **Alternativas:** (a) Cloud API por empresa, recomendada; (b) partner oficial con contrato/costo y onboarding a evaluar; (c) número de plataforma con diseño de enrutamiento y responsabilidades diferente. No se contrata ni activa ninguna alternativa por preparar el adaptador.
+- **Parte independiente:** protocolo del proveedor y pruebas sintéticas en `packages/services/src/communications/`, sin rutas, cron, secretos de entorno, persistencia ni export público. Sus tipos representan datos externos y resultados efímeros de transporte. Ningún mensaje real se envía al probarlo.
+- **Condición para implementar persistencia:** aprobación del contrato; trasladar entonces modelo, estados, eventos, ERD y permisos a sus documentos canónicos antes de crear schema/servicios. La publicación del adaptador no declara B2/B3 disponibles.
+- **Impacto Help/Guía/AI de la preparación:** sin impacto documental/AI; no se enseña un flujo todavía inexistente. El PR funcional sí actualiza los tres.
+
 ### Formato sugerido para nuevos ADRs
 
 ```markdown
