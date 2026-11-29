@@ -1,8 +1,8 @@
 # WhatsApp oficial — contrato de entrega B2/B3
 
-Fecha: 29/11/2026. Base: `main 137abdf`. **Propuesta para aprobar antes de crear tablas, estados y permisos nuevos.** Referencia: ADR-022, Q-099 y P-COMMS-01. La continuación solicitada permite preparar el contrato y el adaptador aislado; no equivale a activar cuentas ni enviar mensajes reales.
+Fecha: 29/11/2026. Base de la propuesta: `main 137abdf`. **APROBADO por el Owner en D-151**, después de publicarse la preparación en `256e163`. Referencia: ADR-022, Q-099 y P-COMMS-01. El número estará disponible próximamente; desarrollar y publicar no equivale a activar cuentas ni enviar mensajes reales. Las secciones de preparación conservan el alcance histórico de la primera entrega.
 
-## Decisión propuesta
+## Decisión aprobada (D-151)
 
 1. Un número propio por **Company**, con tenant obligatorio. No compartir un número entre empresas en este primer corte. Conservar el historial de conexiones deshabilitadas cuando se cambia el número.
 2. Meta Cloud API directa, usando `fetch` y criptografía de Node existentes. Sin partner pago, SDK ni dependencia nueva. Primer piloto con conexión administrada; el alta autoservicio mediante Embedded Signup se cierra después de comprobar los permisos reales de la app Meta. No prometer alta productiva por disponer de un token de prueba.
@@ -86,3 +86,17 @@ Producto: preview de OC, destino visible, plantilla/PDF, envío explícito, hist
 - [Messages](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/messages) y [Status](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/messages/status): lotes, IDs, estados, BSUID y correlación opaca.
 - [Embedded Signup](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/overview/): alta y autorización externa pendiente de comprobar en la app Meta real.
 - Código existente: `purchase-order-document.service.ts` (proyección comercial), `send-email.ts` y runner de reportes (precedente de incertidumbre, sin extender D-143 al digest), `NOTIFICATIONS.md` (audiencia/autorización).
+
+## Implementación D-151 — base durable y administración, 29/11/2026
+
+La segunda entrega implementa las cinco raíces, migración aditiva, repositorio con scope explícito y locks de empresa, servicios internos de preparación/reserva/inicio/finalización y recuperación, cifrado y administración de conexión/consentimiento/baja. El endpoint exacto `/api/integrations/whatsapp/webhook` limita el stream, autentica bytes, persiste eventos y conserva huérfanos; callbacks de conexiones deshabilitadas siguen siendo válidos. La UI `/configuracion/whatsapp` permite administración e historial sin necesitar todavía un número.
+
+Los productores B2/B3 y el dispatcher de red **no están conectados a UI/cron**: no existe una acción de producto que llame al POST de mensajes. Los servicios internos de delivery no se exportan por el barrel salvo recuperación administrativa. El primer validador B3 cubre la fuente OC SUBMITTED; completar audiencia de aprobación, PDF exacto/plantilla vigente y otros tipos se hace en su entrega funcional. Esto no declara B2/B3 cerrados. La pantalla lo dice explícitamente y no presenta un botón de envío ficticio.
+
+Variables servidor: `BLOQER_WHATSAPP_ENABLED` default false; `WHATSAPP_GRAPH_VERSION` explícita; `WHATSAPP_CREDENTIAL_KEY_VERSION`; `WHATSAPP_CREDENTIAL_KEYS` como objeto JSON versión → clave aleatoria de 32 bytes en hex; `WHATSAPP_APP_SECRET`; `WHATSAPP_VERIFY_TOKEN` distinto y aleatorio. Sin configuración válida no se puede conectar; la lectura de estado sigue disponible. No guardar estos secretos en Git ni pegarlos en diagnósticos. Conservar claves antiguas al rotar hasta renovar las credenciales existentes; al desconectar se elimina el ciphertext.
+
+Verificación de cuenta: GET del WABA y sus números en origen Graph fijo, con token en header, paginación por cursor acotada a cinco páginas, estado CONNECTED y display informado por Meta. No sigue URLs de paging ni registra respuestas. No realiza onboarding, suscripción de app, alta de número, contratación o creación de plantillas. La suscripción del WABA al webhook debe comprobarse con la cuenta real antes del piloto.
+
+Recuperación efectiva: botón administrativo, acotado a 100 intentos vencidos y 100 huérfanos por conexión por revisión. No hay scheduler nuevo. PREPARED permite reclamar lease vencido; DISPATCHING vencido pasa a UNKNOWN; el callback concordante puede completar aceptación. Una reserva no es una garantía de autorización futura: se revalida inmediatamente antes de DISPATCHING. Revocación posterior no borra la evidencia de un efecto ya iniciado.
+
+Validación y despliegue se acreditan en el PR. El número y las credenciales reales siguen pendientes del Owner; no se activó el flag ni se enviaron mensajes.

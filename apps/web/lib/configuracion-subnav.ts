@@ -37,6 +37,7 @@ export function buildConfiguracionSubnavLinks(
 
   if (canAccessScheduledReportsNav(roles)) {
     links.push({ href: "/configuracion/reportes", label: "Reportes programados" });
+    links.push({ href: "/configuracion/whatsapp", label: "WhatsApp" });
   }
 
   if (canViewTenantAuditLog(roles) && isTenantModuleEnabled("AUDIT")) {

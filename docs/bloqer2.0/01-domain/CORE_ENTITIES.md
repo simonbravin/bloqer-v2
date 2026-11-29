@@ -453,3 +453,7 @@ ERD funcional con relaciones explícitas en [`ENTITY_RELATIONSHIPS.md`](./ENTITY
 - **Atributos:** emisor, vencimiento/revocación, snapshot mínimo/fingerprint SC, respuesta JSON validada/hash/fecha, vínculo opcional a cotización incorporada y revisor/fecha. Estados derivados en `STATE_MACHINES.md` §29; sin enum nuevo.
 - **Efecto:** incorporar tras revisión crea una única `ProcurementQuote` RECEIVED por el servicio canónico. La evidencia permanece inmutable; no adjudica ni crea OC.
 
+
+## WhatsApp — D-151 / ADR-022
+
+Cinco raíces operativas nuevas: `WhatsAppConnection`, `WhatsAppRecipient`, `WhatsAppDelivery`, `WhatsAppDeliveryAttempt`, `WhatsAppDeliveryEvent`. Todas tienen `id`, `tenantId`, `companyId`, `createdAt`, `updatedAt`, `createdBy`/`updatedBy` opcionales para diferenciar actor humano de sistema. El [contrato aprobado](../08-architecture/WHATSAPP_DELIVERY_CONTRACT.md#modelo-aditivo-propuesto) define íntegramente sus campos y restricciones. `documentId` referencia `DocumentAttachment`, no una entidad Document nueva. `templateParameters` conserva snapshot versionado del destino, parámetros y huella de origen; no credenciales. Identidad/destino inmutables: renovar consentimiento crea un registro y da de baja el anterior. Los eventos preservan hechos externos sin modificar OC, recepción, factura o aprobación.

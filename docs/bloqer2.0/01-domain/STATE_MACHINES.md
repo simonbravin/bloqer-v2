@@ -1076,3 +1076,19 @@ No se envía, aprueba ni adjudica una compra por recibir la respuesta. Guards, c
 ## Hallazgo — estados documentales alineados con D-146 (28/11/2026)
 
 La antigua sección de `DocumentVersion` y la tabla resumen presentaban como vigentes estados de un diseño sustituido. §26.1–26.2 y el resumen se alinean con `DocumentStatus` y los servicios actuales; §26.3 conserva el antecedente histórico. Esta corrección no cambia transiciones ni impone una única fila `ACTIVE` en toda la cadena de revisiones.
+
+## WhatsApp — D-151 / ADR-022
+
+| Entidad | Transición | Condición y efecto |
+|---|---|---|
+| WhatsAppConnection | creación → ACTIVE | Administrador autorizado; token verificado contra WABA/número, cifrado autenticado |
+| WhatsAppConnection | ACTIVE → DISABLED | Desconectar; destruir secreto, conservar historia; identidad no se reutiliza |
+| WhatsAppDeliveryAttempt | creación → PREPARED | Intención y snapshot durables, autorización y consentimiento |
+| WhatsAppDeliveryAttempt | PREPARED → DISPATCHING | Lease vigente y revalidación inmediatamente antes del único POST |
+| WhatsAppDeliveryAttempt | DISPATCHING → ACCEPTED | Un wamid confirmado; aún no acredita entrega |
+| WhatsAppDeliveryAttempt | DISPATCHING → REJECTED | Rechazo explícito Graph 4xx |
+| WhatsAppDeliveryAttempt | DISPATCHING → UNKNOWN | Timeout, respuesta incierta o lease vencido; nunca reenvío ciego |
+| WhatsAppDeliveryAttempt | UNKNOWN/DISPATCHING → ACCEPTED | Callback firmado concordante; conservar fallos externos como eventos |
+| WhatsAppDeliveryAttempt | REJECTED → nuevo PREPARED | Nuevo intento manual, no reescribir el rechazado; revalidar contenido y autoridad |
+
+PREPARED con lease vencido puede reclamarse porque no se inició el envío. `cancelledAt` cancela intención pendiente sin inventar un estado de OC. Baja de destinatario usa `optedOutAt`; conexión deshabilitada permite callbacks históricos. `sent/delivered/read/failed/played` son estados externos en WhatsAppDeliveryEvent, no de negocio. Un read sin delivered no fabrica fecha de entrega; hechos tardíos no rebajan avance. El intento conserva aceptación aunque llegue failed.

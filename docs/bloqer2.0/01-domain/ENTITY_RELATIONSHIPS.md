@@ -487,3 +487,7 @@ Cuando se pase a la fase de modelo de datos técnico:
 
 `ProcurementQuoteInvitation` pertenece obligatoriamente a Tenant, Company, Project, PurchaseRequest y Contact SUPPLIER. El servicio comprueba que todas las relaciones son coherentes con la SC autorizada. Una SC tiene múltiples invitaciones; como máximo una pendiente sin revocar por proveedor. Una invitación puede vincularse con una única ProcurementQuote incorporada (FK única nullable, borrado SET NULL); `importedAt` conserva el consumo aunque se elimine esa cotización. La respuesta original no se reemplaza con la revisión interna. Ver ADR-021.
 
+
+## WhatsApp — D-151
+
+Company posee conexiones; cada conexión tiene destinatarios y entregas. Una entrega pertenece a un destinatario de la misma conexión/tenant/empresa, referencia exactamente una OC o Notification, y opcionalmente el PDF privado DocumentAttachment. Cada intento pertenece a una entrega. Cada evento pertenece a una conexión y opcionalmente a un intento concordante; se admiten huérfanos pendientes de correlación. Todas las raíces tienen tenant propio; no son excepciones ADR-018. Contact/User y fuentes existentes se validan en servicios además de las FK. [Contrato y cardinalidades](../08-architecture/WHATSAPP_DELIVERY_CONTRACT.md).

@@ -1,0 +1,61 @@
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { getWhatsAppAdministration, ServiceError } from "@bloqer/services";
+import { buildTenantServiceContext } from "@/lib/tenant-service-context";
+import { PageShell } from "@/components/layout/page-shell";
+import { PageListHeader } from "@/components/ui/page-list-header";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { WhatsAppSubmit } from "@/features/communications/whatsapp-submit";
+import { whatsappAdminAction } from "./actions";
+
+const attemptLabels: Record<string, string> = { PREPARED: "Preparado", DISPATCHING: "En proceso", ACCEPTED: "Aceptado por Meta", REJECTED: "Rechazado", UNKNOWN: "Resultado incierto" };
+const progressLabels: Record<string, string> = { sent: "Enviado", delivered: "Entregado", read: "Leído" };
+
+export default async function WhatsAppSettingsPage({ searchParams }: { searchParams: Promise<{ page?: string; ok?: string }> }) {
+  const ctx = await buildTenantServiceContext(); if (!ctx) redirect("/login");
+  if (!ctx.roles.some(role => role === "OWNER" || role === "ADMIN")) notFound();
+  const query = await searchParams;
+  const data = await getWhatsAppAdministration(ctx, Number(query.page ?? "1")).catch(error => { if (error instanceof ServiceError && error.code === "FORBIDDEN") notFound(); throw error; });
+  const active = data.connections.find(c => c.status === "ACTIVE");
+  return <PageShell variant="default" className="space-y-6">
+    <PageListHeader title="WhatsApp" />
+    {query.ok && <p role="status" className="text-sm text-green-700 dark:text-green-400">{query.ok}</p>}
+    <section className="rounded-lg border bg-card p-4 space-y-2">
+      <div className="flex flex-wrap items-center gap-2"><h2 className="font-semibold">Conexión de la empresa</h2><Badge variant="secondary">{active ? "Número conectado" : "Sin número conectado"}</Badge><Badge variant="outline">{data.enabled ? "Canal habilitado" : "Envíos deshabilitados"}</Badge></div>
+      <p className="text-sm text-muted-foreground">Registrá el número propio de esta empresa cuando esté disponible. Verificar la conexión y registrar consentimiento no envía mensajes.</p>
+      <p className="text-sm text-muted-foreground">El envío de órdenes de compra y los avisos de aprobación se incorporan en la siguiente etapa. El PDF para compartir manualmente sigue disponible en cada orden.</p>
+      {!data.configured && <p className="text-sm">Pendiente de preparación del canal por el administrador de la plataforma. Podés volver cuando estén disponibles el número y las credenciales de Meta.</p>}
+      {active && <div className="space-y-3"><p>{active.displayPhoneNumber}</p><p className="text-sm text-muted-foreground">Al desconectar se elimina la credencial guardada y se bloquean nuevos envíos. El historial y los estados tardíos se conservan.</p><form action={whatsappAdminAction}><input type="hidden" name="action" value="disconnect" /><input type="hidden" name="id" value={active.id} /><WhatsAppSubmit destructive>Desconectar número</WhatsAppSubmit></form></div>}
+      <details className="pt-2"><summary className="cursor-pointer text-sm font-medium">{active ? "Rotar credencial" : "Configurar conexión administrada"}</summary>
+        <form action={whatsappAdminAction} className="mt-4 grid gap-4 sm:grid-cols-2" autoComplete="off">
+          <input type="hidden" name="action" value="connect" />
+          <div className="space-y-1"><Label htmlFor="waba">ID de cuenta WhatsApp Business</Label><Input id="waba" name="wabaId" required maxLength={40} pattern="[0-9]+" inputMode="numeric" defaultValue={active?.wabaId} readOnly={Boolean(active)} /></div>
+          <div className="space-y-1"><Label htmlFor="phone-id">ID del número en Meta</Label><Input id="phone-id" name="phoneNumberId" required maxLength={40} pattern="[0-9]+" inputMode="numeric" defaultValue={active?.phoneNumberId} readOnly={Boolean(active)} /></div>
+          <div className="space-y-1 sm:col-span-2"><Label htmlFor="access-token">Credencial de acceso</Label><Input id="access-token" name="accessToken" type="password" autoComplete="new-password" required maxLength={8192} /><p className="text-xs text-muted-foreground">Solo se escribe. No se muestra ni se puede recuperar desde esta pantalla.</p></div>
+          <div className="sm:col-span-2"><WhatsAppSubmit disabled={!data.configured}>{active ? "Verificar y rotar" : "Verificar y conectar"}</WhatsAppSubmit></div>
+        </form>
+      </details>
+    </section>
+    <section className="rounded-lg border bg-card p-4 space-y-4">
+      <h2 className="font-semibold">Consentimiento y bajas</h2>
+      <p className="text-sm text-muted-foreground">Un teléfono cargado en el Directorio no autoriza WhatsApp. Registrá la autorización del destinatario para esta empresa. Si cambia el teléfono, registrá un consentimiento nuevo; se conserva el anterior con su baja.</p>
+      {active ? <form action={whatsappAdminAction} className="grid gap-4 sm:grid-cols-2">
+        <input type="hidden" name="action" value="consent" /><input type="hidden" name="connectionId" value={active.id} />
+        <div className="space-y-1"><Label htmlFor="recipient">Destinatario</Label><select id="recipient" name="recipient" required className="flex h-10 w-full rounded-md border bg-background px-3 text-sm"><option value="">Elegí un proveedor o miembro</option><optgroup label="Proveedores">{data.choices.contacts.map(c => <option key={c.id} value={`contact:${c.id}`}>{c.legalName}</option>)}</optgroup><optgroup label="Miembros">{data.choices.members.map(m => <option key={m.id} value={`user:${m.id}`}>{m.name}</option>)}</optgroup></select></div>
+        <div className="space-y-1"><Label htmlFor="phone">Teléfono internacional</Label><Input id="phone" name="phoneNumber" required inputMode="numeric" pattern="[1-9][0-9]{6,14}" maxLength={15} /><p className="text-xs text-muted-foreground">Código de país y número completo, solo dígitos. Confirmalo con el destinatario.</p></div>
+        <div className="space-y-1 sm:col-span-2"><Label htmlFor="evidence">Evidencia del consentimiento</Label><Textarea id="evidence" name="consentEvidence" required minLength={10} maxLength={1000} placeholder="Cuándo, cómo y para qué comunicaciones autorizó este canal." /></div>
+        <div className="sm:col-span-2"><WhatsAppSubmit>Registrar consentimiento</WhatsAppSubmit></div>
+      </form> : <p className="text-sm">Primero conectá el número de la empresa.</p>}
+      <ul className="divide-y">{data.recipients.map(r => <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div><p className="font-medium">{r.name}</p><p className="text-sm text-muted-foreground">+{r.phoneNumber} · {r.optedOut ? "Dado de baja" : "Consentimiento registrado"}</p></div>{!r.optedOut && <form action={whatsappAdminAction}><input type="hidden" name="action" value="optout" /><input type="hidden" name="id" value={r.id} /><WhatsAppSubmit>Registrar baja</WhatsAppSubmit></form>}</li>)}</ul>
+    </section>
+    <section className="rounded-lg border bg-card p-4 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="font-semibold">Historial de entregas</h2><form action={whatsappAdminAction}><input type="hidden" name="action" value="recover" /><WhatsAppSubmit>Revisar estados pendientes</WhatsAppSubmit></form></div>
+      <p className="text-sm text-muted-foreground">La revisión recupera resultados y asocia estados recibidos; no reenvía mensajes. “Aceptado por Meta” todavía no acredita entrega. Entrega o lectura no confirma una OC ni aprueba una compra.</p>
+      {data.history.length === 0 ? <p className="text-sm">Todavía no hay entregas registradas.</p> : <ul className="divide-y">{data.history.map(d => <li key={d.id} className="py-3 space-y-1"><p className="font-medium">+{d.phoneNumber} · {d.templateName}{d.cancelled ? " · Cancelado" : ""}</p><time className="text-xs text-muted-foreground" dateTime={d.createdAt}>{new Date(d.createdAt).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires" })}</time>{d.attempts.map(a => <p key={a.id} className="text-sm">Intento {a.number}: {attemptLabels[a.status] ?? a.status}{a.progress ? ` · ${progressLabels[a.progress]}` : ""}{a.failedAt ? " · Fallo informado por Meta" : ""}{a.requiresReview || a.status === "UNKNOWN" ? " · Requiere revisión, sin reenvío" : ""}{a.errorCode ? ` (código: ${a.errorCode})` : ""}</p>)}</li>)}</ul>}
+      <nav aria-label="Páginas del historial de WhatsApp" className="flex items-center gap-4 text-sm">{data.page > 1 && <Link href={`?page=${data.page - 1}`}>Anterior</Link>}<span>Página {data.page}</span>{data.hasMore && <Link href={`?page=${data.page + 1}`}>Siguiente</Link>}</nav>
+    </section>
+  </PageShell>;
+}

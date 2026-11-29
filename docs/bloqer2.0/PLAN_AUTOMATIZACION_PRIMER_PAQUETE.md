@@ -768,3 +768,19 @@ El Owner autorizó continuar con el próximo paso recomendado después de public
 
 **Restante del programa:** siguen las nueve entregas de §28. Esta base técnica avanza las dos primeras, pero no las cierra; documentos/pilotos, relevancia de avisos, recepción/finanzas, audio/obra/offline, contratos/portal, correo/API y recuperación/adopción conservan sus pendientes. MCP permanece posterior.
 
+
+<a id="whatsapp-durable"></a>
+
+## 31. WhatsApp: contrato aprobado y base durable — 29/11/2026
+
+Owner aprobó íntegramente el contrato publicado y avisó que tendrá el número próximamente. Q-099 → D-151; ADR-022 aceptado. No se vuelve a pedir la misma aprobación para persistencia/permisos. El número no bloquea el desarrollo.
+
+**Segunda entrega:** cinco raíces con tenant/empresa y migración aditiva, cifrado AES-256-GCM con claves versionadas, conexión verificada con Meta, consentimiento y baja, intención/intentos con exclusión entre workers y recuperación de resultados inciertos, callbacks firmados persistidos con dedupe/correlación, pantalla Configuración → WhatsApp e historial. Validación de esquema en el despliegue y pruebas de SQL descartable integradas al CI existente. Guía, Help y conocimiento AI actualizados en la misma entrega.
+
+**Límite visible y técnico:** no hay todavía una acción de producto que llame al envío de mensajes. El núcleo interno de delivery y el adaptador están separados hasta integrar los productores B2/B3 con su preflight de plantilla/PDF y revisión explícita. Conectar o registrar consentimiento no envía mensajes. El flag sigue apagado, sin credenciales reales ni mensajes a terceros. El piloto y la recepción efectiva no se declaran cerrados.
+
+**Siguiente entrega autorizada:** B2 — preview, destino, plantilla aprobada, PDF comercial privado e inmutable, envío explícito y seguimiento desde la OC; resolver reintento de preparación de PDF sin crear archivos/entregas duplicados. Luego B3 — avisos de aprobación con enlace autenticado, audiencia/permisos efectivos y descarte de avisos resueltos; documentar el disparador efectivo sin cambiar el cron email. No requiere otra aprobación del contrato. Con el número listo, configurar cuenta/plantillas/webhook y hacer piloto con destinatarios autorizados. B4 respuestas y baja automática después.
+
+**Resto del programa:** continúan las nueve entregas grandes de §28: base de recuperación/cuotas; WhatsApp B2/B3/B4; notificaciones relevantes; lotes/dedupe/recuperación de documentos; remitos/cotizaciones/casos financieros; audio y obra/offline; contratos/clientes; correo/API/webhooks; fiabilidad/adopción/backup. Esta entrega avanza la primera y segunda; no las cierra enteras. A2/E1/E2 y audio conservan sus pilotos pendientes. Backup externo y expansión MCP siguen diferidos como se acordó.
+
+La evidencia final de CI, merge y deploy se registra en el PR de esta entrega; no confundir tests con activación externa.

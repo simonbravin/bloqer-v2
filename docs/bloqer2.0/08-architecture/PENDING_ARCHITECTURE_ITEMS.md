@@ -224,3 +224,7 @@ Diagnóstico inicial del 03/11/2026: [subanálisis de arquitectura](./platform-a
 - **Evidencia estática:** 22 modelos hijos/configuraciones del schema actual carecen de columna propia; ejemplos `BudgetSettings`, `WbsNode`, líneas de documentos y `CompanyProcurementSettings`. La pertenencia debe comprobarse a través del padre en los recorridos actuales.
 - **Resolución:** raíces operativas con tenant obligatorio; catálogo cerrado de los 22 hijos existentes con padre dueño obligatorio, comprobación del padre autorizado y coherencia de referencias adicionales. Se distingue pertenencia lógica de columna redundante; no se permiten nuevos hijos sin columna por analogía.
 - **Límites:** no se agregaron campos ni migraciones. Las anotaciones `## Hallazgo` conservan el diagnóstico inicial y registran la resolución por ADR-018. La comprobación SQL y de autorización de los recorridos afectados sigue pendiente para AG-01; la confirmación documental no la acredita.
+
+## P-COMMS-01 — continuación D-151, 29/11/2026
+
+Q-099 resuelta: contrato ADR-022 aprobado íntegramente. Base durable, cifrado, configuración por empresa, consentimiento/baja, historial y webhook implementados en la segunda entrega. Faltan productores/dispatcher B2/B3, plantillas/PDF y preflight de contenido, comprobación de permisos efectivos de aprobación, piloto Meta y B4. No queda pendiente volver a aprobar estos cinco modelos. Número pendiente; no bloquea el desarrollo restante. P-EMAIL-06 y P-AI-QUOTA-01 mantienen alcance propio.
