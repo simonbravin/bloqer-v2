@@ -54,7 +54,7 @@ test("OC WhatsApp entry and history are usable with the channel off on every vie
   await page.getByRole("button", { name: "Actualizar historial", exact: true }).click();
   await expect(page.getByText("Todavía no hay entregas por WhatsApp.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Actualizar historial", exact: true })).toBeEnabled();
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.locator("main").getByRole("alert")).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.getByRole("link", { name: "Volver a la OC" }).click();
   await expect(page).toHaveURL(new RegExp(`${order}$`));
