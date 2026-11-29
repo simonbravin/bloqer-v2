@@ -75,9 +75,9 @@ export async function optOutWhatsAppRecipient(id: string, ctx: ServiceContext) {
 export async function getWhatsAppAdministration(ctx: ServiceContext, page = 1) {
   const scope = await whatsappScope(ctx); await assertWhatsAppActor(ctx, scope, undefined, true);
   const safePage = Number.isSafeInteger(page) && page > 0 && page <= 10000 ? page : 1;
-  const [connections, recipients, choices, history] = await Promise.all([repo.connections(scope), repo.recipients(scope), repo.choices(scope), repo.history(scope, (safePage - 1) * 20)]);
+  const [connections, recipients, choices, history, unassignedEvents] = await Promise.all([repo.connections(scope), repo.recipients(scope), repo.choices(scope), repo.history(scope, (safePage - 1) * 20), repo.unassignedCount(scope)]);
   const env = getWhatsAppEnv();
-  return { configured: Boolean(env), enabled: Boolean(env?.enabled), page: safePage, hasMore: history.length > 20,
+  return { configured: Boolean(env), enabled: Boolean(env?.enabled), page: safePage, hasMore: history.length > 20, unassignedEvents,
     connections: connections.map(c => ({ id: c.id, wabaId: c.wabaId, phoneNumberId: c.phoneNumberId, displayPhoneNumber: c.displayPhoneNumber, status: c.status, verifiedAt: c.verifiedAt.toISOString() })),
     recipients: recipients.map(r => ({ id: r.id, connectionId: r.connectionId, name: r.contact?.legalName ?? r.recipientUser?.name ?? r.recipientUser?.email ?? "Destinatario", phoneNumber: r.phoneNumber, optedOut: Boolean(r.optedOutAt), consentGrantedAt: r.consentGrantedAt.toISOString() })),
     choices: { contacts: choices.contacts, members: choices.members.map(m => ({ id: m.userId, name: m.user.name ?? m.user.email })) },

@@ -54,6 +54,7 @@ export const whatsappRepository = {
   createEvent: (data: Prisma.WhatsAppDeliveryEventUncheckedCreateInput, db: WhatsAppDb) => db.whatsAppDeliveryEvent.create({ data }),
   updateEvent: (id: string, scope: WhatsAppScope, attemptId: string, db: WhatsAppDb) => db.whatsAppDeliveryEvent.updateMany({ where: { id, ...scoped(scope), attemptId: null }, data: { attemptId } }),
   orphans: (connectionId: string, scope: WhatsAppScope, db: WhatsAppDb) => db.whatsAppDeliveryEvent.findMany({ where: { connectionId, ...scoped(scope), attemptId: null }, orderBy: { receivedAt: "asc" }, take: 100 }),
+  unassignedCount: (scope: WhatsAppScope) => prisma.whatsAppDeliveryEvent.count({ where: { ...scoped(scope), attemptId: null } }),
   expired: (scope: WhatsAppScope, now: Date, db: WhatsAppDb) => db.whatsAppDeliveryAttempt.findMany({ where: { ...scoped(scope), status: "DISPATCHING", leaseUntil: { lt: now } }, take: 100 }),
   history: (scope: WhatsAppScope, skip = 0) => prisma.whatsAppDelivery.findMany({ where: scoped(scope), orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip, take: 21, include: { recipient: { select: { phoneNumber: true } }, attempts: { orderBy: { number: "desc" }, include: { events: { distinct: ["providerStatus"], orderBy: { occurredAt: "asc" } } } } } }),
 };

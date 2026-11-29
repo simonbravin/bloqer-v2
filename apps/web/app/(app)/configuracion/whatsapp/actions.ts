@@ -22,7 +22,7 @@ export async function whatsappAdminAction(form: FormData) {
       case "optout": await optOutWhatsAppRecipient(text("id"), ctx); message = "Baja registrada."; break;
       case "recover": {
         const recovered = await recoverWhatsAppAttempts(ctx), reconciled = await reconcileWhatsAppEvents(ctx);
-        message = `Revisión: ${recovered.uncertain} intentos inciertos y ${reconciled.correlated} estados asociados. No se reenviaron mensajes.`; break;
+        message = `Revisión: ${recovered.uncertain} intentos inciertos, ${reconciled.correlated} estados asociados y ${reconciled.remaining} sin asociar en este lote. No se reenviaron mensajes.`; break;
       }
       default: throw new ServiceError("VALIDATION", "Acción no válida.");
     }

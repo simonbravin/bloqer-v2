@@ -134,7 +134,7 @@ export async function completeWhatsAppDispatch(id: string, scope: WhatsAppScope,
       const bound = await repo.attemptByMessage(result.messageId, db);
       if (bound && bound.id !== attempt.id) return false;
     }
-    await repo.updateAttempt(attempt.id, scope, { status: result.kind === "accepted" ? "ACCEPTED" : result.kind === "rejected" || result.kind === "not_sent" ? "REJECTED" : "UNKNOWN", providerMessageId: result.kind === "accepted" ? result.messageId : null, completedAt: new Date(), errorCode: result.kind === "rejected" ? String(result.errorCode) : result.kind === "accepted" ? null : result.reason }, db);
+    await repo.updateAttempt(attempt.id, scope, { status: result.kind === "accepted" ? "ACCEPTED" : result.kind === "rejected" ? "REJECTED" : "UNKNOWN", providerMessageId: result.kind === "accepted" ? result.messageId : null, completedAt: new Date(), errorCode: result.kind === "rejected" ? String(result.errorCode) : result.kind === "accepted" ? null : result.reason }, db);
     await log({ ...scope, projectId: row.projectId, actorUserId: null, action: "whatsapp.attempt_completed", entityType: "WhatsAppDeliveryAttempt", entityId: attempt.id, after: { result: result.kind } }, db);
     return true;
   });
