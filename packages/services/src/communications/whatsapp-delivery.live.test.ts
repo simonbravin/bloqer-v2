@@ -4,7 +4,7 @@ import { after, before, describe, it } from "node:test";
 import { prisma } from "@bloqer/database";
 import { assertAuditDatabaseIdentity } from "../testing/audit-fixture";
 import type { ServiceContext } from "../types";
-import { configureWhatsAppConnection, disableWhatsAppConnection, getWhatsAppAdministration, optOutWhatsAppRecipient, recordWhatsAppConsent } from "./whatsapp-admin.service";
+import { configureWhatsAppConnection, disableWhatsAppConnection, getWhatsAppAdministration, getWhatsAppCompanySelection, optOutWhatsAppRecipient, recordWhatsAppConsent } from "./whatsapp-admin.service";
 import { beginWhatsAppDispatch, claimWhatsAppDelivery, completeWhatsAppDispatch, getWhatsAppSourceFingerprint, prepareWhatsAppDelivery, recoverWhatsAppAttempts, retryRejectedWhatsAppDelivery } from "./whatsapp-delivery.service";
 import { ingestWhatsAppWebhook, reconcileWhatsAppEvents } from "./whatsapp-status.service";
 
@@ -104,6 +104,45 @@ describe("D-151 durable WhatsApp on disposable SQL (no external network)", { ski
     await assert.rejects(() => claimWhatsAppDelivery(f.delivery.id, { ...ctx, companyId: otherCompanyId }));
     await assert.rejects(() => claimWhatsAppDelivery(f.delivery.id, { ...ctx, tenantId: foreignTenantId, companyId: foreignCompanyId }));
   });
+  it("global administrators choose an active company while scoped, stale and foreign selections are denied", async () => {
+    const globalCtx = { ...ctx, companyId: null };
+    const selection = await getWhatsAppCompanySelection(globalCtx);
+    assert.equal(selection.company, null); assert.equal(selection.companies.length, 2);
+    assert.equal((await getWhatsAppCompanySelection(globalCtx, otherCompanyId)).company?.id, otherCompanyId);
+    await assert.rejects(() => getWhatsAppCompanySelection(globalCtx, foreignCompanyId));
+    await assert.rejects(() => getWhatsAppCompanySelection(ctx, otherCompanyId));
+    const memberKey = { userId_tenantId: { userId: actorUserId, tenantId } };
+    await prisma.userMembership.update({ where: memberKey, data: { companyId } });
+    try {
+      const scoped = await getWhatsAppCompanySelection(globalCtx);
+      assert.equal(scoped.companies.length, 1); assert.equal(scoped.company?.id, companyId);
+      await assert.rejects(() => getWhatsAppCompanySelection(globalCtx, otherCompanyId));
+      await assert.rejects(() => getWhatsAppCompanySelection({ ...ctx, companyId: otherCompanyId }, otherCompanyId));
+      await prisma.userMembership.update({ where: memberKey, data: { roles: ["VIEWER"] } });
+      await assert.rejects(() => getWhatsAppCompanySelection(globalCtx));
+    } finally { await prisma.userMembership.update({ where: memberKey, data: { companyId: null, roles: ["OWNER"] } }); }
+    await prisma.company.update({ where: { id: otherCompanyId }, data: { status: "INACTIVE" } });
+    try {
+      assert.equal((await getWhatsAppCompanySelection(globalCtx)).company?.id, companyId);
+      await assert.rejects(() => getWhatsAppCompanySelection(globalCtx, otherCompanyId));
+    } finally { await prisma.company.update({ where: { id: otherCompanyId }, data: { status: "ACTIVE" } }); }
+  });
+  it("an active consent behind more than 100 renewals stays reachable and revocable", async () => {
+    const f = await fixture(), now = new Date(Date.now() + 1000);
+    await prisma.whatsAppRecipient.createMany({ data: Array.from({ length: 105 }, () => ({ tenantId, companyId, connectionId: f.connection.id, contactId: supplierId, phoneNumber: "5491112345678", consentGrantedAt: now, consentEvidence: "Synthetic historical renewal", optedOutAt: now, createdAt: now })) });
+    const first = await getWhatsAppAdministration(ctx);
+    assert.equal(first.recipients.length, 50); assert.ok(first.recipientHasMore);
+    assert.ok(!first.recipients.some(r => r.id === f.recipient.id));
+    let foundPage = 0;
+    for (let page = 2; page <= Math.ceil(first.recipientTotal / 50); page++) {
+      const batch = await getWhatsAppAdministration(ctx, 1, page);
+      if (batch.recipients.some(r => r.id === f.recipient.id && !r.optedOut)) { foundPage = page; break; }
+    }
+    assert.ok(foundPage >= 3);
+    await optOutWhatsAppRecipient(f.recipient.id, ctx);
+    assert.ok((await getWhatsAppAdministration(ctx, 1, foundPage)).recipients.find(r => r.id === f.recipient.id)?.optedOut);
+    assert.ok(!(await getWhatsAppAdministration({ ...ctx, companyId: otherCompanyId })).recipients.some(r => r.id === f.recipient.id));
+  });
   it("two workers get one lease; stale lease cannot open the POST and expired PREPARED can recover", async () => {
     const f = await fixture();
     const leases = await Promise.all([claimWhatsAppDelivery(f.delivery.id, ctx), claimWhatsAppDelivery(f.delivery.id, ctx)]);
@@ -149,6 +188,26 @@ describe("D-151 durable WhatsApp on disposable SQL (no external network)", { ski
     await completeWhatsAppDispatch(f.delivery.id, { tenantId, companyId }, lease, { kind: "accepted", messageId });
     const result = await reconcileWhatsAppEvents(ctx); assert.ok(result.correlated >= 1);
     assert.equal(await prisma.whatsAppDeliveryEvent.count({ where: { providerMessageId: messageId, attemptId: lease.attemptId } }), 1);
+  });
+  it("bounded reconciliation advances beyond 100 permanently unmatched events across company history", async () => {
+    const f = await fixture(), lease = await start(f), messageId = `wamid.${randomUUID()}`;
+    await callback(f, null, messageId, "read");
+    const valid = await prisma.whatsAppDeliveryEvent.findFirstOrThrow({ where: { connectionId: f.connection.id, providerMessageId: messageId } });
+    const validId = "ffffffff-ffff-4fff-8fff-ffffffffffff";
+    await prisma.whatsAppDeliveryEvent.update({ where: { id: valid.id }, data: { id: validId } });
+    await prisma.whatsAppDeliveryEvent.createMany({ data: Array.from({ length: 101 }, (_, index) => ({ id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`, tenantId, companyId, connectionId: f.connection.id, providerMessageId: `wamid.unmatched.${randomUUID()}`, providerStatus: "sent", occurredAt: new Date(0), recipientPhoneNumber: "5491112345678", eventHash: randomBytes(32).toString("hex"), errorCodes: [] })) });
+    const other = await connect({ ...ctx, companyId: otherCompanyId });
+    const foreignEvent = await prisma.whatsAppDeliveryEvent.create({ data: { tenantId, companyId: otherCompanyId, connectionId: other.id, providerMessageId: messageId, providerStatus: "read", occurredAt: new Date(0), eventHash: randomBytes(32).toString("hex"), errorCodes: [] } });
+    await completeWhatsAppDispatch(f.delivery.id, { tenantId, companyId }, lease, { kind: "accepted", messageId });
+    let batch = await reconcileWhatsAppEvents(ctx);
+    assert.equal(batch.scanned, 100); assert.equal(batch.correlated, 0); assert.ok(batch.nextCursor);
+    let visited = 1;
+    while (batch.nextCursor && visited < 5) { batch = await reconcileWhatsAppEvents(ctx, batch.nextCursor); visited++; }
+    assert.equal(batch.nextCursor, null); assert.ok(batch.correlated >= 1);
+    assert.equal((await prisma.whatsAppDeliveryEvent.findUniqueOrThrow({ where: { id: validId } })).attemptId, lease.attemptId);
+    assert.equal((await prisma.whatsAppDeliveryEvent.findUniqueOrThrow({ where: { id: foreignEvent.id } })).attemptId, null);
+    assert.equal(await prisma.whatsAppDeliveryAttempt.count({ where: { deliveryId: f.delivery.id } }), 1);
+    await assert.rejects(() => reconcileWhatsAppEvents(ctx, "invalid-cursor"));
   });
   it("a confirmed rejection allows only one manual next attempt, with a new callback token", async () => {
     const f = await fixture(), lease = await start(f);

@@ -2,15 +2,21 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { configureWhatsAppConnection, disableWhatsAppConnection, recordWhatsAppConsent, optOutWhatsAppRecipient, recoverWhatsAppAttempts, reconcileWhatsAppEvents, ServiceError } from "@bloqer/services";
+import { configureWhatsAppConnection, disableWhatsAppConnection, recordWhatsAppConsent, optOutWhatsAppRecipient, recoverWhatsAppAttempts, reconcileWhatsAppEvents, getWhatsAppCompanySelection, ServiceError } from "@bloqer/services";
 import { buildTenantServiceContext } from "@/lib/tenant-service-context";
 
 const path = "/configuracion/whatsapp";
 export async function whatsappAdminAction(form: FormData) {
-  const ctx = await buildTenantServiceContext(); if (!ctx) redirect("/login");
+  const originalCtx = await buildTenantServiceContext(); if (!originalCtx) redirect("/login");
   const text = (key: string) => String(form.get(key) ?? "").trim();
+  const destination = new URLSearchParams();
+  for (const key of ["page", "recipientPage", "reconcileAfter"]) if (text(key)) destination.set(key, text(key));
   let message = "Cambios guardados.";
   try {
+    const selection = await getWhatsAppCompanySelection(originalCtx, text("empresa"));
+    if (!selection.company) throw new ServiceError("CONFLICT", "Elegí una empresa activa para gestionar WhatsApp.");
+    destination.set("empresa", selection.company.id);
+    const ctx = { ...originalCtx, companyId: selection.company.id };
     switch (text("action")) {
       case "connect": await configureWhatsAppConnection({ wabaId: text("wabaId"), phoneNumberId: text("phoneNumberId"), accessToken: text("accessToken") }, ctx); message = "Conexión verificada y credencial guardada."; break;
       case "disconnect": await disableWhatsAppConnection(text("id"), ctx); message = "Conexión deshabilitada. Se conservó el historial."; break;
@@ -21,14 +27,17 @@ export async function whatsappAdminAction(form: FormData) {
       }
       case "optout": await optOutWhatsAppRecipient(text("id"), ctx); message = "Baja registrada."; break;
       case "recover": {
-        const recovered = await recoverWhatsAppAttempts(ctx), reconciled = await reconcileWhatsAppEvents(ctx);
-        message = `Revisión: ${recovered.uncertain} intentos inciertos, ${reconciled.correlated} estados asociados y ${reconciled.remaining} sin asociar en este lote. No se reenviaron mensajes.`; break;
+        const recovered = await recoverWhatsAppAttempts(ctx), reconciled = await reconcileWhatsAppEvents(ctx, text("reconcileAfter") || null);
+        if (reconciled.nextCursor) destination.set("reconcileAfter", reconciled.nextCursor); else destination.delete("reconcileAfter");
+        message = `Revisión: ${recovered.uncertain} intentos inciertos, ${reconciled.scanned} estados revisados, ${reconciled.correlated} asociados y ${reconciled.remaining} pendientes en la empresa. ${reconciled.nextCursor ? "Continuá con el próximo lote." : "Recorrido completo."} No se reenviaron mensajes.`; break;
       }
       default: throw new ServiceError("VALIDATION", "Acción no válida.");
     }
   } catch (error) {
-    redirect(`${path}?err=${encodeURIComponent(error instanceof ServiceError ? error.message : "No se pudo completar la operación. Intentá nuevamente.")}`);
+    destination.set("actionError", error instanceof ServiceError ? error.message : "No se pudo completar la operación. Intentá nuevamente.");
+    redirect(`${path}?${destination}`);
   }
   revalidatePath(path);
-  redirect(`${path}?ok=${encodeURIComponent(message)}`);
+  destination.set("notice", message);
+  redirect(`${path}?${destination}`);
 }

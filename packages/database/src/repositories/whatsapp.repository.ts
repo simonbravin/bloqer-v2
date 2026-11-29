@@ -12,6 +12,7 @@ export const whatsappRepository = {
   company: (scope: WhatsAppScope, db: WhatsAppDb = prisma) => db.company.findFirst({ where: { id: scope.companyId, tenantId: scope.tenantId, status: "ACTIVE", tenant: { status: "ACTIVE" } } }),
   membership: (userId: string, tenantId: string, db: WhatsAppDb = prisma) => db.userMembership.findFirst({ where: { userId, tenantId, status: "ACTIVE", user: { status: "ACTIVE" }, tenant: { status: "ACTIVE" } } }),
   soleCompany: (tenantId: string) => prisma.company.findMany({ where: { tenantId, status: "ACTIVE" }, select: { id: true }, take: 2 }),
+  selectableCompanies: (tenantId: string, companyId?: string | null) => prisma.company.findMany({ where: { tenantId, status: "ACTIVE", ...(companyId ? { id: companyId } : {}) }, select: { id: true, name: true }, orderBy: [{ name: "asc" }, { id: "asc" }] }),
   authority: async (scope: WhatsAppScope, userId: string, projectId: string, db: WhatsAppDb) => {
     const [project, member, tenant, modules] = await Promise.all([
       db.project.findFirst({ where: { id: projectId, tenantId: scope.tenantId, OR: [{ companyId: scope.companyId }, { companyId: null }] } }),
@@ -28,7 +29,8 @@ export const whatsappRepository = {
   createConnection: (data: Prisma.WhatsAppConnectionUncheckedCreateInput, db: WhatsAppDb) => db.whatsAppConnection.create({ data }),
   updateConnection: (id: string, scope: WhatsAppScope, data: Prisma.WhatsAppConnectionUncheckedUpdateManyInput, db: WhatsAppDb) => db.whatsAppConnection.updateMany({ where: { id, ...scoped(scope) }, data }),
   supplier: (id: string, tenantId: string, db: WhatsAppDb) => db.contact.findFirst({ where: { id, tenantId, status: "ACTIVE", roles: { some: { tenantId, role: "SUPPLIER", status: "ACTIVE" } } } }),
-  recipients: (scope: WhatsAppScope, db: WhatsAppDb = prisma) => db.whatsAppRecipient.findMany({ where: scoped(scope), include: { contact: { select: { legalName: true } }, recipientUser: { select: { name: true, email: true } } }, orderBy: { createdAt: "desc" }, take: 100 }),
+  recipients: (scope: WhatsAppScope, skip = 0, db: WhatsAppDb = prisma) => db.whatsAppRecipient.findMany({ where: scoped(scope), include: { contact: { select: { legalName: true } }, recipientUser: { select: { name: true, email: true } } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip, take: 51 }),
+  recipientCount: (scope: WhatsAppScope) => prisma.whatsAppRecipient.count({ where: scoped(scope) }),
   recipient: (id: string, scope: WhatsAppScope, db: WhatsAppDb = prisma) => db.whatsAppRecipient.findFirst({ where: { id, ...scoped(scope) } }),
   createRecipient: (data: Prisma.WhatsAppRecipientUncheckedCreateInput, db: WhatsAppDb) => db.whatsAppRecipient.create({ data }),
   updateRecipients: (where: Prisma.WhatsAppRecipientWhereInput, scope: WhatsAppScope, data: Prisma.WhatsAppRecipientUncheckedUpdateManyInput, db: WhatsAppDb) => db.whatsAppRecipient.updateMany({ where: { ...where, ...scoped(scope) }, data }),
@@ -53,7 +55,8 @@ export const whatsappRepository = {
   event: (connectionId: string, eventHash: string, db: WhatsAppDb) => db.whatsAppDeliveryEvent.findUnique({ where: { connectionId_eventHash: { connectionId, eventHash } } }),
   createEvent: (data: Prisma.WhatsAppDeliveryEventUncheckedCreateInput, db: WhatsAppDb) => db.whatsAppDeliveryEvent.create({ data }),
   updateEvent: (id: string, scope: WhatsAppScope, attemptId: string, db: WhatsAppDb) => db.whatsAppDeliveryEvent.updateMany({ where: { id, ...scoped(scope), attemptId: null }, data: { attemptId } }),
-  orphans: (connectionId: string, scope: WhatsAppScope, db: WhatsAppDb) => db.whatsAppDeliveryEvent.findMany({ where: { connectionId, ...scoped(scope), attemptId: null }, orderBy: { receivedAt: "asc" }, take: 100 }),
+  // Stable keyset across ALL connections, including disabled ones. Unmatched rows do not block the next batch.
+  orphans: (scope: WhatsAppScope, afterId: string | null, db: WhatsAppDb) => db.whatsAppDeliveryEvent.findMany({ where: { ...scoped(scope), attemptId: null, ...(afterId ? { id: { gt: afterId } } : {}) }, orderBy: { id: "asc" }, take: 101 }),
   unassignedCount: (scope: WhatsAppScope) => prisma.whatsAppDeliveryEvent.count({ where: { ...scoped(scope), attemptId: null } }),
   expired: (scope: WhatsAppScope, now: Date, db: WhatsAppDb) => db.whatsAppDeliveryAttempt.findMany({ where: { ...scoped(scope), status: "DISPATCHING", leaseUntil: { lt: now } }, take: 100 }),
   history: (scope: WhatsAppScope, skip = 0) => prisma.whatsAppDelivery.findMany({ where: scoped(scope), orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip, take: 21, include: { recipient: { select: { phoneNumber: true } }, attempts: { orderBy: { number: "desc" }, include: { events: { distinct: ["providerStatus"], orderBy: { occurredAt: "asc" } } } } } }),

@@ -12,6 +12,24 @@ import { summarizeWhatsAppEvents } from "./whatsapp-delivery-policy";
 const connectionSchema = z.object({ wabaId: z.string().regex(/^\d{1,40}$/), phoneNumberId: z.string().regex(/^\d{1,40}$/), accessToken: z.string().min(1).max(8192).regex(/^[^\s\u0000-\u001f\u007f]+$/) }).strict();
 const consentSchema = z.object({ connectionId: z.string().uuid(), contactId: z.string().uuid().nullable(), recipientUserId: z.string().uuid().nullable(), phoneNumber: z.string().regex(/^[1-9]\d{6,14}$/), consentEvidence: z.string().trim().min(10).max(1000) }).strict().refine(v => Boolean(v.contactId) !== Boolean(v.recipientUserId));
 
+/** D-092: select an active company only within the actor's current membership. */
+export async function getWhatsAppCompanySelection(ctx: ServiceContext, requestedCompanyId?: string | null) {
+  const member = await repo.membership(ctx.actorUserId, ctx.tenantId);
+  if (!member || !member.roles.some(role => role === "OWNER" || role === "ADMIN")
+    || (member.companyId && ctx.companyId && member.companyId !== ctx.companyId)) {
+    throw new ServiceError("FORBIDDEN", "No tenés permiso vigente para administrar WhatsApp.");
+  }
+  const fixedCompanyId = member.companyId ?? ctx.companyId;
+  if (fixedCompanyId && requestedCompanyId && requestedCompanyId !== fixedCompanyId) {
+    throw new ServiceError("FORBIDDEN", "No tenés acceso vigente a esta empresa.");
+  }
+  const companies = await repo.selectableCompanies(ctx.tenantId, fixedCompanyId);
+  const candidate = fixedCompanyId ?? requestedCompanyId;
+  const company = candidate ? companies.find(row => row.id === candidate) ?? null : companies.length === 1 ? companies[0]! : null;
+  if (candidate && !company) throw new ServiceError("NOT_FOUND", "Empresa activa no disponible.");
+  return { companies, company };
+}
+
 export async function configureWhatsAppConnection(input: unknown, ctx: ServiceContext) {
   const scope = await whatsappScope(ctx); await assertWhatsAppActor(ctx, scope, undefined, true);
   const parsed = connectionSchema.safeParse(input), env = getWhatsAppEnv();
@@ -72,14 +90,16 @@ export async function optOutWhatsAppRecipient(id: string, ctx: ServiceContext) {
     await log({ ...scope, actorUserId: ctx.actorUserId, action: "whatsapp.recipient_opted_out", entityType: "WhatsAppRecipient", entityId: id }, db);
   });
 }
-export async function getWhatsAppAdministration(ctx: ServiceContext, page = 1) {
+export async function getWhatsAppAdministration(ctx: ServiceContext, page = 1, recipientPage = 1) {
   const scope = await whatsappScope(ctx); await assertWhatsAppActor(ctx, scope, undefined, true);
   const safePage = Number.isSafeInteger(page) && page > 0 && page <= 10000 ? page : 1;
-  const [connections, recipients, choices, history, unassignedEvents] = await Promise.all([repo.connections(scope), repo.recipients(scope), repo.choices(scope), repo.history(scope, (safePage - 1) * 20), repo.unassignedCount(scope)]);
+  const recipientTotal = await repo.recipientCount(scope);
+  const safeRecipientPage = Number.isSafeInteger(recipientPage) && recipientPage > 0 ? Math.min(recipientPage, Math.max(1, Math.ceil(recipientTotal / 50))) : 1;
+  const [connections, recipients, choices, history, unassignedEvents] = await Promise.all([repo.connections(scope), repo.recipients(scope, (safeRecipientPage - 1) * 50), repo.choices(scope), repo.history(scope, (safePage - 1) * 20), repo.unassignedCount(scope)]);
   const env = getWhatsAppEnv();
-  return { configured: Boolean(env), enabled: Boolean(env?.enabled), page: safePage, hasMore: history.length > 20, unassignedEvents,
+  return { configured: Boolean(env), enabled: Boolean(env?.enabled), page: safePage, hasMore: history.length > 20, unassignedEvents, recipientPage: safeRecipientPage, recipientTotal, recipientHasMore: recipients.length > 50,
     connections: connections.map(c => ({ id: c.id, wabaId: c.wabaId, phoneNumberId: c.phoneNumberId, displayPhoneNumber: c.displayPhoneNumber, status: c.status, verifiedAt: c.verifiedAt.toISOString() })),
-    recipients: recipients.map(r => ({ id: r.id, connectionId: r.connectionId, name: r.contact?.legalName ?? r.recipientUser?.name ?? r.recipientUser?.email ?? "Destinatario", phoneNumber: r.phoneNumber, optedOut: Boolean(r.optedOutAt), consentGrantedAt: r.consentGrantedAt.toISOString() })),
+    recipients: recipients.slice(0, 50).map(r => ({ id: r.id, connectionId: r.connectionId, name: r.contact?.legalName ?? r.recipientUser?.name ?? r.recipientUser?.email ?? "Destinatario", phoneNumber: r.phoneNumber, optedOut: Boolean(r.optedOutAt), consentGrantedAt: r.consentGrantedAt.toISOString() })),
     choices: { contacts: choices.contacts, members: choices.members.map(m => ({ id: m.userId, name: m.user.name ?? m.user.email })) },
     history: history.slice(0, 20).map(d => ({ id: d.id, createdAt: d.createdAt.toISOString(), cancelled: Boolean(d.cancelledAt), phoneNumber: d.recipient.phoneNumber, templateName: d.templateName, attempts: d.attempts.map(a => ({ id: a.id, number: a.number, status: a.status, errorCode: a.errorCode, ...summarizeWhatsAppEvents(a.events) })) })),
   };
