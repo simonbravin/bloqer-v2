@@ -7,7 +7,7 @@ import type { ServiceContext } from "../types";
 import { configureWhatsAppConnection, disableWhatsAppConnection, getWhatsAppAdministration, getWhatsAppCompanySelection, optOutWhatsAppRecipient, recordWhatsAppConsent } from "./whatsapp-admin.service";
 import { beginWhatsAppDispatch, claimWhatsAppDelivery, completeWhatsAppDispatch, getWhatsAppSourceFingerprint, prepareWhatsAppDelivery, recoverWhatsAppAttempts, retryRejectedWhatsAppDelivery } from "./whatsapp-delivery.service";
 import { ingestWhatsAppWebhook, reconcileWhatsAppEvents } from "./whatsapp-status.service";
-import { getPurchaseOrderWhatsAppReview, preparePurchaseOrderWhatsApp, sendPurchaseOrderWhatsApp } from "./purchase-order-whatsapp.service";
+import { getPurchaseOrderWhatsApp, getPurchaseOrderWhatsAppReview, preparePurchaseOrderWhatsApp, sendPurchaseOrderWhatsApp } from "./purchase-order-whatsapp.service";
 import { whatsappPayloadHash } from "./whatsapp-delivery-policy";
 import { withIdempotentCreate } from "../idempotency/idempotency";
 
@@ -298,6 +298,9 @@ describe("D-151 durable WhatsApp on disposable SQL (no external network)", { ski
     assert.equal(await prisma.documentAttachment.count({ where: { tenantId, linkedEntityId: f.order.id, idempotencyKey: { not: null } } }), 1);
     const review = await f.review(replies[0]!.id);
     assert.equal(review.body, "Adjuntamos OC sintética."); assert.equal(review.documentId, f.pdfId()); assert.equal(review.attempts.length, 1);
+    const history = await getPurchaseOrderWhatsApp(f.order.id, projectId, ctx);
+    assert.equal(history.code, `OC-${String(f.order.number).padStart(3, "0")}`);
+    assert.ok(history.history.some(row => row.id === review.id));
     f.input.bodyParameters = ["Otro texto"];
     await assert.rejects(f.prepare); assert.equal(f.counts().messages, 0);
   });

@@ -68,7 +68,7 @@ export async function getPurchaseOrderWhatsApp(purchaseOrderId: string, projectI
     : !connection ? "Falta conectar el número de WhatsApp de esta empresa en Configuración."
     : !recipient ? "Falta registrar el consentimiento de WhatsApp del proveedor en Configuración."
     : !isStorageConfigured() ? "El almacenamiento de documentos no está disponible." : null;
-  return { code: order.code, companyId: scope.companyId, unavailable, recipient: recipient ? { id: recipient.id, phoneNumber: recipient.phoneNumber } : null,
+  return { code: `OC-${String(order.number).padStart(3, "0")}`, companyId: scope.companyId, unavailable, recipient: recipient ? { id: recipient.id, phoneNumber: recipient.phoneNumber } : null,
     page: currentPage, hasMore: rows.length > 20, history: rows.slice(0, 20).map(row => ({ id: row.id, createdAt: row.createdAt.toISOString(),
       phoneNumber: row.recipient.phoneNumber, templateName: row.templateName, cancelled: Boolean(row.cancelledAt), attempts: row.attempts.map(attemptView) })) };
 }
