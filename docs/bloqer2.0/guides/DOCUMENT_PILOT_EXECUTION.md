@@ -14,6 +14,8 @@ El Owner seleccionó A2 y autorizó commit/push a `main`. Se parte de `2eea349`;
 
 Continuidad y alcance restante: [§29 del plan](../PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md#continuacion-a2). WhatsApp oficial B2/B3/B4 sigue pendiente; esta entrega no envía mensajes.
 
+**Navegación autenticada:** la revisión `6455315` aprobó la batería completa en [CI 46215611537](https://github.com/simonbravin/bloqer-v2/actions/runs/46215611537). En la ejecución del PR `46215131020`, 82 casos autenticados aprobaron y uno falló al esperar solo 5 segundos la apertura del detalle en tablet; el borrador único estaba guardado y figuraba en el listado. Se alinea esa espera con los 30 segundos ya utilizados por el recorrido de facturas existente (`invoice-document-review.spec.ts`). Se mantiene la URL exacta del borrador creado, la recarga y la comprobación de contenido/estado; no se omite ni se reintenta automáticamente el caso. El check del PR posterior a ese ajuste es la evidencia final de integración.
+
 Estado al 20/11/2026: preflight de DB ejecutado por la consola autenticada de Neon; empresa demo confirmada en desarrollo. Recorrido funcional con servicios externos todavía pendiente. Se guardó una corrección de AUTH_URL exclusiva de la rama del piloto; el redeploy manual se canceló al quedar pendiente la verificación de identidad. No se creó otra empresa en Neon ni se ejecutó su seed.
 
 El Owner reiteró autorización para usar **Bloqer Demo** en todas las pruebas necesarias, preservando los clientes reales. No volver a pedir autorización para cada ensayo sobre esa demo. La preparación y las pruebas automatizadas independientes de Neon/Vercel pueden avanzar sin esperar una sesión de navegador.

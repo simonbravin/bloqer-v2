@@ -100,7 +100,9 @@ test("assisted invoice needs explicit completion and fresh review, then retries 
   expect(reads).toBe(1);
   await testInfo.attach("assisted-draft-attachment-recovery", { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
   await dialog.getByRole("button", { name: "Abrir borrador", exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`/finanzas/facturas-proveedor/${uploads[0]!.input.linkedEntityId}$`));
+  // Opening the detail renders authenticated server data; use the same navigation
+  // budget as invoice-document-review, while still requiring this exact draft.
+  await expect(page).toHaveURL(new RegExp(`/finanzas/facturas-proveedor/${uploads[0]!.input.linkedEntityId}$`), { timeout: 30_000 });
   await page.reload();
   await expect(page.getByText(description, { exact: true })).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Emitir factura", exact: true })).toBeVisible();
