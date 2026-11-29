@@ -462,3 +462,7 @@ Auditoría transaccional, sin envío de mensajes: `procurement_quote_invitation.
 ## Hallazgo — eventos documentales alineados con D-146 (28/11/2026)
 
 El catálogo de §2.14c conservaba eventos `document_version.*` del diseño anterior. Se explicitan los eventos `document.*` que emiten los servicios vigentes y se identifican los anteriores como históricos; esta corrección no crea eventos, automatizaciones ni envíos nuevos.
+
+## WhatsApp — D-151
+
+Auditoría: `whatsapp.connection_configured`, `whatsapp.connection_disabled`, `whatsapp.consent_recorded`, `whatsapp.recipient_opted_out`, `whatsapp.delivery_prepared`, `whatsapp.attempt_dispatched`, `whatsapp.attempt_completed`, `whatsapp.attempt_recovered`, `whatsapp.delivery_cancelled`, `whatsapp.status_received`. Acciones humanas guardan actor vigente; callbacks/recuperación de sistema no suplantan usuario. Payload mínimo sin tokens, texto crudo, PDF ni secretos. La clave del cliente evita repetir intención; firma autentica proveedor, no tenant. Dispatcher explícito y acotado; no se agrega cron ni se cambia email. B3 debe revalidar que sigue pendiente la aprobación, membresía y acceso. B4 no ejecuta acciones por respuestas entrantes.

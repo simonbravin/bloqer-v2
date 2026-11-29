@@ -80,3 +80,5 @@ export {
   ScheduledReportFormat,
   ScheduledReportRunStatus,
 } from "@prisma/client";
+export { whatsappRepository, type WhatsAppDb, type WhatsAppScope } from "./repositories/whatsapp.repository";
+export type { WhatsAppConnection, WhatsAppRecipient, WhatsAppDelivery, WhatsAppDeliveryAttempt, WhatsAppDeliveryEvent } from "@prisma/client";

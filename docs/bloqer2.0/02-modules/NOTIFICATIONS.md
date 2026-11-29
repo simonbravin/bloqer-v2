@@ -81,3 +81,7 @@ In-app + campana con polling ([D-054]); email según [Q-009] / [D-050].
 
 ## 19. Preguntas abiertas
 - Mute personal de campana in-app, Web Push, SLA de partes SUBMITTED, nuevos tipos (cobros, transferencias): diferidos — ver limitaciones en arquitectura. El acceso por obra ya usa `ProjectMembership` [D-111], no el roster `ProjectTeamMember`. Preferencias email + digest: [D-114].
+
+## Continuación WhatsApp D-151 — 29/11/2026
+
+Configuración → WhatsApp permite a OWNER/ADMIN preparar conexión, consentimiento/bajas y consultar el historial aislado de su empresa. La base durable y el webhook no activan el envío B3: los avisos automáticos siguen pendientes de conectar al productor y comprobar la audiencia/plantilla vigente. Ninguna entrega/lectura modifica una aprobación. Guía §22 y Help describen únicamente la administración disponible; los canales in-app/email y su cron conservan su comportamiento.

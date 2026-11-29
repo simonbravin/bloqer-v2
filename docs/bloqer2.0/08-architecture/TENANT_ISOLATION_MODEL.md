@@ -83,3 +83,7 @@ La anotación registra una ambigüedad documental pendiente de definición expl�
 
 El permiso delegado se comprueba en cada operación: membresía activa y rol actual del emisor, empresa de membresía, ACL de obra, módulo, tenant/empresa/proyecto/proveedor activos y fingerprint de SC enviada. No se fabrica un `ServiceContext` para el visitante. El listado/revisión internos requieren contexto autenticado y filtro de tenant/empresa/proyecto/SC. Sólo se comparte el DTO mínimo; nunca se recibe un tenant indicado por el visitante. Pruebas `supplier-quote-invitation.live.test.ts` verifican empresas sobre obra compartida, otro tenant, token cruzado y pérdida de permisos.
 
+
+## WhatsApp — D-151
+
+Las cinco raíces ADR-022 llevan tenantId y companyId propios obligatorios; no amplían el catálogo cerrado de hijos heredados. Scope de sesión revalidado con membresía actual; callbacks resuelven WABA/número contra conexión registrada. Relaciones nuevas compuestas impiden cruzar empresas. Una firma válida no permite usar token/wamid de otra conexión. Los eventos huérfanos permanecen en su conexión hasta correlación, nunca reasignan destinatarios o empresas.

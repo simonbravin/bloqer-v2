@@ -229,3 +229,7 @@ Tabla `procurement_quote_invitations`: PK UUID; FKs obligatorias `tenantId`, `co
 
 El diagrama anterior marcaba como opcional el tenant de `DocumentAttachment`, en contradicción con su FK obligatoria y las reglas de aislamiento. Se corrige esa cardinalidad y se hace explícita la relación de revisiones existente. La propuesta histórica de `DocumentVersion`, sustituida por D-146, no requiere ni autoriza una tabla adicional; se conserva como antecedente en `STATE_MACHINES.md` §26.3. Esta alineación documental no modifica schema, migraciones ni datos.
 
+
+## WhatsApp — D-151 / ADR-022
+
+Cinco tablas aditivas `whatsapp_connections`, `whatsapp_recipients`, `whatsapp_deliveries`, `whatsapp_delivery_attempts`, `whatsapp_delivery_events`, cada una con tenantId/companyId obligatorios. Company `(tenantId,id)` → Connection; Connection `(tenantId,companyId,id)` → Recipient/Delivery/Event; Recipient `(tenantId,companyId,connectionId,id)` → Delivery; Delivery `(tenantId,companyId,id)` → Attempt; Attempt `(tenantId,companyId,id)` → Event. Restrict al borrar, sin cascada que elimine evidencia. Un número global, una conexión ACTIVE por empresa (parcial), una requestKey por empresa, callbackToken/providerMessageId únicos y un intento PREPARED/DISPATCHING por entrega (parcial). XOR Contact/User y OC/Notification en SQL. FK a fuentes existentes más validación tenant/empresa/obra en transacción. Campos completos en [contrato aprobado](./WHATSAPP_DELIVERY_CONTRACT.md).

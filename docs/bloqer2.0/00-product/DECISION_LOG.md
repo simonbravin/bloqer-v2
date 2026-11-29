@@ -2197,3 +2197,11 @@
 - **Lectura:** base y escenario usan el mismo alcance autorizado y las mismas fuentes. Sin acceso a AR no hay simulación; una fuente AP no disponible conserva el aviso de comparación parcial. El resultado muestra los supuestos aplicados y las cobranzas que quedan después de la fecha elegida.
 - **Efectos:** consulta efímera, sin guardar escenarios, modificar vencimientos, emitir documentos, cobrar/pagar, enviar notificaciones, crear estados/tablas o ejecutar tools de escritura. No agrega servicios ni dependencias.
 - **Referencias:** Q-098, `CASHFLOW_PROJECTION.md`, fórmulas de tesorería, Guía, Help y plan bloque 6/F4. La publicación se acredita con el commit y los checks de su entrega.
+
+## D-151 — WhatsApp oficial por empresa y entrega durable
+
+- **Fecha:** 29/11/2026. **Estado:** APROBADA. Resuelve Q-099: el Owner aprobó explícitamente el [contrato ADR-022](../08-architecture/WHATSAPP_DELIVERY_CONTRACT.md) e indicó que el número estará disponible próximamente.
+- Número propio por Company, Meta Cloud API directa, cinco raíces con tenant/empresa obligatorios, consentimiento y baja, credenciales cifradas, intención/intento antes del efecto externo, callbacks firmados y revisión de aceptación incierta sin reenvío automático. Los campos, restricciones, permisos y retención son los del contrato aprobado.
+- B2 es explícito para OC APPROVED/CONFIRMED/PARTIALLY_RECEIVED/RECEIVED, con EDIT PURCHASE_ORDERS, gate PROCUREMENT y acceso vigente a empresa/obra. B3 avisa aprobaciones pendientes con enlace autenticado y audiencia vigente. Entrega/lectura no cambia ninguna operación de negocio. B4 se desarrolla después.
+- Desarrollo, migración aditiva y publicación autorizados; canal apagado por defecto. La conexión y el piloto real requieren el número, cuenta Meta, credenciales, plantillas aprobadas y destinatarios autorizados. Esta aprobación no ordena enviar mensajes a terceros ni contratar servicios.
+- Documentos: entidades, estados, relaciones, eventos, permisos, ADR-022, Q-099, Guía/Help/knowledge cuando el flujo sea visible, y plan A–J. No cambia digest, horarios, cuotas IA ni reglas financieras.

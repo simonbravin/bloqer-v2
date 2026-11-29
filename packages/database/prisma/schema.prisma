@@ -559,6 +559,7 @@ enum WarehouseTransferStatus {
 // ─── Auth.js v5 adapter tables ────────────────────────────────────────────────
 
 model User {
+  whatsAppRecipients WhatsAppRecipient[]
   id                String     @id @default(uuid())
   name              String?
   email             String     @unique
@@ -771,6 +772,12 @@ model PlatformAuditLog {
 }
 
 model Company {
+  whatsAppConnections WhatsAppConnection[]
+  whatsAppRecipients WhatsAppRecipient[]
+  whatsAppDeliveries WhatsAppDelivery[]
+  whatsAppAttempts WhatsAppDeliveryAttempt[]
+  whatsAppEvents WhatsAppDeliveryEvent[]
+  @@unique([tenantId, id])
   quoteInvitations ProcurementQuoteInvitation[]
   id                     String                 @id @default(uuid())
   tenantId               String
@@ -1017,6 +1024,7 @@ model AuditLog {
 // BR-DIR-001: tax_id unique per tenant when non-null (Postgres allows multiple NULLs in unique index).
 
 model Contact {
+  whatsAppRecipients WhatsAppRecipient[]
   quoteInvitations ProcurementQuoteInvitation[]
   id           String        @id @default(uuid())
   tenantId     String
@@ -1134,6 +1142,7 @@ model SubcontractorProfile {
 // BR-PROJ-003: COMPLETED/CANCELLED projects are read-only.
 
 model Project {
+  whatsAppDeliveries WhatsAppDelivery[]
   quoteInvitations ProcurementQuoteInvitation[]
   id                       String         @id @default(uuid())
   tenantId                 String
@@ -2527,6 +2536,7 @@ model ProcurementQuoteLine {
 }
 
 model PurchaseOrder {
+  whatsAppDeliveries WhatsAppDelivery[]
   id                         String              @id @default(uuid())
   tenantId                   String
   companyId                  String
@@ -3235,6 +3245,7 @@ model DocumentFolder {
 }
 
 model DocumentAttachment {
+  whatsAppDeliveries WhatsAppDelivery[]
   id               String            @id @default(uuid())
   tenantId         String
   companyId        String?
@@ -3363,6 +3374,7 @@ enum EmailProvider {
 }
 
 model Notification {
+  whatsAppDeliveries WhatsAppDelivery[]
   id               String               @id @default(uuid())
   tenantId         String
   companyId        String?
@@ -3558,4 +3570,162 @@ model ScheduledReportRecipient {
   @@unique([scheduledReportId, recipientUserId])
   @@index([tenantId, scheduledReportId])
   @@map("scheduled_report_recipients")
+}
+
+enum WhatsAppConnectionStatus {
+  ACTIVE
+  DISABLED
+}
+
+enum WhatsAppAttemptStatus {
+  PREPARED
+  DISPATCHING
+  ACCEPTED
+  REJECTED
+  UNKNOWN
+}
+
+/// D-151 / ADR-022. Credentials never leave the server.
+model WhatsAppConnection {
+  id String @id @default(uuid())
+  tenantId String
+  companyId String
+  wabaId String @db.VarChar(40)
+  phoneNumberId String @unique @db.VarChar(40)
+  displayPhoneNumber String @db.VarChar(40)
+  status WhatsAppConnectionStatus @default(ACTIVE)
+  accessTokenCiphertext String?
+  credentialKeyVersion String? @db.VarChar(64)
+  verifiedAt DateTime
+  disabledAt DateTime?
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  company Company @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  recipients WhatsAppRecipient[]
+  deliveries WhatsAppDelivery[]
+  events WhatsAppDeliveryEvent[]
+  @@unique([tenantId, companyId, id])
+  @@index([tenantId, companyId, createdAt])
+  @@map("whatsapp_connections")
+}
+
+model WhatsAppRecipient {
+  id String @id @default(uuid())
+  tenantId String
+  companyId String
+  connectionId String
+  contactId String?
+  recipientUserId String?
+  phoneNumber String @db.VarChar(15)
+  businessScopedUserId String? @db.VarChar(256)
+  consentGrantedAt DateTime
+  consentEvidence String @db.VarChar(1000)
+  optedOutAt DateTime?
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  company Company @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  connection WhatsAppConnection @relation(fields: [tenantId, companyId, connectionId], references: [tenantId, companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  contact Contact? @relation(fields: [contactId], references: [id], onDelete: Restrict)
+  recipientUser User? @relation(fields: [recipientUserId], references: [id], onDelete: Restrict)
+  deliveries WhatsAppDelivery[]
+  @@unique([tenantId, companyId, connectionId, id])
+  @@index([tenantId, companyId, connectionId])
+  @@map("whatsapp_recipients")
+}
+
+model WhatsAppDelivery {
+  id String @id @default(uuid())
+  tenantId String
+  companyId String
+  connectionId String
+  recipientId String
+  projectId String?
+  purchaseOrderId String?
+  notificationId String?
+  requestKey String @db.VarChar(36)
+  payloadHash String @db.VarChar(64)
+  templateName String @db.VarChar(512)
+  templateLanguage String @db.VarChar(20)
+  templateParameters Json
+  documentId String?
+  documentSha256 String? @db.VarChar(64)
+  cancelledAt DateTime?
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  company Company @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  connection WhatsAppConnection @relation(fields: [tenantId, companyId, connectionId], references: [tenantId, companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  recipient WhatsAppRecipient @relation(fields: [tenantId, companyId, connectionId, recipientId], references: [tenantId, companyId, connectionId, id], onDelete: Restrict, onUpdate: Restrict)
+  project Project? @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  purchaseOrder PurchaseOrder? @relation(fields: [purchaseOrderId], references: [id], onDelete: Restrict)
+  notification Notification? @relation(fields: [notificationId], references: [id], onDelete: Restrict)
+  document DocumentAttachment? @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  attempts WhatsAppDeliveryAttempt[]
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, requestKey])
+  @@index([tenantId, companyId, createdAt])
+  @@index([tenantId, purchaseOrderId])
+  @@map("whatsapp_deliveries")
+}
+
+model WhatsAppDeliveryAttempt {
+  id String @id @default(uuid())
+  tenantId String
+  companyId String
+  deliveryId String
+  number Int
+  status WhatsAppAttemptStatus @default(PREPARED)
+  callbackToken String @unique @db.VarChar(36)
+  providerMessageId String? @unique @db.VarChar(512)
+  leaseToken String? @db.VarChar(36)
+  leaseUntil DateTime?
+  dispatchStartedAt DateTime?
+  completedAt DateTime?
+  errorCode String? @db.VarChar(64)
+  mediaId String? @db.VarChar(40)
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  company Company @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  delivery WhatsAppDelivery @relation(fields: [tenantId, companyId, deliveryId], references: [tenantId, companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  events WhatsAppDeliveryEvent[]
+  @@unique([tenantId, companyId, id])
+  @@unique([deliveryId, number])
+  @@index([tenantId, companyId, status, leaseUntil])
+  @@map("whatsapp_delivery_attempts")
+}
+
+model WhatsAppDeliveryEvent {
+  id String @id @default(uuid())
+  tenantId String
+  companyId String
+  connectionId String
+  attemptId String?
+  providerMessageId String @db.VarChar(512)
+  providerStatus String @db.VarChar(16)
+  occurredAt DateTime
+  receivedAt DateTime @default(now())
+  recipientPhoneNumber String? @db.VarChar(40)
+  recipientBusinessScopedUserId String? @db.VarChar(256)
+  callbackToken String? @db.VarChar(512)
+  errorCodes Int[]
+  eventHash String @db.VarChar(64)
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  company Company @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  connection WhatsAppConnection @relation(fields: [tenantId, companyId, connectionId], references: [tenantId, companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  attempt WhatsAppDeliveryAttempt? @relation(fields: [tenantId, companyId, attemptId], references: [tenantId, companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  @@unique([connectionId, eventHash])
+  @@index([tenantId, companyId, connectionId, providerMessageId])
+  @@index([tenantId, companyId, connectionId, callbackToken])
+  @@index([attemptId, providerStatus, occurredAt])
+  @@map("whatsapp_delivery_events")
 }

@@ -328,3 +328,7 @@ export { purchaseRequestAudioAvailable, transcribePurchaseRequestAudio, previewP
 export { previewProcurementQuoteDocument, procurementQuoteDocumentAvailable, buildProcurementQuoteDocumentPreview } from "./procurement/procurement-quote-document.service";
 export * from "./procurement/supplier-quote-invitation.service";
 
+export { configureWhatsAppConnection, disableWhatsAppConnection, recordWhatsAppConsent, optOutWhatsAppRecipient, getWhatsAppAdministration, getWhatsAppCompanySelection } from "./communications/whatsapp-admin.service";
+export { recoverWhatsAppAttempts } from "./communications/whatsapp-delivery.service";
+export { reconcileWhatsAppEvents } from "./communications/whatsapp-status.service";
+export { handleWhatsAppWebhook } from "./communications/whatsapp-webhook-http";
