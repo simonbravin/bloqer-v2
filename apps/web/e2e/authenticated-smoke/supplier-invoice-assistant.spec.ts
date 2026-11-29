@@ -74,7 +74,7 @@ test("assisted invoice needs explicit completion and fresh review, then retries 
   await dialog.getByLabel("A quién se le paga", { exact: true }).click();
   await page.getByRole("option").first().click();
   await dialog.getByLabel("IVA %", { exact: true }).click();
-  await page.getByRole("option", { name: "0% - sin IVA / exento", exact: true }).click();
+  await page.getByRole("option", { name: "0% — sin IVA / exento", exact: true }).click();
   await dialog.getByLabel("Desc. %", { exact: true }).fill("0");
   await dialog.locator("#document-iibb-rate").fill("0");
   await review.check();
@@ -90,6 +90,7 @@ test("assisted invoice needs explicit completion and fresh review, then retries 
   await expect(retry).toBeEnabled({ timeout: 30_000 });
   await expect(dialog.getByLabel("Descripción", { exact: true })).toBeDisabled();
   await retry.click();
+  await expect.poll(() => puts).toBe(2);
   await expect(retry).toBeEnabled();
   expect(uploads).toHaveLength(2);
   expect(uploads[1]).toEqual(uploads[0]);

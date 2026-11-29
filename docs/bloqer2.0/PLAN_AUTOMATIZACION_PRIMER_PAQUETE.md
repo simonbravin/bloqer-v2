@@ -742,7 +742,7 @@ Recomendación de diseño, todavía no un ADR: evaluar Cloud API directa para co
 
 ## 29. Continuación A2 — 28/11/2026
 
-El Owner seleccionó **A2, factura asistida**, y autorizó commit/push a `main`, sobre el cierre de planificación `2eea349`. La prioridad elegida se aplica a esta entrega; no elimina el alcance integral A–J de §28.
+El Owner seleccionó **A2, factura asistida**, y autorizó commit/push a `main`, sobre el cierre de planificación `2eea349`. Entrega y checks: [PR #44](https://github.com/simonbravin/bloqer-v2/pull/44). La prioridad elegida se aplica a esta entrega; no elimina el alcance integral A–J de §28.
 
 **Hecho en esta entrega:** corrección de la revisión final: editar y restaurar un dato ya no recupera una confirmación anterior. Regresión reproducida antes de corregir, 21 pruebas focales aprobadas después. Se incorpora cobertura autenticada en tres tamaños con creación AP y metadata de adjunto reales, recuperación sobre el mismo borrador y salida manual ante documentos incompatibles. La suite SQL agrega DRAFT + original recuperable, replay sin duplicar adjunto, aislamiento y ausencia de efectos de emisión/pago. Guía, ayuda y knowledge alineados. Los checks de SQL, navegador y build quedan vinculados al PR de esta entrega; agregar un test no equivale a que haya aprobado.
 
