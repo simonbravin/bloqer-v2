@@ -23,7 +23,7 @@ test("rejects unapproved, named, unsupported, missing and ambiguous components",
 });
 test("exact lookup scans safe cursor pages and never follows provider next URL", async () => {
   let calls = 0;
-  const transport = (async (url: string, init: RequestInit) => {
+  const transport = (async (url: string, init: RequestInit & { cache?: string }) => {
     calls++; assert.ok(url.startsWith("https://graph.facebook.com/v26.0/456/message_templates?"));
     assert.equal(init.redirect, "error"); assert.equal(init.cache, "no-store");
     assert.equal((init.headers as Record<string, string>).Authorization, "Bearer synthetic-token");

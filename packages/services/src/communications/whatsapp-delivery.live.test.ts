@@ -279,7 +279,7 @@ describe("D-151 durable WhatsApp on disposable SQL (no external network)", { ski
           linkedEntityType: "PURCHASE_ORDER", linkedEntityId: f.order.id, contentSha256, uploadedBy: actorUserId,
         } }),
         });
-        assert.equal(document.contentSha256, contentSha256); lastPdfId = document.id; files.set(document.id, bytes); return { id: document.id };
+        assert.equal(document.contentSha256, contentSha256); lastPdfId = document.id; files.set(document.id, bytes); return { documentId: document.id, storageConfigured: true };
       },
       readPdf: async id => ({ body: files.get(id)!, mimeType: "application/pdf", originalFileName: "OC.pdf", sizeBytes: files.get(id)!.length }),
       media: async () => { media++; return "987654"; },

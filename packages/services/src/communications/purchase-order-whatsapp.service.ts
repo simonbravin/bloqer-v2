@@ -19,7 +19,7 @@ export type PreparePurchaseOrderWhatsAppInput = z.infer<typeof prepareInput>;
 export type PurchaseOrderWhatsAppRenderer = (document: PurchaseOrderDocument, projectId: string, ctx: ServiceContext, generatedAt: string) => Promise<{ buffer: Buffer; filename: string }>;
 /** Trusted server dependencies only. HTTP callers cannot supply bytes, source hashes, transport or credentials. */
 type Dependencies = {
-  savePdf: (...args: Parameters<typeof uploadDocument>) => Promise<{ id: string }>;
+  savePdf: typeof uploadDocument;
   readPdf: typeof getDocumentFileBytes;
   template: typeof fetchWhatsAppDocumentTemplate;
   media: typeof uploadWhatsAppPdf;
@@ -113,7 +113,7 @@ export async function preparePurchaseOrderWhatsApp(purchaseOrderId: string, proj
   // Both the operational row and public party details may have changed while rendering/uploading.
   const after = await buildPurchaseOrderDocument(purchaseOrderId, projectId, current);
   if (whatsappPayloadHash(after.document) !== commercialHash) throw changed();
-  return prepareWhatsAppDelivery({ purchaseOrderId, notificationId: null, documentId: saved.id,
+  return prepareWhatsAppDelivery({ purchaseOrderId, notificationId: null, documentId: saved.documentId,
     documentSha256: createHash("sha256").update(rendered.buffer).digest("hex"), requestKey: selection.requestKey, recipientId: selection.recipientId,
     templateName: selection.name, templateLanguage: selection.language,
     snapshot: { version: 2, to: source.recipient.phoneNumber, sourceHash, commercialHash, generatedAt, template, bodyParameters: selection.bodyParameters, filename } }, current);

@@ -39,7 +39,7 @@ function configured(connection: WhatsAppCloudConnection) {
     && connection.accessToken.length > 0 && connection.accessToken.length <= 8192 && !/[\s\u0000-\u001f\u007f]/.test(connection.accessToken);
 }
 async function readJson(response: Response): Promise<unknown> {
-  if (!response.ok || !response.body) throw new Error("provider_unavailable");
+  if (!response.ok || !response.body) { await response.body?.cancel(); throw new Error("provider_unavailable"); }
   const reader = response.body.getReader(), chunks: Uint8Array[] = []; let size = 0;
   try {
     for (;;) {
@@ -59,9 +59,10 @@ export async function fetchWhatsAppDocumentTemplate(name: string, language: stri
   try {
     for (let page = 0; page < 5; page++) {
       const query = new URLSearchParams({ name, fields: "id,name,language,status,parameter_format,components", limit: "25", ...(after ? { after } : {}) });
-      const response = await transport(`https://graph.facebook.com/${connection.graphVersion}/${connection.wabaId}/message_templates?${query}`, {
+      const options: RequestInit & { cache: "no-store" } = {
         headers: { Authorization: `Bearer ${connection.accessToken}` }, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(10_000),
-      });
+      };
+      const response = await transport(`https://graph.facebook.com/${connection.graphVersion}/${connection.wabaId}/message_templates?${query}`, options);
       const data = await readJson(response);
       if (!record(data) || !Array.isArray(data.data) || data.data.length > 25) return null;
       for (const item of data.data) {
