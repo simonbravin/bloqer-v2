@@ -63,7 +63,7 @@ test("assisted invoice needs explicit completion and fresh review, then retries 
   await expect(dialog.getByRole("button", { name: "Usar datos y completar", exact: true })).toBeDisabled();
   await dialog.getByRole("checkbox", { name: /^Revisé la lectura/ }).check();
   await dialog.getByRole("button", { name: "Usar datos y completar", exact: true }).click();
-  await expect(dialog.getByLabel("IVA %", { exact: true })).toHaveValue("");
+  await expect(dialog.getByLabel("IVA %", { exact: true })).toHaveText("Seleccionar");
   await expect(dialog.getByLabel("Desc. %", { exact: true })).toHaveValue("");
   await expect(dialog.locator("#document-iibb-rate")).toHaveValue("");
   const save = dialog.getByRole("button", { name: "Guardar borrador", exact: true });
@@ -73,7 +73,8 @@ test("assisted invoice needs explicit completion and fresh review, then retries 
   await expect(dialog.getByRole("link", { name: "Volver a ver el original", exact: true })).toHaveAttribute("href", /^blob:/);
   await dialog.getByLabel("A quién se le paga", { exact: true }).click();
   await page.getByRole("option").first().click();
-  await dialog.getByLabel("IVA %", { exact: true }).fill("0");
+  await dialog.getByLabel("IVA %", { exact: true }).click();
+  await page.getByRole("option", { name: "0% - sin IVA / exento", exact: true }).click();
   await dialog.getByLabel("Desc. %", { exact: true }).fill("0");
   await dialog.locator("#document-iibb-rate").fill("0");
   await review.check();
