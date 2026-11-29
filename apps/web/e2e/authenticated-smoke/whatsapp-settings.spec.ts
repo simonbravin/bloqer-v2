@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 test("WhatsApp administration is usable without a number and never pretends sending is enabled", async ({ page }) => {
   await page.goto("/login");
@@ -21,7 +21,12 @@ test("WhatsApp administration is usable without a number and never pretends send
   await expect(page.getByRole("button", { name: "Verificar y conectar", exact: true })).toBeDisabled();
   await expect(page.getByLabel("Credencial de acceso", { exact: true })).toHaveAttribute("type", "password");
   await expect(page.getByLabel("Credencial de acceso", { exact: true })).toHaveValue("");
+  const recoveryResponse = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === "/configuracion/whatsapp");
   await page.getByRole("button", { name: "Revisar estados pendientes", exact: true }).click();
+  const recovered = await recoveryResponse;
+  expect(recovered.ok()).toBe(true);
+  expect(await recovered.finished()).toBeNull();
+  await expect(page).toHaveURL(/notice=/, { timeout: 30_000 });
   await expect(page.getByRole("status").filter({ hasText: "No se reenviaron mensajes" })).toBeVisible({ timeout: 30_000 });
   await expect(company).toHaveValue(options[0]!);
   expect(new URL(page.url()).searchParams.get("empresa")).toBe(options[0]);
@@ -46,16 +51,20 @@ test("OC WhatsApp entry and history are usable with the channel off on every vie
   const order = "/proyectos/a0000010-0000-4000-8000-000000000010/ordenes-compra/a0000020-0000-4000-8000-000000000020";
   await page.goto(order);
   await page.getByRole("link", { name: "WhatsApp y seguimiento", exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`${order}/whatsapp$`));
+  await expect(page).toHaveURL(new RegExp(`${order}/whatsapp$`), { timeout: 30_000 });
   await expect(page.getByRole("heading", { name: /· WhatsApp/ })).toBeVisible();
   await expect(page.getByRole("status").filter({ hasText: "El canal oficial está deshabilitado" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Historial de esta OC" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Confirmar envío por WhatsApp" })).toHaveCount(0);
+  const historyResponse = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === `${order}/whatsapp`);
   await page.getByRole("button", { name: "Actualizar historial", exact: true }).click();
+  const refreshed = await historyResponse;
+  expect(refreshed.ok()).toBe(true);
+  expect(await refreshed.finished()).toBeNull();
   await expect(page.getByText("Todavía no hay entregas por WhatsApp.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Actualizar historial", exact: true })).toBeEnabled();
   await expect(page.locator("main").getByRole("alert")).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.getByRole("link", { name: "Volver a la OC" }).click();
-  await expect(page).toHaveURL(new RegExp(`${order}$`));
+  await expect(page).toHaveURL(new RegExp(`${order}$`), { timeout: 30_000 });
 });
