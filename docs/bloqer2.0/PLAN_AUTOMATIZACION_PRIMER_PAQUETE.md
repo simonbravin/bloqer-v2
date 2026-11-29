@@ -791,7 +791,7 @@ La evidencia final de CI, merge y deploy se registra en el PR de esta entrega; n
 
 ## 32. B2 — envío individual de OC y seguimiento — 29/11/2026
 
-**Continuidad para otro chat:** Owner autorizó B2, commit/push a main y mantener el plan. Base publicada: `8e0a52f`, PR #46, con sus tres observaciones de revisión corregidas. Contrato D-151/ADR-022 aprobado; el número llegará próximamente. No volver a pedir aprobación de ese contrato ni activar envíos por interpretar la autorización de desarrollo como permiso para mensajes a terceros.
+**Continuidad para otro chat:** Owner autorizó B2, commit/push a main y mantener el plan. Entrega B2 y evidencia de checks/publicación: [PR #47](https://github.com/simonbravin/bloqer-v2/pull/47). Base publicada: `8e0a52f`, PR #46, con sus tres observaciones de revisión corregidas. Contrato D-151/ADR-022 aprobado; el número llegará próximamente. No volver a pedir aprobación de ese contrato ni activar envíos por interpretar la autorización de desarrollo como permiso para mensajes a terceros.
 
 **Implementado en B2:** acceso **WhatsApp y seguimiento** desde la OC; diagnóstico cuando falta configuración; consulta de plantilla aprobada de Meta por nombre/idioma; variables explícitas y vista previa del mensaje; PDF comercial B1 privado e inmutable, original visible y reutilización idempotente ante interrupciones; confirmación explícita; media por bytes y un solo POST de mensaje por intento; historial paginado, estados externos, reintento manual únicamente de rechazos confirmados. Se revalidan empresa/obra, permisos, proveedor, consentimiento, OC, datos comerciales, plantilla y hash del archivo. Un resultado incierto conserva evidencia y no se reenvía. El estado operativo/financiero de la compra no cambia por el envío.
 

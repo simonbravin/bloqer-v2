@@ -269,8 +269,8 @@ describe("D-151 durable WhatsApp on disposable SQL (no external network)", { ski
       template: async () => template,
       savePdf: async (upload, bytes) => {
         const contentSha256 = createHash("sha256").update(bytes).digest("hex");
-        const document = await prisma.documentAttachment.upsert({ where: { tenantId_idempotencyKey: { tenantId, idempotencyKey: upload.idempotencyKey } }, update: {}, create: {
-          tenantId, companyId, projectId, idempotencyKey: upload.idempotencyKey, originalFileName: upload.originalFileName, fileName: upload.originalFileName,
+        const document = await prisma.documentAttachment.upsert({ where: { id: upload.idempotencyKey }, update: {}, create: {
+          id: upload.idempotencyKey, tenantId, companyId, projectId, idempotencyKey: upload.idempotencyKey, originalFileName: upload.originalFileName, fileName: upload.originalFileName,
           mimeType: "application/pdf", sizeBytes: bytes.length, storageProvider: "R2", storageKey: `${tenantId}/${projectId}/${randomUUID()}/oc.pdf`,
           linkedEntityType: "PURCHASE_ORDER", linkedEntityId: f.order.id, contentSha256, uploadedBy: actorUserId,
         } });
