@@ -384,6 +384,13 @@ export function SupplierInvoiceForm({
   const currentReviewSnapshot = JSON.stringify({ supplierContactId, invoiceLetter, issueDate, dueDate, pricesIncludeTax, priceBasisKnown, iibbPerceptionRate, lines });
   const documentReviewed = reviewedSnapshot === currentReviewSnapshot;
 
+  useEffect(() => {
+    // An edit consumes the confirmation, even if a later edit restores the old value.
+    if (reviewedSnapshot !== null && reviewedSnapshot !== currentReviewSnapshot) {
+      setReviewedSnapshot(null);
+    }
+  }, [currentReviewSnapshot, reviewedSnapshot]);
+
   function focusCompletionTarget(target: string) {
     const element = formRef.current?.querySelector<HTMLElement>(`[id="${target}"]`);
     const control = element?.matches("input,button") ? element : element?.querySelector<HTMLElement>("input,button,[tabindex]");

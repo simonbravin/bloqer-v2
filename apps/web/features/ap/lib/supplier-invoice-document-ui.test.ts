@@ -156,6 +156,10 @@ test("company capture: partial prefill requires completion/reconfirmation and re
   assert.equal(named(render(), "Button", "Guardar borrador").props.disabled, false);
   editor().props.onChange([{ ...editor().props.lines[0], unitPrice: "99" }]);
   assert.equal(confirm().props.checked, false);
+  // Returning to the previous amount is another edit, not a new human review.
+  editor().props.onChange([{ ...editor().props.lines[0], unitPrice: "100" }]);
+  assert.equal(confirm().props.checked, false);
+  assert.equal(named(render(), "Button", "Guardar borrador").props.disabled, true);
   submit(render()); assert.equal(creates.length, 0);
   confirm().props.onChange({ target: { checked: true } });
   tree = render(); submit(tree); submit(tree); await env.settle();

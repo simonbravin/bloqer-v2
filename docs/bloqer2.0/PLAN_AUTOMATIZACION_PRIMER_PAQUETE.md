@@ -736,3 +736,19 @@ Fuentes primarias revisadas el 28/11/2026:
 - [Política de mensajes](https://business.whatsapp.com/policy): permiso del destinatario, baja y uso de plantillas según ventana aplicable.
 
 Recomendación de diseño, todavía no un ADR: evaluar Cloud API directa para conservar el stack y comparar un partner oficial si facilita el alta/operación. Verificar versión soportada y condiciones actuales al implementar; no fijar una versión beta, costos ni permisos como si ya estuvieran disponibles.
+
+
+<a id="continuacion-a2"></a>
+
+## 29. Continuación A2 — 28/11/2026
+
+El Owner seleccionó **A2, factura asistida**, y autorizó commit/push a `main`, sobre el cierre de planificación `2eea349`. La prioridad elegida se aplica a esta entrega; no elimina el alcance integral A–J de §28.
+
+**Hecho en esta entrega:** corrección de la revisión final: editar y restaurar un dato ya no recupera una confirmación anterior. Regresión reproducida antes de corregir, 21 pruebas focales aprobadas después. Se incorpora cobertura autenticada en tres tamaños con creación AP y metadata de adjunto reales, recuperación sobre el mismo borrador y salida manual ante documentos incompatibles. La suite SQL agrega DRAFT + original recuperable, replay sin duplicar adjunto, aislamiento y ausencia de efectos de emisión/pago. Guía, ayuda y knowledge alineados. Los checks de SQL, navegador y build quedan vinculados al PR de esta entrega; agregar un test no equivale a que haya aprobado.
+
+**Límite operativo:** los tests de navegador controlan la respuesta IA e interrumpen R2; SQL usa transporte sintético. El piloto integral remoto A2 sigue pendiente porque el conector no expone el proyecto Neon/Vercel de Bloqer y el host de desarrollo no resuelve desde esta sesión (`ENOTFOUND`). Las claves locales IA/R2 están presentes; no falta inventar otro proveedor. Detalle y evidencia en [DOCUMENT_PILOT_EXECUTION](./guides/DOCUMENT_PILOT_EXECUTION.md). No se activaron banderas globales, tocaron datos de clientes ni enviaron mensajes. Q-093 (referencia/dedupe) y Q-094 (reanudación durable de alta) siguen separados del reintento de adjunto con ID conocido.
+
+**Próximo desarrollo:** B2/B3, WhatsApp oficial con seguimiento y avisos autenticados, precedido por Q-099 (identidad/número por empresa o de Bloqer) y P-COMMS-01 (contrato durable de envío, recepción, duplicados y recuperación). B1 ya prepara PDF/mensaje para compartir manualmente; eso no es integración oficial.
+
+**Lo que resta para terminar el plan:** se conserva el orden completo de §28: base de canales/cupos/recuperación → WhatsApp → notificaciones relevantes → documentos por lote/dedupe y pilotos A/E → remitos/recepción y casos financieros → audio/obra/offline → contratos/RFI/cambios/portal → correo de ingreso/API/webhooks → recuperación operativa y adopción. Los pilotos A2/B1/D1/E1/E2 y la recepción efectiva C2/C4 mantienen evidencia independiente. Backup externo conserva su postergación; MCP sigue como expansión posterior. No se informa un porcentaje de terminación: estas oportunidades tienen alcances y dependencias distintos.
+

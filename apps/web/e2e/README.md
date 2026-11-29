@@ -1,5 +1,13 @@
 # E2E mínimo (Phase 5 / P-REP-03)
 
+## Factura asistida A2 — revisión y recuperación
+
+`authenticated-smoke/supplier-invoice-assistant.spec.ts` usa la sesión, el formulario, la creación AP y el inicio de adjunto reales en Postgres descartable de CI, en escritorio/tablet/celular. Comprueba datos ausentes sin ceros implícitos, confirmación invalidada tras editar y restaurar un dato, un solo POST de creación, reintento con el mismo borrador/payload/ID documental y reapertura del DRAFT después del fallo de almacenamiento. También conserva la salida manual ante tamaño excesivo, NC y moneda desconocida.
+
+Solo se interceptan la capacidad/respuesta de IA y los PUT a R2 (se interrumpen). No se simula una confirmación de archivo exitosa: el borrador queda con su carga pendiente. `document-access-audit.live.test.ts` verifica por separado con servicios y SQL reales que la confirmación/repetición conserva un original recuperable byte a byte, autor, empresa, un solo adjunto y ningún pago/CxP/movimiento de caja. El transporte de almacenamiento de esa suite es sintético.
+
+Estos tests no acreditan el proveedor IA, CORS o almacenamiento remoto en el entorno desplegado. La aceptación integral con esos servicios sigue el procedimiento de `docs/bloqer2.0/guides/DOCUMENT_PILOT_EXECUTION.md`. No requieren claves externas ni habilitan flags del portal.
+
 Ubicación canónica: `apps/web/e2e` ([`PENDING_ARCHITECTURE_ITEMS.md`](../../../docs/bloqer2.0/08-architecture/PENDING_ARCHITECTURE_ITEMS.md) P-REP-03).
 
 ## Happy path

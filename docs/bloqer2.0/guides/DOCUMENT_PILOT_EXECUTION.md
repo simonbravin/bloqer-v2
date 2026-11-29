@@ -1,5 +1,17 @@
 # Piloto documental — preparación del 20/11/2026
 
+## Estado vigente — continuación A2, 28/11/2026
+
+El Owner seleccionó A2 y autorizó commit/push a `main`. Se parte de `2eea349`; las secciones anteriores y posteriores conservan sus fechas como historial.
+
+- **Corrección funcional:** editar un dato de la revisión final invalida su confirmación de manera permanente hasta que el usuario vuelva a marcarla. Volver al valor anterior no vuelve a autorizar el guardado por sí solo. La regresión falló antes del cambio (`true !== false`) y las 21 pruebas focales de revisión/alta/recuperación aprobaron después. Guía, ayuda e índice AI se actualizan juntos; sin nuevas reglas financieras, campos ni dependencias.
+- **Navegador autenticado:** nuevo recorrido mantenido en `supplier-invoice-assistant.spec.ts`, con datos ausentes, revalidación humana, guardado AP real, falla de subida, reintento del mismo adjunto y reapertura del borrador. Casos de tamaño excesivo, NC y moneda desconocida conservan carga manual. Corre en tres viewports de CI. La respuesta IA es sintética; los PUT de almacenamiento se interrumpen deliberadamente. No se responde con una confirmación de carga falsa.
+- **SQL y original:** el caso nuevo de `document-access-audit.live.test.ts` crea el DRAFT por el servicio AP, verifica confirmación fallida sin bytes, reintento/replay, original recuperable byte a byte, aislamiento de empresa y un solo adjunto/evento. Comprueba que no se crean CxP, pagos ni movimientos de caja. El transporte SDK de esa suite es sintético. Los resultados de SQL/navegador/build se acreditan en el check del PR, no por la mera existencia de los tests.
+- **Acceso remoto comprobado:** el conector de Neon devuelve 404 para `crimson-dew-50407633`; Vercel devuelve 404 para `bloqer-v2-web` en `simons-projects-6be5b5cc`. El host local de desarrollo `ep-curly-math-aptjniho.c-7.us-east-1.aws.neon.tech` devuelve `ENOTFOUND`. Están presentes las claves locales de IA y R2; no se revelaron ni se trasladaron. No se modificó Neon ni la configuración remota.
+- **Cierre pendiente:** sigue faltando ejecutar en una misma sesión demo del entorno verificado la lectura con proveedor real, revisión, guardado y descarga del original por la app, con tiempos/consumo/correcciones. Las evaluaciones reales de proveedor/R2 del 20/11 y la regresión aislada no sustituyen ese recorrido. A2 no se declara habilitado ni cerrado remotamente.
+
+Continuidad y alcance restante: [§29 del plan](../PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md#continuacion-a2). WhatsApp oficial B2/B3/B4 sigue pendiente; esta entrega no envía mensajes.
+
 Estado al 20/11/2026: preflight de DB ejecutado por la consola autenticada de Neon; empresa demo confirmada en desarrollo. Recorrido funcional con servicios externos todavía pendiente. Se guardó una corrección de AUTH_URL exclusiva de la rama del piloto; el redeploy manual se canceló al quedar pendiente la verificación de identidad. No se creó otra empresa en Neon ni se ejecutó su seed.
 
 El Owner reiteró autorización para usar **Bloqer Demo** en todas las pruebas necesarias, preservando los clientes reales. No volver a pedir autorización para cada ensayo sobre esa demo. La preparación y las pruebas automatizadas independientes de Neon/Vercel pueden avanzar sin esperar una sesión de navegador.
