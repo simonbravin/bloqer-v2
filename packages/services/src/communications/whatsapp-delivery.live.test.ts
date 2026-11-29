@@ -9,6 +9,7 @@ import { beginWhatsAppDispatch, claimWhatsAppDelivery, completeWhatsAppDispatch,
 import { ingestWhatsAppWebhook, reconcileWhatsAppEvents } from "./whatsapp-status.service";
 import { getPurchaseOrderWhatsAppReview, preparePurchaseOrderWhatsApp, sendPurchaseOrderWhatsApp } from "./purchase-order-whatsapp.service";
 import { whatsappPayloadHash } from "./whatsapp-delivery-policy";
+import { withIdempotentCreate } from "../idempotency/idempotency";
 
 describe("D-151 durable WhatsApp on disposable SQL (no external network)", { skip: process.env.BLOQER_AUDIT_LIVE !== "1", concurrency: false }, () => {
   const tenantId = randomUUID(), foreignTenantId = randomUUID(), companyId = randomUUID(), otherCompanyId = randomUUID(), foreignCompanyId = randomUUID();
@@ -269,11 +270,15 @@ describe("D-151 durable WhatsApp on disposable SQL (no external network)", { ski
       template: async () => template,
       savePdf: async (upload, bytes) => {
         const contentSha256 = createHash("sha256").update(bytes).digest("hex");
-        const document = await prisma.documentAttachment.upsert({ where: { id: upload.idempotencyKey }, update: {}, create: {
-          id: upload.idempotencyKey, tenantId, companyId, projectId, idempotencyKey: upload.idempotencyKey, originalFileName: upload.originalFileName, fileName: upload.originalFileName,
+        const document = await withIdempotentCreate({
+          findExisting: () => prisma.documentAttachment.findFirst({ where: { tenantId, idempotencyKey: upload.idempotencyKey } }),
+          payloadsMatch: existing => existing.contentSha256 === contentSha256 && existing.linkedEntityId === f.order.id,
+          create: () => prisma.documentAttachment.create({ data: {
+          tenantId, companyId, projectId, idempotencyKey: upload.idempotencyKey, originalFileName: upload.originalFileName, fileName: upload.originalFileName,
           mimeType: "application/pdf", sizeBytes: bytes.length, storageProvider: "R2", storageKey: `${tenantId}/${projectId}/${randomUUID()}/oc.pdf`,
           linkedEntityType: "PURCHASE_ORDER", linkedEntityId: f.order.id, contentSha256, uploadedBy: actorUserId,
-        } });
+        } }),
+        });
         assert.equal(document.contentSha256, contentSha256); lastPdfId = document.id; files.set(document.id, bytes); return { id: document.id };
       },
       readPdf: async id => ({ body: files.get(id)!, mimeType: "application/pdf", originalFileName: "OC.pdf", sizeBytes: files.get(id)!.length }),
