@@ -168,6 +168,17 @@ Plan de trabajo: [INDARI_CASA_HOGAR_IMPROVEMENT_PLAN.md](./INDARI_CASA_HOGAR_IMP
 - **Estado:** contrato resuelto en D-143/Q-090 (05/11/2026).
 - **Caso tratado:** la aceptación confirmada se vuelve a registrar localmente sin repetir el envío. Un intento programado de aceptación incierta queda en el historial fuera del reintento. La verificación del proveedor se simula. Ver [propuesta aprobada](./platform-audit/2026-11-05-ag-13-email-confirmation-proposal.md).
 
+## P-COMMS-01 — Entrega durable y canal oficial de WhatsApp
+
+- **Estado:** diseño pendiente, incorporado al plan integral el 28/11/2026; no implementado ni aprobado como ADR.
+- **Alcance:** B2/B3/B4 + C4/J1. Reutilizar servicios, permisos y PDF comercial vigentes; no duplicar aprobación, confirmación de OC ni recepción.
+- **Decisión de entrada:** Q-099 (identidad/número y alcance empresarial). Definir proveedor y acceso efectivo; no incorporar dependencias ni credenciales persistidas sin el contrato correspondiente.
+- **Entregable previo a código:** ADR y contrato de persistencia con tenant/empresa, permisos de conexión/envío, protección y rotación de credenciales, relación con la operación, retención, consentimiento y baja, auditoría, política de reintento y recuperación de resultado incierto. Los nombres de entidades, campos, estados y eventos se definirán en sus documentos canónicos; este pendiente no los crea.
+- **Entrega:** registrar el intento antes del efecto externo; distinguir reserva, aceptación, entrega, lectura cuando exista, rechazo e incertidumbre según evidencia del proveedor. No garantizar exactamente un envío por contar intentos. Determinar reconciliación de respuestas perdidas y reservas abandonadas; no reenviar automáticamente una aceptación incierta. Coordinar con P-EMAIL-06/P-EMAIL-04, sin trasladar D-143 a otro canal por analogía.
+- **Webhook:** autenticación/firma, resolución segura de identidad empresarial, deduplicación, eventos repetidos y fuera de orden, revocación de conexión y correlación explícita de respuestas. No exponer archivos internos ni habilitar escrituras financieras desde un mensaje.
+- **Aceptación:** dos empresas, dos workers, caída antes/después del envío, confirmación perdida, firma inválida, callback duplicado/tardío, destinatario sin permiso o dado de baja y reconexión. Luego prueba externa con destino autorizado y evidencia separada de recepción. Simular webhooks no cierra ese último control.
+- **Seguimiento:** [§28 del plan](../PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md#cierre-integral). Puede avanzarse el diseño y el arnés aislado mientras se resuelve el alta externa; no declarar conexión lista por la presencia del botón o del adapter.
+
 ## P-EMAIL-06 — Recuperación del digest y evolución a una outbox
 
 - **Estado:** propuesta pendiente de decisión (19/11/2026); no cambia D-114 ni extiende automáticamente D-143. No se agregaron modelos, campos, estados, dependencias o reintentos automáticos.

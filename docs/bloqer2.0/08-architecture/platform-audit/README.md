@@ -8,6 +8,8 @@ Este registro permite retomar la auditoría global de Bloqer o revisar un área 
 
 ## Revisión incremental competitiva — 28/11/2026
 
+**Continuidad integral de automatización:** [conciliación del alcance y del checkout](./2026-11-28-automation-scope-reconciliation.md), sobre `main 7cd5140`. Se verificaron los 2.919 blobs de la copia base y se clasificaron 318 archivos de fuente locales; no se identificó funcionalidad inédita pendiente de publicar en ese conjunto. WhatsApp oficial y otras capacidades siguen por desarrollar. El [plan integral A–J](../../PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md#cierre-integral) organiza la terminación; esta revisión es estática/de planificación y no acredita una auditoría funcional global.
+
 [Informe UX/UI, reutilización y ERD](./2026-11-28-competitive-ux-erd.md): correcciones en abastecimiento, importación bancaria e índice de entrega; documentación de revisiones alineada con D-146 y plan actualizado. Tipos, lint, 31 pruebas de ayuda e índice AI comprobados localmente. La CI y publicación se registran en la entrega de la rama `codex/competitive-quality-20261128`. La conexión productiva no respondió: no se certifican datos históricos ni se cierra una auditoría global.
 
 ## Corte inicial: 03/11/2026

@@ -1,11 +1,11 @@
 # Plan de automatización — primer paquete
 
 > **Fecha de apertura:** 19/11/2026.  
-> **Estado al 28/11/2026:** F4, G1 y H4 integrados mediante PR #41, con CI aprobada y despliegue exitoso informado por Vercel para `main 970cb79`. Las entregas previas de compras y F1–F3 se conservan. Quedan cinco pilotos operativos, comprobación de avisos y los pendientes/diferidos explícitos (§26); las 40 oportunidades no se declaran completas.
+> **Estado vigente al 28/11/2026:** revisión integral del programa en [§28](#cierre-integral). Base publicada `main 7cd5140`, incluido el ensayo aislado E2 de PR #43. El programa completo **no está terminado**: WhatsApp oficial y otras capacidades documentadas necesitan desarrollo, además de los pilotos. La planificación vuelve a cubrir las diez categorías y conserva los 40 IDs.
 > **Origen:** relevamiento «Bloqer: competencia, IA y automatización operativa», 19/11/2026: 40 oportunidades en 10 categorías.  
 > **Relación con otros planes:** complementa el [roadmap técnico](./08-architecture/IMPLEMENTATION_ROADMAP.md) y el [roadmap de Bloqer AI](./BLOQER_AI_ROADMAP.md). Sus etapas P0/P1a son lotes de esta iniciativa; no reemplazan las fases generales 0–5 ni las versiones V1–V4 de AI.
 
-**Seguimiento vigente:** [diez bloques (§12)](#seguimiento-bloques) y [cierre comprobado, pendientes y lote actual (§26)](#26-estado-vigente-y-continuidad--28112026). Por pedido del Owner, cada cierre de trabajo debe indicar qué se implementó, qué se comprobó, qué falta y los próximos pasos vinculados con los bloques A–J. Conservar estos diez bloques; no reemplazarlos por otra numeración ni confundirlos con las etapas P0/P1a/P1b/P1c.
+**Seguimiento vigente:** [plan integral de cierre (§28)](#cierre-integral), [diez bloques (§12)](#seguimiento-bloques) y [matriz de oportunidades (§4)](#4-matriz-completa-de-40-oportunidades). §§25–27 conservan la evidencia de los últimos lotes y sus límites. Cada cierre debe informar implementación, publicación, activación, piloto, desarrollo restante y próximo lote por separado. Conservar A–J; P0/P1a/P1b/P1c son secuencias de entrega, no categorías sustitutas.
 
 Diseño técnico del lote inicial: [ADR-019 — lectura asistida efímera de comprobantes y documento individual de OC](./08-architecture/ARCHITECTURE_DECISION_RECORDS.md#adr-019--lectura-asistida-efímera-de-comprobantes-y-documento-individual-de-oc). Las autorizaciones y entregas posteriores se registran en §§10–26; este ADR inicial no autoriza por sí solo nuevos proveedores, dependencias, persistencia ni reglas financieras.
 
@@ -108,7 +108,7 @@ El prototipo autorizado usa el proveedor IA actual; la validación de esta entre
 
 ## 4. Matriz completa de 40 oportunidades
 
-Los identificadores conservan la correspondencia con el relevamiento. **Etapa** expresa secuencia propuesta, no aprobación automática ni un cambio de prioridad del roadmap AI. La columna Estado se consolidó al 28/11/2026 con las entregas posteriores: implementado no acredita piloto ni activación. Las oportunidades no seleccionadas permanecen como backlog explícito; evidencia histórica en §§8–25 y cierre vigente en §26.
+Los identificadores conservan la correspondencia con el relevamiento. **Etapa** expresa secuencia propuesta, no aprobación automática ni un cambio de prioridad del roadmap AI. La columna Estado conserva la evaluación del primer paquete al 28/11/2026: implementado no acredita piloto ni activación. La planificación integral del resto se retoma por pedido del Owner en §28; «no seleccionado» identifica el corte anterior y no elimina esa oportunidad. Evidencia histórica en §§8–27.
 
 | ID | Categoría | Oportunidad | Etapa / encaje en este paquete | Estado |
 |---|---|---|---|---|
@@ -374,7 +374,7 @@ El checkout local conserva la rama original y sus cambios porque `.git` es de so
 
 ## 12. Seguimiento de los diez bloques — 27/11/2026
 
-Los diez bloques son las categorías A–J del relevamiento original, con cuatro oportunidades cada una (§4). Su estado describe esta iniciativa de automatización, no la ausencia de los módulos operativos que Bloqer ya tiene. La secuencia de entrega sigue siendo P0/P1a, después P1b/P1c y los lotes P2/P3. **Tabla actualizada al 28/11/2026:** resultados y continuidad en §26; se conserva el encabezado para las referencias históricas.
+Los diez bloques son las categorías A–J del relevamiento original, con cuatro oportunidades cada una (§4). La tabla siguiente conserva el corte del primer paquete al 28/11; **no es el plan integral de terminación**. El pedido posterior del Owner reabre la planificación del resto: próximos desarrollos, dependencias y condiciones de cierre en [§28](#cierre-integral). «No seleccionado» o «diferido» en antecedentes describe aquel corte; no significa que esas capacidades se hayan realizado ni que desaparezcan del programa.
 
 | # / bloque | Área original | Avance comprobado de esta iniciativa | Próximo paso |
 |---|---|---|---|
@@ -626,3 +626,113 @@ El Owner eligió **Enlace de proveedores en entorno de prueba**, sin envíos a t
 **Límite y continuidad:** el ensayo técnico aislado no es adopción por un proveedor real ni activación productiva. Después de E2 quedan los cuatro frentes A2 (factura), B1 (compartir OC), D1 (audio) y E1 (cotización desde archivo), más C2/C4 (recepción de avisos). E2 conserva pendiente la comprobación con un proveedor real antes de ampliarlo a clientes. El próximo piloto recomendado es A2, con archivo sintético y alcance acordado; requiere acceso efectivo al proveedor IA y almacenamiento. Las decisiones/infraestructura y el backlog no seleccionado de §26 siguen separados: no hay desarrollos pendientes de F4/G1/H4, pero eso no cierra las 40 oportunidades.
 
 **Acceso productivo:** se volvió a comprobar el 28/11: el conector Neon devuelve `project not found` para `crimson-dew-50407633`; el checkout no resuelve GitHub por DNS y el conector Vercel no devuelve el proyecto solicitado. No se consultaron datos operativos, no se verificaron duplicados históricos ni se atribuye el bloqueo a falta de credenciales. La evidencia de publicación disponible proviene del estado Vercel del commit en GitHub; no es una inspección directa de SQL o de logs productivos.
+
+<a id="cierre-integral"></a>
+
+## 28. Plan integral para terminar las diez categorías — 28/11/2026
+
+### Hallazgo — terminar un lote no termina el programa
+
+El Owner pidió contrastar las diez categorías originales con lo publicado, lo pendiente de commit y lo pendiente de desarrollo, y planificar su incorporación completa. El cierre F4/G1/H4 y el ensayo E2 son entregas válidas, pero **no reducen el programa restante a cuatro pilotos**. WhatsApp oficial, carga por lote, remitos asistidos, offline, contratos, portal e integraciones siguen sin implementación completa. Las referencias anteriores a «no seleccionado» describen el alcance de aquel lote; esta sección organiza el trabajo restante sin convertir una planificación en autorización de campos, estados, dependencias o reglas nuevas.
+
+**Base:** `main 7cd514089bbf03c33bebe2b622370812ed713843`, árbol `8f4a6ab92bdb261f9c140640591b67a9d786747f`. PR #43 integrado; [CI del piloto](https://github.com/simonbravin/bloqer-v2/actions/runs/46178058783) y [CI de main](https://github.com/simonbravin/bloqer-v2/actions/runs/46179545986) aprobadas. Vercel informó [despliegue exitoso](https://vercel.com/simons-projects-6be5b5cc/bloqer-v2-web/GTmbFeQo7Z9y9PhKPR9bKGPsMafL). E2 aprobó el recorrido con SQL real descartable en escritorio/tablet/celular; el conjunto sumó 92 recorridos de navegador aprobados, un caso condicionado por viewport omitido y el job externo omitido. Esto no acredita un piloto humano ni acceso a datos históricos de producción.
+
+El [informe de conciliación del alcance y del checkout](./08-architecture/platform-audit/2026-11-28-automation-scope-reconciliation.md) conserva archivos, hashes y límites de la revisión. La inspección fue estática y de historial; no se ejecutó una auditoría funcional global de las diez categorías.
+
+### 28.1 Qué falta commitear o integrar
+
+Al inicio de esta revisión no había PR abiertos. El checkout original seguía en `71db5fd9`, con 303 entradas de estado Git. Ese número no representa 303 desarrollos pendientes.
+
+| Resultado sobre archivos de fuente locales modificados/sin seguimiento | Cantidad | Tratamiento |
+|---|---:|---|
+| Contenido idéntico a main, normalizando CRLF/LF | 278 | Ya publicado; no volver a incorporarlo como nuevo |
+| Coincidencia exacta con un blob de una revisión anterior de main | 30 | Versión antigua; conservar el contenido vigente de main |
+| Solo fin de archivo o BOM | 5 | Diferencia de formato, sin funcionalidad pendiente |
+| Combinaciones antiguas, orden de exports/secciones y mejoras posteriores ausentes | 4 | Diferencias revisadas; no se identificó código funcional inédito |
+| Índice AI generado anterior | 1 | Local: 646 fragmentos; main: 656. Mismas fuentes, sin una fuente local nueva |
+| **Total de archivos de fuente revisados** | **318** | **No se identificó funcionalidad inédita pendiente de publicar en este conjunto** |
+
+Además aparecieron 47 archivos auxiliares (copias de fuentes para generar índices y un reporte de navegador) y tres directorios de checkouts anidados. No son entregas de producto para commitear. Se preservaron; no se limpió ni reseteó el árbol original.
+
+La preparación y publicación de **esta actualización documental** son un cambio nuevo, separado del inventario inicial. Los siguientes desarrollos deben partir del main vigente, con una copia de trabajo limpia y commits acotados. No ejecutar un commit masivo sobre el checkout antiguo ni sobrescribir main con él. La sincronización del checkout original queda como tarea operativa; no exige recrear funcionalidades ya integradas.
+
+### 28.2 Estado y resultado pendiente por categoría
+
+«Implementado» se refiere al código integrado. La disponibilidad efectiva exige comprobar configuración, permisos y proveedor; los flags por defecto no describen automáticamente su valor productivo.
+
+| Bloque | Ya implementado en main | Desarrollo/resultado que falta para cerrar la categoría |
+|---|---|---|
+| **1 / A — Documentos y escaneo** | A2: factura normal ARS a propuesta revisable y DRAFT, con original y recuperación de adjunto. A1/A4: archivo/foto unitario. Versiones, procedencia e integridad documental | **A1:** bandeja por lote, progreso por archivo y reanudación. **A2:** piloto real y ampliación explícita a NC/ND, otros casos/monedas compatibles con el modelo. **A3:** remito a recepción propuesta, con revisión de líneas/unidades/depósito. **A4:** captura guiada/escaneo y detección de posibles duplicados entre canales. Q-093/Q-094 antes de dedupe y reintento durable de altas |
+| **2 / B — WhatsApp operativo** | **B1:** PDF comercial de una OC, mensaje editable, descarga y share del dispositivo. No hay integración oficial | **B2:** conexión empresarial, envío oficial de OC y seguimiento verificable. **B3:** aviso de aprobación con enlace autenticado. **B4:** respuesta externa vinculada a la operación para revisión interna. Alta externa, costos, identidad, consentimiento/baja y recuperación explícitos; Q-099/P-COMMS-01 |
+| **3 / C — Notificaciones relevantes** | Campana, audiencias/permisos, preferencias y dedupe existentes; **C2** resumen diario y horarios compatibles; **C4** log de aceptación/fallo | **C1:** ordenar acciones por responsabilidad/obra y consecuencia comprobable. **C2:** validar contenido y recepción efectiva por rol. **C3:** suprimir acciones resueltas/repetidas, agrupar y escalar según política aprobada. **C4:** entrega durable, estados del canal basados en evidencia y recuperación visible. No confundir aceptación con entrega |
+| **4 / D — Audio y asistente** | **D1:** audio a SC con preguntas/revisión y guardado por el flujo existente; **D3:** consultas READ y conversación aislada por contexto; **D4:** revisión vinculada al contenido en flujos asistidos | **D1:** micrófono/transcripción reales y piloto. **D2:** audio/fotos a borrador de parte, sin registrar avance/consumo automáticamente. **D3:** consultas documentales privadas con citas, coordinadas con G3. **D4:** extender preparación y confirmación solo al caso autorizado; herramientas WRITE genéricas conservan el diseño y gates del roadmap AI |
+| **5 / E — Compras y proveedores** | **E1:** cotización desde archivo a matriz; **E2:** enlace de siete días, revocación, respuesta original e incorporación revisada; **E3:** entregas/cobertura de datos; **E4:** seguimiento OC–recepción–facturación | Pilotos reales E1/E2 y activación acotada. **E1:** comprobar diferencias de alcance, ítems sin correspondencia, unidades e impuestos. **E3:** ampliar desempeño solo con datos comparables y cobertura explícita; sin inventar puntajes. **E4:** vincular remitos asistidos A3 y casos financieros aprobados; sin duplicar conciliadores o controles |
+| **6 / F — Gestión y finanzas** | **F1:** resumen con fuentes; **F2:** candidatos/revisión de conciliación con búsqueda y paginación; **F3:** avisos verificables; **F4:** escenario de cobranzas según D-150. NC/ND y exportaciones integradas | Validar uso y casos negativos de F1–F4. Resolver por separado **Q-061** históricos, **Q-062** factura multi-OC, **Q-063/ADR-013** anticipos y **Q-076/D-128** saldo sin recibir. Cada resolución exige contrato de negocio; no implementarlas como ajuste del OCR. Las nuevas inconsistencias deben mostrar regla, evidencia y acceso al origen |
+| **7 / G — Obra y planificación** | **G1:** abastecimiento vinculado a cronograma, fechas/cantidades y exportaciones | **G2:** borradores recuperables sin conexión, primero un flujo acotado, con conflicto/revalidación al sincronizar. **G3:** búsqueda en documentos privados, con permiso vigente, versión/página y citas. **G4:** observaciones/inspecciones con responsable y evidencia de cierre, previa definición de su dominio. No presentar el modo móvil como offline |
+| **8 / H — Contratos y clientes** | **H4:** índice documental de entrega, originales, revisiones y exportaciones; presupuestos complementarios operativos | **H1:** RFI formal con respuesta/cierre. **H2:** contratos, adendas legales y cambios aprobados, separados del presupuesto complementario. **H3:** portal con acceso limitado, primero un público y sus permisos. **H4:** dossier final con faltantes y alcance de garantías definido. Q-057/D-122, Q-006 y Q-014 siguen siendo decisiones previas; no existe hoy un módulo contractual completo |
+| **9 / I — Integraciones y APIs** | Rutas internas de la app, exportaciones y herramientas READ existentes; no equivalen a una API pública | **I1:** correo dedicado que ingrese documentos a la bandeja A1, con aislamiento y dedupe. **I2:** API con credenciales/permisos revocables y webhooks firmados para un caso concreto, con contrato/versionado. **I3:** MCP como expansión posterior, conforme al cuadro original y V4 de AI. **I4:** fiscal/bancos/BIM por iniciativas específicas; no computarlos realizados por habilitar I2 |
+| **10 / J — Fiabilidad y adopción** | Flags, límites en memoria, pruebas/SQL aislados, restauración sintética, ayuda y guía | **J1:** límites compartidos entre instancias y recuperación de operaciones/envíos; presupuesto monetario si se aprueba su política. **J2:** diagnóstico de datos maestros y corrección revisada, sin fusiones automáticas. **J3:** pilotos y capacitación por rol. **J4:** copia independiente real, destino/custodia/retención y restauración medida, más alternativa manual y evidencia de adopción |
+
+### 28.3 Orden de ejecución para terminar
+
+Los bloques A–J no cambian de nombre. Esta tabla ordena sus entregas y dependencias; cada fila admite PR pequeños por recorrido completo. No hace falta esperar el alta de un proveedor externo para terminar diseños y desarrollo aislado independientes.
+
+| Orden | Entrega vinculada a los bloques | Dependencias / trabajo independiente | Criterio de cierre observable |
+|---:|---|---|---|
+| 1 | **B/C/J: contrato de canal y recuperación** (P1b/P0) | Resolver Q-099 y aprobar ADR de P-COMMS-01; diseñar P-EMAIL-06 y cuota compartida. Pilotos A2/D1/E1 pueden avanzar cuando estén sus accesos | Contratos, permisos, persistencia/estados y pruebas de fallo definidos antes de código; implementación durable sin duplicar mutaciones del negocio |
+| 2 | **B2/B3, después B4: WhatsApp oficial** | PDF B1 existente; conexión y cuenta externa disponibles para la prueba real. Adaptador y pruebas aisladas pueden avanzar antes del alta productiva | Una empresa conecta su identidad, envía OC a un destino de prueba autorizado, ve aceptación/entrega/fallo y recupera incertidumbre; aviso abre la operación autenticada; respuesta queda asociada para revisión; dos empresas aisladas |
+| 3 | **C1–C4: relevancia y recepción de avisos** | Base de entrega del orden 1. Conservar la decisión de resumen diario, sin cambiar frecuencia/horario por inferencia | Un aviso resuelto deja de requerir acción; repetidos se suprimen/agrupan conforme a política; escalamiento visible; recepción real y bajas comprobadas |
+| 4 | **A1/A2/A4 + E1/E2: ingreso y revisión completos** | Q-093/Q-094 para duplicados/reanudación; cuota y conservación del original. Pilotear los flujos ya implementados sin esperar toda la bandeja | Lote con éxito parcial recuperable, original descargable, posibles duplicados revisables, alta única ante respuesta perdida y reanudación. Ampliaciones NC/ND/monedas usan los servicios financieros correctos. Pilotos de factura, cotización y enlace registrados |
+| 5 | **A3/E3/E4 + F: recepción y casos financieros** | Revisión de cantidades/unidades/depositarios; decisiones Q-061/062/063/076 antes de sus mutaciones | Remito propone y el usuario confirma por el servicio de recepción; diferencias trazables. Cada caso financiero acordado tiene pruebas de saldo, moneda, concurrencia, reversión y permisos. Indicadores explicitan cobertura |
+| 6 | **D + G: trabajo de obra y recuperación** | SC por audio existente; definir primero el borrador offline acotado y la persistencia/conflicto. G3 depende de índice privado autorizado, no del índice de ayuda | Audio/parte revisado, faltantes y cancelación; un único borrador. Cierre/reapertura sin conexión recupera contenido; sincronización reautoriza y muestra conflicto. Citas abren documento/versión/página permitidos; observaciones cierran con evidencia |
+| 7 | **H: RFI → contratos/cambios → portal → dossier** | Q-006/Q-057/Q-014 y ADR/ERD/permisos aprobados; reutilizar Documentos y presupuestos, conservando diferencias legales | RFI trazable, cambio aprobado sin modificar directamente presupuesto cerrado, adenda formal cuando corresponde. Cliente externo solo ve su alcance; retiro de acceso efectivo. Dossier muestra faltantes y garantías acordadas |
+| 8 | **I1/I2: correo documental y API/webhooks** | A1/A4 y entrega durable. Contrato de un integrador concreto; desarrollo de API puede avanzar mientras se cierra H | Correo llega a la empresa correcta y conserva original sin duplicar alta. Credencial revocada deja de funcionar; webhook firmado tolera duplicados y tiene recuperación. Documentación/versionado y pruebas de aislamiento |
+| 9 | **J2/J3/J4: cierre operativo transversal** | Diagnóstico de datos y preparación de backup comienzan antes; el cierre exige proveedor/destino y responsables reales | Restauración de copia independiente medida, pilotos por rol, errores y consumo visibles, ayuda/guía alineadas, flags efectivos registrados y criterio de rollback. No cerrar solo por CI verde |
+| Posterior | **I3/I4 y ampliaciones generales del asistente** | MCP sigue expresamente como expansión posterior. Fiscal/bancos/BIM requieren elegir un caso, condiciones externas y alcance; WRITE genérico conserva su roadmap | Entrega propia con contrato y pruebas; nunca marcar estas oportunidades completas por finalizar los órdenes 1–9 |
+
+**Próxima entrega propuesta:** B2/B3 con C4/J1. El paso inmediato es terminar el contrato de identidad/envío y su ADR, luego construir el canal oficial sobre los servicios existentes. A2 ya no es el único siguiente frente: su piloto puede avanzar sin desplazar indefinidamente WhatsApp y el resto del desarrollo.
+
+**Responsabilidades:** implementación, documentación, verificación y evidencia de entrega a cargo del desarrollo; el Owner resuelve las decisiones de negocio enumeradas abajo y el administrador autorizado conecta cuentas/elige destinos; Compras, Finanzas y Obra validan sus tareas completas. La aprobación necesaria se pide sobre una propuesta concreta, sin volver a preguntar por trabajo ya autorizado.
+
+### 28.4 Decisiones concretas y accesos que hay que cerrar
+
+| Decisión/dependencia | Propuesta para revisar | Qué bloquea / qué puede seguir |
+|---|---|---|
+| **Q-099: identidad WhatsApp** | Número propio por empresa recomendado; alternativa número general. Pregunta enviada, respuesta pendiente al preparar este plan | Modelo de conexión y enrutamiento de B2/B4. Inventario, diseño de fallos y demás bloques continúan |
+| **P-COMMS-01 / P-EMAIL-06** | Registrar/reconciliar intentos durables; separar rechazo de aceptación incierta; recuperar sin reenviar a ciegas. ADR previo, reusando stack cuando sea adecuado | Envíos automáticos confiables; PDF/share manual vigente |
+| **Q-093: dedupe** | Referencia fiscal externa revisable y advertencia fundada como primera propuesta; definir clave/obligatoriedad/excepciones e históricos antes de persistir | Dedupe entre web, email y WhatsApp; lectura unitaria actual continúa |
+| **Q-094: alta DRAFT recuperable** | Clave de intento y resultado recuperable, con payload/retención/concurrencia explícitos; no reutilizar una operación que emite deuda | Reintento automático y lote durable; recuperación del adjunto sobre ID conocido continúa |
+| **P-AI-QUOTA-01** | Contador compartido y atómico; definir caída del almacén y reserva/liberación. El presupuesto monetario es una decisión distinta | Activación amplia de IA/canales; ensayos acotados continúan |
+| **Finanzas / contratos** | Presentar por caso las opciones ya documentadas Q-061/062/063/076 y Q-006/057/014; no elegir nuevas reglas por analogía | Solo el recorrido que dependa de cada decisión; las demás entregas continúan |
+| **G2/G3/G4** | Primer borrador offline acotado; política de conflicto, retención en dispositivo y permisos; índice documental privado y dominio de inspección separados | Esas ampliaciones, no el cronograma ni el libro existentes |
+| **J4** | Acordar destino/custodia/retención y costo de la copia independiente, conservando la postergación previa hasta una elección explícita | Cierre real de recuperación; no se contrata un bucket por este plan |
+| **Accesos y pilotos** | Cuenta de prueba, alcance/rol, corpus o destinatario autorizado y proveedor IA/R2/Meta disponibles; comprobar configuración efectiva | Evidencia externa y activación. La falta de acceso no convierte un mock en piloto ni impide avanzar desarrollo independiente |
+
+El último intento de inspección productiva de Neon/Vercel quedó limitado como registra §27. Esta revisión no volvió a ejecutar consultas productivas ni acredita que esas conexiones se hayan reparado. No se solicita copiar credenciales en documentación.
+
+### 28.5 Regla de cierre y seguimiento
+
+Para **cada oportunidad** A1–J4 se conservan tres evidencias separadas: implementación y commit/PR; configuración/despliegue efectivo; prueba operativa/activación o pendiente explícito. Cuando el alcance de una oportunidad sea parcial (A2, E3, H4, por ejemplo), el cierre debe nombrar exactamente lo que cubre.
+
+Cada entrega nueva debe dejar:
+
+1. Problema y flujo completo resuelto, enlazado a A–J y a sus decisiones.
+2. Schema/ERD/estados/permisos antes de implementar cualquier cambio de persistencia; sin scripts de reparación sueltos.
+3. Pruebas pertinentes de dinero, aislamiento, concurrencia y recuperación; recorridos de UI cuando cambie el flujo. Passed/failed/skipped separados.
+4. Guía operativa, Help e impacto AI en el mismo cambio visible. Un plan futuro no se introduce como ayuda de una función disponible.
+5. Commit/PR, despliegue y flags efectivos; la publicación no activa automáticamente capacidades opcionales.
+6. Resultado del piloto, responsable y medición de tarea completa cuando corresponda; tiempo de un test no mide adopción.
+7. Siguiente entrega y lo restante del programa completo, incluyendo expansiones posteriores.
+
+No hay un porcentaje global ni una fecha prometida sin resolver alcance, accesos y validaciones externas. La planificación queda suficientemente desglosada para ejecutar por entregas; no se reduce lo pendiente a infraestructura o pilotos. El programa del cuadro del Owner se cierra cuando sus capacidades operativas y pruebas están terminadas; MCP permanece posterior tal como se propuso originalmente, e I4 se reporta aparte hasta seleccionar cada integración.
+
+### 28.6 Base oficial para diseñar WhatsApp
+
+Fuentes primarias revisadas el 28/11/2026:
+
+- [WhatsApp Business Platform](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview/): Cloud API, plantillas, acceso y webhooks.
+- [Embedded Signup](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/overview/): conexión/autorización de activos empresariales; permisos y alta de clientes requieren comprobar el estado real de la app. Su sandbox de onboarding no acredita envío/recepción real.
+- [Webhooks](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/overview/) y [referencia de mensajes](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/messages/): eventos del proveedor y correlación.
+- [Política de mensajes](https://business.whatsapp.com/policy): permiso del destinatario, baja y uso de plantillas según ventana aplicable.
+
+Recomendación de diseño, todavía no un ADR: evaluar Cloud API directa para conservar el stack y comparar un partner oficial si facilita el alta/operación. Verificar versión soportada y condiciones actuales al implementar; no fijar una versión beta, costos ni permisos como si ya estuvieran disponibles.

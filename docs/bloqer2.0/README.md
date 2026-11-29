@@ -290,6 +290,7 @@ Leer en este orden:
 ### Auditoría global e incremental
 
 - [Revisión competitiva del 28/11/2026](./08-architecture/platform-audit/2026-11-28-competitive-ux-erd.md): correcciones de UX/UI, componentes y coherencia ERD; evidencia local y límites de la comprobación productiva.
+- [Conciliación del programa de automatización](./08-architecture/platform-audit/2026-11-28-automation-scope-reconciliation.md): código publicado frente a diferencias locales, brechas de las diez categorías y evidencia del plan integral de cierre.
 - [Plan de auditoría de plataforma](./08-architecture/PLATFORM_AUDIT_PLAN.md): etapas AG-00–AG-14, cobertura y dependencias para revisar la plataforma o una sola área.
 - [Procedimiento reutilizable](./08-architecture/PLATFORM_AUDIT_RUNBOOK.md): diagnóstico, corrección autorizada, agentes especializados y verificación con evidencia.
 - [Registro de auditorías](./08-architecture/platform-audit/README.md) y [plantilla de informe](./08-architecture/platform-audit/REPORT_TEMPLATE.md): avance, hallazgos, pruebas y revalidaciones por revisión.
@@ -302,7 +303,7 @@ Leer en este orden:
 |---|---|
 | [`PLAN_MEJORAS_CORTO_PLAZO_BLOQER_V2.md`](./PLAN_MEJORAS_CORTO_PLAZO_BLOQER_V2.md) | Higiene, nav, exports (lotes 1–4 hechos) |
 | [`PLAN_MEJORAS_OPERATIVAS_PROYECTO.md`](./PLAN_MEJORAS_OPERATIVAS_PROYECTO.md) | Hub compras, materiales look-ahead, integridad WBS ([D-055]) |
-| [`PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md`](./PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md) | Primer paquete de automatización: baseline, 40 oportunidades, P0/P1a y registro de pruebas/resultados |
+| [`PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md`](./PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md#cierre-integral) | Programa A–J: estado publicado, pendientes de commit/desarrollo, 40 oportunidades y secuencia integral de cierre (§28); conserva el historial P0/P1a |
 
 ---
 

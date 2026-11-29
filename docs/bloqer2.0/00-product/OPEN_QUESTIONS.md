@@ -837,6 +837,16 @@
 - **Límite:** sin probabilidades, cambios de importes/FX, nuevas tablas ni mutaciones financieras. La elección no autoriza corregir vencimientos reales ni ejecutar cobranzas.
 - **Seguimiento:** [plan, cierre seleccionado](../PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md#25-cierre-seleccionado--27112026).
 
+### Q-099 — Identidad y alcance del canal oficial de WhatsApp
+
+- **Fecha:** 28/11/2026. **Estado:** ABIERTA; planificación solicitada por el Owner al retomar las diez categorías.
+- **Base comprobada:** B1 genera PDF/mensaje y usa el share nativo del dispositivo. No existen conector oficial, recepción de webhooks ni registro operativo de mensajes de WhatsApp.
+- **Decisión inmediata consultada:** número propio por empresa (recomendado para identidad y separación) o un número general de Bloqer. La recomendación no se considera aprobación mientras no haya respuesta. Precisar también si «empresa» corresponde a `Company` dentro del tenant o si varios emisores legales compartirán identidad antes del ADR.
+- **Alternativas:** (1) identidad/número por empresa, con conexión y gestión por sus administradores; (2) número de plataforma, con identificación explícita de cada empresa y reglas de enrutamiento/replies; (3) conservar el envío manual mientras se habilita el canal oficial. Ninguna opción autoriza enviar a contactos reales sin el alcance operativo correspondiente.
+- **Diseño que sigue a la elección:** acceso del administrador a Meta o partner, titularidad, destinos y consentimiento, plantillas, baja, quién asume costos, límites de uso y tratamiento de respuestas. Comparar Cloud API directa con partner oficial antes de contratar o agregar dependencias; no fijar precios ni onboarding como ya disponibles.
+- **Límite de negocio propuesto:** mensaje entregado/leído no confirma una OC, no aprueba una compra ni acredita recepción física. B3 notifica y abre una ruta autenticada; B4 conserva la respuesta externa para revisión interna.
+- **Seguimiento:** [plan integral, B/C/J](../PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md#cierre-integral) y P-COMMS-01. La pregunta no bloquea la auditoría ni las tareas independientes del plan.
+
 ## Cómo se resuelve una pregunta
 
 1. Discusión con Owner / equipo.
