@@ -10,12 +10,14 @@ import { ingestWhatsAppWebhook, reconcileWhatsAppEvents } from "./whatsapp-statu
 import { getPurchaseOrderWhatsApp, getPurchaseOrderWhatsAppReview, preparePurchaseOrderWhatsApp, sendPurchaseOrderWhatsApp } from "./purchase-order-whatsapp.service";
 import { whatsappPayloadHash } from "./whatsapp-delivery-policy";
 import { withIdempotentCreate } from "../idempotency/idempotency";
+import { discardApprovalWhatsApp, getApprovalWhatsApp, getApprovalWhatsAppReview, inspectApprovalWhatsAppTemplate, prepareApprovalWhatsApp, sendApprovalWhatsApp } from "./approval-whatsapp.service";
+import { buildWhatsAppApprovalLink } from "./whatsapp-approval-api";
 
 describe("D-151 durable WhatsApp on disposable SQL (no external network)", { skip: process.env.BLOQER_AUDIT_LIVE !== "1", concurrency: false }, () => {
   const tenantId = randomUUID(), foreignTenantId = randomUUID(), companyId = randomUUID(), otherCompanyId = randomUUID(), foreignCompanyId = randomUUID();
-  const actorUserId = randomUUID(), supplierId = randomUUID(), projectId = randomUUID();
+  const actorUserId = randomUUID(), approverUserId = randomUUID(), supplierId = randomUUID(), projectId = randomUUID();
   const ctx: ServiceContext = { tenantId, companyId, actorUserId, roles: ["OWNER"] };
-  const env = { BLOQER_WHATSAPP_ENABLED: "true", WHATSAPP_GRAPH_VERSION: "v26.0", WHATSAPP_CREDENTIAL_KEY_VERSION: "ci", WHATSAPP_CREDENTIAL_KEYS: JSON.stringify({ ci: randomBytes(32).toString("hex") }), WHATSAPP_APP_SECRET: randomBytes(32).toString("hex"), WHATSAPP_VERIFY_TOKEN: randomBytes(32).toString("hex") };
+  const env = { AUTH_URL: "https://bloqer-ci.example", BLOQER_WHATSAPP_ENABLED: "true", WHATSAPP_GRAPH_VERSION: "v26.0", WHATSAPP_CREDENTIAL_KEY_VERSION: "ci", WHATSAPP_CREDENTIAL_KEYS: JSON.stringify({ ci: randomBytes(32).toString("hex") }), WHATSAPP_APP_SECRET: randomBytes(32).toString("hex"), WHATSAPP_VERIFY_TOKEN: randomBytes(32).toString("hex") };
   const previous = Object.fromEntries(Object.keys(env).map(k => [k, process.env[k]]));
   let verified = false, sequence = 0;
   const tenants = { in: [tenantId, foreignTenantId] };
@@ -25,10 +27,13 @@ describe("D-151 durable WhatsApp on disposable SQL (no external network)", { ski
     await prisma.tenant.createMany({ data: [tenantId, foreignTenantId].map(id => ({ id, name: "WhatsApp synthetic", slug: `wa-${id}`, projectAccessMode: "MEMBERSHIP_SCOPED" as const })) });
     await prisma.company.createMany({ data: [{ id: companyId, tenantId, name: "Company A" }, { id: otherCompanyId, tenantId, name: "Company B" }, { id: foreignCompanyId, tenantId: foreignTenantId, name: "Foreign" }] });
     await prisma.user.create({ data: { id: actorUserId, email: `${actorUserId}@example.invalid`, status: "ACTIVE" } });
+    await prisma.user.create({ data: { id: approverUserId, email: `${approverUserId}@example.invalid`, status: "ACTIVE" } });
+    await prisma.userMembership.create({ data: { tenantId, companyId, userId: approverUserId, roles: ["PROCUREMENT"] } });
     await prisma.userMembership.createMany({ data: [{ tenantId, userId: actorUserId, roles: ["OWNER"] }, { tenantId: foreignTenantId, userId: actorUserId, roles: ["OWNER"] }] });
     await prisma.contact.create({ data: { id: supplierId, tenantId, legalName: "Synthetic supplier" } });
     await prisma.contactRole.create({ data: { tenantId, contactId: supplierId, role: "SUPPLIER" } });
     await prisma.project.create({ data: { id: projectId, tenantId, companyId: null, clientContactId: supplierId, code: randomUUID(), name: "Shared project", status: "ACTIVE", country: "AR" } });
+    await prisma.projectMembership.create({ data: { tenantId, projectId, userId: approverUserId } });
   });
   after(async () => {
     for (const [k, v] of Object.entries(previous)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
@@ -52,7 +57,7 @@ describe("D-151 durable WhatsApp on disposable SQL (no external network)", { ski
         await db.tenantModuleSetting.deleteMany({ where: { tenantId: tenants } });
         await db.company.deleteMany({ where: { tenantId: tenants } });
         await db.tenant.deleteMany({ where: { id: tenants } });
-        await db.user.delete({ where: { id: actorUserId } });
+        await db.user.deleteMany({ where: { id: { in: [actorUserId, approverUserId] } } });
       }, { timeout: 30_000 });
     } finally { await prisma.$disconnect(); }
   });
@@ -79,6 +84,128 @@ describe("D-151 durable WhatsApp on disposable SQL (no external network)", { ski
     return { connection, recipient, order, document, input, delivery, context };
   }
   type Fixture = Awaited<ReturnType<typeof fixture>>;
+  async function approvalFixture() {
+    const f = await fixture();
+    await prisma.purchaseOrder.update({ where: { id: f.order.id }, data: { status: "SUBMITTED", originRequestedByUserId: actorUserId } });
+    const recipient = await recordWhatsAppConsent({ connectionId: f.connection.id, recipientUserId: approverUserId, contactId: null, phoneNumber: "5491112345688", consentEvidence: "Synthetic approval opt-in" }, ctx);
+    const notice = await prisma.notification.create({ data: { tenantId, companyId, projectId, recipientUserId: approverUserId, type: "PURCHASE_ORDER_PENDING_APPROVAL", title: "Synthetic pending approval", body: "Synthetic", linkedEntityType: "PURCHASE_ORDER", linkedEntityId: f.order.id, actionUrl: `/proyectos/${projectId}/ordenes-compra/${f.order.id}` } });
+    const link = buildWhatsAppApprovalLink(env.AUTH_URL, projectId, f.order.id)!;
+    const template = { id: "12345", name: "synthetic_approval", language: "es_AR", body: "Revisá {{1}}", footer: "Ingresá a Bloqer para decidir", parameterCount: 1, button: { text: "Revisar OC", url: link.templateUrl } };
+    let posts = 0;
+    const deps = { template: async () => template, send: async (input: Parameters<typeof import("./whatsapp-cloud-api").sendWhatsAppTemplate>[0]) => {
+      posts++; assert.equal(input.document, undefined); assert.deepEqual(input.urlButton, { index: 0, value: link.suffix });
+      return { kind: "accepted" as const, messageId: `wamid.${randomUUID()}` };
+    } };
+    const input = { notificationId: notice.id, recipientId: recipient.id, requestKey: randomUUID(), name: template.name, language: template.language, templateHash: whatsappPayloadHash(template), bodyParameters: [`OC-${f.order.number}`] };
+    return { ...f, recipient, notice, link, template, deps, input, posts: () => posts };
+  }
+  type ApprovalFixture = Awaited<ReturnType<typeof approvalFixture>>;
+  async function preparedApproval(f: ApprovalFixture) {
+    const delivery = await prepareApprovalWhatsApp(f.order.id, projectId, f.input, ctx, f.deps);
+    const review = await getApprovalWhatsAppReview(f.order.id, projectId, delivery.id, ctx);
+    assert.ok(review.attempts[0]); return { ...delivery, attemptId: review.attempts[0].id };
+  }
+  it("B3 offers current opted-in approvers, preserves exact review, and dedupes different browser request keys", async () => {
+    const f = await approvalFixture();
+    const state = await getApprovalWhatsApp(f.order.id, projectId, ctx);
+    assert.equal(state.recipients.length, 1); assert.equal(state.recipients[0]?.recipientId, f.recipient.id);
+    const inspected = await inspectApprovalWhatsAppTemplate(f.order.id, projectId, { notificationId: f.notice.id, recipientId: f.recipient.id, name: f.input.name, language: f.input.language }, ctx, f.deps);
+    assert.equal(inspected.actionUrl, f.link.actionUrl);
+    const [a, b] = await Promise.all([prepareApprovalWhatsApp(f.order.id, projectId, f.input, ctx, f.deps), prepareApprovalWhatsApp(f.order.id, projectId, { ...f.input, requestKey: randomUUID() }, ctx, f.deps)]);
+    assert.equal(a.id, b.id); assert.equal(await prisma.whatsAppDelivery.count({ where: { notificationId: f.notice.id } }), 1);
+    const review = await getApprovalWhatsAppReview(f.order.id, projectId, a.id, ctx);
+    assert.equal(review.body, `Revisá OC-${f.order.number}`); assert.equal(review.actionUrl, f.link.actionUrl); assert.equal(f.posts(), 0);
+    await assert.rejects(() => prepareApprovalWhatsApp(f.order.id, projectId, { ...f.input, bodyParameters: ["Different"] }, ctx, f.deps));
+  });
+  it("B3 simultaneous confirmations and accepted replay issue one POST and never approve the OC", async () => {
+    const f = await approvalFixture(), d = await preparedApproval(f);
+    const results = await Promise.allSettled([sendApprovalWhatsApp(f.order.id, projectId, d.id, d.attemptId, ctx, f.deps), sendApprovalWhatsApp(f.order.id, projectId, d.id, d.attemptId, ctx, f.deps)]);
+    assert.ok(results.some(r => r.status === "fulfilled")); assert.equal(f.posts(), 1);
+    await sendApprovalWhatsApp(f.order.id, projectId, d.id, d.attemptId, ctx, f.deps); assert.equal(f.posts(), 1);
+    assert.equal((await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: f.order.id } })).status, "SUBMITTED");
+    await assert.rejects(() => discardApprovalWhatsApp(f.order.id, projectId, d.id, d.attemptId, ctx));
+  });
+  it("B3 resolved and archived notices cancel before template/network work, while read notices remain actionable", async () => {
+    for (const change of ["resolved", "archived", "read"]) {
+      const f = await approvalFixture(), d = await preparedApproval(f); let lookups = 0;
+      if (change === "resolved") await prisma.purchaseOrder.update({ where: { id: f.order.id }, data: { status: "APPROVED" } });
+      else await prisma.notification.update({ where: { id: f.notice.id }, data: { status: change === "read" ? "READ" : "ARCHIVED" } });
+      const review = await sendApprovalWhatsApp(f.order.id, projectId, d.id, d.attemptId, ctx, { ...f.deps, template: async () => { lookups++; return f.template; } });
+      assert.equal(review.cancelled, change !== "read"); assert.equal(f.posts(), change === "read" ? 1 : 0); assert.equal(lookups, change === "read" ? 1 : 0);
+    }
+  });
+  it("B3 consent or approval resolution during template lookup stops dispatch and records cancellation", async () => {
+    for (const change of ["consent", "resolved"]) {
+      const f = await approvalFixture(), d = await preparedApproval(f);
+      const review = await sendApprovalWhatsApp(f.order.id, projectId, d.id, d.attemptId, ctx, { ...f.deps, template: async () => {
+        if (change === "consent") await optOutWhatsAppRecipient(f.recipient.id, ctx);
+        else await prisma.purchaseOrder.update({ where: { id: f.order.id }, data: { status: "APPROVED" } });
+        return f.template;
+      } });
+      assert.equal(review.cancelled, true); assert.equal(f.posts(), 0);
+    }
+  });
+  it("B3 rechecks threshold, self-approval, project assignment and membership instead of trusting the old audience", async () => {
+    const memberKey = { userId_tenantId: { userId: approverUserId, tenantId } };
+    for (const change of ["self", "role", "company", "project", "threshold"]) {
+      const f = await approvalFixture(), d = await preparedApproval(f);
+      if (change === "self") {
+        await prisma.purchaseOrder.update({ where: { id: f.order.id }, data: { originRequestedByUserId: approverUserId } });
+        await prisma.companyProcurementSettings.upsert({ where: { companyId }, create: { companyId, allowSelfApproval: false }, update: { allowSelfApproval: false } });
+      }
+      if (change === "role") await prisma.userMembership.update({ where: memberKey, data: { roles: ["VIEWER"] } });
+      if (change === "company") await prisma.userMembership.update({ where: memberKey, data: { companyId: otherCompanyId } });
+      if (change === "project") await prisma.projectMembership.deleteMany({ where: { tenantId, projectId, userId: approverUserId } });
+      if (change === "threshold") await prisma.companyProcurementSettings.upsert({ where: { companyId }, create: { companyId, poApprovalThresholdArs: "0" }, update: { poApprovalThresholdArs: "0" } });
+      try {
+        assert.equal((await getApprovalWhatsApp(f.order.id, projectId, ctx)).recipients.length, 0);
+        const review = await sendApprovalWhatsApp(f.order.id, projectId, d.id, d.attemptId, ctx, f.deps);
+        assert.equal(review.cancelled, true); assert.equal(f.posts(), 0);
+      } finally {
+        await prisma.userMembership.update({ where: memberKey, data: { roles: ["PROCUREMENT"], companyId } });
+        if (change === "project") await prisma.projectMembership.create({ data: { tenantId, projectId, userId: approverUserId } });
+        if (change === "threshold" || change === "self") await prisma.companyProcurementSettings.delete({ where: { companyId } });
+      }
+    }
+  });
+  it("B3 a changed template releases PREPARED; explicit discard allows a fresh reviewed notice", async () => {
+    const f = await approvalFixture(), d = await preparedApproval(f);
+    await assert.rejects(() => sendApprovalWhatsApp(f.order.id, projectId, d.id, d.attemptId, ctx, { ...f.deps, template: async () => ({ ...f.template, body: "Cambio {{1}}" }) }));
+    const attempt = await prisma.whatsAppDeliveryAttempt.findUniqueOrThrow({ where: { id: d.attemptId } });
+    assert.equal(attempt.status, "PREPARED"); assert.equal(attempt.leaseToken, null); assert.equal(f.posts(), 0);
+    assert.equal((await discardApprovalWhatsApp(f.order.id, projectId, d.id, d.attemptId, ctx)).cancelled, true);
+    const next = await prepareApprovalWhatsApp(f.order.id, projectId, { ...f.input, requestKey: randomUUID() }, ctx, f.deps);
+    assert.notEqual(next.id, d.id);
+  });
+  it("B3 unknown outcomes cannot be resent or discarded; rejected attempts require an explicit fresh attempt", async () => {
+    const unknown = await approvalFixture(), d = await preparedApproval(unknown); let posts = 0;
+    const deps = { ...unknown.deps, send: async () => { posts++; return { kind: "unconfirmed" as const, reason: "transport" as const }; } };
+    await sendApprovalWhatsApp(unknown.order.id, projectId, d.id, d.attemptId, ctx, deps);
+    await sendApprovalWhatsApp(unknown.order.id, projectId, d.id, d.attemptId, ctx, deps); assert.equal(posts, 1);
+    const same = await prepareApprovalWhatsApp(unknown.order.id, projectId, { ...unknown.input, requestKey: randomUUID() }, ctx, deps);
+    assert.equal(same.id, d.id); await assert.rejects(() => discardApprovalWhatsApp(unknown.order.id, projectId, d.id, d.attemptId, ctx));
+    const rejected = await approvalFixture(), r = await preparedApproval(rejected);
+    const review = await sendApprovalWhatsApp(rejected.order.id, projectId, r.id, r.attemptId, ctx, { ...rejected.deps, send: async () => ({ kind: "rejected" as const, httpStatus: 400, errorCode: 100 }) });
+    assert.equal(review.attempts[0]?.status, "REJECTED");
+    const retry = await sendApprovalWhatsApp(rejected.order.id, projectId, r.id, r.attemptId, ctx, rejected.deps);
+    assert.equal(retry.attempts.length, 2); assert.equal(retry.attempts[0]?.status, "ACCEPTED"); assert.equal(rejected.posts(), 1);
+    await assert.rejects(() => sendApprovalWhatsApp(rejected.order.id, projectId, r.id, r.attemptId, ctx, rejected.deps));
+  });
+  it("B3 denies foreign company/tenant/order and revoked actors for prepare, review, send and discard", async () => {
+    const f = await approvalFixture(), d = await preparedApproval(f);
+    for (const context of [{ ...ctx, companyId: otherCompanyId }, { ...ctx, tenantId: foreignTenantId, companyId: foreignCompanyId }]) {
+      await assert.rejects(() => prepareApprovalWhatsApp(f.order.id, projectId, f.input, context, f.deps));
+      await assert.rejects(() => getApprovalWhatsAppReview(f.order.id, projectId, d.id, context));
+      await assert.rejects(() => sendApprovalWhatsApp(f.order.id, projectId, d.id, d.attemptId, context, f.deps));
+      await assert.rejects(() => discardApprovalWhatsApp(f.order.id, projectId, d.id, d.attemptId, context));
+    }
+    const other = await fixture();
+    await assert.rejects(() => getApprovalWhatsAppReview(other.order.id, projectId, d.id, ctx));
+    await prisma.userMembership.update({ where: { userId_tenantId: { userId: actorUserId, tenantId } }, data: { roles: ["VIEWER"] } });
+    try { await assert.rejects(() => sendApprovalWhatsApp(f.order.id, projectId, d.id, d.attemptId, ctx, f.deps)); }
+    finally { await prisma.userMembership.update({ where: { userId_tenantId: { userId: actorUserId, tenantId } }, data: { roles: ["OWNER"] } }); }
+    assert.equal(f.posts(), 0);
+  });
   async function start(f: Fixture) {
     const lease = await claimWhatsAppDelivery(f.delivery.id, f.context); assert.ok(lease);
     assert.ok(await beginWhatsAppDispatch(f.delivery.id, lease, f.context, "12345")); return lease;

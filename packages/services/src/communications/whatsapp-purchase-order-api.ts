@@ -20,13 +20,17 @@ export function parseWhatsAppDocumentTemplate(value: unknown, name: string, lang
   const headers = components.filter(c => c.type === "HEADER"), bodies = components.filter(c => c.type === "BODY"), footers = components.filter(c => c.type === "FOOTER");
   if (headers.length !== 1 || headers[0]?.format !== "DOCUMENT" || bodies.length !== 1 || footers.length > 1
     || components.length !== headers.length + bodies.length + footers.length) return null;
-  const body: unknown = bodies[0]?.text, footer: unknown = footers[0]?.text ?? null;
+  const text = parseWhatsAppTemplateText(bodies[0]?.text, footers[0]?.text ?? null);
+  return text ? { id: value.id, name, language, ...text } : null;
+}
+
+export function parseWhatsAppTemplateText(body: unknown, footer: unknown) {
   if (typeof body !== "string" || !body.trim() || body.length > 4096 || (footer !== null && (typeof footer !== "string" || footer.length > 1024 || /[{}]/.test(footer)))) return null;
   const tokens = [...body.matchAll(/\{\{([1-9]\d?)\}\}/g)].map(m => Number(m[1]));
   if (/[{}]/.test(body.replace(/\{\{([1-9]\d?)\}\}/g, ""))) return null;
   const count = Math.max(0, ...tokens);
   if (count > 20 || new Set(tokens).size !== count) return null;
-  return { id: value.id, name, language, body, footer: footer as string | null, parameterCount: count };
+  return { body, footer: footer as string | null, parameterCount: count };
 }
 
 export function renderWhatsAppTemplateText(template: WhatsAppDocumentTemplate, parameters: readonly string[]): string | null {
@@ -52,10 +56,10 @@ async function readJson(response: Response): Promise<unknown> {
 }
 
 /** Exact lookup, fixed origin, bounded pages; a provider-supplied next URL is never fetched. */
-export async function fetchWhatsAppDocumentTemplate(name: string, language: string, connection: WhatsAppCloudConnection & { wabaId: string }, transport: typeof fetch = fetch): Promise<WhatsAppDocumentTemplate | null> {
+export async function fetchWhatsAppTemplate<T>(name: string, language: string, connection: WhatsAppCloudConnection & { wabaId: string }, parse: (value: unknown, name: string, language: string) => T | null, transport: typeof fetch = fetch): Promise<T | null> {
   if (!configured(connection) || !/^\d{1,40}$/.test(connection.wabaId) || !/^[a-z0-9_]{1,512}$/.test(name) || !/^[a-z]{2,3}(?:_[A-Z]{2})?$/.test(language)) return null;
   let after: string | null = null;
-  const matches: WhatsAppDocumentTemplate[] = [];
+  const matches: T[] = [];
   try {
     for (let page = 0; page < 5; page++) {
       const query = new URLSearchParams({ name, fields: "id,name,language,status,parameter_format,components", limit: "25", ...(after ? { after } : {}) });
@@ -67,7 +71,7 @@ export async function fetchWhatsAppDocumentTemplate(name: string, language: stri
       if (!record(data) || !Array.isArray(data.data) || data.data.length > 25) return null;
       for (const item of data.data) {
         if (record(item) && item.name === name && item.language === language) {
-          const template = parseWhatsAppDocumentTemplate(item, name, language); if (!template) return null;
+          const template = parse(item, name, language); if (!template) return null;
           matches.push(template);
         }
       }
@@ -78,6 +82,10 @@ export async function fetchWhatsAppDocumentTemplate(name: string, language: stri
     }
   } catch { /* Never expose provider bodies or credentials. */ }
   return null;
+}
+
+export async function fetchWhatsAppDocumentTemplate(name: string, language: string, connection: WhatsAppCloudConnection & { wabaId: string }, transport: typeof fetch = fetch) {
+  return fetchWhatsAppTemplate(name, language, connection, parseWhatsAppDocumentTemplate, transport);
 }
 
 /** Uploads bytes, never an R2 URL. An upload failure has not sent a message. */

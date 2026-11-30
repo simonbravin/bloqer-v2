@@ -7,11 +7,16 @@ import { ServiceError, type ServiceContext } from "../types";
 import { assertWhatsAppActor, assertWhatsAppProject, whatsappScope } from "./whatsapp-access";
 import { buildWhatsAppTemplatePayload, type WhatsAppSendResult } from "./whatsapp-cloud-api";
 import { whatsappPayloadHash } from "./whatsapp-delivery-policy";
+import { assertWhatsAppApprovalSource } from "./whatsapp-approval-source";
 
 const legacySnapshotSchema = z.object({ version: z.literal(1), to: z.string().regex(/^[1-9]\d{6,14}$/), sourceHash: z.string().regex(/^[a-f0-9]{64}$/), bodyParameters: z.array(z.string()).max(20), filename: z.string().optional(), urlButton: z.object({ index: z.number().int(), value: z.string() }).optional() }).strict();
 export const whatsappSnapshotSchema = z.discriminatedUnion("version", [legacySnapshotSchema, legacySnapshotSchema.extend({
   version: z.literal(2), commercialHash: z.string().regex(/^[a-f0-9]{64}$/), generatedAt: z.string().datetime(),
   template: z.object({ id: z.string(), name: z.string(), language: z.string(), body: z.string().max(4096), footer: z.string().max(1024).nullable(), parameterCount: z.number().int().min(0).max(20) }).strict(),
+}).strict(), legacySnapshotSchema.omit({ filename: true }).extend({
+  version: z.literal(3), actionUrl: z.string().url(),
+  urlButton: z.object({ index: z.literal(0), value: z.string() }).strict(),
+  template: z.object({ id: z.string(), name: z.string(), language: z.string(), body: z.string().max(4096), footer: z.string().max(1024).nullable(), parameterCount: z.number().int().min(0).max(20), button: z.object({ text: z.string().max(256), url: z.string() }).strict() }).strict(),
 }).strict()]);
 const snapshotSchema = whatsappSnapshotSchema;
 export type WhatsAppDeliverySnapshot = z.infer<typeof snapshotSchema>;
@@ -41,22 +46,15 @@ async function validateSource(source: SourceInput, recipientId: string, ctx: Ser
     return { recipient, connection, projectId: order.projectId, sourceHash: fingerprint(order) };
   }
   if (source.documentId || source.documentSha256 || !recipient.recipientUserId) stale();
-  const notice = await repo.notification(source.notificationId!, scope, db);
-  if (!notice || notice.recipientUserId !== recipient.recipientUserId || notice.status === "ARCHIVED" || !notice.projectId
-    || notice.type !== "PURCHASE_ORDER_PENDING_APPROVAL" || notice.linkedEntityType !== "PURCHASE_ORDER" || !notice.linkedEntityId) stale();
-  const order = await repo.order(notice.linkedEntityId, scope, db);
-  if (!order || order.projectId !== notice.projectId || order.status !== "SUBMITTED") stale();
-  // Existing notification audience is necessary but never sufficient after a revocation.
-  await assertWhatsAppProject(ctx, scope, order.projectId, db);
-  await assertWhatsAppProject({ ...ctx, actorUserId: recipient.recipientUserId }, scope, order.projectId, db, true);
-  return { recipient, connection, projectId: order.projectId, sourceHash: fingerprint({ id: notice.id, actionUrl: notice.actionUrl, order }) };
+  const approval = await assertWhatsAppApprovalSource(source.notificationId!, recipient.recipientUserId, ctx, scope, db);
+  return { recipient, connection, projectId: approval.projectId, sourceHash: approval.sourceHash };
 }
 
 /** Internal boundary for authorized product producers; never accepts an untrusted PDF or snapshot from HTTP. */
 export async function prepareWhatsAppDelivery(input: PrepareInput, ctx: ServiceContext) {
   available();
   const parsed = snapshotSchema.safeParse(input.snapshot);
-  if (!z.string().uuid().safeParse(input.requestKey).success || !parsed.success || !buildWhatsAppTemplatePayload({ to: parsed.data.to, templateName: input.templateName, language: input.templateLanguage, bodyParameters: parsed.data.bodyParameters, urlButton: parsed.data.urlButton, callbackToken: input.requestKey, ...(parsed.data.filename ? { document: { mediaId: "1", filename: parsed.data.filename } } : {}) })) throw new ServiceError("VALIDATION", "Entrega inválida.");
+  if (!z.string().uuid().safeParse(input.requestKey).success || !parsed.success || !buildWhatsAppTemplatePayload({ to: parsed.data.to, templateName: input.templateName, language: input.templateLanguage, bodyParameters: parsed.data.bodyParameters, urlButton: parsed.data.urlButton, callbackToken: input.requestKey, ...(parsed.data.version !== 3 && parsed.data.filename ? { document: { mediaId: "1", filename: parsed.data.filename } } : {}) })) throw new ServiceError("VALIDATION", "Entrega inválida.");
   const scope = await whatsappScope(ctx), snapshot = parsed.data;
   const payloadHash = fingerprint({ recipientId: input.recipientId, purchaseOrderId: input.purchaseOrderId, notificationId: input.notificationId, documentId: input.documentId, documentSha256: input.documentSha256, templateName: input.templateName, templateLanguage: input.templateLanguage, snapshot });
   return repo.transaction(async db => {
@@ -69,7 +67,11 @@ export async function prepareWhatsAppDelivery(input: PrepareInput, ctx: ServiceC
       return { id: existing.id, replay: true };
     }
     const source = await validateSource(input, input.recipientId, ctx, scope, db);
-    if (source.sourceHash !== snapshot.sourceHash || source.recipient.phoneNumber !== snapshot.to || Boolean(input.purchaseOrderId) !== Boolean(snapshot.filename)) stale();
+    if (source.sourceHash !== snapshot.sourceHash || source.recipient.phoneNumber !== snapshot.to || Boolean(input.purchaseOrderId) !== Boolean(snapshot.version !== 3 && snapshot.filename)) stale();
+    if (input.notificationId) {
+      const previous = await repo.notificationDelivery(input.notificationId, scope, db);
+      if (previous) return { id: previous.id, replay: true };
+    }
     const delivery = await repo.createDelivery({ ...scope, connectionId: source.connection.id, recipientId: source.recipient.id, projectId: source.projectId, purchaseOrderId: input.purchaseOrderId, notificationId: input.notificationId, documentId: input.documentId, documentSha256: input.documentSha256, requestKey: input.requestKey, payloadHash, templateName: input.templateName, templateLanguage: input.templateLanguage, templateParameters: snapshot, createdBy: ctx.actorUserId }, db);
     await repo.createAttempt({ ...scope, deliveryId: delivery.id, number: 1, callbackToken: randomUUID(), createdBy: ctx.actorUserId }, db);
     await log({ ...scope, projectId: source.projectId, actorUserId: ctx.actorUserId, action: "whatsapp.delivery_prepared", entityType: "WhatsAppDelivery", entityId: delivery.id }, db);
@@ -88,6 +90,26 @@ async function checkDelivery(row: WhatsAppDelivery, ctx: ServiceContext, scope: 
   const source = await validateSource(row, row.recipientId, ctx, scope, db);
   if (source.sourceHash !== snapshot.sourceHash || source.recipient.phoneNumber !== snapshot.to || source.connection.id !== row.connectionId) stale();
   return snapshot;
+}
+
+/** Explicit B3 dispatch can suppress obsolete pending notices; reads never mutate history. */
+export async function cancelStaleWhatsAppApproval(id: string, ctx: ServiceContext) {
+  const scope = await whatsappScope(ctx);
+  return repo.transaction(async db => {
+    await repo.lockCompany(scope, db); await assertWhatsAppActor(ctx, scope, db);
+    const row = await repo.delivery(id, scope, db);
+    if (!row || !row.notificationId || !row.projectId) throw new ServiceError("NOT_FOUND", "Aviso no encontrado.");
+    await assertWhatsAppProject(ctx, scope, row.projectId, db);
+    if (row.cancelledAt) return true;
+    if (!row.attempts[0] || !["PREPARED", "REJECTED"].includes(row.attempts[0].status)) return false;
+    try { await checkDelivery(row, ctx, scope, db); return false; }
+    catch (error) {
+      if (!(error instanceof ServiceError) || !["CONFLICT", "FORBIDDEN", "NOT_FOUND"].includes(error.code)) throw error;
+      await repo.updateDelivery(row.id, scope, { cancelledAt: new Date(), updatedBy: ctx.actorUserId }, db);
+      await log({ ...scope, projectId: row.projectId, actorUserId: ctx.actorUserId, action: "whatsapp.delivery_cancelled", entityType: "WhatsAppDelivery", entityId: row.id }, db);
+      return true;
+    }
+  });
 }
 
 /** A PREPARED lease can be recovered. It is never proof that a message was sent. */

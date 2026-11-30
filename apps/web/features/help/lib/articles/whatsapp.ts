@@ -3,7 +3,7 @@ import type { HelpArticle } from "../types";
 export const WHATSAPP_ARTICLES: HelpArticle[] = [{
   slug: "configurar-whatsapp-empresa",
   title: "Preparar WhatsApp de la empresa",
-  summary: "Conectar el número propio, registrar consentimiento y bajas, y revisar el historial. Las OC se envían con revisión explícita desde su ficha; los avisos automáticos siguen pendientes.",
+  summary: "Conectar el número propio, registrar consentimiento y bajas, y revisar el historial. Desde la OC se confirma el envío al proveedor o el aviso a un aprobador interno.",
   intents: ["configurar-empresa", "notificaciones"], modules: ["configuracion", "compras"], level: "company",
   typicalRoles: ["Propietario", "Administrador"], permissionHint: "Requiere Propietario o Administrador vigente. Si administrás varias empresas, elegí una empresa activa autorizada.",
   where: { menu: "Configuración → WhatsApp" }, hrefs: [{ kind: "company", path: "/configuracion/whatsapp" }],
@@ -35,4 +35,22 @@ export const WHATSAPP_ARTICLES: HelpArticle[] = [{
   effects: ["El mensaje se envía solo tras confirmación explícita, con consentimiento, permisos, plantilla y contenido comprobados nuevamente.", "Se conserva el original privado y la evidencia de cada intento. La compra no cambia de estado por un mensaje enviado, entregado o leído."],
   pitfalls: ["Borradores, pendientes de aprobación y OC anuladas conservan el PDF manual, pero no permiten envío oficial.", "Si cambió la OC, el proveedor, la plantilla o el consentimiento, prepará una entrega nueva después de revisar el historial.", "Una interrupción después de iniciar el envío puede dejar resultado incierto. No hay reenvío automático ni recepción automática de respuestas del proveedor en esta etapa."],
   relatedSlugs: ["configurar-whatsapp-empresa", "orden-de-compra-y-afectar-edt"], keywords: ["whatsapp y seguimiento", "enviar oc", "plantilla aprobada", "variable", "confirmar envío", "confirmar reintento", "pdf guardado", "historial", "resultado incierto"], guideRef: "§9.2 y §22 — WhatsApp",
+}, {
+  slug: "avisar-aprobacion-whatsapp", title: "Avisar por WhatsApp que una OC requiere aprobación",
+  summary: "Enviar un aviso revisado a un aprobador con consentimiento y acceso vigente, con enlace autenticado y seguimiento.",
+  intents: ["orden-compra", "notificaciones"], modules: ["compras"], level: "project", typicalRoles: ["Propietario", "Administrador", "Compras"],
+  permissionHint: "Requiere editar OC y acceso vigente a empresa y obra. El destinatario debe poder aprobar con la política actual y haber autorizado WhatsApp.",
+  where: { menu: "Compras → Órdenes de compra → ficha pendiente → Avisar aprobación por WhatsApp" }, hrefs: [{ kind: "project", suffix: "/ordenes-compra" }],
+  steps: [
+    "En la OC pendiente elegí Avisar aprobación por WhatsApp. El historial también está en WhatsApp y seguimiento → Avisos de aprobación e historial.",
+    "Elegí Aprobador. Se listan destinatarios de la notificación vigente con consentimiento y permiso actual. Usá Aprobadores anteriores / Más aprobadores para recorrerlos.",
+    "Indicá nombre e idioma y Consultar plantilla aprobada. Plantilla requerida en Meta muestra la URL esperada: cuerpo con variables numeradas, pie opcional y un único botón hacia Bloqer, sin encabezado.",
+    "Completá variables y usá Preparar aviso y revisar. Comprobá teléfono, mensaje y enlace. Marcá la confirmación y pulsá Confirmar aviso por WhatsApp; hasta ese momento no se envía.",
+    "El destinatario abre la OC, inicia sesión y decide con sus permisos. Abrir o leer el aviso no aprueba la compra.",
+    "Usá Actualizar seguimiento y el historial paginado. Un aviso vigente se reutiliza aunque lo prepares desde otro navegador. Solo un rechazo confirmado permite Confirmar reintento del aviso; un resultado incierto requiere revisión del administrador.",
+    "Descartar aviso sin enviar cancela una preparación sin actividad o un rechazo confirmado para reemplazarlo. No permite descartar un aviso aceptado, incierto o en proceso.",
+  ],
+  effects: ["Revalida consentimiento, empresa, obra, membresía, umbral y segregación antes del envío. Cancela avisos pendientes si la aprobación se resolvió o se retiró el acceso.", "Conserva el mensaje, enlace y evidencia de cada intento; no modifica el estado de la compra."],
+  pitfalls: ["El disparador es la confirmación explícita desde la OC: no se envía al cambiar el estado ni desde un cron. In-app y email conservan su funcionamiento.", "Este corte corresponde a aprobaciones de OC. Otros tipos y la automatización periódica siguen pendientes.", "El teléfono del usuario y su preferencia email no equivalen a consentimiento de WhatsApp. La cuenta y piloto reales deben estar habilitados."],
+  relatedSlugs: ["enviar-oc-whatsapp", "configurar-whatsapp-empresa", "orden-de-compra-y-afectar-edt"], keywords: ["avisar aprobación", "whatsapp", "aprobador", "enlace autenticado", "consentimiento", "segregación", "aviso resuelto", "descartar aviso", "reintento"], guideRef: "§9.2 y §22 — Aviso de aprobación por WhatsApp",
 }];

@@ -28,7 +28,7 @@ type Dependencies = {
 const defaults: Dependencies = { savePdf: uploadDocument, readPdf: getDocumentFileBytes, template: fetchWhatsAppDocumentTemplate, media: uploadWhatsAppPdf, send: sendWhatsAppTemplate };
 const changed = () => new ServiceError("CONFLICT", "La OC, la plantilla o el consentimiento cambiaron. Revisá los datos y prepará una nueva entrega.");
 
-async function contextForOrder(purchaseOrderId: string, projectId: string, ctx: ServiceContext) {
+export async function whatsappContextForOrder(purchaseOrderId: string, projectId: string, ctx: ServiceContext) {
   const identity = await repo.orderIdentity(purchaseOrderId, ctx.tenantId);
   if (!identity || identity.projectId !== projectId) throw new ServiceError("NOT_FOUND", "Orden de compra no encontrada en esta obra.");
   const scope = { tenantId: ctx.tenantId, companyId: identity.companyId };
@@ -39,7 +39,7 @@ async function contextForOrder(purchaseOrderId: string, projectId: string, ctx: 
 }
 
 async function readySource(purchaseOrderId: string, projectId: string, ctx: ServiceContext) {
-  const data = await contextForOrder(purchaseOrderId, projectId, ctx), env = getWhatsAppEnv();
+  const data = await whatsappContextForOrder(purchaseOrderId, projectId, ctx), env = getWhatsAppEnv();
   if (!env?.enabled) throw new ServiceError("CONFLICT", "El canal WhatsApp está deshabilitado.");
   if (!allowed.includes(data.order.status)) throw new ServiceError("CONFLICT", "El envío oficial requiere una OC aprobada, confirmada o recibida.");
   const connection = await repo.activeConnection(data.scope);
@@ -52,14 +52,14 @@ async function readySource(purchaseOrderId: string, projectId: string, ctx: Serv
   return { ...data, recipient, connection, cloud: { graphVersion: env.graphVersion, wabaId: connection.wabaId, phoneNumberId: connection.phoneNumberId, accessToken } };
 }
 
-function attemptView(attempt: NonNullable<Awaited<ReturnType<typeof repo.delivery>>>["attempts"][number]) {
+export function whatsappAttemptView(attempt: NonNullable<Awaited<ReturnType<typeof repo.delivery>>>["attempts"][number]) {
   return { id: attempt.id, number: attempt.number, status: attempt.status, errorCode: attempt.errorCode,
     createdAt: attempt.createdAt.toISOString(), ...summarizeWhatsAppEvents(attempt.events),
     busy: attempt.status === "PREPARED" && Boolean(attempt.leaseUntil && attempt.leaseUntil > new Date()) };
 }
 
 export async function getPurchaseOrderWhatsApp(purchaseOrderId: string, projectId: string, ctx: ServiceContext, page = 1) {
-  const { scope, order } = await contextForOrder(purchaseOrderId, projectId, ctx);
+  const { scope, order } = await whatsappContextForOrder(purchaseOrderId, projectId, ctx);
   const currentPage = Number.isSafeInteger(page) && page > 0 ? Math.min(page, 10_000) : 1;
   const [connection, rows] = await Promise.all([repo.activeConnection(scope), repo.orderHistory(purchaseOrderId, scope, (currentPage - 1) * 20)]);
   const recipient = connection ? await repo.supplierRecipient(order.supplierContactId, connection.id, scope) : null;
@@ -70,7 +70,7 @@ export async function getPurchaseOrderWhatsApp(purchaseOrderId: string, projectI
     : !isStorageConfigured() ? "El almacenamiento de documentos no está disponible." : null;
   return { code: `OC-${String(order.number).padStart(3, "0")}`, companyId: scope.companyId, unavailable, recipient: recipient ? { id: recipient.id, phoneNumber: recipient.phoneNumber } : null,
     page: currentPage, hasMore: rows.length > 20, history: rows.slice(0, 20).map(row => ({ id: row.id, createdAt: row.createdAt.toISOString(),
-      phoneNumber: row.recipient.phoneNumber, templateName: row.templateName, cancelled: Boolean(row.cancelledAt), attempts: row.attempts.map(attemptView) })) };
+      phoneNumber: row.recipient.phoneNumber, templateName: row.templateName, cancelled: Boolean(row.cancelledAt), attempts: row.attempts.map(whatsappAttemptView) })) };
 }
 
 export async function inspectPurchaseOrderWhatsAppTemplate(purchaseOrderId: string, projectId: string, input: z.infer<typeof templateInput>, ctx: ServiceContext) {
@@ -90,7 +90,7 @@ function documentKey(requestKey: string, sourceHash: string, commercialHash: str
 export async function preparePurchaseOrderWhatsApp(purchaseOrderId: string, projectId: string, input: PreparePurchaseOrderWhatsAppInput, ctx: ServiceContext, renderPdf: PurchaseOrderWhatsAppRenderer, dependencies: Dependencies = defaults) {
   const parsed = prepareInput.safeParse(input); if (!parsed.success) throw new ServiceError("VALIDATION", "Revisá la plantilla, el destinatario y las variables.");
   const selection = parsed.data;
-  const { scope, current } = await contextForOrder(purchaseOrderId, projectId, ctx);
+  const { scope, current } = await whatsappContextForOrder(purchaseOrderId, projectId, ctx);
   const existing = await repo.deliveryByKey(selection.requestKey, scope);
   if (existing) {
     const snap = whatsappSnapshotSchema.parse(existing.templateParameters);
@@ -120,14 +120,14 @@ export async function preparePurchaseOrderWhatsApp(purchaseOrderId: string, proj
 }
 
 export async function getPurchaseOrderWhatsAppReview(purchaseOrderId: string, projectId: string, deliveryId: string, ctx: ServiceContext) {
-  const { scope } = await contextForOrder(purchaseOrderId, projectId, ctx);
+  const { scope } = await whatsappContextForOrder(purchaseOrderId, projectId, ctx);
   const row = await repo.delivery(deliveryId, scope);
   if (!row || row.purchaseOrderId !== purchaseOrderId || row.projectId !== projectId) throw new ServiceError("NOT_FOUND", "Entrega no encontrada.");
   const snapshot = whatsappSnapshotSchema.parse(row.templateParameters);
-  return { id: row.id, documentId: row.documentId, filename: snapshot.filename ?? "OC.pdf", phoneNumber: snapshot.to,
+  return { id: row.id, documentId: row.documentId, filename: snapshot.version !== 3 ? snapshot.filename ?? "OC.pdf" : "OC.pdf", phoneNumber: snapshot.to,
     templateName: row.templateName, language: row.templateLanguage, cancelled: Boolean(row.cancelledAt),
     body: snapshot.version === 2 ? renderWhatsAppTemplateText(snapshot.template, snapshot.bodyParameters) : null,
-    footer: snapshot.version === 2 ? snapshot.template.footer : null, attempts: row.attempts.map(attemptView) };
+    footer: snapshot.version === 2 ? snapshot.template.footer : null, attempts: row.attempts.map(whatsappAttemptView) };
 }
 
 export async function sendPurchaseOrderWhatsApp(purchaseOrderId: string, projectId: string, deliveryId: string, expectedAttemptId: string, ctx: ServiceContext, dependencies: Dependencies = defaults) {

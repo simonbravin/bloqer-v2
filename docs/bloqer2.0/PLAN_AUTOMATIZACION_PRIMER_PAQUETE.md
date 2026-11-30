@@ -819,3 +819,23 @@ La evidencia final de CI, merge y deploy se registra en el PR de esta entrega; n
 No presentar B2 publicado como WhatsApp completo ni como cierre de todo el programa. Conservar separadas implementación, despliegue y activación/piloto.
 
 **Correcciones de estabilidad durante B2 (checks en el PR):** navegación completa de documento al entrar/salir de WhatsApp y después de acciones administrativas, conservando empresa y resultado; no se depende de que una transición RSC posterior a la mutación se aplique. Las pruebas esperan el resultado visible, no EOF del stream RSC (su lector puede cancelarlo después de consumirlo). El CI también reprodujo una vista demorada al desconciliar: match/unmatch ahora devuelven sesión y candidatos autorizados, aplicados directamente y protegidos contra una respuesta anterior por updatedAt. Sin cambios de importes, reglas ni permisos financieros.
+
+<a id="whatsapp-b3"></a>
+
+## 33. B3 — aviso de aprobación de OC y continuidad — 29/11/2026
+
+**Base confirmada:** B2 integrado en `main 00f6fab`, PR #47, despliegue Vercel confirmado. Owner autorizó continuar y reiteró que las autorizaciones de desarrollo, Node/GitHub y publicación del proyecto no deben volver a pedirse. D-151/ADR-022 sigue aprobado. Solo un bloqueo técnico real de acceso exige intervención; no equivale a permiso para activar cuentas o enviar mensajes a terceros.
+
+**Alcance de B3 en esta entrega:** desde una OC pendiente, **Avisar aprobación por WhatsApp** prepara y confirma un aviso para un miembro que haya consentido el canal y siga habilitado para aprobar. Plantilla aprobada, texto/botón revisados, enlace HTTPS al origen configurado y ficha autenticada. Reutiliza la audiencia persistida, pero vuelve a comprobar membresía, empresa, obra, módulo, umbral y segregación con los servicios de Compras. Aprobación resuelta o revocación cancela el aviso pendiente al despachar; no se ejecuta una aprobación por mensaje, lectura ni GET.
+
+**Disparador y límites:** confirmación explícita desde la OC, como el dispatcher inicial de D-151. No se envía al cambiar la OC a pendiente ni desde un cron. No se modifica el email ni sus horarios. Automatización periódica y otros tipos de aprobación siguen pendientes y deben conservarse en el backlog B3/C; no presentar este corte como avisos automáticos universales. B4 tampoco está implementado.
+
+**Fiabilidad:** una intención por notificación vigente aunque dos navegadores usen requestKey distinta; intentos persistidos, exclusión, comprobación de plantilla y permisos antes del POST. Resultado incierto/aceptado no se reenvía. Rechazo confirmado admite reintento explícito. Preparación sin actividad o rechazo puede descartarse para volver a revisar; nunca se descarta un efecto externo incierto. Historial y destinatarios paginados, con recuperación de revisión por URL. Reutiliza tablas/estados existentes, sin migraciones ni dependencias nuevas; snapshot JSON v3 compatible con anteriores.
+
+**Verificación y publicación:** cuatro pruebas nuevas de plantilla/enlace y ocho escenarios SQL B3 cubren concurrencia, dedupe entre navegadores, resueltos/archivados/leídos, revocación durante consulta de plantilla, umbral/segregación/empresa/obra/rol, descarte, rechazo/incertidumbre y aislamiento. El smoke autenticado amplía el recorrido OC → avisos → historial → OC en escritorio/tablet/celular. Resultado de ejecución, commit y despliegue se registra en el PR de esta entrega; agregar pruebas no implica que hayan pasado. Guía, Help e índice AI se actualizan juntos.
+
+**Configuración/piloto pendientes:** número, cuenta/credencial Meta, plantilla de OC y de aviso aprobadas, webhook suscripto, destino autorizado y prueba externa controlada. Canal apagado por defecto; esta entrega no activa configuración ni envía mensajes reales.
+
+**Próximo paso:** B4, definir la recepción de respuestas y baja automática sobre el contrato existente antes de ampliar persistencia, y desarrollar el recorrido revisable. Cuando estén los activos Meta, ejecutar el piloto B2/B3 sin esperar el cierre de todo A–J. La automatización de B3 necesita definir su configuración/disparador efectivo antes de declararla disponible.
+
+**Resto completo del plan:** se mantiene §28 y la tabla de §32: recuperación email P-EMAIL-06 y cuotas IA compartidas; notificaciones por rol/obra y supresión de resueltas/repetidas; lotes, dedupe Q-093, alta recuperable Q-094, remitos y pilotos A2/E1/E2; finanzas Q-061/062/063/076; audio/partes/offline y consultas documentales privadas; contratos/RFI/cambios/portal/dossier; correo de ingreso/API/webhooks; datos maestros, pilotos por rol y recuperación. Backup externo continúa postergado y MCP es expansión posterior. No hay porcentaje global de cierre por sumar este recorrido.
