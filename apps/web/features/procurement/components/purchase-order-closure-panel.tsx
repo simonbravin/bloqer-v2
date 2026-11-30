@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { formatMoneyAmount, formatQtyFromString } from "@/lib/format-money";
 import { reviewPurchaseOrderBalanceAction, changePurchaseOrderBalanceAction } from "@/app/(app)/proyectos/[id]/ordenes-compra/actions";
+import { useProcurementAction } from "../lib/use-procurement-action";
 
 type Attempt = { action: "close" | "reopen"; input: PurchaseOrderClosureInput };
 export function PurchaseOrderClosurePanel({ order, history, canManage }: { order: PurchaseOrderView; history: PurchaseOrderClosureHistoryItem[]; canManage: boolean }) {
@@ -16,7 +17,7 @@ export function PurchaseOrderClosurePanel({ order, history, canManage }: { order
   const [preview, setPreview] = useState<PurchaseOrderClosurePreview | null>(null);
   const [reason, setReason] = useState("");
   const [ack, setAck] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const { pending: busy, run, isRunning } = useProcurementAction();
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<string | null>(null);
   const [attempt, setAttempt] = useState<Attempt | null>(null);
@@ -28,33 +29,36 @@ export function PurchaseOrderClosurePanel({ order, history, canManage }: { order
     } catch { /* Storage is optional; the current mounted attempt still keeps its key. */ }
   }, [storageKey, order.id]);
   const active = order.balanceClosure;
-  async function review() {
-    setBusy(true); setError(null); setResult(null);
-    try {
-      const response = await reviewPurchaseOrderBalanceAction(order.projectId, order.id, active ? "reopen" : "close");
-      if ("error" in response) setError(response.error);
-      else { setPreview(response.preview); setReason(""); setAck(false); }
-    } catch { setError("No se pudo cargar la revisión. Volvé a intentarlo; no se modificó la OC."); }
-    finally { setBusy(false); }
+  function review() {
+    run(async () => {
+      setError(null); setResult(null);
+      try {
+        const response = await reviewPurchaseOrderBalanceAction(order.projectId, order.id, active ? "reopen" : "close");
+        if ("error" in response) setError(response.error);
+        else { setPreview(response.preview); setReason(""); setAck(false); }
+      } catch { setError("No se pudo cargar la revisión. Volvé a intentarlo; no se modificó la OC."); }
+    });
   }
-  async function confirm() {
-    if (!attempt && (!preview || !ack || reason.trim().length < 3)) return;
+  function confirm() {
+    if (isRunning() || (!attempt && (!preview || !ack || reason.trim().length < 3))) return;
     const pending: Attempt = attempt ?? { action: preview!.action, input: { purchaseOrderId: order.id, requestKey: crypto.randomUUID(), reviewFingerprint: preview!.reviewFingerprint, reason: reason.trim(), acknowledgesObligations: true } };
-    setAttempt(pending); setBusy(true); setError(null);
-    try { sessionStorage.setItem(storageKey, JSON.stringify(pending)); } catch { /* Keep the same key in mounted state. */ }
-    try {
-      const response = await changePurchaseOrderBalanceAction(order.projectId, pending.action, pending.input);
-      if ("error" in response) {
-        setError(response.error);
-        if (!response.uncertain) { setAttempt(null); setPreview(null); try { sessionStorage.removeItem(storageKey); } catch { /* optional */ } router.refresh(); }
-      } else {
-        setAttempt(null); setPreview(null); try { sessionStorage.removeItem(storageKey); } catch { /* optional */ }
-        setResult(`${response.recovered ? "Resultado recuperado" : "Operación registrada"}. El saldo está ${response.activeClosureId ? "cerrado" : "abierto"}.`);
-        // The action revalidates this page and returns its updated server tree.
-        // A second refresh here can interrupt that response and leave stale props.
-      }
-    } catch { setError("No pudimos confirmar la respuesta. Recuperá el resultado para comprobar qué quedó registrado."); }
-    finally { setBusy(false); }
+    // Use the shared action transition so controls stay pending until the
+    // revalidated server tree is committed, not just until the result arrives.
+    run(async () => {
+      setAttempt(pending); setError(null);
+      try { sessionStorage.setItem(storageKey, JSON.stringify(pending)); } catch { /* Keep the same key in mounted state. */ }
+      try {
+        const response = await changePurchaseOrderBalanceAction(order.projectId, pending.action, pending.input);
+        if ("error" in response) {
+          setError(response.error);
+          if (!response.uncertain) { setAttempt(null); setPreview(null); try { sessionStorage.removeItem(storageKey); } catch { /* optional */ } router.refresh(); }
+        } else {
+          setAttempt(null); setPreview(null); try { sessionStorage.removeItem(storageKey); } catch { /* optional */ }
+          setResult(`${response.recovered ? "Resultado recuperado" : "Operación registrada"}. El saldo está ${response.activeClosureId ? "cerrado" : "abierto"}.`);
+          // The action already revalidates this page and returns its server tree.
+        }
+      } catch { setError("No pudimos confirmar la respuesta. Recuperá el resultado para comprobar qué quedó registrado."); }
+    });
   }
   if (!active && !canManage && !history.length) return null;
   const amounts = preview?.amounts ?? active?.amounts;

@@ -43,6 +43,7 @@ test("closes and reopens the complete remainder with financial review and respon
   }
   await expect(panel.getByRole("heading", { name: "Saldo cerrado", exact: true })).toBeVisible({ timeout: 30000 });
   await expect(page.getByRole("link", { name: "Registrar recepción", exact: true })).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: "Revisar reapertura", exact: true })).toBeEnabled();
   await page.reload();
   await expect(panel.getByRole("heading", { name: "Saldo cerrado", exact: true })).toBeVisible();
   await panel.getByText("Historial de cierres y reaperturas (1)", { exact: true }).click();
@@ -55,6 +56,7 @@ test("closes and reopens the complete remainder with financial review and respon
   // Verify that the action updates the existing page, before any manual reload.
   await expect(panel.getByRole("heading", { name: "Saldo de la orden", exact: true })).toBeVisible({ timeout: 30000 });
   await expect(page.getByRole("link", { name: "Registrar recepción", exact: true })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Revisar cierre de saldo", exact: true })).toBeEnabled();
   await page.reload();
   await panel.getByText("Historial de cierres y reaperturas (1)", { exact: true }).click();
   await expect(panel.getByText("SYNTHETIC: se autoriza recibir la entrega tardía", { exact: true })).toBeVisible();
