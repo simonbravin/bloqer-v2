@@ -82,3 +82,5 @@ export {
 } from "@prisma/client";
 export { whatsappRepository, type WhatsAppDb, type WhatsAppScope } from "./repositories/whatsapp.repository";
 export type { WhatsAppConnection, WhatsAppRecipient, WhatsAppDelivery, WhatsAppDeliveryAttempt, WhatsAppDeliveryEvent } from "@prisma/client";
+export { whatsappInboundRepository, type WhatsAppInboundRow, type WhatsAppInboundDelivery, type WhatsAppInboundReview, type WhatsAppInboundOrder } from "./repositories/whatsapp-inbound.repository";
+export type { WhatsAppInboundMessage } from "@prisma/client";

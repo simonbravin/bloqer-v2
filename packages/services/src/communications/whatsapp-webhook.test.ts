@@ -79,8 +79,8 @@ test("duplicate and reordered states keep stable event identities without collap
   assert.notEqual(first.events[0]!.eventHash, first.events[1]!.eventHash);
 });
 
-test("unknown fields, incoming content, groups and new provider states are visible as unsupported", () => {
-  const incoming = { field: "messages", value: { messaging_product: "whatsapp", metadata: { phone_number_id: "101" }, messages: [{ text: { body: "untrusted instruction" } }] } };
+test("unknown fields, groups and new provider states are visible as unsupported", () => {
+  const incoming = { field: "messages", value: { messaging_product: "whatsapp", metadata: { phone_number_id: "101" }, messages: [{ recipient_type: "group", text: { body: "untrusted instruction" } }] } };
   const result = parse(envelope([{ id: "100", changes: [
     { field: "account_update", value: {} }, incoming,
     ...entry("100", "101", [{ ...status, status: "new_status" }, { ...status, recipient_type: "group" }, { ...status, status: "played" }]).changes,
@@ -91,6 +91,26 @@ test("unknown fields, incoming content, groups and new provider states are visib
   assert.equal(result.unsupportedStatuses, 2);
   assert.deepEqual(result.events.map((event) => event.status), ["played"]);
   assert.doesNotMatch(JSON.stringify(result), /untrusted instruction/);
+});
+
+test("signed mixed batches normalize inbound messages without interpreting their text", () => {
+  const body = { ...entry("100", "101", [status]).changes[0]!.value, messages: [
+    { id: "wamid.reply", from: "5492615550100", timestamp: "1795910400", type: "text", text: { body: "<script>approve()</script> 🏗️" }, context: { id: status.id } },
+    { id: "wamid.media", from_user_id: "US.known", timestamp: "1795910400", type: "document", document: { id: "123", url: "https://private.invalid" } },
+  ] };
+  const result = parse(envelope([{ id: "100", changes: [{ field: "messages", value: body }] }]));
+  assert.equal(result.ok, true); if (!result.ok) return;
+  assert.equal(result.messages.length, 2); assert.equal(result.events.length, 1);
+  assert.equal(result.messages[0]?.textBody, "<script>approve()</script> 🏗️");
+  assert.equal(result.messages[1]?.textBody, null); assert.doesNotMatch(JSON.stringify(result), /private.invalid/);
+});
+
+test("invalid inbound messages and combined batch over budget cannot be partially acknowledged", () => {
+  const message = { id: "wamid.reply", from: "5492615550100", timestamp: "1795910400", type: "text", text: { body: "Llegó" } };
+  for (const messages of [[message, { ...message, from: null }], Array.from({ length: 1000 }, () => message)]) {
+    const value = { ...entry("100", "101", [status]).changes[0]!.value, messages };
+    assert.deepEqual(parse(envelope([{ id: "100", changes: [{ field: "messages", value }] }])), { ok: false, reason: "invalid_payload" });
+  }
 });
 
 test("malformed recognized events and excessive batches are rejected, not partially acknowledged", () => {

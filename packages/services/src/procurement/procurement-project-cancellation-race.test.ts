@@ -13,6 +13,7 @@ import { lockProjectForMutation } from "../project/project-write-lock";
 import { sanitizeAuditPayload } from "../audit/audit-sanitize";
 import * as subcontractValues from "../subcontracts/subcontract-values";
 import { calcLine, recalcPurchaseOrderTotals } from "./purchase-order-calc.service";
+import * as purchaseOrderApprovalPolicy from "./purchase-order-approval-policy";
 import { headerTotalsWithIibbPerception } from "../finance/document-header-tax";
 import { computeDocumentFxAmounts } from "../finance/fx-amount.service";
 import * as lineMoney from "../finance/invoice-line-money";
@@ -316,6 +317,7 @@ function setup(
       getCompanyProcurementSettingsForProject: async () => ({ allowAuthorizeAndCommit: true }),
     },
     "./purchase-order-calc.service": { calcLine, recalcPurchaseOrderTotals },
+    "./purchase-order-approval-policy": purchaseOrderApprovalPolicy,
     "../finance/document-header-tax": { headerTotalsWithIibbPerception },
     "../finance/fx-amount.service": { computeDocumentFxAmounts },
     "../finance/invoice-line-money": lineMoney,

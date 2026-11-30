@@ -2205,3 +2205,12 @@
 - B2 es explícito para OC APPROVED/CONFIRMED/PARTIALLY_RECEIVED/RECEIVED, con EDIT PURCHASE_ORDERS, gate PROCUREMENT y acceso vigente a empresa/obra. B3 avisa aprobaciones pendientes con enlace autenticado y audiencia vigente. Entrega/lectura no cambia ninguna operación de negocio. B4 se desarrolla después.
 - Desarrollo, migración aditiva y publicación autorizados; canal apagado por defecto. La conexión y el piloto real requieren el número, cuenta Meta, credenciales, plantillas aprobadas y destinatarios autorizados. Esta aprobación no ordena enviar mensajes a terceros ni contratar servicios.
 - Documentos: entidades, estados, relaciones, eventos, permisos, ADR-022, Q-099, Guía/Help/knowledge cuando el flujo sea visible, y plan A–J. No cambia digest, horarios, cuotas IA ni reglas financieras.
+
+## D-152 — Respuestas WhatsApp con revisión interna y baja automática
+
+- **Fecha:** 30/11/2026. **Estado:** APROBADA por el Owner al pedir completar B4 luego de revisar la propuesta. Resuelve Q-100 y acepta ADR-023 / [contrato B4](../08-architecture/WHATSAPP_INBOUND_CONTRACT.md).
+- Una raíz `WhatsAppInboundMessage` por mensaje, tenant/empresa obligatorios, contenido normalizado inmutable, deduplicación por conexión/ID del proveedor y asociación comprobada a una entrega. Campos, límites, restricciones, concurrencia, permisos y retención son los del contrato aprobado.
+- Revisión `PENDING_REVIEW`, `REVIEWED`, `DISMISSED`, reversible con auditoría y control de versión. Vincular una respuesta vuelve a pendiente; nunca modifica OC, aprobación, recepción ni finanzas.
+- `BAJA`/`STOP` completos, con espacios exteriores y mayúsculas normalizados, dan de baja sólo consentimientos coincidentes anteriores o iguales al mensaje. Un callback antiguo no revoca un consentimiento posterior; duplicados no reiteran efectos. Sin respuesta automática ni rehabilitación por texto.
+- Bandeja completa para OWNER/ADMIN de la empresa; respuestas de una OC con los permisos vigentes de su operación WhatsApp. No descargar medios, ejecutar instrucciones ni indexar mensajes en Bloqer AI.
+- Desarrollo, migración aditiva y publicación autorizados. El Owner todavía no tiene número: mantener el canal apagado y la configuración preparada; conexión y piloto externo se verifican después. No requiere nuevos servicios, dependencias o cron, ni reabrir permisos de GitHub/Node/publicación.

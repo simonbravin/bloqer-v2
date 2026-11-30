@@ -851,3 +851,61 @@ No presentar B2 publicado como WhatsApp completo ni como cierre de todo el progr
 **Trabajo independiente preparado:** normalizador del protocolo de mensajes entrantes y ocho pruebas nuevas; reconoce texto y etiquetas de botón/lista, conserva solo metadatos de otros tipos, admite BSUID sin teléfono y descarta IDs/fechas/textos inválidos. No está conectado al endpoint ni exportado públicamente; no escribe DB, aplica bajas, descarga medios ni llama a Meta. Sin impacto en Guía/Help/knowledge mientras no exista el flujo funcional. El PR acredita validación integral; pruebas sintéticas no equivalen a recepción real.
 
 **Siguiente tramo:** con el contrato resuelto, trasladar el modelo a los documentos canónicos, implementar migración/repositorio/servicios/bandeja/vínculo/revisión, actualizar ayuda y validar concurrencia/aislamiento con SQL y navegador. Mantener pendiente el piloto real y el resto completo de §33, incluida automatización B3; MCP y backup externo conservan su alcance diferido.
+
+<a id="whatsapp-b4"></a>
+
+## 35. B4 completo en código y relevancia de aprobaciones — 30/11/2026
+
+**Autorización y continuidad:** el Owner pidió «completa b4, whtsapp aun no tengo numero asi que que quede todo armado. desarrolla resto de programa». Queda aprobado el contrato presentado en §34: Q-100 → D-152, ADR-023 aceptado. Las autorizaciones de desarrollo, commit/push y publicación del proyecto siguen vigentes; no volver a pedir acceso a GitHub/Node ya concedido. La ausencia de número impide activar y pilotear WhatsApp, no construir ni verificar el resto.
+
+**B4 implementado:** raíz `WhatsAppInboundMessage` con tenant/empresa, migración aditiva y claves compuestas que impiden vincular otra conexión. Webhook firmado sobre bytes, texto mínimo inmutable, dedupe por conexión/ID y conflicto explícito de payload. Asociación por mensaje citado y remitente comprobado; asociación manual restringida a envíos anteriores compatibles. Recuperación por cursor en lotes de 100, sin que huérfanos antiguos bloqueen los posteriores. Bandeja administrativa y consulta/revisión desde la OC, filtros, páginas y edición concurrente controlada por versión. Estados internos Por revisar/Revisada/Descartada sin modificar compras. Baja exacta BAJA/STOP para consentimientos anteriores al mensaje; no revoca un consentimiento posterior, descarga medios ni responde automáticamente.
+
+**C1/C3, recorrido de aprobación de OC:** campana e inbox separan «Estado actual» de «Aviso recibido». La acción se calcula con estado, membresía, empresa/obra, módulo y política vigentes: «Revisar aprobación» cuando procede y «Ver orden de compra» cuando sólo corresponde consultar. Avisos leídos o archivados conservan su semántica; no se inventa una supresión, agrupación o escalamiento general. No hay cambio de cron, horario, enums ni persistencia de notificaciones. La política de aprobación se comparte sin duplicar reglas financieras.
+
+**Verificación:** pruebas mantenidas de protocolo/política/esquema, diez escenarios SQL B4 añadidos a la suite descartable y smoke autenticado en escritorio/tablet/celular. Incluye duplicados/conflictos, empresa/conexión/obra ajenas, BSUID, baja/consentimiento posterior, versión concurrente, cursor, canal desactivado y texto externo literal. C1/C3 añade regresiones de listado/campana/política. Guía, Help, documentación canónica e índice AI se actualizan juntos. El PR de esta entrega registra los resultados efectivos de CI y despliegue; la existencia de pruebas no se toma como evidencia de ejecución ni como piloto de Meta.
+
+**WhatsApp pendiente:** número y cuenta Meta, credenciales, plantillas aprobadas, suscripción del webhook y prueba con destinatarios autorizados. La implementación queda desactivada por defecto y no envía mensajes reales durante desarrollo. Automatización periódica de B3 y otras clases de aprobación conservan su alcance pendiente; B3 actual tiene confirmación explícita desde la OC.
+
+**Siguientes recorridos independientes:** A3/E4, leer un remito y preparar una recepción DRAFT con correspondencia manual de líneas, unidades/cantidades/fecha/depósito revisados y original adjunto; la confirmación del ingreso conserva su paso separado. D2, preparar campos descriptivos de un parte desde texto/audio/foto, revisar y guardar por el flujo existente, sin inferir avances, consumos ni identidades. Reutilizar permisos, estados e idempotencia actuales; no ampliar modelos financieros por analogía.
+
+**Restante completo del programa:**
+
+| Frente | Trabajo pendiente y dependencia real |
+|---|---|
+| A / E | A3/E4 siguiente; A1 lotes, A4 duplicados y reanudación durable dependen de Q-093/Q-094. Pilotos A2/E1/E2, captura guiada y ampliaciones de documentos conservan su alcance |
+| B / C | Piloto WhatsApp cuando esté el número; disparador periódico B3, otras aprobaciones, agrupación/escalamiento con política explícita, recepción efectiva del resumen diario |
+| D / G | D2 siguiente; audio real, borrador offline con conflicto/revalidación, índice privado con citas y permisos, observaciones/inspecciones con dominio aprobado |
+| F | Q-061 históricos, Q-062 factura multi-OC, Q-063 anticipos y representación del cierre parcial ya autorizado por Q-076/D-128; no volver a preguntar su alcance aprobado |
+| H | RFI Q-006, contratos/adendas Q-057, portal Q-014, dossier y garantías; precisar cada contrato antes de persistencia nueva |
+| I | Correo documental sobre A1/A4; API/webhooks para integrador y caso elegidos, credenciales revocables y recuperación. MCP posterior; fiscal/bancos/BIM con iniciativa propia |
+| J | P-EMAIL-06 recuperación sin reenvío incierto; P-AI-QUOTA-01 cuota compartida; calidad de datos, pilotos por rol y adopción. Backup externo continúa postergado |
+
+El desarrollo continúa por recorridos completos mientras se resuelven las decisiones nuevas que realmente los bloquean. No se declara cerrado todo A–J por terminar B4 ni se informa un porcentaje arbitrario.
+
+## 36. Remitos, partes asistidos y confirmación de email — 30/11/2026
+
+**Entrega y evidencia:** [PR #51](https://github.com/simonbravin/bloqer-v2/pull/51) reúne B4/C1-C3 y estos recorridos en commits separados. El primer CI aprobó 41/42 casos SQL de WhatsApp; se corrigió el aislamiento del caso de dos consentimientos del mismo teléfono. La revisión automática agregó un caso SQL de precisión temporal: creación/despacho se comparan con el segundo informado por Meta, sin ampliar el corte de consentimiento para bajas. Los resultados finales de CI, merge y despliegue quedan en ese PR, sin sustituir los pilotos reales.
+
+**A3/E4 implementado:** archivo de remito a propuesta efímera con permiso vigente de OC/obra/empresa antes de IA. El usuario relaciona o excluye cada renglón y revisa unidades, cantidad, fecha y depósito. No se infieren IDs ni convierten unidades. Fecha desconocida vacía, líneas no incluidas en cero y aprobación de lectura invalidada al editar datos. Sólo se crea DRAFT con el servicio e idempotencia existentes. El original se adjunta al mismo borrador; un error de carga no habilita otra creación. La alternativa manual conserva el original.
+
+**Correcciones del recorrido existente:** el callback de adjuntos ahora funciona también cuando se omite `mode` en la creación. Al reabrir un DRAFT, las líneas no guardadas conservan cero en vez de tomar todo el saldo pendiente. Las pruebas ejercitan handlers reales con dependencias simuladas y el smoke comprueba creación, adjunto fallido/reintento y recarga de cantidades parciales.
+
+**D2 implementado:** preparación opcional del encabezado del parte desde relato, transcripción corregible o foto de anotaciones legibles. Revisión antes de usar la propuesta, fecha ausente vacía y ninguna fila de EDT/consumo/avance generada. El relato y la foto se conservan para continuar manualmente; adjuntar la foto es una acción explícita. Crear parte mantiene el flujo DRAFT/idempotencia actual, separado de envío/aprobación. Una respuesta tardía no pisa la edición manual. No se presenta como offline.
+
+**Fiabilidad de email:** corregido el reintento de persistencia de una aceptación conocida, aunque falle la primera escritura del ID. Se repite exclusivamente la escritura local; el proveedor recibe un solo POST. Las reglas anteriores de incertidumbre y expiración siguen vigentes hasta resolver [P-EMAIL-06 / contrato revisable](./08-architecture/EMAIL_DIGEST_RECOVERY_CONTRACT.md). La propuesta conserva los envíos inciertos como «Sin confirmar» y evita repetir esa identidad diaria; se consultó porque acepta perder potencialmente el resumen de ese día antes que duplicarlo. No es una solicitud de acceso a herramientas.
+
+**Validación y activación:** pruebas locales de extracción, permisos, HTTP, revisión, cancelación, cantidades y recuperación; tipos y lint sin errores. Smoke autenticado de A3/D2 agregado para escritorio/tablet/celular, con DB descartable e IA/almacenamiento simulados. CI y publicación se acreditan en el PR de esta entrega. Nuevas banderas `BLOQER_AI_PURCHASE_RECEIPT_PREVIEW_ENABLED` y `BLOQER_AI_JOBSITE_LOG_PREVIEW_ENABLED` apagadas por defecto y sujetas a gates generales/producción de IA. No se activan credenciales ni se contactan proveedores reales para estas pruebas. Guía, módulos, Help e índice AI se actualizan juntos.
+
+**Qué sigue y qué falta:** §35 conserva todo el programa A–J. Estos recorridos cierran el desarrollo acotado de A3/E4 y D2, no sus pilotos reales ni offline. Próximas decisiones nuevas: P-EMAIL-06, cuota compartida P-AI-QUOTA-01, dedupe Q-093 y alta recuperable Q-094 para lotes; luego casos financieros, RFI/contratos/portal y dominio de inspecciones. Pilotos y configuración de funciones ya desarrolladas pueden avanzar en paralelo cuando estén sus activos. WhatsApp espera el número; backup externo y MCP siguen diferidos.
+
+<a id="audio-directorio"></a>
+
+## 37. Grabación directa de partes y revisión de datos de contacto — 30/11/2026
+
+**D2, grabación desde el dispositivo:** el preparador permite grabar un relato de hasta 60 segundos y 3 MiB con el mismo control de captura local de las solicitudes de compra D1. El audio se puede escuchar y sólo se envía al elegir **Transcribir audio**; después se corrige el relato y se revisa la propuesta. Cancelar, continuar manualmente o salir liberan el micrófono e invalidan respuestas tardías. Si falta soporte o permiso, siguen disponibles el archivo y el texto. No cambia la persistencia del parte ni sus pasos de creación, envío y aprobación. Se conservan las banderas de IA existentes, apagadas por defecto para este preparador.
+
+**J2, diagnóstico factual inicial del Directorio:** **Sin email** y **Sin teléfono** seleccionan valores almacenados nulos o vacíos. Juntos exigen ambos ausentes y se combinan con rol, estado y búsqueda antes del conteo y la paginación. El alcance compartido por tenant no cambia. **Editar** en tabla y tarjetas abre la edición habitual sólo con permiso. Los campos siguen siendo opcionales; no se evalúa su validez ni se fusionan contactos, y tener un dato cargado no acredita consentimiento para comunicaciones. La calidad avanzada de maestros y el seguimiento de adopción continúan pendientes.
+
+**Verificación:** regresiones del grabador compartido D1/D2, permiso denegado, cancelación, eventos tardíos, límites y formulario manual; smoke autenticado en tres tamaños con micrófono simulado y transcripción explícita. Directorio cubre filtro/query, permisos, cambios rápidos de búsqueda, paginación y navegación atrás; su auditoría SQL mantenida se incorpora al mismo entorno descartable de CI. Guía, módulos, Help e índice AI se actualizan juntos. Los resultados ejecutados y la publicación constan en el PR de esta entrega; estas pruebas no sustituyen el piloto de micrófono y proveedor reales.
+
+**Continuidad:** las decisiones propuestas de P-EMAIL-06 y Q-093/Q-094 siguen pendientes. El contrato de lotes, detección de duplicados y recuperación durable está disponible en [PR #52](https://github.com/simonbravin/bloqer-v2/pull/52), separado del código publicado y sin aprobar nuevos campos por inferencia. §35 mantiene los restantes A–J; estas mejoras no cierran finanzas avanzadas, trabajo offline, contratos/portal, integraciones ni pilotos externos. WhatsApp permanece preparado y desactivado hasta contar con el número y los activos Meta.

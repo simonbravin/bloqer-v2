@@ -68,3 +68,9 @@ export type { PurchaseRequestAudioProposal } from "./audio/purchase-request-audi
 export { isProcurementQuotePreviewEnabled } from "./env";
 export { extractProcurementQuoteDocument, parseProcurementQuoteDocument } from "./document-extraction/procurement-quote-document";
 export type { ProcurementQuoteDocumentExtraction, ProcurementQuoteDocumentPreview } from "./document-extraction/procurement-quote-document";
+export { isPurchaseReceiptPreviewEnabled } from "./env";
+export { extractPurchaseReceiptDocument, parsePurchaseReceiptDocument, purchaseReceiptExtractionSchema } from "./document-extraction/purchase-receipt-document";
+export type { PurchaseReceiptDocumentExtraction, PurchaseReceiptDocumentPreview } from "./document-extraction/purchase-receipt-document";
+export { isJobsiteLogPreviewEnabled } from "./env";
+export { JOBSITE_LOG_PREVIEW_MAX_BYTES, JOBSITE_LOG_PREVIEW_MAX_TEXT, parseJobsiteLogProposal, prepareJobsiteLogProposal, validateJobsiteLogNarrative } from "./jobsite-log/jobsite-log-preview";
+export type { JobsiteLogProposal, JobsiteLogPhotoMime } from "./jobsite-log/jobsite-log-preview";

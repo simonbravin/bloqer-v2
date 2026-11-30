@@ -38,6 +38,7 @@ Ver [`STATE_MACHINES.md`](../01-domain/STATE_MACHINES.md) § Contact: `ACTIVE` �
 
 ## 9. Pantallas y vistas necesarias
 - Lista de contactos con filtros por rol, provincia, CUIT, estado.
+- En el listado actual, **Sin email** y **Sin teléfono** consultan los campos existentes antes de contar y paginar. Se combinan con rol, estado y búsqueda; marcar ambos exige que falten ambos datos.
 - Ficha de contacto: datos generales, roles, proyectos vinculados, compras, ventas, documentos.
 - Búsqueda global por nombre fantasía / razón social / CUIT.
 
@@ -91,6 +92,7 @@ Ver [`PERMISSIONS_MATRIX.md`](../00-product/PERMISSIONS_MATRIX.md), especialment
 - Creación, edición, archivado, reactivación, asignación/baja de roles y perfiles confirman su auditoría dentro de la misma transacción. Cambios concurrentes no pisan silenciosamente versiones previas.
 - Los perfiles requieren contacto y rol activos; los datos opcionales se pueden vaciar, y el crédito usa el kernel monetario de 2 decimales. Reactivar un rol conserva su perfil histórico. Para editar roles/perfiles de un contacto archivado primero se reactiva el contacto.
 - El listado está paginado y `Exportar página CSV` incluye solo la página actual. `Todos los estados` conserva los archivados y la búsqueda no pierde filtros al cambiar controles rápidamente.
+- Diagnóstico de datos de contacto (J2): `Sin email` y `Sin teléfono` identifican valores `NULL` o cadenas vacías; las escrituras normales ya recortan espacios y convierten blancos a `NULL`. No evalúan la validez de un valor cargado ni el consentimiento de WhatsApp. No cambian datos, estados ni requisitos de alta. Los filtros mantienen el alcance del tenant y los permisos existentes de Directorio; cambiar un filtro vuelve a la primera página. `Editar` desde tabla o tarjetas abre `/directorio/[id]/editar` sólo con `EDIT DIRECTORY`.
 - Los selectores operativos cargan todos los contactos activos del rol solicitado, sin el anterior corte silencioso de 10.000; esto no convierte al listado ni al CSV en una exportación completa.
 
 ## Hallazgo — Permisos agregados y perfiles (AG-03)

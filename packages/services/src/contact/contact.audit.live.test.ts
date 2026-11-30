@@ -157,6 +157,41 @@ describe("AG-03 directory on an explicitly isolated SQL database", {
     assert.equal(await prisma.contact.count({ where: { tenantId, legalName } }), 0);
   });
 
+  it("filters missing email and phone before pagination while preserving tenant, search, role and status", async () => {
+    const prefix = `J2 ${randomUUID()}`;
+    const rows: Record<string, string> = {};
+    for (const [suffix, email, phone, status, role] of [
+      ["A", null, null, "ACTIVE", "SUPPLIER"],
+      ["B", "", "15555550101", "ACTIVE", "SUPPLIER"],
+      ["C", "present@example.invalid", "", "ACTIVE", "SUPPLIER"],
+      ["D", null, null, "ARCHIVED", "SUPPLIER"],
+      ["E", null, null, "ACTIVE", "CLIENT"],
+      ["F", "present@example.invalid", "15555550102", "ACTIVE", "SUPPLIER"],
+      // A stored value is not judged valid by this diagnostic.
+      ["G", "legacy-value", "legacy-value", "ACTIVE", "SUPPLIER"],
+    ] as const) {
+      const row = await prisma.contact.create({ data: { tenantId, legalName: `${prefix} ${suffix}`, email, phone, status,
+        roles: { create: { tenantId, role } } } });
+      rows[suffix] = row.id;
+    }
+    await prisma.contact.create({ data: { tenantId: otherTenantId, legalName: `${prefix} A foreign`,
+      roles: { create: { tenantId: otherTenantId, role: "SUPPLIER" } } } });
+    const filters = { search: prefix, role: "SUPPLIER" as const, status: "ACTIVE" as const };
+    const first = await listContacts({ ...filters, missingEmail: true, page: 1, pageSize: 1 }, ctx);
+    const second = await listContacts({ ...filters, missingEmail: true, page: 2, pageSize: 1 }, ctx);
+    assert.equal(first.total, 2); assert.equal(second.total, 2);
+    assert.deepEqual(first.data.map(row => row.id), [rows.A]);
+    assert.deepEqual(second.data.map(row => row.id), [rows.B]);
+    assert.deepEqual((await listContacts({ ...filters, missingPhone: true }, ctx)).data.map(row => row.id), [rows.A, rows.C]);
+    assert.deepEqual((await listContacts({ ...filters, missingEmail: true, missingPhone: true }, ctx)).data.map(row => row.id), [rows.A]);
+    assert.deepEqual((await listContacts({ ...filters, status: undefined, missingEmail: true, missingPhone: true }, ctx)).data.map(row => row.id), [rows.A, rows.D]);
+    assert.deepEqual((await listContacts({ ...filters, status: "ARCHIVED", missingEmail: true, missingPhone: true }, ctx)).data.map(row => row.id), [rows.D]);
+    assert.deepEqual((await listContacts({ ...filters, role: "CLIENT", missingEmail: true, missingPhone: true }, ctx)).data.map(row => row.id), [rows.E]);
+    assert.equal((await listContacts({ ...filters, search: `${prefix} absent`, missingEmail: true }, ctx)).total, 0);
+    assert.equal((await listContacts({ ...filters, missingEmail: false, missingPhone: false }, ctx)).total, 5);
+    assert.equal((await prisma.contact.findUniqueOrThrow({ where: { id: rows.B } })).email, "", "reading must not rewrite historical blanks");
+  });
+
   for (const [operation, initialRole, invoke] of [
     ["general edit", "OTHER", (id: string, context: ServiceContext) => updateContact(id, { email: "rollback@example.invalid" }, context)],
     ["archive", "OTHER", (id: string, context: ServiceContext) => archiveContact(id, context)],

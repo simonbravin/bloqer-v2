@@ -16,7 +16,7 @@ import { PageListHeader } from "@/components/ui/page-list-header";
 import { ListSectionSkeleton } from "@/components/ui/list-section-skeleton";
 
 interface PageProps {
-  searchParams: Promise<{ role?: string; status?: string; search?: string; page?: string }>;
+  searchParams: Promise<{ role?: string; status?: string; search?: string; missingEmail?: string; missingPhone?: string; page?: string }>;
 }
 
 const PAGE_SIZE = 20;
@@ -36,14 +36,16 @@ export default async function DirectorioPage({ searchParams }: PageProps) {
 
   const role = VALID_ROLES.includes(sp.role as ContactRoleType) ? (sp.role as ContactRoleType) : undefined;
   const status = sp.status === "ARCHIVED" ? "ARCHIVED" as const : sp.status === "ALL" ? undefined : "ACTIVE" as const;
+  const missingEmail = sp.missingEmail === "1";
+  const missingPhone = sp.missingPhone === "1";
   const parsedPage = Number(sp.page);
   const page = Number.isSafeInteger(parsedPage) && parsedPage >= 1 && Number.isSafeInteger((parsedPage - 1) * PAGE_SIZE) ? parsedPage : 1;
-  const hasActiveFilters = Boolean(role || sp.search || sp.status === "ARCHIVED" || sp.status === "ALL");
+  const hasActiveFilters = Boolean(role || sp.search || missingEmail || missingPhone || sp.status === "ARCHIVED" || sp.status === "ALL");
 
   const canCreate = can(ctx.roles, "EDIT", "DIRECTORY");
   let result;
   try {
-    result = await listContacts({ role, status, search: sp.search, page, pageSize: PAGE_SIZE }, ctx);
+    result = await listContacts({ role, status, search: sp.search, missingEmail, missingPhone, page, pageSize: PAGE_SIZE }, ctx);
   } catch (err) {
     if (err instanceof ServiceError && err.code === "FORBIDDEN") redirect("/dashboard");
     throw err;

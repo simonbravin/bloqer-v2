@@ -388,10 +388,10 @@ Una única raíz nueva `ProcurementQuoteInvitation` / `procurement_quote_invitat
 
 ## ADR-023 — Recepción y revisión interna de WhatsApp B4
 
-- **Fecha:** 2026-11-29. **Estado:** PROPUESTO, Q-100. La continuación B4 está solicitada; el modelo nuevo se presenta para aprobación conforme a AGENTS.md.
+- **Fecha:** 2026-11-29. **Estado:** ACEPTADO el 30/11/2026, D-152 / Q-100 resuelta. El Owner aprobó completar B4 conforme a la propuesta presentada, manteniendo conexión y piloto real pendientes del número.
 - **Contrato concreto:** [WHATSAPP_INBOUND_CONTRACT.md](./WHATSAPP_INBOUND_CONTRACT.md), raíz con tenant/Company, contenido mínimo e inmutable, vínculo a entrega, revisión interna y baja automática exacta. Extiende ADR-022 sin modificar el significado de los estados de entrega ni las operaciones de Compras.
 - **Consecuencias:** conserva respuestas para seguimiento de OC y permite atender la baja con evidencia; incorpora texto privado a la política de retención de la empresa. Sin descarga de medios, IA, alta automática de contactos, respuestas automáticas ni dependencias.
-- **Parte independiente:** normalización del protocolo entrante y pruebas sintéticas sin DB, rutas activas ni llamadas externas. La propuesta no se agrega a Guía/Help/knowledge hasta que exista el recorrido funcional aprobado.
+- **Implementación autorizada:** extender la normalización existente con persistencia, recepción firmada, bandeja, vínculo/revisión y baja; migración aditiva, servicio/repository, SQL aislado, Guía/Help/knowledge y smoke de navegador. La configuración permanece apagada y las pruebas no acreditan recepción real desde Meta.
 
 ### Formato sugerido para nuevos ADRs
 

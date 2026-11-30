@@ -91,3 +91,19 @@ Configuración → WhatsApp permite a OWNER/ADMIN preparar conexión, consentimi
 La continuación agrega **Avisar aprobación por WhatsApp** desde una OC `SUBMITTED`. Usa su notificación `PURCHASE_ORDER_PENDING_APPROVAL` más reciente por destinatario; exige opt-in y revalida empresa, obra, membresía, umbral, segregación y permiso actuales. El operador revisa plantilla aprobada, variables, teléfono y enlace autenticado antes de confirmar. Una notificación con entrega vigente reutiliza el intento; una fuente resuelta/revocada cancela el aviso pendiente al intentar despacharlo. Leer la notificación no significa resolver la operación.
 
 El disparador inicial es **manual y explícito**, conforme al contrato D-151: no hay envío desde la mutación de compra ni cron nuevo. El enlace abre la OC existente, sin tokens de sesión ni acciones de aprobación por GET. Otros tipos de aprobación y automatización periódica conservan su alcance pendiente. Guía §9.2/§22, Help y plan §33 contienen recorrido y límites; el historial no equivale a piloto real.
+
+### Respuestas B4 — D-152, 30/11/2026
+
+Configuración → WhatsApp incorpora la bandeja de respuestas de la empresa para OWNER/ADMIN. Las respuestas vinculadas se consultan también desde la OC con el permiso vigente para operar su canal. La asociación automática exige una cita a un envío conocido y remitente coincidente; la asociación manual valida una entrega previa de esa misma conexión y destinatario. **Por revisar**, **Revisada** y **Descartada** son estados de revisión interna: no confirman lectura al remitente ni modifican una compra.
+
+El texto completo **BAJA** o **STOP**, ignorando mayúsculas y espacios exteriores, aplica inmediatamente la baja a los consentimientos coincidentes de esa conexión cuya fecha no sea posterior al mensaje. Una respuesta antigua no revoca un consentimiento nuevo; revisar o descartar no deshace la baja. No hay respuesta automática, interpretación por IA ni aprobación, recepción, facturación o pago desde el mensaje. Los medios conservan únicamente su referencia para revisión externa. El canal queda preparado y apagado: número, conexión, plantillas y piloto real siguen pendientes. Contrato: [WHATSAPP_INBOUND_CONTRACT.md](../08-architecture/WHATSAPP_INBOUND_CONTRACT.md).
+
+## Vigencia de avisos de aprobación de OC — C1/C3, 30/11/2026
+
+La campana y el inbox muestran **Estado actual** para los avisos `PURCHASE_ORDER_PENDING_APPROVAL`. Es una proyección calculada al leer, desde la OC y los permisos, empresa, obra, membresía y política de aprobación vigentes. Reutiliza la misma política de aprobación que la OC y B3; no crea campos, estados ni eventos persistidos.
+
+- **Revisar aprobación** aparece sólo si la OC sigue `SUBMITTED`, la obra permite operar y el destinatario puede aprobarla hoy. Una notificación leída puede seguir requiriendo esa acción.
+- Una OC aprobada, confirmada, recibida, cancelada o devuelta a borrador muestra su estado actual. Si la consulta sigue permitida, **Ver orden de compra** abre el detalle autenticado. Una revocación de consulta o una fuente fuera de tenant/empresa/obra no ofrece un enlace operativo ni revela el estado de la fuente.
+- El título y cuerpo originales se conservan como **Aviso recibido**. La proyección no archiva, elimina, marca como leída ni oculta filas por inferir que una aprobación terminó. El contador de no leídas, los filtros y las acciones `UNREAD` / `READ` / `ARCHIVED` mantienen su significado. El alcance de acceso previo AG-01 se conserva.
+
+La proyección se actualiza al abrir o recargar el inbox y con el polling existente de la campana. No sustituye la validación al operar la OC ni cambia emails, WhatsApp, otros tipos de aviso, recordatorios o escalamientos.

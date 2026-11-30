@@ -21,9 +21,10 @@ import { activeContactRoles, type ContactWithRoles } from "@/features/directory/
 
 interface ContactTableProps {
   contacts: ContactWithRoles[];
+  canEdit?: boolean;
 }
 
-export function ContactTable({ contacts }: ContactTableProps) {
+export function ContactTable({ contacts, canEdit = false }: ContactTableProps) {
   const accessors = useMemo(
     () => ({
       name: (c: ContactWithRoles) => c.legalName,
@@ -46,7 +47,7 @@ export function ContactTable({ contacts }: ContactTableProps) {
             <TableHead>Roles</TableHead>
             <SortableTableHead label="Email" sortKey="email" activeKey={sortKey} sortDir={sortDir} onSort={toggleSort} />
             <SortableTableHead label="Estado" sortKey="status" activeKey={sortKey} sortDir={sortDir} onSort={toggleSort} />
-            <TableHead className="w-20" />
+            <TableHead className={canEdit ? "w-36" : "w-20"} />
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -87,9 +88,14 @@ export function ContactTable({ contacts }: ContactTableProps) {
                 <ContactStatusBadge status={contact.status} />
               </TableCell>
               <TableCell>
-                <Button variant="ghost" size="sm" asChild>
-                  <Link href={`/directorio/${contact.id}`}>Ver</Link>
-                </Button>
+                <div className="flex items-center gap-1">
+                  <Button variant="ghost" size="sm" asChild>
+                    <Link href={`/directorio/${contact.id}`}>Ver</Link>
+                  </Button>
+                  {canEdit && <Button variant="ghost" size="sm" asChild>
+                    <Link href={`/directorio/${contact.id}/editar`} aria-label={`Editar ${contact.legalName}`}>Editar</Link>
+                  </Button>}
+                </div>
               </TableCell>
             </TableRow>
           );

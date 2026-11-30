@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { markNotificationReadAction } from "@/app/(app)/notificaciones/actions";
 import { safeActionHref } from "@/lib/safe-action-href";
+import { notificationApprovalActionLabel } from "@/lib/notification-approval-action-label";
 import { cn } from "@/lib/utils";
 
 const POLL_MS = 30_000;
@@ -28,6 +29,7 @@ type BellItem = {
   status: string;
   createdAt: string;
   actionUrl: string | null;
+  approvalAction?: { canApprove: boolean; summary: string; actionLabel: string | null };
 };
 
 type BellSnapshot = {
@@ -236,10 +238,16 @@ export function NotificationBell({ initialUnreadCount = 0 }: { initialUnreadCoun
                           unread ? "font-semibold text-foreground" : "font-medium text-muted-foreground",
                         )}
                       >
-                        {n.title}
+                        {n.approvalAction ? `Estado actual: ${n.approvalAction.summary}` : n.title}
                       </p>
+                      {n.approvalAction && (
+                        <p className="line-clamp-2 text-xs text-muted-foreground">Aviso recibido: {n.title}</p>
+                      )}
                       <p className="line-clamp-2 text-xs text-muted-foreground">{n.body}</p>
                       <p className="text-[11px] text-muted-foreground">{formatRelative(n.createdAt)}</p>
+                      {n.approvalAction?.actionLabel && n.actionUrl && (
+                        <p className="text-xs font-medium text-primary">{notificationApprovalActionLabel(n.approvalAction)}</p>
+                      )}
                     </div>
                     {unread ? (
                       <span

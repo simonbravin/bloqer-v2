@@ -23,7 +23,7 @@ export async function handleWhatsAppWebhook(request: Request): Promise<Response>
     }
     const result = await ingestWhatsAppWebhook(Buffer.concat(chunks), request.headers.get("x-hub-signature-256"));
     if (!result.ok) return new Response("Webhook rejected", { status: result.status, headers });
-    if (result.unassigned || result.unknownConnections || result.unsupportedMessages || result.unsupportedStatuses || result.unsupportedChanges) {
+    if (result.unassigned || result.unknownConnections || result.messageConflicts || result.unsupportedMessages || result.unsupportedStatuses || result.unsupportedChanges) {
       console.warn(JSON.stringify({ message: "whatsapp_webhook_review", ...result }));
     }
     return new Response("EVENT_RECEIVED", { status: 200, headers });

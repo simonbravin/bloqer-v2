@@ -1092,3 +1092,14 @@ La antigua sección de `DocumentVersion` y la tabla resumen presentaban como vig
 | WhatsAppDeliveryAttempt | REJECTED → nuevo PREPARED | Nuevo intento manual, no reescribir el rechazado; revalidar contenido y autoridad |
 
 PREPARED con lease vencido puede reclamarse porque no se inició el envío. `cancelledAt` cancela intención pendiente sin inventar un estado de OC. Baja de destinatario usa `optedOutAt`; conexión deshabilitada permite callbacks históricos. `sent/delivered/read/failed/played` son estados externos en WhatsAppDeliveryEvent, no de negocio. Un read sin delivered no fabrica fecha de entrega; hechos tardíos no rebajan avance. El intento conserva aceptación aunque llegue failed.
+
+### WhatsAppInboundMessage — D-152 / ADR-023
+
+| Estado / transición | Condición y efecto |
+|---|---|
+| creación → `PENDING_REVIEW` | Webhook firmado, conexión comprobada, mensaje válido e ID único; texto inmutable |
+| `PENDING_REVIEW`, `REVIEWED` o `DISMISSED` → `REVIEWED` o `DISMISSED` | Actor autorizado y versión vigente; registra `reviewedAt` / `reviewedBy` |
+| `REVIEWED` o `DISMISSED` → `PENDING_REVIEW` | Reabrir revisión; limpia fecha/autor de revisión, conserva auditoría |
+| vínculo nuevo o modificado → `PENDING_REVIEW` | Entrega/destino/conexión concordantes y actor administrador; limpia revisión anterior |
+
+`REVIEWED` = «Revisada», `DISMISSED` = «Descartada», `PENDING_REVIEW` = «Por revisar». Marcar/descartar/reabrir no revierte una baja ni cambia una OC. Toda mutación exige `updatedAt` esperado y guarda auditoría. Resumen de lifecycle: `WhatsAppInboundMessage` usa estos tres estados; `optOutAppliedAt` registra el efecto separado de baja, no un estado de revisión.

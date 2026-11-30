@@ -30,7 +30,7 @@ export default async function WhatsAppSettingsPage({ searchParams }: { searchPar
   const href = (changes: Record<string, string> = {}) => `?${new URLSearchParams({ empresa: companyId, page: String(data.page), recipientPage: String(data.recipientPage), ...(query.reconcileAfter ? { reconcileAfter: query.reconcileAfter } : {}), ...changes })}`;
   const formScope = <><input type="hidden" name="empresa" value={companyId} /><input type="hidden" name="page" value={data.page} /><input type="hidden" name="recipientPage" value={data.recipientPage} /><input type="hidden" name="reconcileAfter" value={query.reconcileAfter ?? ""} /></>;
   return <PageShell variant="default" className="space-y-6">
-    <PageListHeader title="WhatsApp" />
+    <PageListHeader title="WhatsApp" actions={<Button asChild variant="outline"><a href={`/configuracion/whatsapp/respuestas?${new URLSearchParams({ empresa: companyId })}`}>Respuestas recibidas</a></Button>} />
     {companyFilter}
     {query.notice && <p role="status" className="text-sm text-green-700 dark:text-green-400">{query.notice}</p>}
     {query.actionError && <p role="alert" className="text-sm text-destructive">{query.actionError}</p>}

@@ -35,11 +35,14 @@ export function PendingEvidenceRetryPanel({
   onRetryAll,
   onRetryOne,
 }: Props) {
+  const hasFailures = queue.some(item => item.status === "error");
+  const complete = queue.length > 0 && queue.every(item => item.status === "ok");
+  const progressDescription = retrying ? "Subiendo archivos pendientes." : complete ? "Archivos subidos." : description;
   return (
     <div className="space-y-4 rounded-lg border bg-card p-4">
       <div className="space-y-1">
         <p className="font-semibold">{title}</p>
-        <p className="text-sm text-muted-foreground">{description}</p>
+        <p className="text-sm text-muted-foreground" role="status">{progressDescription}</p>
       </div>
       <ul className="space-y-2">
         {queue.map((item, i) => (
@@ -75,10 +78,10 @@ export function PendingEvidenceRetryPanel({
         <Button
           type="button"
           className="min-h-11 md:min-h-9"
-          disabled={retrying}
+          disabled={retrying || !hasFailures}
           onClick={onRetryAll}
         >
-          {retrying ? "Subiendo…" : "Reintentar pendientes"}
+          {retrying ? "Subiendo…" : complete ? "Archivos subidos" : "Reintentar pendientes"}
         </Button>
         <Button asChild variant="outline" className="min-h-11 md:min-h-9">
           <Link href={detailHref}>{detailLabel}</Link>

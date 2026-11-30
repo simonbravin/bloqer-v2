@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
 /** Provider data only. The caller must verify the raw webhook signature first.
- * B4 preparation: no DB, authorization, routing, opt-out effects or public export.
+ * D-152: normalization only; persistence, routing and opt-out effects remain in services.
  */
 export type WhatsAppInboundMessageData = {
   wabaId: string;

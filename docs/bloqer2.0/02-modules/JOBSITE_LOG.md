@@ -73,3 +73,17 @@ FOREMAN crea; PM aprueba.
 
 ## 19. Preguntas abiertas
 - Firma digital / inspector externo ([Q-005]).
+
+## Preparación asistida de borrador — D2, 30/11/2026
+
+Cuando está habilitada la preparación asistida, **Nuevo parte** permite preparar una propuesta antes del formulario habitual o elegir **Continuar manualmente**. Admite un relato escrito, audio WebM/MP4/WAV o una foto JPEG/PNG/WebP de anotaciones legibles; cada archivo tiene un límite de 3 MiB. El audio se transcribe a texto corregible antes de preparar la propuesta. Continuar manualmente conserva el relato escrito o corregido como notas generales para completar el resto del formulario. La foto no se usa para estimar cantidades, porcentajes, personas ni condiciones de seguridad.
+
+**Grabar relato** permite usar el micrófono del dispositivo con el mismo grabador local de solicitudes de compra: WebM o MP4 según soporte, hasta 60 segundos y 3 MiB. **Detener grabación** deja el audio disponible para escucharlo; sólo **Transcribir audio** lo envía al proveedor configurado. Cancelar la preparación, continuar manualmente o salir libera el micrófono y descarta eventos tardíos. Si el navegador no permite grabar o se deniega el acceso, se puede subir un archivo o escribir el relato. No se almacena la grabación.
+
+La propuesta efímera sugiere únicamente campos existentes: fecha explícita, título, frente, turno, clima y notas generales. Los datos ausentes quedan vacíos; una fecha no explícita no se reemplaza por hoy ni por EXIF. Tareas, cuadrillas, materiales e incidencias se conservan como relato en las notas: las filas de avance, mano de obra, materiales e incidencias se completan manualmente en el formulario habitual. No se asignan EDT, productos, depósitos, contactos ni subcontratos desde la IA.
+
+**Usar propuesta** abre ese formulario para revisar y corregir. La foto original permanece disponible mediante **Agregar foto original a los adjuntos**: sólo esa acción explícita la incorpora a la carga de evidencia al crear el parte. Si falla la subida, el parte ya creado conserva su identidad y el panel existente reintenta únicamente las fotos pendientes. Audio y propuestas no se almacenan por la preparación.
+
+**Crear parte** sigue siendo la única acción de guardado y crea `DRAFT` con la idempotencia y los permisos actuales. Preparar o usar una propuesta no envía a revisión, aprueba, consume inventario ni actualiza cronograma. Se revalida módulo, rol, empresa y obra activa antes de consultar al proveedor; el guardado mantiene las validaciones habituales. Cancelar o cambiar el contenido descarta respuestas tardías, y la propuesta no reemplaza un formulario ya iniciado.
+
+La función requiere el flag propio `BLOQER_AI_JOBSITE_LOG_PREVIEW_ENABLED`, además de las habilitaciones generales de IA/producción y un proveedor compatible. Sin disponibilidad se conserva el formulario manual. No incorpora offline, firma ni registro externo. Guía §8.1 y la ficha **Cargar el parte de libro de obra** describen el recorrido.

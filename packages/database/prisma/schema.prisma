@@ -777,6 +777,7 @@ model Company {
   whatsAppDeliveries WhatsAppDelivery[]
   whatsAppAttempts WhatsAppDeliveryAttempt[]
   whatsAppEvents WhatsAppDeliveryEvent[]
+  whatsAppInboundMessages WhatsAppInboundMessage[]
   @@unique([tenantId, id])
   quoteInvitations ProcurementQuoteInvitation[]
   id                     String                 @id @default(uuid())
@@ -3585,6 +3586,12 @@ enum WhatsAppAttemptStatus {
   UNKNOWN
 }
 
+enum WhatsAppInboundReviewStatus {
+  PENDING_REVIEW
+  REVIEWED
+  DISMISSED
+}
+
 /// D-151 / ADR-022. Credentials never leave the server.
 model WhatsAppConnection {
   id String @id @default(uuid())
@@ -3606,6 +3613,7 @@ model WhatsAppConnection {
   recipients WhatsAppRecipient[]
   deliveries WhatsAppDelivery[]
   events WhatsAppDeliveryEvent[]
+  inboundMessages WhatsAppInboundMessage[]
   @@unique([tenantId, companyId, id])
   @@index([tenantId, companyId, createdAt])
   @@map("whatsapp_connections")
@@ -3666,7 +3674,9 @@ model WhatsAppDelivery {
   notification Notification? @relation(fields: [notificationId], references: [id], onDelete: Restrict)
   document DocumentAttachment? @relation(fields: [documentId], references: [id], onDelete: Restrict)
   attempts WhatsAppDeliveryAttempt[]
+  inboundMessages WhatsAppInboundMessage[]
   @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, connectionId, id], map: "whatsapp_deliveries_scope_connection_id_key")
   @@unique([tenantId, companyId, requestKey])
   @@index([tenantId, companyId, createdAt])
   @@index([tenantId, purchaseOrderId])
@@ -3728,4 +3738,36 @@ model WhatsAppDeliveryEvent {
   @@index([tenantId, companyId, connectionId, callbackToken])
   @@index([attemptId, providerStatus, occurredAt])
   @@map("whatsapp_delivery_events")
+}
+
+model WhatsAppInboundMessage {
+  id String @id @default(uuid())
+  tenantId String
+  companyId String
+  connectionId String
+  providerMessageId String @db.VarChar(512)
+  payloadHash String @db.VarChar(64)
+  senderPhoneNumber String? @db.VarChar(15)
+  senderBusinessScopedUserId String? @db.VarChar(256)
+  inReplyToMessageId String? @db.VarChar(512)
+  messageType String @db.VarChar(32)
+  textBody String? @db.VarChar(4096)
+  occurredAt DateTime
+  receivedAt DateTime @default(now())
+  deliveryId String?
+  reviewStatus WhatsAppInboundReviewStatus @default(PENDING_REVIEW)
+  reviewedAt DateTime?
+  reviewedBy String?
+  optOutAppliedAt DateTime?
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  company Company @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict, map: "whatsapp_inbound_company_fkey")
+  connection WhatsAppConnection @relation(fields: [tenantId, companyId, connectionId], references: [tenantId, companyId, id], onDelete: Restrict, onUpdate: Restrict, map: "whatsapp_inbound_connection_fkey")
+  delivery WhatsAppDelivery? @relation(fields: [tenantId, companyId, connectionId, deliveryId], references: [tenantId, companyId, connectionId, id], onDelete: Restrict, onUpdate: Restrict, map: "whatsapp_inbound_delivery_fkey")
+  @@unique([connectionId, providerMessageId], map: "whatsapp_inbound_connection_message_key")
+  @@index([tenantId, companyId, reviewStatus, receivedAt, id], map: "whatsapp_inbound_review_idx")
+  @@index([tenantId, companyId, deliveryId, id], map: "whatsapp_inbound_delivery_idx")
+  @@map("whatsapp_inbound_messages")
 }

@@ -850,9 +850,9 @@
 
 ### Q-100 — Persistencia y revisión de respuestas WhatsApp B4
 
-- **Fecha:** 29/11/2026. **Estado:** ABIERTA. Continuación B4 solicitada por el Owner; desarrollo y publicación ya autorizados. D-151 excluye el texto entrante de su modelo inicial, por lo que falta aprobar esta ampliación concreta, no renovar permisos de herramientas.
+- **Fecha:** 29/11/2026. **Estado:** RESUELTA → D-152, 30/11/2026. El Owner indicó completar B4 después de recibir la propuesta y aclaró que aún no dispone del número; se aprueba el contrato presentado y su migración aditiva, manteniendo el canal sin activar. Los permisos de desarrollo y publicación continúan vigentes.
 - **Propuesta completa:** [WHATSAPP_INBOUND_CONTRACT.md](../08-architecture/WHATSAPP_INBOUND_CONTRACT.md). Una raíz con tenant/empresa, mensaje y remitente, vínculo opcional a entrega, revisión interna y evidencia de baja. Texto/botones/listas; otros medios solo metadatos. Asociación por cita verificada o selección interna; `BAJA`/`STOP` exactos sobre consentimientos anteriores al mensaje; nunca alterar una OC desde WhatsApp.
-- **Decisión solicitada:** aprobar este contrato y migración aditiva, o ajustar el alcance antes de crear persistencia. Mientras tanto, continúa la corrección del build y el adaptador de protocolo sin recepción activa ni escrituras nuevas.
+- **Decisión:** implementar el contrato aprobado: persistencia, bandeja, vínculo/revisión y baja automática. Probar con SQL y transporte aislados; conexión/piloto externo pendientes del número. No volver a solicitar esta aprobación.
 
 ## Cómo se resuelve una pregunta
 

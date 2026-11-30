@@ -90,10 +90,17 @@ function filters(kind: "directory" | "projects") {
       (elements(tree, "input")[0]!.props.onChange as (event: unknown) => void)({ target: { value } });
       render();
     },
+    missing(field: "missingEmail" | "missingPhone", checked: boolean) {
+      const checkbox = elements(tree, "input").find(node => node.props.name === field);
+      assert.ok(checkbox);
+      (checkbox.props.onChange as (event: unknown) => void)({ target: { checked } });
+      render();
+    },
     acknowledge(href: string) { urlQuery = new URL(href, "https://example.test").searchParams.toString(); render(); render(); },
     flushSearch() { const pending = [...timers.values()]; timers.clear(); pending.forEach((callback) => callback()); },
     searchValue: () => elements(tree, "input")[0]!.props.value,
     statusValue: () => elements(tree, "select")[kind === "directory" ? 1 : 0]!.props.value,
+    missingValue: (field: "missingEmail" | "missingPhone") => elements(tree, "input").find(node => node.props.name === field)?.props.checked,
   };
 }
 
@@ -160,4 +167,29 @@ test("directory: role, ALL status and search compose before any route response",
   assert.equal(final.searchParams.get("role"), "SUPPLIER");
   assert.equal(final.searchParams.get("status"), "ALL");
   assert.equal(final.searchParams.get("search"), "20876543210");
+});
+
+test("directory: missing-field changes flush pending search and survive older URL responses without losing back navigation", () => {
+  const component = filters("directory");
+  component.status("ALL");
+  component.search("  Materiales  ");
+  component.missing("missingEmail", true);
+  component.missing("missingPhone", true);
+  component.acknowledge(component.urls[0]!);
+  component.flushSearch();
+  assert.equal(component.urls.length, 3, "checkbox navigation must cancel the older search timer");
+  const final = new URL(component.urls.at(-1)!, "https://example.test");
+  assert.equal(final.searchParams.get("status"), "ALL");
+  assert.equal(final.searchParams.get("search"), "Materiales");
+  assert.equal(final.searchParams.get("missingEmail"), "1");
+  assert.equal(final.searchParams.get("missingPhone"), "1");
+  assert.equal(final.searchParams.has("page"), false);
+  assert.equal(component.missingValue("missingEmail"), true);
+  assert.equal(component.missingValue("missingPhone"), true);
+  component.acknowledge(component.urls.at(-1)!);
+  component.acknowledge("/directorio?status=ARCHIVED&missingPhone=1");
+  assert.equal(component.statusValue(), "ARCHIVED");
+  assert.equal(component.searchValue(), "");
+  assert.equal(component.missingValue("missingEmail"), false);
+  assert.equal(component.missingValue("missingPhone"), true);
 });

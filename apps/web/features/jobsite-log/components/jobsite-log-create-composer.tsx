@@ -1,5 +1,8 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
+import type { JobsiteLogProposal } from "@bloqer/ai";
+import { Button } from "@/components/ui/button";
 import {
   JobsiteLogForm,
   type ContactOption,
@@ -12,6 +15,8 @@ import { JobsiteLogEvidencePicker } from "./jobsite-log-evidence-picker";
 import { PendingEvidenceRetryPanel } from "@/features/documents/components/pending-evidence-retry-panel";
 import { usePendingEntityEvidence } from "@/features/documents/lib/use-pending-entity-evidence";
 import type { WbsIncrementalProgressSnapshot } from "@bloqer/services";
+import { JobsiteLogPreparation } from "./jobsite-log-preparation";
+import { jobsiteLogProposalDefaults } from "../lib/jobsite-log-proposal";
 
 type Props = {
   projectId: string;
@@ -37,6 +42,19 @@ export function JobsiteLogCreateComposer({
   onSuccess,
   ...formProps
 }: Props) {
+  const [preparing, setPreparing] = useState<boolean | null>(null);
+  const [proposal, setProposal] = useState<JobsiteLogProposal | null>(null);
+  const [sourcePhoto, setSourcePhoto] = useState<File | null>(null);
+  const capabilityRequest = useRef<AbortController | null>(null);
+  useEffect(() => {
+    const controller = new AbortController(); capabilityRequest.current = controller;
+    void fetch("/api/ai/jobsite-log-preview", { credentials: "same-origin", cache: "no-store", signal: controller.signal })
+      .then(async (response) => {
+        const data = response.ok ? await response.json() as { enabled?: boolean } : null;
+        if (!controller.signal.aborted) setPreparing(data?.enabled === true);
+      }).catch(() => { if (!controller.signal.aborted) setPreparing(false); });
+    return () => controller.abort();
+  }, [projectId]);
   const evidence = usePendingEntityEvidence({
     projectId,
     linkedEntityType: "JOBSITE_LOG",
@@ -74,14 +92,39 @@ export function JobsiteLogCreateComposer({
     );
   }
 
+  if (preparing === null) {
+    return <div className="space-y-3">
+      <p role="status" className="text-sm text-muted-foreground">Cargando formulario…</p>
+      <Button type="button" variant="outline" onClick={() => { capabilityRequest.current?.abort(); setPreparing(false); }}>Continuar manualmente</Button>
+    </div>;
+  }
+  if (preparing) {
+    return <JobsiteLogPreparation key={projectId} projectId={projectId}
+      onPendingChange={formProps.onSavingChange}
+      onApply={(next, photo) => { setProposal(next); setSourcePhoto(photo); setPreparing(false); }}
+      onManual={(photo, narrative) => {
+        if (narrative.trim()) setProposal({ logDate: null, title: null, workFront: null, shift: null, weather: null, generalNotes: narrative });
+        setSourcePhoto(photo); setPreparing(false);
+      }} />;
+  }
+
   return (
     <JobsiteLogForm
       projectId={projectId}
       onCancel={onCancel}
       onSuccess={onSuccess}
       onCreated={evidence.handleCreated}
+      defaultValues={proposal ? jobsiteLogProposalDefaults(proposal) : undefined}
       extraSections={(saving) => (
-        <JobsiteLogEvidencePicker files={evidence.files} onChange={evidence.setFiles} disabled={saving} />
+        <div className="space-y-3">
+          {sourcePhoto && !evidence.files.some((item) => item.file === sourcePhoto) && (
+            <div className="space-y-2 rounded-md border p-3">
+              <p className="break-words text-sm">Foto original: {sourcePhoto.name}. Se adjunta sólo si la agregás.</p>
+              <Button type="button" variant="outline" disabled={saving} onClick={() => evidence.setFiles([...evidence.files, { file: sourcePhoto, clientId: crypto.randomUUID() }])}>Agregar foto original a los adjuntos</Button>
+            </div>
+          )}
+          <JobsiteLogEvidencePicker files={evidence.files} onChange={evidence.setFiles} disabled={saving} />
+        </div>
       )}
       {...formProps}
     />

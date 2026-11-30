@@ -1,6 +1,6 @@
 # WhatsApp B4 — respuestas y baja automática
 
-Fecha: 29/11/2026. **PROPUESTA revisable**, continuación solicitada por el Owner después de B3. D-151/ADR-022 autoriza el canal y su continuidad; su modelo de cinco tablas excluye expresamente el texto entrante de B4. Q-100 solicita únicamente la ampliación de persistencia y las reglas que siguen. No reabre permisos de desarrollo, Node, GitHub, commit o publicación.
+Fecha: 29/11/2026. **APROBADO por el Owner el 30/11/2026, D-152 / ADR-023.** Después de presentar esta propuesta, el Owner indicó «completa b4, whtsapp aun no tengo numero asi que que quede todo armado. desarrolla resto de programa». Q-100 queda resuelta para esta ampliación concreta de persistencia y reglas. La autorización de desarrollo, migración aditiva y publicación sigue vigente. El canal queda preparado y apagado hasta disponer del número y realizar su conexión/piloto; no se configuran cuentas ni se envían mensajes reales por esta entrega.
 
 ## Recorrido propuesto
 
@@ -35,6 +35,7 @@ La nueva raíz se agrega al catálogo de aislamiento, entidades, estados, ERD y 
 - Comparar los identificadores disponibles: teléfono coincidente y BSUID sin contradicción, o BSUID previamente conocido cuando falta teléfono. Nunca aprender identidad o conceder permisos de un BSUID aislado desconocido. Las coincidencias dudosas permanecen pendientes de atención administrativa.
 - La baja afecta los consentimientos activos coincidentes de la misma conexión/identidad cuya fecha de consentimiento no sea posterior al mensaje. Un callback antiguo no revoca un consentimiento nuevo otorgado después; la deduplicación tampoco repite una baja. El lock de empresa serializa recepción, consentimiento, preparación e inicio de despacho. Una baja no puede retirar un POST ya iniciado.
 - Asociación automática solo por ID citado y remitente comprobados. Asociación manual exige una entrega con intento iniciado/aceptado de esa misma conexión/destino; se rechazan IDs cruzados y modificaciones concurrentes mediante versión `updatedAt`. Cambiar vínculo vuelve a pendiente de revisión.
+- Precisión temporal de asociación: Meta informa el mensaje en segundos enteros; `createdAt` de la entrega y `dispatchStartedAt` del intento se comparan con el límite exclusivo del inicio del segundo siguiente. Una entrega dentro del mismo segundo puede vincularse; una del segundo posterior se rechaza. Aplica a cita automática, candidatos/vínculo manual y recuperación. No se amplía el límite de baja: `consentGrantedAt <= occurredAt` conserva la protección de un consentimiento posterior, incluso dentro de ese mismo segundo.
 - La recuperación administrativa recorre respuestas sin vínculo con cursor estable y lotes de 100, reintentando únicamente la correlación por cita. No aplica bajas nuevamente ni bloquea filas posteriores por una huérfana. El alta de una respuesta no falsifica aceptación/lectura de un envío incierto.
 - El endpoint responde éxito después de guardar cada evento reconocido; falla transitoria de DB permite reentrega. No registrar texto o identificadores personales en logs técnicos. Un conflicto de contenido deja diagnóstico sin sobrescribir el original.
 

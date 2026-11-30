@@ -65,6 +65,7 @@ export default async function NuevoParteObraPage({ params }: PageProps) {
         subtitle="Capturá el día de obra y la evidencia fotográfica."
       />
       <JobsiteLogCreateComposer
+        key={projectId}
         projectId={projectId}
         companyId={companyId}
         wbsOptions={wbsRaw.map((n) => ({

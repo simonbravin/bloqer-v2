@@ -35,6 +35,7 @@ function load<T>(file: string, dependencies: Record<string, unknown>, globals: R
   runInNewContext(code, { exports, URLSearchParams, ...globals, require(name: string) {
     if (name === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "fragment" };
     if (Object.hasOwn(dependencies, name)) return dependencies[name];
+    if (name === "@/lib/use-local-audio-recorder") return load("../../../lib/use-local-audio-recorder.ts", dependencies, globals);
     if (name === "../lib/procurement-ui") return procurementUi;
     if (name === "../lib/procurement-form-layout" || name === "@/features/procurement/lib/procurement-form-layout") return procurementFormLayout;
     if (name.startsWith("@/components/ui/")) return new Proxy({}, { get: (_, key) => String(key) });
@@ -182,6 +183,7 @@ test("receipt sends a positive over-receipt quantity to canonical tolerance vali
   const env = environment(), request = deferred<{ error: string }>(), payloads: Record<string, unknown>[] = [];
   const { ReceiptForm } = load<{ ReceiptForm: (props: unknown) => Element }>("../components/receipt-form.tsx", {
     ...env.dependencies,
+    "./receipt-document-assistant": { ReceiptDocumentAssistant: "ReceiptDocumentAssistant" },
     "@bloqer/utils": { toIsoDateInTimeZone },
     "@/app/(app)/proyectos/[id]/ordenes-compra/actions": { createPurchaseReceiptAction: (_project: string, payload: Record<string, unknown>) => { payloads.push(payload); return request.promise; } },
     "@/lib/format-money": { formatQtyFromString: (value: string) => value, isPositiveQty: (value: string) => value !== "" && compareDecimal(value, "0") > 0, compareQty: compareDecimal },
