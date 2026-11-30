@@ -83,12 +83,16 @@ test("quote file review maps request items and registers an offer without awardi
   expect(layout.scroll).toBeLessThanOrEqual(layout.width + 1);
   // Exercise the responsive selection UI without generating an order.
   if (testInfo.project.name === "phone") {
-    const award = page.locator('select[id^="award-mobile-"]');
+    // Streamed updates can briefly retain a hidden copy of the previous tree.
+    // Require the one accessible control for this item, never an arbitrary DOM copy.
+    const award = page.getByRole("combobox", { name: `${description} · 2,00 un`, exact: true });
+    const generate = page.getByRole("button", { name: "Generar órdenes seleccionadas", exact: true });
+    await expect(award).toHaveCount(1);
     await award.selectOption({ index: 1 });
     await expect(award).not.toHaveValue("");
-    await expect(page.getByTestId("award-generate-pos")).toBeEnabled();
+    await expect(generate).toBeEnabled();
     await award.selectOption("");
-    await expect(page.getByTestId("award-generate-pos")).toBeDisabled();
+    await expect(generate).toBeDisabled();
   } else {
     const matrix = page.getByRole("table", { name: "Comparativa para adjudicar por ítem" });
     await expect(matrix.locator("tbody tr td").first()).toHaveCSS("position", "sticky");

@@ -386,7 +386,15 @@ Una única raíz nueva `ProcurementQuoteInvitation` / `procurement_quote_invitat
 - **Condición cumplida para implementar persistencia:** aprobación explícita D-151; trasladar modelo, estados, eventos, ERD y permisos a sus documentos canónicos antes de crear schema/servicios. La aprobación no declara B2/B3 disponibles ni activa mensajes reales.
 - **Impacto Help/Guía/AI de la preparación:** sin impacto documental/AI; no se enseña un flujo todavía inexistente. El PR funcional sí actualiza los tres.
 
+## ADR-023 — Recepción y revisión interna de WhatsApp B4
+
+- **Fecha:** 2026-11-29. **Estado:** PROPUESTO, Q-100. La continuación B4 está solicitada; el modelo nuevo se presenta para aprobación conforme a AGENTS.md.
+- **Contrato concreto:** [WHATSAPP_INBOUND_CONTRACT.md](./WHATSAPP_INBOUND_CONTRACT.md), raíz con tenant/Company, contenido mínimo e inmutable, vínculo a entrega, revisión interna y baja automática exacta. Extiende ADR-022 sin modificar el significado de los estados de entrega ni las operaciones de Compras.
+- **Consecuencias:** conserva respuestas para seguimiento de OC y permite atender la baja con evidencia; incorpora texto privado a la política de retención de la empresa. Sin descarga de medios, IA, alta automática de contactos, respuestas automáticas ni dependencias.
+- **Parte independiente:** normalización del protocolo entrante y pruebas sintéticas sin DB, rutas activas ni llamadas externas. La propuesta no se agrega a Guía/Help/knowledge hasta que exista el recorrido funcional aprobado.
+
 ### Formato sugerido para nuevos ADRs
+
 
 ```markdown
 ## ADR-NNN — Título

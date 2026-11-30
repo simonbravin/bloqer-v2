@@ -54,6 +54,14 @@ En Vercel el paso de migración comprueba `VERCEL_ENV`, que ambas URLs apuntan a
 3. Migraciones: **`prisma migrate deploy`** en pipeline de release o step manual aprobado ([`MIGRATION_STRATEGY.md`](./MIGRATION_STRATEGY.md)).  
 4. Promoción preview → producción con changelog.
 
+## Memoria del build de Next.js
+
+`apps/web/next.config.ts` activa `experimental.webpackBuildWorker` y `experimental.webpackMemoryOptimizations` en Next 15.5.29. El hook de Webpack del plugin Prisma desactiva el worker por defecto; habilitarlo explícitamente separa la compilación y libera su proceso antes de lint/typecheck. La optimización reduce el pico de memoria, con posible aumento del tiempo de compilación. Se mantienen las validaciones de tipos y ESLint en `next build` y en CI.
+
+Motivo: el despliegue de `402eac2` compiló correctamente y terminó con SIGKILL/137 durante lint/typecheck; Vercel informó OOM en un builder de 2 CPU/8 GB. Las migraciones de producción y las comprobaciones de schema ya habían pasado. No requiere cambios de DB, dependencias, secretos ni capacidad contratada. La compatibilidad del worker con Prisma se valida mediante build y smoke de CI, y el resultado productivo se acredita por el estado del nuevo despliegue.
+
+Referencia: [guía oficial de memoria de Next.js 15](https://nextjs.org/docs/15/app/guides/memory-usage). Cambio de infraestructura sin impacto en Guía, Help ni knowledge AI.
+
 ## Secrets y configuración
 
 - `DATABASE_URL`, Auth secrets, R2 credentials — solo env; nunca repo.  

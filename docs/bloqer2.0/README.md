@@ -251,6 +251,7 @@ Leer en este orden:
 | [`SECURITY_ARCHITECTURE.md`](./08-architecture/SECURITY_ARCHITECTURE.md) | Amenazas y controles |
 | [`ARCHITECTURE_DECISION_RECORDS.md`](./08-architecture/ARCHITECTURE_DECISION_RECORDS.md) | ADRs técnicos |
 | [`WHATSAPP_DELIVERY_CONTRACT.md`](./08-architecture/WHATSAPP_DELIVERY_CONTRACT.md) | Contrato B2/B3 por empresa aprobado D-151 (ADR-022); activación pendiente |
+| [`WHATSAPP_INBOUND_CONTRACT.md`](./08-architecture/WHATSAPP_INBOUND_CONTRACT.md) | Propuesta B4 de respuestas, revisión y baja (ADR-023/Q-100); ampliación pendiente de aprobación |
 | [`TECHNICAL_ERD.md`](./08-architecture/TECHNICAL_ERD.md) | ERD técnico (Mermaid), relaciones críticas |
 | [`DATA_MODEL_OVERVIEW.md`](./08-architecture/DATA_MODEL_OVERVIEW.md) | Dominios y tablas conceptuales; tenant/company |
 | [`DATABASE_CONVENTIONS.md`](./08-architecture/DATABASE_CONVENTIONS.md) | Convenciones SQL / tipos |
