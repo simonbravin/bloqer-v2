@@ -1,0 +1,136 @@
+"use client";
+
+import { useEffect, useId, useRef, useState } from "react";
+import type { JobsiteLogProposal } from "@bloqer/ai";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { AutoGrowTextarea } from "@/components/ui/auto-grow-textarea";
+
+type Props = {
+  projectId: string;
+  onApply: (proposal: JobsiteLogProposal, sourcePhoto: File | null) => void;
+  onManual: (sourcePhoto: File | null, narrative: string) => void;
+  onPendingChange?: (pending: boolean) => void;
+};
+
+export function JobsiteLogPreparation({ projectId, onApply, onManual, onPendingChange }: Props) {
+  const id = useId();
+  const [file, setFile] = useState<File | null>(null);
+  const [fileUrl, setFileUrl] = useState<string | null>(null);
+  const [text, setText] = useState("");
+  const [proposal, setProposal] = useState<JobsiteLogProposal | null>(null);
+  const [reviewed, setReviewed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const request = useRef<AbortController | null>(null);
+  const generation = useRef(0);
+  const busyRef = useRef(false);
+  const pendingCallback = useRef(onPendingChange);
+  pendingCallback.current = onPendingChange;
+  const isPhoto = Boolean(file?.type.startsWith("image/"));
+  const sourcePhoto = isPhoto ? file : null;
+
+  function markBusy(value: boolean) {
+    busyRef.current = value; setBusy(value); pendingCallback.current?.(value);
+  }
+  function cancelRequest() {
+    generation.current += 1; request.current?.abort(); request.current = null; markBusy(false);
+  }
+  useEffect(() => () => {
+    generation.current += 1; request.current?.abort(); pendingCallback.current?.(false);
+  }, []);
+  useEffect(() => {
+    if (!file) { setFileUrl(null); return; }
+    const url = URL.createObjectURL(file); setFileUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+
+  function chooseFile(next: File | null) {
+    cancelRequest(); setProposal(null); setReviewed(false); setError(null);
+    const mime = next?.type.split(";")[0] ?? "";
+    if (next && (!next.size || next.size > 3 * 1024 * 1024 ||
+      !["audio/webm", "audio/mp4", "audio/wav", "image/jpeg", "image/png", "image/webp"].includes(mime))) {
+      setFile(null); setError("Elegí audio WebM/MP4/WAV o foto JPEG/PNG/WebP de hasta 3 MiB."); return;
+    }
+    setFile(next);
+  }
+
+  async function run(kind: "text" | "audio" | "photo") {
+    if (busyRef.current) return;
+    const current = ++generation.current;
+    const controller = new AbortController(); request.current = controller;
+    markBusy(true); setError(null); setProposal(null); setReviewed(false);
+    try {
+      let body: BodyInit;
+      let headers: HeadersInit | undefined;
+      if (kind === "text") {
+        body = JSON.stringify({ projectId, text }); headers = { "Content-Type": "application/json" };
+      } else {
+        if (!file) throw new Error("Elegí un archivo.");
+        const form = new FormData(); form.set("file", file); form.set("projectId", projectId); form.set("kind", kind); body = form;
+      }
+      const response = await fetch("/api/ai/jobsite-log-preview", { method: "POST", credentials: "same-origin", body, headers, signal: controller.signal });
+      const data = await response.json() as { error?: string; transcript?: string; proposal?: JobsiteLogProposal };
+      if (current !== generation.current || controller.signal.aborted) return;
+      if (!response.ok) throw new Error(data.error ?? "No se pudo preparar el parte.");
+      if (kind === "audio" && typeof data.transcript === "string") setText(data.transcript);
+      else if (kind !== "audio" && data.proposal) setProposal(data.proposal);
+      else throw new Error("La respuesta quedó incompleta. Podés continuar manualmente.");
+    } catch (caught) {
+      if (current === generation.current && !controller.signal.aborted) {
+        setError(caught instanceof Error ? caught.message : "No se pudo preparar el parte.");
+      }
+    } finally {
+      if (current === generation.current) { request.current = null; markBusy(false); }
+    }
+  }
+
+  const hasContent = proposal && Object.values(proposal).some((value) => Boolean(value));
+  return (
+    <section className="space-y-4 rounded-lg border p-4" aria-label="Preparar parte">
+      <div className="space-y-1">
+        <h2 className="font-semibold">Preparar parte</h2>
+        <p className="text-sm text-muted-foreground">Escribí el relato, transcribí un audio o leé una foto de anotaciones. Revisá la propuesta antes de completar el formulario.</p>
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor={`${id}-file`}>Audio o foto de anotaciones (hasta 3 MiB)</Label>
+        <Input id={`${id}-file`} type="file" accept="audio/webm,audio/mp4,audio/wav,image/jpeg,image/png,image/webp" disabled={busy}
+          onChange={(event) => { chooseFile(event.target.files?.[0] ?? null); event.target.value = ""; }} />
+        {file && <p className="break-words text-sm">{file.name}</p>}
+        {fileUrl && (isPhoto ? (
+          // eslint-disable-next-line @next/next/no-img-element -- temporary local evidence, never a remote URL
+          <img src={fileUrl} alt="Foto original para revisar las anotaciones" className="max-h-80 w-full rounded-md object-contain" />
+        ) : <audio controls src={fileUrl} className="w-full" aria-label="Escuchar relato" />)}
+        {file && <div className="flex flex-wrap gap-2">
+          <Button type="button" disabled={busy} onClick={() => void run(isPhoto ? "photo" : "audio")}>{isPhoto ? "Leer foto" : "Transcribir audio"}</Button>
+          <Button type="button" variant="ghost" disabled={busy} onClick={() => chooseFile(null)}>Quitar archivo</Button>
+        </div>}
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor={`${id}-text`}>Relato del día (revisá la transcripción si usaste audio)</Label>
+        <AutoGrowTextarea id={`${id}-text`} maxLength={8000} value={text} disabled={busy} onChange={(event) => {
+          cancelRequest(); setText(event.target.value); setProposal(null); setReviewed(false);
+        }} />
+        <Button type="button" disabled={busy || !text.trim()} onClick={() => void run("text")}>Preparar propuesta</Button>
+      </div>
+      {busy && <div className="flex flex-wrap items-center gap-3"><p role="status" className="text-sm">Preparando…</p><Button type="button" variant="outline" onClick={cancelRequest}>Cancelar preparación</Button></div>}
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      {proposal && <div className="space-y-3 rounded-md bg-muted/40 p-3">
+        <h3 className="font-medium">Propuesta para revisar</h3>
+        <dl className="grid gap-2 text-sm sm:grid-cols-2">
+          {([["Fecha", proposal.logDate], ["Título", proposal.title], ["Frente", proposal.workFront], ["Turno", proposal.shift], ["Clima", proposal.weather]] as const).map(([label, value]) => (
+            <div key={label}><dt className="font-medium">{label}</dt><dd className="whitespace-pre-wrap break-words">{value ?? "Completar en el formulario"}</dd></div>
+          ))}
+        </dl>
+        <p className="whitespace-pre-wrap break-words text-sm">{proposal.generalNotes ?? "Sin notas identificadas. Completalas en el formulario."}</p>
+        <p className="text-sm text-muted-foreground">La foto sólo aporta texto legible. Completá manualmente avances, cuadrillas, materiales e incidencias; no se crean movimientos ni se aprueba el parte.</p>
+        {!hasContent && <p className="text-sm">No se identificaron datos explícitos. Podés continuar manualmente.</p>}
+        <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={reviewed} disabled={busy || !hasContent} onChange={(event) => setReviewed(event.target.checked)} />Revisé la propuesta con el relato o la foto original.</label>
+        <Button type="button" disabled={busy || !reviewed || !hasContent} onClick={() => { cancelRequest(); onApply(proposal, sourcePhoto); }}>Usar propuesta</Button>
+      </div>}
+      <p className="text-sm text-muted-foreground">La propuesta y el audio son temporales. La foto original quedará disponible para adjuntarla por separado. El parte se guarda sólo al elegir Crear parte en el formulario.</p>
+      <Button type="button" variant="outline" onClick={() => { cancelRequest(); onManual(sourcePhoto, text); }}>Continuar manualmente</Button>
+    </section>
+  );
+}

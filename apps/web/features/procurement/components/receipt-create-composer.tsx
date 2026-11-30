@@ -64,6 +64,8 @@ export function ReceiptCreateComposer({
       poLines={poLines}
       warehouseOptions={warehouseOptions}
       onCreated={evidence.handleCreated}
+      onDocumentApplied={file => evidence.setFiles(current => current.some(item => item.file === file)
+        ? current : [...current, { clientId: crypto.randomUUID(), file }])}
       extraSections={
         <PendingEvidencePicker
           files={evidence.files}

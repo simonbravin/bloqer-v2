@@ -74,14 +74,14 @@ describe("D-151 durable WhatsApp on disposable SQL (no external network)", { ski
       return prisma.whatsAppConnection.findUniqueOrThrow({ where: { id: result.id } });
     } finally { globalThis.fetch = originalFetch; }
   }
-  async function fixture(context = ctx) {
+  async function fixture(context = ctx, phoneNumber = "5491112345678") {
     const connection = await connect(context);
-    const recipient = await recordWhatsAppConsent({ connectionId: connection.id, contactId: supplierId, recipientUserId: null, phoneNumber: "5491112345678", consentEvidence: "Synthetic consent for disposable CI" }, context);
+    const recipient = await recordWhatsAppConsent({ connectionId: connection.id, contactId: supplierId, recipientUserId: null, phoneNumber, consentEvidence: "Synthetic consent for disposable CI" }, context);
     const order = await prisma.purchaseOrder.create({ data: { tenantId, companyId: context.companyId!, projectId, supplierContactId: supplierId, number: ++sequence, issueDate: new Date("2026-11-01"), status: "APPROVED" } });
     const document = await prisma.documentAttachment.create({ data: { tenantId, companyId: context.companyId!, projectId, originalFileName: "OC.pdf", fileName: "OC.pdf", mimeType: "application/pdf", sizeBytes: 100, storageProvider: "R2", storageKey: `${tenantId}/${projectId}/${randomUUID()}/oc.pdf`, linkedEntityType: "PURCHASE_ORDER", linkedEntityId: order.id, contentSha256: "a".repeat(64), uploadedBy: actorUserId } });
     const source = { purchaseOrderId: order.id, notificationId: null, documentId: document.id, documentSha256: document.contentSha256 };
     const sourceHash = await getWhatsAppSourceFingerprint(source, recipient.id, context);
-    const input = { ...source, requestKey: randomUUID(), recipientId: recipient.id, templateName: "synthetic_order", templateLanguage: "es_AR", snapshot: { version: 1 as const, to: "5491112345678", sourceHash, bodyParameters: ["OC"], filename: "OC.pdf" } };
+    const input = { ...source, requestKey: randomUUID(), recipientId: recipient.id, templateName: "synthetic_order", templateLanguage: "es_AR", snapshot: { version: 1 as const, to: phoneNumber, sourceHash, bodyParameters: ["OC"], filename: "OC.pdf" } };
     const delivery = await prepareWhatsAppDelivery(input, context);
     return { connection, recipient, order, document, input, delivery, context };
   }
@@ -597,22 +597,32 @@ describe("D-151 durable WhatsApp on disposable SQL (no external network)", { ski
     assert.equal((await prisma.whatsAppRecipient.findUniqueOrThrow({ where: { id: f.recipient.id } })).optedOutAt, null);
   });
 
-  it("B4 exact opt-out blocks prepared dispatch, does not repeat after renewed consent and cannot be undone by review", async () => {
-    const f = await fixture(), lease = await claimWhatsAppDelivery(f.delivery.id, ctx); assert.ok(lease);
-    await prisma.whatsAppRecipient.update({ where: { id: f.recipient.id }, data: { consentGrantedAt: new Date(Date.now() - 60_000) } });
+  it("B4 exact opt-out revokes all matching consents, blocks dispatch and does not repeat after renewal or review", async () => {
+    // A dedicated identity keeps this scenario independent of earlier internal-recipient fixtures.
+    const phoneNumber = "5491112345777";
+    const f = await fixture(ctx, phoneNumber), lease = await claimWhatsAppDelivery(f.delivery.id, ctx); assert.ok(lease);
+    const internal = await recordWhatsAppConsent({ connectionId: f.connection.id, contactId: null, recipientUserId: actorUserId, phoneNumber, consentEvidence: "Synthetic internal consent on the same phone" }, ctx);
+    const recipientIds = [f.recipient.id, internal.id];
+    await prisma.whatsAppRecipient.updateMany({ where: { id: { in: recipientIds }, tenantId, companyId }, data: { consentGrantedAt: new Date(Date.now() - 60_000) } });
     for (const payload of [inboundPayload(f, { text: { body: "baja el precio" } }), inboundPayload(f, { type: "button", button: { text: "BAJA", payload: "hidden" } })]) await receive(f, payload);
-    assert.equal((await prisma.whatsAppRecipient.findUniqueOrThrow({ where: { id: f.recipient.id } })).optedOutAt, null);
+    assert.equal(await prisma.whatsAppRecipient.count({ where: { id: { in: recipientIds }, optedOutAt: null } }), 2);
     const stop = inboundPayload(f, { text: { body: " \nSTOP\t" } });
-    const result = await receive(f, stop); assert.ok(result.ok); if (result.ok) assert.equal(result.optOutsApplied, 1);
+    const result = await receive(f, stop); assert.ok(result.ok); if (result.ok) assert.equal(result.optOutsApplied, 2);
     const row = await inboundRow(f, stop.id); assert.ok(row.optOutAppliedAt);
+    const revoked = await prisma.whatsAppRecipient.findMany({ where: { id: { in: recipientIds } }, select: { optedOutAt: true } });
+    assert.equal(revoked.length, 2); assert.ok(revoked.every(recipient => recipient.optedOutAt?.getTime() === row.optOutAppliedAt!.getTime()));
     assert.equal(await beginWhatsAppDispatch(f.delivery.id, lease, ctx, "12345"), null);
     const reviewed = await reviewWhatsAppInboundMessage(ctx, { messageId: row.id, expectedUpdatedAt: row.updatedAt.toISOString(), status: "DISMISSED" });
     assert.equal(reviewed.optOutAppliedAt, row.optOutAppliedAt.toISOString());
-    const renewed = await recordWhatsAppConsent({ connectionId: f.connection.id, contactId: supplierId, recipientUserId: null, phoneNumber: "5491112345678", consentEvidence: "Renewed synthetic consent after stop" }, ctx);
-    await receive(f, stop);
-    await receive(f, { ...stop, id: `wamid.${randomUUID()}` });
-    assert.equal((await prisma.whatsAppRecipient.findUniqueOrThrow({ where: { id: renewed.id } })).optedOutAt, null);
-    assert.equal(await prisma.auditLog.count({ where: { entityId: f.recipient.id, action: "whatsapp.recipient_opted_out" } }), 1);
+    const renewed = await recordWhatsAppConsent({ connectionId: f.connection.id, contactId: supplierId, recipientUserId: null, phoneNumber, consentEvidence: "Renewed synthetic consent after stop" }, ctx);
+    const renewedInternal = await recordWhatsAppConsent({ connectionId: f.connection.id, contactId: null, recipientUserId: actorUserId, phoneNumber, consentEvidence: "Renewed synthetic internal consent after stop" }, ctx);
+    const duplicate = await receive(f, stop); assert.ok(duplicate.ok);
+    if (duplicate.ok) { assert.equal(duplicate.messageDuplicates, 1); assert.equal(duplicate.optOutsApplied, 0); }
+    const oldStop = { ...stop, id: `wamid.${randomUUID()}` };
+    const late = await receive(f, oldStop); assert.ok(late.ok); if (late.ok) assert.equal(late.optOutsApplied, 0);
+    assert.equal((await inboundRow(f, oldStop.id)).optOutAppliedAt, null);
+    assert.equal(await prisma.whatsAppRecipient.count({ where: { id: { in: [renewed.id, renewedInternal.id] }, optedOutAt: null } }), 2);
+    for (const id of recipientIds) assert.equal(await prisma.auditLog.count({ where: { tenantId, entityId: id, action: "whatsapp.recipient_opted_out" } }), 1);
   });
 
   it("B4 manual links list only eligible prior sends, reset review and refuse future or foreign sends", async () => {
@@ -629,6 +639,50 @@ describe("D-151 durable WhatsApp on disposable SQL (no external network)", { ski
     await assert.rejects(() => linkWhatsAppInboundMessage(ctx, { messageId: row.id, deliveryId: future.delivery.id, expectedUpdatedAt: linked.updatedAt }));
     const other = await inboundFixture({ ...ctx, companyId: otherCompanyId });
     await assert.rejects(() => linkWhatsAppInboundMessage(ctx, { messageId: row.id, deliveryId: other.delivery.id, expectedUpdatedAt: linked.updatedAt }));
+  });
+
+  it("B4 matches millisecond sends within the inbound second across auto, manual and recovery without widening consent", async () => {
+    const phoneNumber = "5491112345888", second = Math.floor(Date.now() / 1000) * 1000 - 60_000;
+    const timestamp = String(second / 1000);
+    async function timedDelivery(createdOffset: number, dispatchOffset: number, accepted = true) {
+      const f = await fixture(ctx, phoneNumber), lease = await start(f), outboundMessageId = `wamid.${randomUUID()}`;
+      await prisma.whatsAppDelivery.update({ where: { id: f.delivery.id }, data: { createdAt: new Date(second + createdOffset) } });
+      await prisma.whatsAppDeliveryAttempt.update({ where: { id: lease.attemptId }, data: { dispatchStartedAt: new Date(second + dispatchOffset) } });
+      if (accepted) await completeWhatsAppDispatch(f.delivery.id, { tenantId, companyId }, lease, { kind: "accepted", messageId: outboundMessageId });
+      return { ...f, lease, outboundMessageId };
+    }
+    const fast = await timedDelivery(100, 999);
+    await prisma.whatsAppRecipient.update({ where: { id: fast.recipient.id }, data: { consentGrantedAt: new Date(second + 500) } });
+    const quickReply = inboundPayload(fast, { timestamp, context: { id: fast.outboundMessageId }, text: { body: "STOP" } });
+    const quickResult = await receive(fast, quickReply); assert.ok(quickResult.ok); if (quickResult.ok) assert.equal(quickResult.optOutsApplied, 0);
+    const linked = await inboundRow(fast, quickReply.id);
+    assert.equal(linked.deliveryId, fast.delivery.id); assert.equal(linked.optOutAppliedAt, null);
+    assert.equal((await prisma.whatsAppRecipient.findUniqueOrThrow({ where: { id: fast.recipient.id } })).optedOutAt, null);
+
+    const manualPayload = inboundPayload(fast, { timestamp }); await receive(fast, manualPayload);
+    const manual = await inboundRow(fast, manualPayload.id);
+    assert.ok((await listWhatsAppInboundLinkCandidates(ctx, { messageId: manual.id })).items.some(item => item.id === fast.delivery.id));
+    assert.equal((await linkWhatsAppInboundMessage(ctx, { messageId: manual.id, deliveryId: fast.delivery.id, expectedUpdatedAt: manual.updatedAt.toISOString() })).deliveryId, fast.delivery.id);
+
+    const future = await timedDelivery(1000, 1000);
+    const futurePayload = inboundPayload(future, { timestamp, context: { id: future.outboundMessageId } }); await receive(future, futurePayload);
+    const futureReply = await inboundRow(future, futurePayload.id);
+    assert.equal(futureReply.deliveryId, null);
+    assert.ok(!(await listWhatsAppInboundLinkCandidates(ctx, { messageId: futureReply.id })).items.some(item => item.id === future.delivery.id));
+    await assert.rejects(() => linkWhatsAppInboundMessage(ctx, { messageId: futureReply.id, deliveryId: future.delivery.id, expectedUpdatedAt: futureReply.updatedAt.toISOString() }));
+    // An earlier creation cannot make a dispatch that started in the next second eligible.
+    await prisma.whatsAppDelivery.update({ where: { id: future.delivery.id }, data: { createdAt: new Date(second + 100) } });
+    await assert.rejects(() => linkWhatsAppInboundMessage(ctx, { messageId: futureReply.id, deliveryId: future.delivery.id, expectedUpdatedAt: futureReply.updatedAt.toISOString() }));
+
+    const recovering = await timedDelivery(500, 999, false);
+    const recoveryPayload = inboundPayload(recovering, { timestamp, context: { id: recovering.outboundMessageId } }); await receive(recovering, recoveryPayload);
+    assert.equal((await inboundRow(recovering, recoveryPayload.id)).deliveryId, null);
+    assert.equal((await prisma.whatsAppDeliveryAttempt.findUniqueOrThrow({ where: { id: recovering.lease.attemptId } })).status, "DISPATCHING");
+    await callback(recovering, recovering.lease.callbackToken, recovering.outboundMessageId, "sent", { recipient_id: phoneNumber });
+    let cursor: string | null = null;
+    do { cursor = (await reconcileWhatsAppInboundMessages(ctx, cursor)).nextCursor; } while (cursor);
+    assert.equal((await inboundRow(recovering, recoveryPayload.id)).deliveryId, recovering.delivery.id);
+    assert.equal((await inboundRow(future, futurePayload.id)).deliveryId, null);
   });
 
   it("B4 review is concurrent-safe and enforces the exact order context even for an owner", async () => {

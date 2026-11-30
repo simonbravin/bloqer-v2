@@ -4,7 +4,7 @@ import { log } from "../audit/audit.service";
 import { ServiceError, type ServiceContext } from "../types";
 import { assertWhatsAppActor, assertWhatsAppProject, whatsappScope } from "./whatsapp-access";
 import type { WhatsAppInboundMessageData } from "./whatsapp-inbound-message";
-import { isWhatsAppInboundOptOut, matchesWhatsAppInboundSender, nextWhatsAppInboundVersion, type WhatsAppInboundSender } from "./whatsapp-inbound-policy";
+import { isWhatsAppInboundOptOut, matchesWhatsAppInboundSender, nextWhatsAppInboundVersion, whatsAppInboundDeliveryCutoff, type WhatsAppInboundSender } from "./whatsapp-inbound-policy";
 
 export type WhatsAppInboundMessageDto = {
   id: string; connectionId: string; providerMessageId: string;
@@ -124,7 +124,7 @@ export async function listWhatsAppInboundLinkCandidates(ctx: ServiceContext, inp
     const row = await inbound.message(parsed.data.messageId, scope, db);
     if (!row) throw new ServiceError("NOT_FOUND", "Respuesta no encontrada.");
     const page = parsed.data.page ?? 1;
-    const deliveries = await inbound.candidates(scope, row.connectionId, row.occurredAt, senderWhere(row), (page - 1) * 20, db);
+    const deliveries = await inbound.candidates(scope, row.connectionId, whatsAppInboundDeliveryCutoff(row.occurredAt), senderWhere(row), (page - 1) * 20, db);
     const items = [];
     for (const delivery of deliveries.slice(0, 20)) {
       if (!matchesWhatsAppInboundSender(row, delivery.recipient)) continue;
@@ -145,7 +145,7 @@ export async function linkWhatsAppInboundMessage(ctx: ServiceContext, input: Wha
     if (!row) throw new ServiceError("NOT_FOUND", "Respuesta no encontrada.");
     const expected = new Date(parsed.data.expectedUpdatedAt);
     if (row.updatedAt.getTime() !== expected.getTime()) throw stale();
-    const delivery = await inbound.delivery(parsed.data.deliveryId, scope, row.connectionId, row.occurredAt, db);
+    const delivery = await inbound.delivery(parsed.data.deliveryId, scope, row.connectionId, whatsAppInboundDeliveryCutoff(row.occurredAt), db);
     if (!delivery || !matchesWhatsAppInboundSender(row, delivery.recipient) || !await sourceOrder(delivery, scope, db)) {
       throw new ServiceError("VALIDATION", "El envío debe ser anterior a la respuesta y corresponder al mismo destinatario, conexión y empresa.");
     }
@@ -161,7 +161,7 @@ export async function linkWhatsAppInboundMessage(ctx: ServiceContext, input: Wha
 
 async function correlate(row: WhatsAppInboundMessage, scope: WhatsAppScope, db: WhatsAppDb, actorUserId: string | null) {
   if (row.deliveryId || !row.inReplyToMessageId) return false;
-  const delivery = await inbound.quotedDelivery(row.inReplyToMessageId, scope, row.connectionId, row.occurredAt, db);
+  const delivery = await inbound.quotedDelivery(row.inReplyToMessageId, scope, row.connectionId, whatsAppInboundDeliveryCutoff(row.occurredAt), db);
   if (!delivery || !matchesWhatsAppInboundSender(row, delivery.recipient) || !await sourceOrder(delivery, scope, db)) return false;
   const changed = await inbound.link(row.id, scope, row.updatedAt, delivery.id, actorUserId, nextWhatsAppInboundVersion(row.updatedAt), db);
   if (changed.count !== 1) return false;

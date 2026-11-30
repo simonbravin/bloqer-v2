@@ -944,6 +944,10 @@ flowchart LR
   A --> STK["Consumo de inventario (si aplica)"]
 ```
 
+**Preparación asistida opcional del parte:** cuando la función está habilitada, antes del formulario aparece **Preparar parte**. Podés escribir el relato, usar **Transcribir audio** y corregir la transcripción, o **Leer foto** de anotaciones legibles. Revisá la propuesta y elegí **Usar propuesta** para llevarla al formulario. Sólo se preparan campos descriptivos; no se completan filas de EDT, cuadrillas, materiales ni porcentajes. Una fecha que no aparece en el relato queda vacía para que la ingreses. **Crear parte** guarda el borrador por el mismo flujo manual; enviarlo y aprobarlo siguen siendo acciones separadas.
+
+Podés elegir **Continuar manualmente**: el relato escrito o corregido se conserva como notas. La foto original se conserva y **Agregar foto original a los adjuntos** la incorpora a la cola cuando vos lo decidís. Si falla la carga después de crear el parte, reintentá el adjunto sobre ese mismo borrador. No vuelvas a crear el parte. La preparación asistida no es un modo sin conexión.
+
 ### 8.2 Efectos al aprobar el parte
 
 - Actualiza el **% Real** de tareas con partida EDT primaria enlazada.
@@ -1260,6 +1264,12 @@ El listado `/proyectos/[id]/recepciones` ofrece **Exportar → Excel / PDF** de 
 5. Si la política **Al recibir, crear borrador de factura** está ON ([D-108]), se crea un borrador AP (idempotente). Completar y **emitir** sigue siendo necesario para CxP.
 
 6. Las recepciones nuevas tienen código propio **RC-NNN** por empresa y muestran separada la **OC de origen**. Las anteriores conservan su identificador como recepción histórica. Anular o reintentar no cambia ni reutiliza el número. **Anular recepción en borrador** pide confirmación. Para anular una confirmada, debe haber stock suficiente para revertir el ingreso completo; se suman todos los renglones del mismo producto y depósito.
+
+**Leer un remito al crear una recepción:** cuando la lectura está habilitada, abrí **Leer remito desde archivo**, seleccioná el **Archivo de remito** y usá **Leer remito**. **Abrir original seleccionado** permite contrastar los datos. Para cada renglón elegí su línea de OC en **Vincular renglón N** o **Excluir de este formulario**; no se asignan líneas automáticamente ni se convierten unidades. Confirmá **Revisé el original, las unidades, correspondencias y exclusiones.** y elegí **Aplicar remito al formulario**.
+
+Completá la fecha si quedó vacía, revisá cantidades y depósito, y confirmá **Revisé la fecha, las cantidades y el depósito contra el remito.** Editar esos datos invalida esa revisión. Las líneas no incluidas quedan en cero, también al reabrir el borrador. Guardar sólo crea una recepción en borrador; **Confirmar recepción** sigue siendo el paso que registra el ingreso según las reglas anteriores.
+
+El original queda en **Foto / remito**. También podés elegir **Usar carga manual y adjuntar original** si no querés aplicar la propuesta. Si falla la carga del archivo después de guardar, **Reintentar pendientes** trabaja sobre la misma recepción; **Ver recepción** abre ese borrador. No hace falta volver a crearlo.
 
 ### 9.4 Referencias, disponibilidad y recuperación en Compras
 

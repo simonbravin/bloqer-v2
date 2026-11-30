@@ -30,6 +30,7 @@ import {
   type TenantNotificationEmailPolicyView,
 } from "./notification-email-preference.service";
 import { getUnreadNotificationCount } from "./notification.service";
+import { sendDigestEmailAndRecordAcceptance } from "./notification-digest-delivery";
 
 const DIGEST_CRON_ACTOR = "00000000-0000-4000-8000-0000000000d1";
 /** Stuck PENDING rows older than this are treated as failed and may retry. */
@@ -204,18 +205,6 @@ async function claimDigestLogOrSkip(
   } catch (err) {
     if (isUniqueViolation(err)) return "duplicate";
     throw err;
-  }
-}
-
-async function markDigestSentBestEffort(
-  logId: string,
-  messageId: string | undefined,
-  system: ServiceContext,
-): Promise<void> {
-  try {
-    await markEmailDeliverySent(logId, messageId, system);
-  } catch {
-    await markEmailDeliverySent(logId, messageId, system);
   }
 }
 
@@ -433,7 +422,14 @@ export async function runNotificationDigestForTenant(
         settingsUrlAbsolute,
       });
 
-      const result = await sendEmail({ to: email, subject, html, text, idempotencyKey });
+      const result = await sendDigestEmailAndRecordAcceptance({
+        send: () => sendEmail({ to: email, subject, html, text, idempotencyKey }),
+        rememberAcceptance: (messageId) => prisma.emailDeliveryLog.updateMany({
+          where: { id: logId, tenantId, status: "PENDING" },
+          data: { providerMessageId: messageId.slice(0, 256) },
+        }),
+        markSent: (messageId) => markEmailDeliverySent(logId, messageId, system),
+      });
       if (result.provider === "disabled") {
         await markEmailDeliverySkipped(logId, "email_not_configured", system);
         skipped += 1;
@@ -444,14 +440,6 @@ export async function runNotificationDigestForTenant(
         errors += 1;
         continue;
       }
-      // Persist messageId on PENDING first so a crash before SENT still heals without resend.
-      if (result.messageId) {
-        await prisma.emailDeliveryLog.updateMany({
-          where: { id: logId, tenantId, status: "PENDING" },
-          data: { providerMessageId: result.messageId.slice(0, 256) },
-        });
-      }
-      await markDigestSentBestEffort(logId, result.messageId, system);
       sent += 1;
     } catch (e) {
       console.error(

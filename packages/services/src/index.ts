@@ -326,6 +326,7 @@ export { previewSupplierInvoiceDocument, supplierInvoiceDocumentPreviewAvailable
 export type { SupplierInvoiceDocumentPreviewInput } from "./ap/supplier-invoice-document-preview.service";
 export { purchaseRequestAudioAvailable, transcribePurchaseRequestAudio, previewPurchaseRequestTranscript } from "./procurement/purchase-request-audio.service";
 export { previewProcurementQuoteDocument, procurementQuoteDocumentAvailable, buildProcurementQuoteDocumentPreview } from "./procurement/procurement-quote-document.service";
+export { previewPurchaseReceiptDocument, purchaseReceiptDocumentAvailable, buildPurchaseReceiptDocumentPreview } from "./procurement/purchase-receipt-document.service";
 export * from "./procurement/supplier-quote-invitation.service";
 
 export { configureWhatsAppConnection, disableWhatsAppConnection, recordWhatsAppConsent, optOutWhatsAppRecipient, getWhatsAppAdministration, getWhatsAppCompanySelection } from "./communications/whatsapp-admin.service";
@@ -338,3 +339,4 @@ export { getApprovalWhatsApp, inspectApprovalWhatsAppTemplate, prepareApprovalWh
 export type { InspectApprovalWhatsAppInput, PrepareApprovalWhatsAppInput } from "./communications/approval-whatsapp.service";
 export { listWhatsAppInboundMessages, listWhatsAppInboundLinkCandidates, linkWhatsAppInboundMessage, reviewWhatsAppInboundMessage, reconcileWhatsAppInboundMessages } from "./communications/whatsapp-inbound.service";
 export type { WhatsAppInboundMessageDto, WhatsAppInboundListInput, WhatsAppInboundReviewInput, WhatsAppInboundLinkInput } from "./communications/whatsapp-inbound.service";
+export { jobsiteLogPreviewAvailable, transcribeJobsiteLogAudio, previewJobsiteLogText, previewJobsiteLogPhoto } from "./jobsite-log/jobsite-log-preview.service";

@@ -25,8 +25,8 @@ function filter(scope: WhatsAppScope, reviewStatus?: WhatsAppInboundReview, orde
     ] } } : {}),
   };
 }
-function dispatchBefore(at: Date): Prisma.WhatsAppDeliveryAttemptWhereInput {
-  return { dispatchStartedAt: { lte: at }, status: { in: ["DISPATCHING", "UNKNOWN", "ACCEPTED"] } };
+function dispatchBefore(exclusiveBefore: Date): Prisma.WhatsAppDeliveryAttemptWhereInput {
+  return { dispatchStartedAt: { lt: exclusiveBefore }, status: { in: ["DISPATCHING", "UNKNOWN", "ACCEPTED"] } };
 }
 
 export const whatsappInboundRepository = {
@@ -36,9 +36,9 @@ export const whatsappInboundRepository = {
   list: (scope: WhatsAppScope, skip: number, reviewStatus: WhatsAppInboundReview | undefined, order: WhatsAppInboundOrder | undefined, db: WhatsAppDb) => db.whatsAppInboundMessage.findMany({ where: filter(scope, reviewStatus, order), include, orderBy: [{ receivedAt: "desc" }, { id: "desc" }], skip, take: 21 }),
   count: (scope: WhatsAppScope, reviewStatus: WhatsAppInboundReview | undefined, order: WhatsAppInboundOrder | undefined, db: WhatsAppDb) => db.whatsAppInboundMessage.count({ where: filter(scope, reviewStatus, order) }),
   orders: (ids: string[], scope: WhatsAppScope, db: WhatsAppDb) => db.purchaseOrder.findMany({ where: { id: { in: ids }, ...scoped(scope) }, select: { id: true, tenantId: true, companyId: true, projectId: true, number: true } }),
-  delivery: (id: string, scope: WhatsAppScope, connectionId: string, occurredAt: Date, db: WhatsAppDb) => db.whatsAppDelivery.findFirst({ where: { id, ...scoped(scope), connectionId, createdAt: { lte: occurredAt }, attempts: { some: dispatchBefore(occurredAt) } }, select: deliverySelect }),
-  quotedDelivery: (providerMessageId: string, scope: WhatsAppScope, connectionId: string, occurredAt: Date, db: WhatsAppDb) => db.whatsAppDelivery.findFirst({ where: { ...scoped(scope), connectionId, createdAt: { lte: occurredAt }, attempts: { some: { ...dispatchBefore(occurredAt), providerMessageId } } }, select: deliverySelect }),
-  candidates: (scope: WhatsAppScope, connectionId: string, occurredAt: Date, recipientIdentity: Prisma.WhatsAppRecipientWhereInput, skip: number, db: WhatsAppDb) => db.whatsAppDelivery.findMany({ where: { ...scoped(scope), connectionId, createdAt: { lte: occurredAt }, recipient: recipientIdentity, attempts: { some: dispatchBefore(occurredAt) } }, select: deliverySelect, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip, take: 21 }),
+  delivery: (id: string, scope: WhatsAppScope, connectionId: string, exclusiveBefore: Date, db: WhatsAppDb) => db.whatsAppDelivery.findFirst({ where: { id, ...scoped(scope), connectionId, createdAt: { lt: exclusiveBefore }, attempts: { some: dispatchBefore(exclusiveBefore) } }, select: deliverySelect }),
+  quotedDelivery: (providerMessageId: string, scope: WhatsAppScope, connectionId: string, exclusiveBefore: Date, db: WhatsAppDb) => db.whatsAppDelivery.findFirst({ where: { ...scoped(scope), connectionId, createdAt: { lt: exclusiveBefore }, attempts: { some: { ...dispatchBefore(exclusiveBefore), providerMessageId } } }, select: deliverySelect }),
+  candidates: (scope: WhatsAppScope, connectionId: string, exclusiveBefore: Date, recipientIdentity: Prisma.WhatsAppRecipientWhereInput, skip: number, db: WhatsAppDb) => db.whatsAppDelivery.findMany({ where: { ...scoped(scope), connectionId, createdAt: { lt: exclusiveBefore }, recipient: recipientIdentity, attempts: { some: dispatchBefore(exclusiveBefore) } }, select: deliverySelect, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip, take: 21 }),
   optedInRecipients: (scope: WhatsAppScope, connectionId: string, occurredAt: Date, identity: Prisma.WhatsAppRecipientWhereInput, db: WhatsAppDb) => db.whatsAppRecipient.findMany({ where: { ...identity, ...scoped(scope), connectionId, optedOutAt: null, consentGrantedAt: { lte: occurredAt } }, select: { id: true, phoneNumber: true, businessScopedUserId: true } }),
   recordOptOut: (id: string, scope: WhatsAppScope, at: Date, db: WhatsAppDb) => db.whatsAppInboundMessage.updateMany({ where: { id, ...scoped(scope), optOutAppliedAt: null }, data: { optOutAppliedAt: at } }),
   link: (id: string, scope: WhatsAppScope, expectedUpdatedAt: Date, deliveryId: string, actorUserId: string | null, updatedAt: Date, db: WhatsAppDb) => db.whatsAppInboundMessage.updateMany({ where: { id, ...scoped(scope), updatedAt: expectedUpdatedAt }, data: { deliveryId, reviewStatus: "PENDING_REVIEW", reviewedAt: null, reviewedBy: null, updatedBy: actorUserId, updatedAt } }),

@@ -120,6 +120,7 @@ export function NewJobsiteLogDialog({
         </DialogHeader>
         {open ? (
           <JobsiteLogCreateComposer
+            key={projectId}
             projectId={projectId}
             companyId={companyId}
             wbsOptions={wbsOptions}

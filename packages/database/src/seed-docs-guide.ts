@@ -265,6 +265,34 @@ async function seedWhatsAppInboundBrowserFixture(prisma: PrismaClient, ctx: Seed
   }
 }
 
+/** Dedicated receipt drafts for the browser contract. Synthetic CI database only. */
+async function seedReceiptDocumentBrowserFixture(prisma: PrismaClient, ctx: SeedCtx): Promise<void> {
+  if (process.env.CI !== "true") return;
+  for (const raw of [process.env.DATABASE_URL, process.env.DIRECT_URL]) {
+    if (!raw) throw new Error("Receipt browser fixtures require explicit database URLs");
+    const url = new URL(raw);
+    if (!["postgresql:", "postgres:"].includes(url.protocol) || url.hostname !== "127.0.0.1" || url.port !== "5432"
+      || url.username !== "bloqer_ci" || url.pathname !== "/bloqer_ci_pilot" || url.search !== "") throw new Error("Receipt browser fixtures require the disposable CI pilot database");
+  }
+  const identity = await prisma.$queryRaw<Array<{ database: string }>>`SELECT current_database() AS database`;
+  if (identity[0]?.database !== "bloqer_ci_pilot") throw new Error("Unexpected receipt browser fixture database");
+  const id = (number: number) => `a0000a30-0000-4000-8000-${String(number).padStart(12, "0")}`;
+  const date = new Date("2026-11-29T12:00:00Z");
+  for (const [index, viewport] of ["desktop", "tablet", "phone"].entries()) {
+    await prisma.purchaseOrder.upsert({ where: { id: id(10 + index) }, update: {}, create: {
+      id: id(10 + index), tenantId: ctx.tenantId, companyId: ctx.companyId, projectId: DOCS_GUIDE_IDS.projectId,
+      supplierContactId: ctx.supplierId, number: 931 + index, status: "CONFIRMED", issueDate: date,
+      approvedAt: date, approvedByUserId: ctx.docsUserId, confirmedAt: date, createdBy: ctx.docsUserId,
+      currency: "ARS", fxRate: "1.000000", subtotal: "150.00", taxAmount: "0.00", totalAmount: "150.00", totalAmountArs: "150.00",
+      notes: `OC sintética de lectura de remitos ${viewport}`,
+      lines: { create: [
+        { id: id(20 + index * 2), description: `Material A remito ${viewport}`, unit: "un", quantity: "10.0000", unitPrice: "10.0000", lineSubtotal: "100.00", lineTax: "0.00", lineTotal: "100.00", wbsNodeId: DOCS_GUIDE_IDS.wbsItem0101Id, sortOrder: 0 },
+        { id: id(21 + index * 2), description: `Material B remito ${viewport}`, unit: "kg", quantity: "5.0000", unitPrice: "10.0000", lineSubtotal: "50.00", lineTax: "0.00", lineTotal: "50.00", wbsNodeId: DOCS_GUIDE_IDS.wbsItem0101Id, sortOrder: 1 },
+      ] },
+    } });
+  }
+}
+
 async function seedBudgetAndWbs(prisma: PrismaClient, ctx: SeedCtx): Promise<void> {
   const budgetTotalSale = money(8_450_000);
   const budgetTotalCost = money(5_920_000);
@@ -3029,6 +3057,7 @@ export async function seedDocsGuideDataset(prisma: PrismaClient): Promise<void> 
   await seedDocsDeliveryIndexFixture(prisma, { ...seedCtx, projectId: DOCS_GUIDE_IDS.projectId, companyId: company.id });
   await seedTenantInvitation(prisma, seedCtx);
   await seedWhatsAppInboundBrowserFixture(prisma, seedCtx);
+  await seedReceiptDocumentBrowserFixture(prisma, seedCtx);
 
   const idsPath = path.resolve(__dirname, "../../../docs/bloqer2.0/guides/docs-demo-ids.json");
   fs.mkdirSync(path.dirname(idsPath), { recursive: true });
