@@ -232,7 +232,8 @@ export default async function FacturasProveedorPage({ params, searchParams }: Pa
             primarySlot={
               canCreateInvoice ? (
                 <Suspense fallback={<Button size="sm" disabled>Nueva factura</Button>}>
-                  <NewFiscalNoteDialog kind="CREDIT_NOTE" scope="project-ap" projectId={id} />
+                  <Button asChild variant="outline"><Link href={`/ingreso-documental?projectId=${id}`}>Ingreso documental</Link></Button>
+              <NewFiscalNoteDialog kind="CREDIT_NOTE" scope="project-ap" projectId={id} />
                   <NewFiscalNoteDialog kind="DEBIT_NOTE" scope="project-ap" projectId={id} />
                   <NewProjectSupplierInvoiceDialog
                     projectId={id}

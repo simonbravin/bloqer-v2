@@ -349,3 +349,5 @@ Glosario completo: [`00-product/GLOSSARY.md`](./00-product/GLOSSARY.md).
 2. Si es **una pregunta abierta** → agregar a `OPEN_QUESTIONS.md`.
 3. Si es **una contradicción detectada** → escribir un `## Hallazgo` al final del documento afectado y referenciarlo.
 4. Nunca borrar decisiones lockeadas sin actualizar `DECISION_LOG.md` primero.
+
+- [Ingreso documental AP y recuperación A1/A4 (D-154 / ADR-024)](./08-architecture/DOCUMENT_INTAKE_RECOVERY_CONTRACT.md).

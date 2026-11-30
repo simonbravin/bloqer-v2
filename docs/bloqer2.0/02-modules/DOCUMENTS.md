@@ -95,3 +95,9 @@ La biblioteca, el enlace directo y la descarga comprueban tenant, empresa, acces
 ## Hallazgo — alineación con D-146 (28/11/2026)
 
 Las referencias anteriores a una entidad `DocumentVersion` y a `SUPERSEDED` pertenecían al diseño conceptual previo a D-146. Se alinean entidades, estados y eventos con `DocumentAttachment` y la implementación vigente, sin crear otra tabla ni cambiar reglas. El diseño sustituido se conserva como histórico en `STATE_MACHINES.md` §26.3; la relación física y sus restricciones están en [Document storage data model](../08-architecture/DOCUMENT_STORAGE_DATA_MODEL.md).
+
+### Ingreso documental y original durable — D-154 / ADR-024
+
+Contrato de campos, relaciones, permisos, límites y concurrencia: [ingreso documental AP](../08-architecture/DOCUMENT_INTAKE_RECOVERY_CONTRACT.md). DocumentIntakeItem conserva tenantId/companyId obligatorios, projectId opcional, idempotencyKey único por tenant, batchKey opcional, sourceDocumentId único, declaredSourceSha256, reviewPayload v1, reviewVersion, submittedPayloadHash, resultInvoiceId único, finalizedAt/discardedAt y auditoría. SupplierInvoice agrega referencia literal/CUIT/punto/número y fecha/actor de revisión, opcionales sin backfill. DOCUMENT_INTAKE_ITEM se incorpora a LinkedEntityType con permisos AP del padre.
+
+No crea estados de factura nuevos. Etiquetas derivadas: Original pendiente, Pendiente de revisión, Revisión guardada, Borrador creado y Descartado. Descartar/reabrir solo antes de finalizar; crear DRAFT exige revisión vigente y original verificado si existe. Eventos: document_intake.created, document_intake.review_saved, document_intake.discarded, document_intake.reopened, document_intake.finalized, document.intake_original_linked; reanudar original usa document.upload_initiated con motivo de reanudación y autor vigente. Ningún evento emite, paga ni envía mensajes. La implementación/publicación se registra en el plan.

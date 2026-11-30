@@ -161,6 +161,7 @@ export default async function FinanzasFacturasProveedorPage({ searchParams }: Pa
           />
           {canCreateInvoice ? (
             <>
+              <Button asChild variant="outline"><Link href={"/ingreso-documental"}>Ingreso documental</Link></Button>
               <NewFiscalNoteDialog kind="CREDIT_NOTE" scope="company-ap" />
               <NewFiscalNoteDialog kind="DEBIT_NOTE" scope="company-ap" />
               <Suspense fallback={null}>

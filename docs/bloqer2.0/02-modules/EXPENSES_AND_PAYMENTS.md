@@ -94,3 +94,9 @@ FINANCE opera pagos; PROCUREMENT ve montos según política.
 ## Hallazgo — AG-09: estados documentales y deuda separados
 
 La descripción previa atribuía `PAID/OVERDUE` a la factura y anunciaba una aprobación `APPROVED` no presente en `SupplierInvoice`. Se armoniza con las máquinas actuales y D-089/D-115: emitir crea CxP; pagos y NC explican su saldo, con `OUTFLOW` solo al pagar. El modelo `TaxLine` y la cuenta puente se distinguen de los flujos disponibles. D-133 agrega la protección de signo aprobada, sin migrar históricos.
+
+### A1/A4 aprobado — D-154 / ADR-024
+
+Contrato de campos, relaciones, permisos, límites y concurrencia: [ingreso documental AP](../08-architecture/DOCUMENT_INTAKE_RECOVERY_CONTRACT.md). DocumentIntakeItem conserva tenantId/companyId obligatorios, projectId opcional, idempotencyKey único por tenant, batchKey opcional, sourceDocumentId único, declaredSourceSha256, reviewPayload v1, reviewVersion, submittedPayloadHash, resultInvoiceId único, finalizedAt/discardedAt y auditoría. SupplierInvoice agrega referencia literal/CUIT/punto/número y fecha/actor de revisión, opcionales sin backfill. DOCUMENT_INTAKE_ITEM se incorpora a LinkedEntityType con permisos AP del padre.
+
+No crea estados de factura nuevos. Etiquetas derivadas: Original pendiente, Pendiente de revisión, Revisión guardada, Borrador creado y Descartado. Descartar/reabrir solo antes de finalizar; crear DRAFT exige revisión vigente y original verificado si existe. Eventos: document_intake.created, document_intake.review_saved, document_intake.discarded, document_intake.reopened, document_intake.finalized, document.intake_original_linked; reanudar original usa document.upload_initiated con motivo de reanudación y autor vigente. Ningún evento emite, paga ni envía mensajes. La implementación/publicación se registra en el plan.

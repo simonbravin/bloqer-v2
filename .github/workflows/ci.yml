@@ -85,6 +85,7 @@ jobs:
           pnpm --filter @bloqer/services exec node --import tsx --test src/project-cash-flow/project-cash-position-scenario.live.test.ts
           pnpm --filter @bloqer/services exec node --import tsx --test src/contact/contact.audit.live.test.ts
           pnpm --filter @bloqer/services exec node --import tsx --test src/notifications/notification-digest-recovery.live.test.ts
+          pnpm --filter @bloqer/services exec node --import tsx --test src/ap/document-intake.live.test.ts
 
       - name: Restore rehearsal on disposable SQL and synthetic files
         env:

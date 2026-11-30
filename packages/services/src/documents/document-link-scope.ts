@@ -22,7 +22,7 @@ type LinkType = LinkedEntityType | null;
 
 export function isDocumentOperationalLink(type: string): type is Exclude<LinkedEntityType, "PROJECT" | "WAREHOUSE_TRANSFER" | "SCHEDULED_REPORT" | "OTHER"> {
   return [
-    "BUDGET", "JOBSITE_LOG", "CERTIFICATION", "SUPPLIER_INVOICE", "SALES_INVOICE",
+    "DOCUMENT_INTAKE_ITEM", "BUDGET", "JOBSITE_LOG", "CERTIFICATION", "SUPPLIER_INVOICE", "SALES_INVOICE",
     "PURCHASE_ORDER", "PURCHASE_RECEIPT", "PURCHASE_REQUEST", "PROCUREMENT_QUOTE",
     "SUBCONTRACT", "SUBCONTRACT_CERTIFICATION",
   ].includes(type);
@@ -34,6 +34,7 @@ export function canViewDocumentByLink(type: LinkType, roles: Roles, projectId: s
     case "PROJECT": return projectId !== null && canViewProjectDocuments(roles);
     case "JOBSITE_LOG": return canViewJobsiteLogArea(roles);
     case "CERTIFICATION": return can(roles, "VIEW", "CERTIFICATIONS");
+    case "DOCUMENT_INTAKE_ITEM":
     case "SUPPLIER_INVOICE": return projectId === null ? canViewCompanyAp(roles) : canViewApProjectArea(roles);
     case "SALES_INVOICE": return projectId === null ? canViewCompanyAr(roles) : canViewArProjectArea(roles);
     case "PURCHASE_ORDER":
@@ -53,6 +54,7 @@ export function canMutateDocumentByLink(type: LinkType, roles: Roles, projectId:
     case "PROJECT": return projectId !== null && can(roles, "EDIT", "PROJECTS");
     case "JOBSITE_LOG": return canMutateJobsiteLogAsContributor(roles);
     case "CERTIFICATION": return can(roles, "EDIT", "CERTIFICATIONS");
+    case "DOCUMENT_INTAKE_ITEM":
     case "SUPPLIER_INVOICE": return canMutateApForScope(roles, projectId);
     case "SALES_INVOICE": return canMutateArForScope(roles, projectId);
     case "PURCHASE_ORDER":
@@ -100,6 +102,7 @@ async function loadDocumentParents(type: LinkedEntityType, ids: string[], tenant
   const where = { tenantId, id: { in: ids } };
   const select = parentSelect;
   switch (type) {
+    case "DOCUMENT_INTAKE_ITEM": return prisma.documentIntakeItem.findMany({ where, select });
     case "BUDGET": return prisma.budget.findMany({ where, select });
     case "JOBSITE_LOG": return prisma.jobsiteLog.findMany({ where, select });
     case "CERTIFICATION":

@@ -559,6 +559,7 @@ enum WarehouseTransferStatus {
 // ─── Auth.js v5 adapter tables ────────────────────────────────────────────────
 
 model User {
+  reviewedSupplierInvoices SupplierInvoice[] @relation("SupplierInvoiceFiscalReviewer")
   whatsAppRecipients WhatsAppRecipient[]
   id                String     @id @default(uuid())
   name              String?
@@ -640,6 +641,7 @@ model VerificationToken {
 // ─── Tenant & company ─────────────────────────────────────────────────────────
 
 model Tenant {
+  documentIntakeItems DocumentIntakeItem[]
   quoteInvitations ProcurementQuoteInvitation[]
   id                    String             @id @default(uuid())
   name                  String
@@ -772,6 +774,7 @@ model PlatformAuditLog {
 }
 
 model Company {
+  documentIntakeItems DocumentIntakeItem[]
   whatsAppConnections WhatsAppConnection[]
   whatsAppRecipients WhatsAppRecipient[]
   whatsAppDeliveries WhatsAppDelivery[]
@@ -1143,6 +1146,8 @@ model SubcontractorProfile {
 // BR-PROJ-003: COMPLETED/CANCELLED projects are read-only.
 
 model Project {
+  @@unique([tenantId, id])
+  documentIntakeItems DocumentIntakeItem[]
   whatsAppDeliveries WhatsAppDelivery[]
   quoteInvitations ProcurementQuoteInvitation[]
   id                       String         @id @default(uuid())
@@ -2095,6 +2100,15 @@ model InternalTransfer {
 // Phase 16B: projectId null = company-level AP (general expenses), not a fake project.
 // D-115: documentKind + referencedSupplierInvoiceId for NC/ND.
 model SupplierInvoice {
+  documentIntakeResult DocumentIntakeItem?
+  fiscalReferenceText String? @db.VarChar(160)
+  fiscalIssuerCuit String? @db.VarChar(11)
+  fiscalPointOfSale String? @db.VarChar(16)
+  fiscalVoucherNumber String? @db.VarChar(32)
+  fiscalReferenceReviewedAt DateTime?
+  fiscalReferenceReviewedBy String?
+  fiscalReferenceReviewer User? @relation("SupplierInvoiceFiscalReviewer", fields: [fiscalReferenceReviewedBy], references: [id], onDelete: Restrict)
+  @@unique([tenantId, id])
   id                String                @id @default(uuid())
   tenantId          String
   companyId         String
@@ -3129,6 +3143,7 @@ enum DocumentStatus {
 }
 
 enum LinkedEntityType {
+  DOCUMENT_INTAKE_ITEM
   PROJECT
   BUDGET
   CERTIFICATION
@@ -3246,6 +3261,7 @@ model DocumentFolder {
 }
 
 model DocumentAttachment {
+  documentIntakeSource DocumentIntakeItem?
   whatsAppDeliveries WhatsAppDelivery[]
   id               String            @id @default(uuid())
   tenantId         String
@@ -3770,4 +3786,40 @@ model WhatsAppInboundMessage {
   @@index([tenantId, companyId, reviewStatus, receivedAt, id], map: "whatsapp_inbound_review_idx")
   @@index([tenantId, companyId, deliveryId, id], map: "whatsapp_inbound_delivery_idx")
   @@map("whatsapp_inbound_messages")
+}
+
+/// D-154 / ADR-024: one durable reviewed manual AP INVOICE ARS creation intent.
+model DocumentIntakeItem {
+  id String @id @default(uuid())
+  tenantId String
+  companyId String
+  projectId String?
+  idempotencyKey String @db.VarChar(36)
+  batchKey String? @db.VarChar(36)
+  sourceDocumentId String? @unique
+  declaredSourceSha256 String? @db.VarChar(64)
+  reviewPayload Json?
+  reviewVersion Int @default(0)
+  submittedPayloadHash String? @db.VarChar(64)
+  resultInvoiceId String? @unique
+  finalizedAt DateTime?
+  discardedAt DateTime?
+  createdBy String
+  updatedBy String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  company Company @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  project Project? @relation(fields: [tenantId, projectId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  sourceDocument DocumentAttachment? @relation(fields: [tenantId, sourceDocumentId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  resultInvoice SupplierInvoice? @relation(fields: [tenantId, resultInvoiceId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, idempotencyKey])
+  @@unique([tenantId, sourceDocumentId])
+  @@unique([tenantId, resultInvoiceId])
+  @@index([tenantId, companyId, createdAt, id])
+  @@index([tenantId, companyId, batchKey])
+  @@map("document_intake_items")
 }

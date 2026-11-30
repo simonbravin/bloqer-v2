@@ -276,3 +276,7 @@ Configurar/rotar/desconectar, registrar consentimiento/baja y consultar diagnós
 | Recepción / baja exacta | Proveedor autenticado por firma y conexión; baja sólo sobre identidad conocida y consentimiento no posterior al mensaje |
 
 Todas las mutaciones humanas revalidan membresía y versión; la respuesta no concede acceso ni consentimiento. Contenido privado fuera de Bloqer AI.
+
+### Ingreso documental AP — D-154 / ADR-024
+
+DocumentIntakeItem es una raíz tenant/empresa con proyecto opcional y referencias compuestas por tenant a empresa, proyecto, original y factura resultante. Un original y un resultado pertenecen como máximo a un ingreso. Leer exige VIEW AP y alcance de empresa/obra; modificar exige EDIT AP con el guard corporativo vigente para filas sin obra. Finalizar conserva los controles del alta SupplierInvoice; recuperar un resultado finalizado requiere lectura actual de la factura. El enlace DOCUMENT_INTAKE_ITEM aplica los mismos permisos al original. No amplía el acceso por conocer un UUID ni cambia la matriz de roles. Contrato: ../08-architecture/DOCUMENT_INTAKE_RECOVERY_CONTRACT.md.

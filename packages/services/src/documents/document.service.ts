@@ -25,7 +25,7 @@ import {
   resolveDocumentNotificationEntityLabel,
 } from "../notifications/notification-copy";
 import type { CreateDocumentMetadataInput, InitiateUploadInput, ListProjectDocumentsInput } from "@bloqer/validators";
-import { isInlineDocumentPreviewMime, resolveAllowedMimeType } from "@bloqer/validators";
+import { documentIntakeSourceSchema, DOCUMENT_INTAKE_MAX_BYTES, type DocumentIntakeSource, isInlineDocumentPreviewMime, resolveAllowedMimeType } from "@bloqer/validators";
 import type { AllowedMimeType } from "@bloqer/validators";
 import {
   assertTenantModuleEnabledWithGate,
@@ -330,6 +330,7 @@ async function resolveCorporateDocumentActionUrl(
   ctx: ServiceContext,
 ): Promise<string | null> {
   if (!linkedEntityType || !linkedEntityId) return null;
+  if (linkedEntityType === "DOCUMENT_INTAKE_ITEM") return `/ingreso-documental/${linkedEntityId}`;
   if (linkedEntityType === "SUPPLIER_INVOICE") {
     return `/finanzas/facturas-proveedor/${linkedEntityId}`;
   }
@@ -721,7 +722,17 @@ export async function confirmDocumentUpload(
     throw new ServiceError("FORBIDDEN", "Sin permisos para confirmar subida");
   }
   const companyId = await requireDocumentLinkAccess(doc, ctx);
+  const intake = doc.linkedEntityType === "DOCUMENT_INTAKE_ITEM" ? await prisma.documentIntakeItem.findFirst({
+    where: { id: doc.linkedEntityId!, tenantId: ctx.tenantId, sourceDocumentId: doc.id },
+  }) : null;
+  if (doc.linkedEntityType === "DOCUMENT_INTAKE_ITEM" && (!intake || intake.finalizedAt || intake.discardedAt)) {
+    throw new ServiceError("CONFLICT", "El ingreso no admite esta subida. Recargá la bandeja.");
+  }
+  if (intake && (doc.sizeBytes > DOCUMENT_INTAKE_MAX_BYTES || !intake.declaredSourceSha256)) {
+    throw new ServiceError("CONFLICT", "El original no corresponde a este ingreso");
+  }
   if (doc.status === "ACTIVE" && doc.storageProvider === "R2") {
+    if (intake && doc.contentSha256 !== intake.declaredSourceSha256) throw new ServiceError("CONFLICT", "El original todavía no está verificado");
     return resolveDocumentRouteTarget(doc);
   }
   if (doc.status !== "UPLOADING") {
@@ -769,9 +780,26 @@ export async function confirmDocumentUpload(
     throw new ServiceError("VALIDATION", "No se pudo verificar el archivo en el almacenamiento. Intentá de nuevo.");
   }
 
+  let verifiedSha256: string | undefined;
+  if (intake) {
+    const bytes = await getObjectByteRange(doc.storageKey, 0, DOCUMENT_INTAKE_MAX_BYTES);
+    verifiedSha256 = sha256Hex(bytes);
+    if (bytes.length !== doc.sizeBytes || verifiedSha256 !== intake.declaredSourceSha256) {
+      await replaceRejectedUploadObject(doc);
+      throw new ServiceError("VALIDATION", "El archivo no coincide con el original seleccionado. Volvé a subir ese mismo archivo.");
+    }
+  }
+
   // Atomic transition: only one concurrent confirm wins and notifies.
   const activated = await prisma.$transaction(async (tx) => {
     await lockDocumentUploadProject(tx, doc.projectId, companyId, ctx);
+    if (intake) {
+      await tx.$queryRaw`SELECT id FROM companies WHERE id = ${intake.companyId} AND "tenantId" = ${ctx.tenantId} FOR NO KEY UPDATE`;
+      await tx.$queryRaw`SELECT id FROM document_intake_items WHERE id = ${intake.id} AND "tenantId" = ${ctx.tenantId} FOR UPDATE`;
+      const pending = await tx.documentIntakeItem.findFirst({ where: { id: intake.id, tenantId: ctx.tenantId,
+        sourceDocumentId: id, finalizedAt: null, discardedAt: null, declaredSourceSha256: verifiedSha256 } });
+      if (!pending) throw new ServiceError("CONFLICT", "El ingreso cambió. Recargá la bandeja.");
+    }
     // A concurrent successful replay must not try to archive its predecessor twice.
     await tx.$queryRaw`SELECT "id" FROM "document_attachments" WHERE "id" = ${id} AND "tenantId" = ${ctx.tenantId} FOR UPDATE`;
     const current = await tx.documentAttachment.findFirst({ where: { id, tenantId: ctx.tenantId } });
@@ -785,7 +813,7 @@ export async function confirmDocumentUpload(
         storageProvider: "R2",
         storageKey: doc.storageKey,
       },
-      data: { status: "ACTIVE" },
+      data: { status: "ACTIVE", ...(verifiedSha256 ? { contentSha256: verifiedSha256 } : {}) },
     });
     if (result.count === 1) {
       await archiveRevisionPredecessor(tx, previous, id, ctx);
@@ -1197,7 +1225,7 @@ function linkedEntityTypeToPermissionModule(linkedEntityType: string | null): Pe
   if (t === "PROJECT") return "PROJECTS";
   if (t === "JOBSITE_LOG") return "JOBSITE_LOG";
   if (t === "CERTIFICATION") return "CERTIFICATIONS";
-  if (t === "SUPPLIER_INVOICE") return "AP";
+  if (t === "SUPPLIER_INVOICE" || t === "DOCUMENT_INTAKE_ITEM") return "AP";
   if (t === "SALES_INVOICE") return "AR";
   if (t === "PURCHASE_ORDER" || t === "PURCHASE_RECEIPT" || t === "PROCUREMENT_QUOTE") {
     return "PROCUREMENT";
@@ -1257,4 +1285,37 @@ function serialize(
       }),
     ...(moduleDisabled ? { disabledLinkedModule: mod } : {}),
   };
+}
+
+/** Internal D-154 composition. Caller holds project/company/intake locks; no network I/O here. */
+export async function createDocumentIntakeSourceMetadata(
+  tx: Prisma.TransactionClient,
+  item: { id: string; tenantId: string; companyId: string; projectId: string | null },
+  source: DocumentIntakeSource, folderId: string | null, ctx: ServiceContext,
+): Promise<DocumentAttachment> {
+  source = documentIntakeSourceSchema.parse(source);
+  requireConfiguredFileStorage(isStorageConfigured());
+  const mimeType = canonicalizeDeclaredUploadMime(source.originalFileName, source.mimeType);
+  if (item.tenantId !== ctx.tenantId || (ctx.companyId && item.companyId !== ctx.companyId) ||
+      !canMutateDocumentByLink("DOCUMENT_INTAKE_ITEM", ctx.roles, item.projectId)) {
+    throw new ServiceError("FORBIDDEN", "Sin permisos para adjuntar a este ingreso");
+  }
+  const parent = await tx.documentIntakeItem.findFirst({ where: { id: item.id, tenantId: ctx.tenantId,
+    companyId: item.companyId, projectId: item.projectId, finalizedAt: null, discardedAt: null, sourceDocumentId: null } });
+  if (!parent) throw new ServiceError("CONFLICT", "El ingreso ya tiene un original");
+  if (item.projectId && (!folderId || !await tx.documentFolder.findFirst({ where: { id: folderId,
+    tenantId: ctx.tenantId, projectId: item.projectId, kind: "SYSTEM", systemKey: "SUPPLIER_INVOICE" } }))) {
+    throw new ServiceError("CONFLICT", "Carpeta de facturas no disponible");
+  }
+  const id = crypto.randomUUID();
+  const doc = await tx.documentAttachment.create({ data: { id, tenantId: ctx.tenantId, companyId: item.companyId,
+    projectId: item.projectId, folderId, originalFileName: source.originalFileName,
+    fileName: source.originalFileName.replace(/[^a-zA-Z0-9._-]/g, "_"), mimeType, sizeBytes: source.sizeBytes,
+    storageProvider: "R2", storageKey: buildStorageKey(ctx.tenantId, item.projectId, id, source.originalFileName),
+    status: "UPLOADING", category: "INVOICE", linkedEntityType: "DOCUMENT_INTAKE_ITEM", linkedEntityId: item.id,
+    idempotencyKey: crypto.randomUUID(), uploadedBy: ctx.actorUserId,
+  } });
+  await log({ ...ctx, action: "document.upload_initiated", entityType: "DocumentAttachment", entityId: id,
+    projectId: item.projectId, companyId: item.companyId, after: { intakeItemId: item.id, status: "UPLOADING" } }, tx);
+  return doc;
 }

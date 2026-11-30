@@ -1107,3 +1107,9 @@ PREPARED con lease vencido puede reclamarse porque no se inició el envío. `can
 ### EmailDeliveryLog / NOTIFICATION_DIGEST — D-153
 
 PENDING con aceptación conocida pasa a SENT mediante escritura condicional local. PENDING sin certeza permanece PENDING independientemente de su edad. Sólo un rechazo comprobado pasa a FAILED (`provider_rejected: `). FAILED histórico sin evidencia no se transforma, pero bloquea otra reserva para esa identidad diaria. SKIPPED conserva los motivos existentes. «Sin confirmar» y «Pendiente de registro» son etiquetas de presentación, no enums nuevos. SENT no acredita entrega ni lectura.
+
+### Ciclo derivado de DocumentIntakeItem — D-154 / ADR-024
+
+Contrato de campos, relaciones, permisos, límites y concurrencia: [ingreso documental AP](../08-architecture/DOCUMENT_INTAKE_RECOVERY_CONTRACT.md). DocumentIntakeItem conserva tenantId/companyId obligatorios, projectId opcional, idempotencyKey único por tenant, batchKey opcional, sourceDocumentId único, declaredSourceSha256, reviewPayload v1, reviewVersion, submittedPayloadHash, resultInvoiceId único, finalizedAt/discardedAt y auditoría. SupplierInvoice agrega referencia literal/CUIT/punto/número y fecha/actor de revisión, opcionales sin backfill. DOCUMENT_INTAKE_ITEM se incorpora a LinkedEntityType con permisos AP del padre.
+
+No crea estados de factura nuevos. Etiquetas derivadas: Original pendiente, Pendiente de revisión, Revisión guardada, Borrador creado y Descartado. Descartar/reabrir solo antes de finalizar; crear DRAFT exige revisión vigente y original verificado si existe. Eventos: document_intake.created, document_intake.review_saved, document_intake.discarded, document_intake.reopened, document_intake.finalized, document.intake_original_linked; reanudar original usa document.upload_initiated con motivo de reanudación y autor vigente. Ningún evento emite, paga ni envía mensajes. La implementación/publicación se registra en el plan.

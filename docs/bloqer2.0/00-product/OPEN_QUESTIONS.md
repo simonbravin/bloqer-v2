@@ -792,12 +792,16 @@
 
 ### Q-093 — Referencia fiscal y duplicados en captura de facturas
 
+**Resolución 30/11/2026: RESUELTA → D-154 / ADR-024.** Contrato A1/A4 aprobado explícitamente; el texto siguiente conserva el planteo histórico.
+
 - **Fecha:** 19/11/2026. **Estado:** ABIERTA; no bloquea el prellenado efímero de ADR-019.
 - **Hallazgo:** `SupplierInvoice.number` es el correlativo interno. No hay referencia fiscal externa persistida que permita comprobar un mismo comprobante entre web, correo y WhatsApp. La lectura inicial muestra la referencia y conserva el original, sin poblar campos alternativos ni afirmar deduplicación fiscal.
 - **Decisión pendiente:** definir alcance de una clave comercial (empresa, emisor, tipo, punto de venta y número cuando corresponda), comportamiento ante duplicados e históricos incompletos. Alternativas: advertencia revisable con referencia opcional, o unicidad obligatoria para nuevos comprobantes con circuito de excepción. No crear campo ni índice hasta aprobar representación y casos de uso.
 - **Seguimiento:** [primer paquete, A2/A4](../PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md).
 
 ### Q-094 — Idempotencia durable del alta manual de borrador AP
+
+**Resolución 30/11/2026: RESUELTA → D-154 / ADR-024.** Contrato A1/A4 aprobado explícitamente; el texto siguiente conserva el planteo histórico.
 
 - **Fecha:** 19/11/2026. **Estado:** ABIERTA.
 - **Hallazgo:** `registerApExpense` tiene idempotencia pero emite/genera obligación; no reemplaza el alta DRAFT. El primer paquete conserva un ID confirmado frente a fallos de adjunto/refresco y bloquea repetición ante resultado incierto. No garantiza recuperación entre dispositivos ni después de perder una respuesta y cerrar el formulario.

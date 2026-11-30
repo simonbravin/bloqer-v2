@@ -340,3 +340,5 @@ export type { InspectApprovalWhatsAppInput, PrepareApprovalWhatsAppInput } from 
 export { listWhatsAppInboundMessages, listWhatsAppInboundLinkCandidates, linkWhatsAppInboundMessage, reviewWhatsAppInboundMessage, reconcileWhatsAppInboundMessages } from "./communications/whatsapp-inbound.service";
 export type { WhatsAppInboundMessageDto, WhatsAppInboundListInput, WhatsAppInboundReviewInput, WhatsAppInboundLinkInput } from "./communications/whatsapp-inbound.service";
 export { jobsiteLogPreviewAvailable, transcribeJobsiteLogAudio, previewJobsiteLogText, previewJobsiteLogPhoto } from "./jobsite-log/jobsite-log-preview.service";
+
+export * from "./ap/document-intake.service";

@@ -38,6 +38,8 @@ import { Label } from "@/components/ui/label";
 import { SearchableCombobox } from "@/components/ui/searchable-combobox";
 import { CONTACT_PICKER_SEARCH_PLACEHOLDER, SEARCHABLE_NONE, toSearchableOptions } from "@/lib/searchable-options";
 import { useOperationalAction } from "@/hooks/use-operational-action";
+import { SupplierFiscalReferenceFields } from "./supplier-fiscal-reference-fields";
+import type { IntakeFiscalReference } from "@bloqer/validators";
 import { ManualFxField } from "@/features/finance/components/manual-fx-field";
 
 interface Props {
@@ -55,7 +57,7 @@ interface Props {
 }
 
 function toDateStr(d: Date | string): string {
-  return d instanceof Date ? d.toISOString().split("T")[0] : String(d).split("T")[0];
+  return d instanceof Date ? d.toISOString().slice(0, 10) : String(d).slice(0, 10);
 }
 
 export function SupplierInvoiceEditForm({
@@ -72,6 +74,10 @@ export function SupplierInvoiceEditForm({
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const { pending: isPending, run, isBusy } = useOperationalAction({ onError: setError });
+  const [fiscalReference, setFiscalReference] = useState<IntakeFiscalReference>({
+    text: invoice.fiscalReferenceText ?? "", issuerCuit: invoice.fiscalIssuerCuit ?? "", pointOfSale: invoice.fiscalPointOfSale ?? "",
+    voucherNumber: invoice.fiscalVoucherNumber ?? "", confirmed: Boolean(invoice.fiscalReferenceReviewedAt),
+  });
   const [fxRate, setFxRate] = useState(String(invoice.fxRate ?? ""));
   const [supplierContactId, setSupplierContactId] = useState(invoice.supplierContactId);
   const [letterTouched, setLetterTouched] = useState(Boolean(invoice.invoiceLetter));
@@ -338,6 +344,7 @@ export function SupplierInvoiceEditForm({
       return;
     }
     const payload = {
+      ...(invoice.documentKind === "INVOICE" && invoice.currency === "ARS" ? { fiscalReference } : {}),
       fxRate: invoice.currency === "ARS" ? undefined : fxRate,
       supplierContactId: supplierLocked ? invoice.supplierContactId : supplierContactId,
       issueDate:       fd.get("issueDate") as string,
@@ -397,6 +404,12 @@ export function SupplierInvoiceEditForm({
   return (
     <div className="rounded-lg border bg-card p-5 sm:p-6">
       <form onSubmit={handleSubmit} className="space-y-4">
+        {invoice.documentKind === "INVOICE" && invoice.currency === "ARS" ? <section className="space-y-3 rounded-lg border p-4">
+          <h2 className="font-semibold">Referencia del comprobante del proveedor</h2>
+          <p className="text-xs text-muted-foreground">Opcional, distinta del número interno. Cambiar un componente exige volver a confirmar.</p>
+          <SupplierFiscalReferenceFields value={fiscalReference} onChange={setFiscalReference} />
+        </section> : null}
+
         <fieldset disabled={isPending} aria-busy={isPending} className="min-w-0 space-y-4">
         {error && (
           <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>
@@ -435,6 +448,7 @@ export function SupplierInvoiceEditForm({
               onValueChange={(v) => {
                 setLetterTouched(true);
                 setInvoiceLetter(v);
+                  setFiscalReference(value => ({ ...value, confirmed: false }));
                 if (v === "C" || v === "E") {
                   setPricesIncludeTax(false);
                 }

@@ -2221,3 +2221,10 @@
 - Rechazo comprobado: FAILED con prefijo `provider_rejected: `; puede reintentarse con acceso vigente. Timeout, fallo de red o ausencia de confirmación: PENDING, sin caducidad que habilite otro envío. Históricos FAILED sin evidencia también bloquean; no se reescriben para inventar certeza.
 - Conciliación histórica local de PENDING con ID: SENT mediante actualización condicional, sin contactar al proveedor. Reserva y consulta de bloqueadores serializadas por identidad diaria. Ninguna escritura tardía de error u omisión reemplaza una aceptación.
 - Sin schema, migración, nueva dependencia, horario, credencial ni envío real. SENT acredita aceptación del proveedor, no entrega ni lectura. Contrato: EMAIL_DIGEST_RECOVERY_CONTRACT.md; outbox y reenvío forzado quedan separados.
+
+## D-154 — Ingreso documental AP con revisión y recuperación durable
+
+- **Fecha:** 30/11/2026. **Estado:** APROBADA por el Owner: «ok procede» sobre el contrato A1/A4 presentado. Resuelve Q-093/Q-094; no volver a solicitar aprobación de ese alcance.
+- Contrato íntegro: [DOCUMENT_INTAKE_RECOVERY_CONTRACT.md](../08-architecture/DOCUMENT_INTAKE_RECOVERY_CONTRACT.md), ADR-024. Una raíz tenant/empresa por intento manual INVOICE ARS, original opcional, revisión humana versionada y alta DRAFT atómica recuperable. Hasta 20 archivos por selección, 3 MiB por archivo, PDF/JPEG/PNG/WebP, dos subidas y una lectura IA simultáneas por sesión.
+- Referencia fiscal opcional revisada, CUIT argentino y componentes separados; advertencias no bloqueantes de coincidencias accesibles y archivo idéntico. Sin backfill, fusión, emisión, pago, stock ni contactos automáticos.
+- Permisos actuales AP/empresa/obra en cada operación; originales R2 con hash verificado y adopción única al borrador. Sin nuevos servicios/dependencias ni activación IA por defecto. Desarrollo, migración aditiva y publicación dentro de la autorización vigente; prueba y despliegue se informan por separado.
