@@ -848,7 +848,14 @@
 - **Límite de negocio propuesto:** mensaje entregado/leído no confirma una OC, no aprueba una compra ni acredita recepción física. B3 notifica y abre una ruta autenticada; B4 conserva la respuesta externa para revisión interna.
 - **Seguimiento:** [plan integral, B/C/J](../PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md#cierre-integral) y P-COMMS-01. La pregunta no bloquea la auditoría ni las tareas independientes del plan.
 
+### Q-100 — Persistencia y revisión de respuestas WhatsApp B4
+
+- **Fecha:** 29/11/2026. **Estado:** ABIERTA. Continuación B4 solicitada por el Owner; desarrollo y publicación ya autorizados. D-151 excluye el texto entrante de su modelo inicial, por lo que falta aprobar esta ampliación concreta, no renovar permisos de herramientas.
+- **Propuesta completa:** [WHATSAPP_INBOUND_CONTRACT.md](../08-architecture/WHATSAPP_INBOUND_CONTRACT.md). Una raíz con tenant/empresa, mensaje y remitente, vínculo opcional a entrega, revisión interna y evidencia de baja. Texto/botones/listas; otros medios solo metadatos. Asociación por cita verificada o selección interna; `BAJA`/`STOP` exactos sobre consentimientos anteriores al mensaje; nunca alterar una OC desde WhatsApp.
+- **Decisión solicitada:** aprobar este contrato y migración aditiva, o ajustar el alcance antes de crear persistencia. Mientras tanto, continúa la corrección del build y el adaptador de protocolo sin recepción activa ni escrituras nuevas.
+
 ## Cómo se resuelve una pregunta
+
 
 1. Discusión con Owner / equipo.
 2. Decisión tomada → se mueve a [`DECISION_LOG.md`](./DECISION_LOG.md) con ID `D-NNN`.
