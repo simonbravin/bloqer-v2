@@ -157,7 +157,7 @@ export const DIRECTORY_ARTICLES: HelpArticle[] = [
   {
     slug: "mantener-y-buscar-contactos",
     title: "Buscar, editar y archivar contactos",
-    summary: "Filtros, CUIT/CUIL, borrado de datos opcionales y exportación de la página actual.",
+    summary: "Buscá contactos sin email o teléfono, editá sus datos y exportá la página actual.",
     intents: ["cargar-contacto", "roles-contacto"],
     modules: ["directorio"],
     level: "company",
@@ -168,14 +168,16 @@ export const DIRECTORY_ARTICLES: HelpArticle[] = [
     steps: [
       "Buscá por razón social, nombre fantasía o identificación fiscal. Un CUIT/CUIL completo se encuentra con o sin guiones o espacios.",
       "El listado abre con Activos. Elegí Todos los estados para incluir archivados, o Archivados para encontrarlos y usar Reactivar desde su ficha.",
+      "Marcá Sin email o Sin teléfono para encontrar campos vacíos. Se combinan con rol, estado y búsqueda; marcar ambos exige que falten los dos datos. Cambiar un filtro vuelve a la primera página.",
+      "Con permiso de edición, Editar en la tabla o tarjeta abre el formulario habitual. Completá el email o teléfono y usá Guardar cambios.",
       "En la ficha, Editar cambia los datos generales y Editar perfil cambia los datos del rol activo. Vaciar notas, CBU/CVU, especialidad o límite de crédito quita ese dato al guardar.",
       "Si el guardado falla, corregí el mensaje y reintentá. Guardando... evita otro envío simultáneo.",
       "Exportar página CSV descarga únicamente los contactos de la página que ves, con los filtros actuales y los roles en español.",
     ],
-    effects: ["Archivar conserva el historial y retira el contacto de selectores nuevos."],
-    pitfalls: ["El límite de crédito admite cero y valores positivos.", "La exportación no incluye otras páginas.", "Para cambiar roles o perfiles de un contacto archivado, primero usá Reactivar.", "No se puede quitar Cliente si una obra en borrador, activa o en pausa todavía lo usa. Las referencias y el perfil de obras completadas o canceladas se conservan como historial."],
+    effects: ["Archivar conserva el historial y retira el contacto de selectores nuevos.", "Los filtros de datos sin cargar consultan campos existentes; no cambian la ficha ni vuelven obligatorios esos datos."],
+    pitfalls: ["El límite de crédito admite cero y valores positivos.", "La exportación no incluye otras páginas.", "Sin email y Sin teléfono buscan valores nulos o vacíos; un dato cargado no acredita su validez ni consentimiento para WhatsApp.", "Para cambiar roles o perfiles de un contacto archivado, primero usá Reactivar.", "No se puede quitar Cliente si una obra en borrador, activa o en pausa todavía lo usa. Las referencias y el perfil de obras completadas o canceladas se conservan como historial."],
     relatedSlugs: ["un-contacto-varios-roles", "cargar-un-proveedor", "cargar-un-cliente"],
-    keywords: ["buscar contacto", "cuit", "cuil", "guiones", "archivados", "todos los estados", "reactivar contacto", "borrar cbu", "quitar limite de credito", "exportar pagina csv"],
+    keywords: ["buscar contacto", "sin email", "sin correo", "sin telefono", "datos faltantes", "completar contacto", "cuit", "cuil", "guiones", "archivados", "todos los estados", "reactivar contacto", "borrar cbu", "quitar limite de credito", "exportar pagina csv"],
     guideRef: "§3",
   },
   {

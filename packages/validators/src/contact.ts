@@ -114,6 +114,9 @@ export const listContactsSchema = z.object({
   roles: z.array(contactRoleTypeSchema).min(1).max(5).optional(),
   status: z.enum(["ACTIVE", "ARCHIVED"]).optional(),
   search: z.string().max(200).optional(),
+  /** Missing stored values only; when both are true they combine with AND. */
+  missingEmail: z.boolean().optional(),
+  missingPhone: z.boolean().optional(),
   page: z.number().int().min(1).optional(),
   pageSize: z.number().int().min(1).max(200).optional(),
 }).superRefine((input, ctx) => {

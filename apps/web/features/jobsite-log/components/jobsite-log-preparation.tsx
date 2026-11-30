@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AutoGrowTextarea } from "@/components/ui/auto-grow-textarea";
+import { useLocalAudioRecorder } from "@/lib/use-local-audio-recorder";
 
 type Props = {
   projectId: string;
@@ -34,12 +35,15 @@ export function JobsiteLogPreparation({ projectId, onApply, onManual, onPendingC
   function markBusy(value: boolean) {
     busyRef.current = value; setBusy(value); pendingCallback.current?.(value);
   }
+  const { recording, startRecording, stopRecording, cancelRecording } = useLocalAudioRecorder({
+    generation, busyRef, markBusy, onStart: () => chooseFile(null), onFile: setFile, onError: setError, subject: "relato",
+  });
   function cancelRequest() {
-    generation.current += 1; request.current?.abort(); request.current = null; markBusy(false);
+    generation.current += 1; request.current?.abort(); request.current = null; cancelRecording(); markBusy(false);
   }
   useEffect(() => () => {
-    generation.current += 1; request.current?.abort(); pendingCallback.current?.(false);
-  }, []);
+    generation.current += 1; request.current?.abort(); stopRecording(); pendingCallback.current?.(false);
+  }, [stopRecording]);
   useEffect(() => {
     if (!file) { setFileUrl(null); return; }
     const url = URL.createObjectURL(file); setFileUrl(url);
@@ -91,7 +95,11 @@ export function JobsiteLogPreparation({ projectId, onApply, onManual, onPendingC
     <section className="space-y-4 rounded-lg border p-4" aria-label="Preparar parte">
       <div className="space-y-1">
         <h2 className="font-semibold">Preparar parte</h2>
-        <p className="text-sm text-muted-foreground">Escribí el relato, transcribí un audio o leé una foto de anotaciones. Revisá la propuesta antes de completar el formulario.</p>
+        <p className="text-sm text-muted-foreground">Escribí el relato, grabá o elegí un audio, o leé una foto de anotaciones. Revisá la propuesta antes de completar el formulario.</p>
+      </div>
+      <div className="space-y-2">
+        <Button type="button" variant="outline" disabled={busy && !recording} onClick={() => recording ? stopRecording() : void startRecording()}>{recording ? "Detener grabación" : "Grabar relato"}</Button>
+        <p className="text-sm text-muted-foreground">Hasta 60 segundos y 3 MiB. Podés escuchar la grabación antes de elegir Transcribir audio. Sólo al transcribir se envía al proveedor de IA configurado.</p>
       </div>
       <div className="space-y-2">
         <Label htmlFor={`${id}-file`}>Audio o foto de anotaciones (hasta 3 MiB)</Label>
@@ -114,7 +122,7 @@ export function JobsiteLogPreparation({ projectId, onApply, onManual, onPendingC
         }} />
         <Button type="button" disabled={busy || !text.trim()} onClick={() => void run("text")}>Preparar propuesta</Button>
       </div>
-      {busy && <div className="flex flex-wrap items-center gap-3"><p role="status" className="text-sm">Preparando…</p><Button type="button" variant="outline" onClick={cancelRequest}>Cancelar preparación</Button></div>}
+      {busy && <div className="flex flex-wrap items-center gap-3"><p role="status" className="text-sm">{recording ? "Grabando relato…" : "Preparando…"}</p><Button type="button" variant="outline" onClick={cancelRequest}>Cancelar preparación</Button></div>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {proposal && <div className="space-y-3 rounded-md bg-muted/40 p-3">
         <h3 className="font-medium">Propuesta para revisar</h3>

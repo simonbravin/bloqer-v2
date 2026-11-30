@@ -35,6 +35,7 @@ function load<T>(file: string, dependencies: Record<string, unknown>, globals: R
   runInNewContext(code, { exports, URLSearchParams, ...globals, require(name: string) {
     if (name === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "fragment" };
     if (Object.hasOwn(dependencies, name)) return dependencies[name];
+    if (name === "@/lib/use-local-audio-recorder") return load("../../../lib/use-local-audio-recorder.ts", dependencies, globals);
     if (name === "../lib/procurement-ui") return procurementUi;
     if (name === "../lib/procurement-form-layout" || name === "@/features/procurement/lib/procurement-form-layout") return procurementFormLayout;
     if (name.startsWith("@/components/ui/")) return new Proxy({}, { get: (_, key) => String(key) });

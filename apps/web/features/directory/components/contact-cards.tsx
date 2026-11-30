@@ -1,25 +1,27 @@
 "use client";
 
 import Link from "next/link";
+import { Button } from "@/components/ui/button";
 import { RoleBadge } from "./role-badge";
 import { ContactStatusBadge } from "./contact-status-badge";
 import { activeContactRoles, type ContactWithRoles } from "@/features/directory/types";
 
 interface ContactCardsProps {
   contacts: ContactWithRoles[];
+  canEdit?: boolean;
 }
 
-export function ContactCards({ contacts }: ContactCardsProps) {
+export function ContactCards({ contacts, canEdit = false }: ContactCardsProps) {
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
       {contacts.map((contact) => {
         const roles = activeContactRoles(contact.roles);
         return (
-        <Link
+        <div
           key={contact.id}
-          href={`/directorio/${contact.id}`}
           className="flex flex-col rounded-lg border bg-card p-4 shadow-sm transition-shadow hover:shadow-md"
         >
+        <Link href={`/directorio/${contact.id}`} className="flex-1">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
               <h3 className="truncate font-semibold" title={contact.legalName}>
@@ -48,6 +50,10 @@ export function ContactCards({ contacts }: ContactCardsProps) {
             ) : null}
           </div>
         </Link>
+        {canEdit && <Button variant="ghost" size="sm" asChild className="mt-2 self-start">
+          <Link href={`/directorio/${contact.id}/editar`} aria-label={`Editar ${contact.legalName}`}>Editar</Link>
+        </Button>}
+        </div>
         );
       })}
     </div>

@@ -132,6 +132,21 @@ export function ContactFilters() {
           ))}
         </SelectContent>
       </Select>
+      <fieldset className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <legend className="sr-only">Datos de contacto sin cargar</legend>
+        <label className="flex min-h-11 items-center gap-2 text-sm sm:min-h-9">
+          <input type="checkbox" name="missingEmail" checked={displayedParams.get("missingEmail") === "1"}
+            onChange={(event) => updateParam("missingEmail", event.target.checked ? "1" : "")}
+            className="h-4 w-4 rounded border-input" />
+          Sin email
+        </label>
+        <label className="flex min-h-11 items-center gap-2 text-sm sm:min-h-9">
+          <input type="checkbox" name="missingPhone" checked={displayedParams.get("missingPhone") === "1"}
+            onChange={(event) => updateParam("missingPhone", event.target.checked ? "1" : "")}
+            className="h-4 w-4 rounded border-input" />
+          Sin teléfono
+        </label>
+      </fieldset>
     </div>
   );
 }

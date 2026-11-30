@@ -192,6 +192,86 @@ test("directory pages normalize unsafe page offsets and keep explicit ALL and ar
   assert.equal(archived.filters[0]!.status, "ARCHIVED");
 });
 
+test("directory missing-field query parameters combine with existing filters and distinguish a filtered empty list", async () => {
+  const page = pages("VIEWER");
+  const tree = await page.list({ searchParams: Promise.resolve({ role: "SUPPLIER", status: "ALL", search: "Materiales", page: "2", missingEmail: "1", missingPhone: "1" }) });
+  assert.deepEqual({ ...page.filters[0] }, { role: "SUPPLIER", status: undefined, search: "Materiales", missingEmail: true, missingPhone: true, page: 2, pageSize: 20 });
+  assert.equal(elements(tree, "contact-list")[0]!.props.hasActiveFilters, true);
+  assert.equal(elements(tree, "contact-list")[0]!.props.canCreate, false);
+  for (const value of ["", "0", "false", "true", "other"]) {
+    const invalid = pages("OWNER");
+    const empty = await invalid.list({ searchParams: Promise.resolve({ missingEmail: value, missingPhone: value }) });
+    assert.equal(invalid.filters[0]!.missingEmail, false); assert.equal(invalid.filters[0]!.missingPhone, false);
+    assert.equal(invalid.filters[0]!.status, "ACTIVE");
+    assert.equal(elements(empty, "contact-list")[0]!.props.hasActiveFilters, false);
+  }
+});
+
+test("missing-field controls preserve rapid edits, role, all statuses and search while resetting the page", () => {
+  const replacements: string[] = [];
+  const { ContactFilters } = loadModule<{ ContactFilters: () => unknown }>("../components/contact-filters.tsx", {
+    react: { useCallback: (callback: unknown) => callback, useRef: (value: unknown) => ({ current: value }), useState: (value: unknown) => [value, () => undefined], useEffect: () => undefined },
+    "next/navigation": { useRouter: () => ({ replace: (href: string) => replacements.push(href) }), usePathname: () => "/directorio", useSearchParams: () => new URLSearchParams("role=SUPPLIER&status=ALL&search=Materiales&page=4") },
+    "@/components/ui/input": { Input: "input" },
+    "@/components/ui/select": { Select: "select", SelectTrigger: "trigger", SelectValue: "value", SelectContent: "content", SelectItem: "option" },
+  });
+  const controls = elements(ContactFilters(), "input").filter(node => node.props.type === "checkbox");
+  assert.equal(controls.length, 2);
+  const change = (index: number, checked: boolean) => (controls[index]!.props.onChange as (event: unknown) => void)({ target: { checked } });
+  change(0, true); change(1, true); change(0, false);
+  for (const href of replacements) {
+    const params = new URL(href, "https://example.test").searchParams;
+    assert.equal(params.get("search"), "Materiales"); assert.equal(params.get("role"), "SUPPLIER");
+    assert.equal(params.get("status"), "ALL"); assert.equal(params.has("page"), false);
+  }
+  assert.equal(new URL(replacements[1]!, "https://example.test").searchParams.get("missingEmail"), "1");
+  assert.equal(new URL(replacements[1]!, "https://example.test").searchParams.get("missingPhone"), "1");
+  assert.equal(new URL(replacements[2]!, "https://example.test").searchParams.has("missingEmail"), false);
+  assert.equal(new URL(replacements[2]!, "https://example.test").searchParams.get("missingPhone"), "1");
+});
+
+test("directory pagination keeps missing-field, role, status and search criteria on next and previous pages", () => {
+  const pushed: string[] = [];
+  const params = new URLSearchParams("role=SUPPLIER&status=ALL&search=Materiales&missingEmail=1&missingPhone=1&page=2");
+  const { Pagination } = loadModule<{ Pagination: (props: unknown) => unknown }>("../../../components/ui/pagination.tsx", {
+    react: { useCallback: (callback: unknown) => callback },
+    "next/navigation": { useRouter: () => ({ push: (href: string) => pushed.push(href) }), usePathname: () => "/directorio", useSearchParams: () => params },
+    "@/components/ui/button": { Button: "button" },
+  });
+  const buttons = elements(Pagination({ page: 2, pageSize: 20, total: 51 }), "button");
+  (buttons[1]!.props.onClick as () => void)(); (buttons[0]!.props.onClick as () => void)();
+  assert.equal(new URL(pushed[0]!, "https://example.test").searchParams.get("page"), "3");
+  assert.equal(new URL(pushed[1]!, "https://example.test").searchParams.has("page"), false);
+  params.delete("page");
+  for (const href of pushed) {
+    const actual = new URL(href, "https://example.test").searchParams; actual.delete("page");
+    assert.deepEqual([...actual], [...params]);
+  }
+});
+
+test("table and cards offer the normal edit route only to an editor without nesting links", () => {
+  const dependencies = {
+    react: { useMemo: (fn: () => unknown) => fn() }, "next/link": { default: "link" },
+    "@/components/ui/button": { Button: "button" },
+    "@/components/ui/table": Object.fromEntries(["Table", "TableBody", "TableCell", "TableHead", "TableHeader", "TableRow", "tableNameStackCellClass"].map(name => [name, name])),
+    "@/components/ui/sortable-table-head": { SortableTableHead: "sort-heading" },
+    "@/components/ui/table-scroll": { TableScroll: "table-scroll" },
+    "@/hooks/use-client-table-sort": { useClientTableSort: (rows: unknown[]) => ({ sorted: rows, sortKey: "name", sortDir: "asc", toggleSort() {} }) },
+    "./role-badge": { RoleBadge: "role-badge" }, "./contact-status-badge": { ContactStatusBadge: "status-badge" },
+    "@/features/directory/types": { activeContactRoles },
+  };
+  for (const [filename, name] of [["contact-table", "ContactTable"], ["contact-cards", "ContactCards"]]) {
+    const component = loadModule<Record<string, (props: unknown) => unknown>>(`../components/${filename}.tsx`, dependencies)[name!]!;
+    for (const canEdit of [false, true]) {
+      const tree = component({ contacts: [{ id: contactId, legalName: "Contacto", status: "ACTIVE", roles: [] }], canEdit });
+      const links = elements(tree, "link");
+      assert.equal(links.filter(node => node.props.href === `/directorio/${contactId}/editar`).length, canEdit ? 1 : 0);
+      assert.ok(links.some(node => node.props.href === `/directorio/${contactId}`));
+      for (const link of links) assert.equal(elements(link.props.children, "link").length, 0);
+    }
+  }
+});
+
 test("contact form reports fiscal input errors on the field and prevents duplicate saving while allowing retry", async () => {
   let data: Record<string, unknown> = { legalName: "Contacto", initialRole: "CLIENT", taxIdType: "CUIT", taxId: "123" };
   const errors: { field: string; message: string }[] = [];

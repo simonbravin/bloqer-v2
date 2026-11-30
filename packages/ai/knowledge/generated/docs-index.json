@@ -1,12 +1,12 @@
 {
   "version": "2",
-  "generatedAt": "2026-11-30T09:42:43.164Z",
-  "sourceHash": "e8f6ff47390db1ddd6d7bd69439d0a91246e903cf291625d631f084856f54b37",
+  "generatedAt": "2026-11-30T10:49:15.544Z",
+  "sourceHash": "6781a356107b7bd1a2772962648c1616051dbcbc0c5d544bee4b2f9d3e84e650",
   "sources": [
     {
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
-      "sha256": "4692daac874c33727af845e6b869fda8532ed0435e0d3f040366a364b8675e3e",
-      "bytes": 258652
+      "sha256": "3482002f2071bc3fd3374a8fe70efcb2259908ee780f96d7ddec7a126575f002",
+      "bytes": 259720
     },
     {
       "path": "docs/bloqer2.0/00-product/GLOSSARY.md",
@@ -50,8 +50,8 @@
     },
     {
       "path": "docs/bloqer2.0/02-modules/JOBSITE_LOG.md",
-      "sha256": "c1f3701111d9f354851e0079c2da57a363bf5f25de23461f1d64b72bdd5edf95",
-      "bytes": 6459
+      "sha256": "57152e96c37de7ccd6f2febc57f53770d2fdc6a889a059335f255e6e6b128264",
+      "bytes": 7000
     },
     {
       "path": "docs/bloqer2.0/02-modules/CERTIFICATIONS.md",
@@ -567,7 +567,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "3. Directorio (nivel empresa)",
-      "text": "**Datos fiscales y perfiles.** Si elegís CUIT o CUIL, ingresá sus 11 dígitos; se aceptan guiones y espacios y se guarda sin separadores. Un número repetido dentro de la organización se rechaza, incluso si el contacto histórico lo tenía formateado. Los identificadores extranjeros conservan su formato. Desde la ficha, **+ Asignar rol**, **Quitar rol** y **Editar perfil** administran los roles del contacto y sus datos; esos roles describen la relación comercial y no son permisos de usuarios. Al editar el perfil podés vaciar notas, CBU/CVU, especialidad o límite de crédito para quitar ese dato; el límite admite cero y valores positivos. **Guardando...** evita otro envío; ante un error, corregí lo indicado y volvé a guardar.\n\n**Acceso a Directorio.** La organización debe tener el módulo habilitado. Crear, editar, archivar, reactivar y administrar perfiles requiere permiso de edición de Directorio; con lectura podés consultar las fichas sin esas acciones. Archivar conserva las referencias históricas y lo retira de los selectores nuevos.\n\nPara cambiar roles o perfiles de un contacto archivado, primero usá **Reactivar**. No se puede quitar **Cliente** si una obra en borrador, activa o en p"
+      "text": "**Encontrar datos sin cargar.** Marcá **Sin email** o **Sin teléfono** en `/directorio` para encontrar contactos con ese campo vacío. Podés combinarlos con rol, estado y búsqueda; marcar ambos muestra únicamente contactos sin los dos datos. Cambiar un filtro vuelve a la primera página y **Exportar página CSV** conserva esa selección. Con permiso de edición, **Editar** en la tabla o tarjeta abre `/directorio/[id]/editar`: completá el dato y usá **Guardar cambios**. Los filtros no modifican la ficha ni vuelven obligatorios esos campos; un dato cargado no acredita su validez ni consentimiento para WhatsApp.\n\n**Datos fiscales y perfiles.** Si elegís CUIT o CUIL, ingresá sus 11 dígitos; se aceptan guiones y espacios y se guarda sin separadores. Un número repetido dentro de la organización se rechaza, incluso si el contacto histórico lo tenía formateado. Los identificadores extranjeros conservan su formato. Desde la ficha, **+ Asignar rol**, **Quitar rol** y **Editar perfil** administran los roles del contacto y sus datos; esos roles describen la relación comercial y no son permisos de usuarios. Al editar el perfil podés vaciar notas, CBU/CVU, especialidad o límite de crédito para quitar"
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#60",
@@ -575,7 +575,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "3. Directorio (nivel empresa)",
-      "text": "ausa todavía lo usa: reasigná el cliente de esa obra antes. Si solo quedan obras completadas o canceladas, podés quitar el rol y sus referencias y perfil comercial se conservan como historial.\n\n**Convención Argentina**"
+      "text": " ese dato; el límite admite cero y valores positivos. **Guardando...** evita otro envío; ante un error, corregí lo indicado y volvé a guardar.\n\n**Acceso a Directorio.** La organización debe tener el módulo habilitado. Crear, editar, archivar, reactivar y administrar perfiles requiere permiso de edición de Directorio; con lectura podés consultar las fichas sin esas acciones. Archivar conserva las referencias históricas y lo retira de los selectores nuevos."
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#61",
@@ -583,7 +583,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "3. Directorio (nivel empresa)",
-      "text": "- Relación de dependencia / reintegro → rol **Empleado**. No hace falta marcar **Proveedor** solo para pagarle.\n- Monotributista que emite factura, aunque “parezca empleado” → rol **Proveedor** (y **Empleado** si también es de la casa).\n- Quien vende materiales **y** ejecuta un paquete → **Proveedor** + **Subcontratista**.\n\n<!-- capture:08 directorio-contacto-con-roles -->\n![Bloqer — Directorio / contacto con roles](./guides/assets/screenshots/08-directorio-contacto-con-roles.png)\n\n*Directorio / contacto con roles.*\n\n---"
+      "text": "Para cambiar roles o perfiles de un contacto archivado, primero usá **Reactivar**. No se puede quitar **Cliente** si una obra en borrador, activa o en pausa todavía lo usa: reasigná el cliente de esa obra antes. Si solo quedan obras completadas o canceladas, podés quitar el rol y sus referencias y perfil comercial se conservan como historial.\n\n**Convención Argentina**\n\n- Relación de dependencia / reintegro → rol **Empleado**. No hace falta marcar **Proveedor** solo para pagarle.\n- Monotributista que emite factura, aunque “parezca empleado” → rol **Proveedor** (y **Empleado** si también es de la casa).\n- Quien vende materiales **y** ejecuta un paquete → **Proveedor** + **Subcontratista**.\n\n<!-- capture:08 directorio-contacto-con-roles -->\n![Bloqer — Directorio / contacto con roles](./guides/assets/screenshots/08-directorio-contacto-con-roles.png)\n\n*Directorio / contacto con roles.*\n\n---"
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#62",
@@ -1047,7 +1047,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "8. Ejecución: Libro de obra, avances y consumos (nivel proyecto)",
-      "text": " fecha que no aparece en el relato queda vacía para que la ingreses. **Crear parte** guarda el borrador por el mismo flujo manual; enviarlo y aprobarlo siguen siendo acciones separadas.\n\nPodés elegir **Continuar manualmente**: el relato escrito o corregido se conserva como notas. La foto original se conserva y **Agregar foto original a los adjuntos** la incorpora a la cola cuando vos lo decidís. Si falla la carga después de crear el parte, reintentá el adjunto sobre ese mismo borrador. No vuelvas a crear el parte. La preparación asistida no es un modo sin conexión."
+      "text": " fecha que no aparece en el relato queda vacía para que la ingreses. **Crear parte** guarda el borrador por el mismo flujo manual; enviarlo y aprobarlo siguen siendo acciones separadas.\n\n**Grabar relato** usa el micrófono del dispositivo hasta 60 segundos y 3 MiB, en WebM o MP4 según el navegador. Elegí **Detener grabación** para escucharlo y después **Transcribir audio** para enviarlo al proveedor de IA. Grabar no transcribe ni guarda automáticamente. **Cancelar preparación**, **Continuar manualmente** o salir liberan el micrófono. Si no tenés acceso al micrófono, podés elegir un archivo o escribir el relato."
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#120",
@@ -1055,7 +1055,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "8. Ejecución: Libro de obra, avances y consumos (nivel proyecto)",
-      "text": "### 8.2 Efectos al aprobar el parte\n\n- Actualiza el **% Real** de tareas con partida EDT primaria enlazada.\n- Materiales del parte con producto + depósito pueden generar **consumo de inventario**.\n- La disponibilidad mostrada en el formulario es orientativa. El saldo se vuelve a consultar al guardar, enviar y aprobar. El consumo se registra solo al aprobar.\n- Si Inventario está deshabilitado, un parte con producto y depósito vinculados se conserva para revisar. Para continuar, habilitá Inventario o quitá los vínculos de stock del borrador y conservá la descripción.\n- La cantidad del material del parte usa la unidad de su producto; el parte no tiene una unidad independiente. Vincular el producto fija su unidad desde ese uso, incluso en borrador (D-130). Al aprobar se revalida el producto antes de consumir; no se convierte ni se usa la unidad de la partida como equivalencia.\n- Los productos, depósitos y subcontratos del parte respetan la empresa del documento y el acceso a la obra; los contactos mantienen el directorio compartido del tenant. Productos y depósitos aparecen únicamente con Inventario habilitado y permiso de consulta; para consumir se ofrecen depósitos generales o de esa"
+      "text": "Podés elegir **Continuar manualmente**: el relato escrito o corregido se conserva como notas. La foto original se conserva y **Agregar foto original a los adjuntos** la incorpora a la cola cuando vos lo decidís. Si falla la carga después de crear el parte, reintentá el adjunto sobre ese mismo borrador. No vuelvas a crear el parte. La preparación asistida no es un modo sin conexión.\n\n### 8.2 Efectos al aprobar el parte\n\n- Actualiza el **% Real** de tareas con partida EDT primaria enlazada.\n- Materiales del parte con producto + depósito pueden generar **consumo de inventario**.\n- La disponibilidad mostrada en el formulario es orientativa. El saldo se vuelve a consultar al guardar, enviar y aprobar. El consumo se registra solo al aprobar.\n- Si Inventario está deshabilitado, un parte con producto y depósito vinculados se conserva para revisar. Para continuar, habilitá Inventario o quitá los vínculos de stock del borrador y conservá la descripción.\n- La cantidad del material del parte usa la unidad de su producto; el parte no tiene una unidad independiente. Vincular el producto fija su unidad desde ese uso, incluso en borrador (D-130). Al aprobar se revalida el producto antes de consumi"
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#121",
@@ -1063,7 +1063,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "8. Ejecución: Libro de obra, avances y consumos (nivel proyecto)",
-      "text": " misma obra, dentro del alcance autorizado.\n- **Imputación EDT del consumo (D-055).** Elegí **Partida EDT del material** para definir a qué partida corresponde. Si cargaste avance en una sola partida, podés usar **Usar la única partida de avance**. Al enviar, el parte avisa si un material vinculado queda sin imputación porque hay varias partidas de avance o todavía no cargaste ninguna."
+      "text": "r; no se convierte ni se usa la unidad de la partida como equivalencia.\n- Los productos, depósitos y subcontratos del parte respetan la empresa del documento y el acceso a la obra; los contactos mantienen el directorio compartido del tenant. Productos y depósitos aparecen únicamente con Inventario habilitado y permiso de consulta; para consumir se ofrecen depósitos generales o de esa misma obra, dentro del alcance autorizado."
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#122",
@@ -1071,7 +1071,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "8. Ejecución: Libro de obra, avances y consumos (nivel proyecto)",
-      "text": "### 8.3 Procedimiento — Consumos de stock (manual)\n\n**Ruta:** Operación → **Consumos** → `/proyectos/[id]/consumos`\n\n1. **Registrar consumo** (abre diálogo; también `?create=1`). La ruta `/consumos/nuevo` redirige al diálogo.\n2. Completar: **Producto** · **Depósito** · cantidad · fecha · **Partida EDT (opcional)** · notas.\n3. **Registrar consumo**.\n4. Atajos: desde Inventario del proyecto o desde Materiales → enlace **Consumos**.\n\n### 8.4 Procedimiento — Documentos de obra\n\n**Índice de entrega:** desde **Documentos → Índice de entrega** (`/proyectos/[id]/documentos/indice-entrega`) consultá los archivos autorizados de la obra. Filtrá por nombre/descripción, categoría y **Activos / Archivados / Activos y archivados**. La vista muestra 25 archivos por página, el autor, la fecha/hora de registro y las revisiones anterior/siguiente que podés consultar. **Abrir archivo** lleva al detalle; **Descargar original** está disponible cuando hay una carga confirmada registrada.\n\nSi no hay resultados, cambiá la búsqueda o usá **Limpiar filtros**. Vuelve a la primera página de **Activos**, sin búsqueda ni categoría.\n\n**Exportar** descarga **CSV, Excel o PDF** de todas las páginas del filtro, con "
+      "text": "- **Imputación EDT del consumo (D-055).** Elegí **Partida EDT del material** para definir a qué partida corresponde. Si cargaste avance en una sola partida, podés usar **Usar la única partida de avance**. Al enviar, el parte avisa si un material vinculado queda sin imputación porque hay varias partidas de avance o todavía no cargaste ninguna.\n\n### 8.3 Procedimiento — Consumos de stock (manual)\n\n**Ruta:** Operación → **Consumos** → `/proyectos/[id]/consumos`\n\n1. **Registrar consumo** (abre diálogo; también `?create=1`). La ruta `/consumos/nuevo` redirige al diálogo.\n2. Completar: **Producto** · **Depósito** · cantidad · fecha · **Partida EDT (opcional)** · notas.\n3. **Registrar consumo**.\n4. Atajos: desde Inventario del proyecto o desde Materiales → enlace **Consumos**.\n\n### 8.4 Procedimiento — Documentos de obra\n\n**Índice de entrega:** desde **Documentos → Índice de entrega** (`/proyectos/[id]/documentos/indice-entrega`) consultá los archivos autorizados de la obra. Filtrá por nombre/descripción, categoría y **Activos / Archivados / Activos y archivados**. La vista muestra 25 archivos por página, el autor, la fecha/hora de registro y las revisiones anterior/siguiente que podés cons"
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#123",
@@ -1079,7 +1079,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "8. Ejecución: Libro de obra, avances y consumos (nivel proyecto)",
-      "text": "identificación de obra y trazabilidad de documentos/revisiones. Las fechas del archivo exportado están en UTC. El límite es 10.000 archivos: al superarlo, acotá la búsqueda o categoría; nunca se entrega una lista recortada. **Original registrado** no acredita una comprobación actual de bytes: usá **Historial → Verificar archivo guardado** para esa comprobación. El índice no incluye los originales ni certifica cierre contractual, garantías o entrega completa al cliente."
+      "text": "ultar. **Abrir archivo** lleva al detalle; **Descargar original** está disponible cuando hay una carga confirmada registrada.\n\nSi no hay resultados, cambiá la búsqueda o usá **Limpiar filtros**. Vuelve a la primera página de **Activos**, sin búsqueda ni categoría."
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#124",
@@ -1087,7 +1087,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "8. Ejecución: Libro de obra, avances y consumos (nivel proyecto)",
-      "text": "**Historial del archivo:** en las acciones del documento o adjunto, usá el icono **Historial**. Muestra los movimientos registrados, del más reciente al más antiguo, con responsable, fecha y hora: registro, inicio de carga, carga registrada/confirmada, archivo, restauración y cambio de carpeta. **Ver anteriores** consulta la siguiente página; **Reintentar** vuelve a solicitar la página si falló la conexión. El historial también está disponible para cargas incompletas y registros antiguos sin original, siempre que tengas acceso al documento. Puede estar vacío si no existen eventos históricos; no se reconstruyen movimientos que nunca se registraron. **Carga iniciada** no acredita que el archivo se guardó. Para las cargas directas, comprobá **Carga confirmada**. Un movimiento histórico **Carga registrada** puede corresponder a un registro sin original; verificá el indicador de almacenamiento y la descarga. Ante una carga incompleta, **Reintentar carga** conserva el archivo, la categoría y la descripción del intento original; esos campos quedan bloqueados hasta resolverlo. Si cerraste el formulario y el documento todavía figura **Subiendo**, **Completar carga → Verificar y confirmar** "
+      "text": "**Exportar** descarga **CSV, Excel o PDF** de todas las páginas del filtro, con identificación de obra y trazabilidad de documentos/revisiones. Las fechas del archivo exportado están en UTC. El límite es 10.000 archivos: al superarlo, acotá la búsqueda o categoría; nunca se entrega una lista recortada. **Original registrado** no acredita una comprobación actual de bytes: usá **Historial → Verificar archivo guardado** para esa comprobación. El índice no incluye los originales ni certifica cierre contractual, garantías o entrega completa al cliente.\n\n**Historial del archivo:** en las acciones del documento o adjunto, usá el icono **Historial**. Muestra los movimientos registrados, del más reciente al más antiguo, con responsable, fecha y hora: registro, inicio de carga, carga registrada/confirmada, archivo, restauración y cambio de carpeta. **Ver anteriores** consulta la siguiente página; **Reintentar** vuelve a solicitar la página si falló la conexión. El historial también está disponible para cargas incompletas y registros antiguos sin original, siempre que tengas acceso al documento. Puede estar vacío si no existen eventos históricos; no se reconstruyen movimientos que nunca se re"
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#125",
@@ -1095,7 +1095,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "8. Ejecución: Libro de obra, avances y consumos (nivel proyecto)",
-      "text": "comprueba el archivo ya recibido y confirma ese mismo registro. Está disponible en biblioteca, detalle y adjuntos con permiso de edición. Si los bytes no llegaron o son inválidos, informa el error; no crea otro documento ni reconstruye el archivo. Antes de cancelar o iniciar otra carga, revisá el listado. Recargar la página por sí solo no completa la transferencia."
+      "text": "gistraron. **Carga iniciada** no acredita que el archivo se guardó. Para las cargas directas, comprobá **Carga confirmada**. Un movimiento histórico **Carga registrada** puede corresponder a un registro sin original; verificá el indicador de almacenamiento y la descarga. Ante una carga incompleta, **Reintentar carga** conserva el archivo, la categoría y la descripción del intento original; esos campos quedan bloqueados hasta resolverlo. Si cerraste el formulario y el documento todavía figura **Subiendo**, **Completar carga → Verificar y confirmar** comprueba el archivo ya recibido y confirma ese mismo registro. Está disponible en biblioteca, detalle y adjuntos con permiso de edición. Si los bytes no llegaron o son inválidos, informa el error; no crea otro documento ni reconstruye el archivo. Antes de cancelar o iniciar otra carga, revisá el listado. Recargar la página por sí solo no completa la transferencia."
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#126",
@@ -4320,7 +4320,7 @@
       "title": "Libro de obra (Jobsite Log)",
       "path": "docs/bloqer2.0/02-modules/JOBSITE_LOG.md",
       "section": "Preparación asistida de borrador — D2, 30/11/2026",
-      "text": "## Preparación asistida de borrador — D2, 30/11/2026\n\nCuando está habilitada la preparación asistida, **Nuevo parte** permite preparar una propuesta antes del formulario habitual o elegir **Continuar manualmente**. Admite un relato escrito, audio WebM/MP4/WAV o una foto JPEG/PNG/WebP de anotaciones legibles; cada archivo tiene un límite de 3 MiB. El audio se transcribe a texto corregible antes de preparar la propuesta. Continuar manualmente conserva el relato escrito o corregido como notas generales para completar el resto del formulario. La foto no se usa para estimar cantidades, porcentajes, personas ni condiciones de seguridad.\n\nLa propuesta efímera sugiere únicamente campos existentes: fecha explícita, título, frente, turno, clima y notas generales. Los datos ausentes quedan vacíos; una fecha no explícita no se reemplaza por hoy ni por EXIF. Tareas, cuadrillas, materiales e incidencias se conservan como relato en las notas: las filas de avance, mano de obra, materiales e incidencias se completan manualmente en el formulario habitual. No se asignan EDT, productos, depósitos, contactos ni subcontratos desde la IA.\n\n**Usar propuesta** abre ese formulario para revisar y corregir. L"
+      "text": "## Preparación asistida de borrador — D2, 30/11/2026\n\nCuando está habilitada la preparación asistida, **Nuevo parte** permite preparar una propuesta antes del formulario habitual o elegir **Continuar manualmente**. Admite un relato escrito, audio WebM/MP4/WAV o una foto JPEG/PNG/WebP de anotaciones legibles; cada archivo tiene un límite de 3 MiB. El audio se transcribe a texto corregible antes de preparar la propuesta. Continuar manualmente conserva el relato escrito o corregido como notas generales para completar el resto del formulario. La foto no se usa para estimar cantidades, porcentajes, personas ni condiciones de seguridad.\n\n**Grabar relato** permite usar el micrófono del dispositivo con el mismo grabador local de solicitudes de compra: WebM o MP4 según soporte, hasta 60 segundos y 3 MiB. **Detener grabación** deja el audio disponible para escucharlo; sólo **Transcribir audio** lo envía al proveedor configurado. Cancelar la preparación, continuar manualmente o salir libera el micrófono y descarta eventos tardíos. Si el navegador no permite grabar o se deniega el acceso, se puede subir un archivo o escribir el relato. No se almacena la grabación.\n\nLa propuesta efímera sugiere"
     },
     {
       "id": "02-modules/JOBSITE_LOG.md#23",
@@ -4328,7 +4328,7 @@
       "title": "Libro de obra (Jobsite Log)",
       "path": "docs/bloqer2.0/02-modules/JOBSITE_LOG.md",
       "section": "Preparación asistida de borrador — D2, 30/11/2026",
-      "text": "a foto original permanece disponible mediante **Agregar foto original a los adjuntos**: sólo esa acción explícita la incorpora a la carga de evidencia al crear el parte. Si falla la subida, el parte ya creado conserva su identidad y el panel existente reintenta únicamente las fotos pendientes. Audio y propuestas no se almacenan por la preparación."
+      "text": " únicamente campos existentes: fecha explícita, título, frente, turno, clima y notas generales. Los datos ausentes quedan vacíos; una fecha no explícita no se reemplaza por hoy ni por EXIF. Tareas, cuadrillas, materiales e incidencias se conservan como relato en las notas: las filas de avance, mano de obra, materiales e incidencias se completan manualmente en el formulario habitual. No se asignan EDT, productos, depósitos, contactos ni subcontratos desde la IA."
     },
     {
       "id": "02-modules/JOBSITE_LOG.md#24",
@@ -4336,7 +4336,15 @@
       "title": "Libro de obra (Jobsite Log)",
       "path": "docs/bloqer2.0/02-modules/JOBSITE_LOG.md",
       "section": "Preparación asistida de borrador — D2, 30/11/2026",
-      "text": "**Crear parte** sigue siendo la única acción de guardado y crea `DRAFT` con la idempotencia y los permisos actuales. Preparar o usar una propuesta no envía a revisión, aprueba, consume inventario ni actualiza cronograma. Se revalida módulo, rol, empresa y obra activa antes de consultar al proveedor; el guardado mantiene las validaciones habituales. Cancelar o cambiar el contenido descarta respuestas tardías, y la propuesta no reemplaza un formulario ya iniciado.\n\nLa función requiere el flag propio `BLOQER_AI_JOBSITE_LOG_PREVIEW_ENABLED`, además de las habilitaciones generales de IA/producción y un proveedor compatible. Sin disponibilidad se conserva el formulario manual. No incorpora offline, firma ni registro externo. Guía §8.1 y la ficha **Cargar el parte de libro de obra** describen el recorrido."
+      "text": "**Usar propuesta** abre ese formulario para revisar y corregir. La foto original permanece disponible mediante **Agregar foto original a los adjuntos**: sólo esa acción explícita la incorpora a la carga de evidencia al crear el parte. Si falla la subida, el parte ya creado conserva su identidad y el panel existente reintenta únicamente las fotos pendientes. Audio y propuestas no se almacenan por la preparación.\n\n**Crear parte** sigue siendo la única acción de guardado y crea `DRAFT` con la idempotencia y los permisos actuales. Preparar o usar una propuesta no envía a revisión, aprueba, consume inventario ni actualiza cronograma. Se revalida módulo, rol, empresa y obra activa antes de consultar al proveedor; el guardado mantiene las validaciones habituales. Cancelar o cambiar el contenido descarta respuestas tardías, y la propuesta no reemplaza un formulario ya iniciado.\n\nLa función requiere el flag propio `BLOQER_AI_JOBSITE_LOG_PREVIEW_ENABLED`, además de las habilitaciones generales de IA/producción y un proveedor compatible. Sin disponibilidad se conserva el formulario manual. No incorpora offline, firma ni registro externo. Guía §8.1 y la ficha **Cargar el parte de libro de obra"
+    },
+    {
+      "id": "02-modules/JOBSITE_LOG.md#25",
+      "sourceType": "bloqer_docs",
+      "title": "Libro de obra (Jobsite Log)",
+      "path": "docs/bloqer2.0/02-modules/JOBSITE_LOG.md",
+      "section": "Preparación asistida de borrador — D2, 30/11/2026",
+      "text": "** describen el recorrido."
     },
     {
       "id": "02-modules/CERTIFICATIONS.md#1",

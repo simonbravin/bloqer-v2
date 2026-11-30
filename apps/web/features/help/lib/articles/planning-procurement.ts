@@ -353,6 +353,7 @@ export const PLANNING_ARTICLES: HelpArticle[] = [
     steps: [
       "Operación → Libro de obra → Nuevo parte. Elegí una obra activa donde tengas permiso de edición. Debajo del selector se lee la fecha con el mes escrito.",
       "Si aparece Preparar parte, escribí el relato o elegí un audio WebM/MP4/WAV o una foto JPEG/PNG/WebP de anotaciones (hasta 3 MiB). Transcribir audio deja texto corregible; Preparar propuesta procesa el relato y Leer foto lee sólo texto legible. Continuar manualmente abre el formulario habitual y conserva tu relato corregido como notas generales.",
+      "Grabar relato permite usar el micrófono hasta 60 segundos y 3 MiB, en WebM o MP4 según el navegador. Detener grabación permite escucharlo; sólo Transcribir audio lo envía al proveedor de IA. Cancelar preparación, Continuar manualmente o salir liberan el micrófono. Si no podés grabar, elegí un archivo o escribí el relato.",
       "Revisá la propuesta con el original y elegí Usar propuesta. Una fecha no explícita queda vacía: completala. Tareas, cuadrillas, materiales e incidencias quedan en las notas; sus filas y vínculos se completan manualmente.",
       "La foto original queda disponible en el formulario: Agregar foto original a los adjuntos la incorpora sólo por tu elección. Crear parte guarda el borrador y carga los adjuntos seleccionados; si falla una foto, reintentá sólo el adjunto desde el panel sin crear otro parte.",
       "Clima, cuadrilla, fotos. En Notas generales: viñetas, numeración o negrita para listar tareas o problemas. En avance: agregá una fila, elegí la partida EDT (% del día restante y cantidad se precargan). Si cambiás el % o la cantidad, el otro campo se alinea al presupuesto de la partida. En mano de obra, buscá el contacto por razón social o nombre fantasía.",
@@ -401,6 +402,8 @@ export const PLANNING_ARTICLES: HelpArticle[] = [
       "fotos parte",
       "preparar parte",
       "parte por audio",
+      "grabar relato",
+      "micrófono",
       "transcribir relato",
       "foto de anotaciones",
       "usar propuesta",

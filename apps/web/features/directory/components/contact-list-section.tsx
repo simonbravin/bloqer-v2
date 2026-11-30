@@ -21,6 +21,6 @@ export function ContactListSection({
     return <ContactListEmpty hasActiveFilters={hasActiveFilters} canCreate={canCreate} />;
   }
 
-  if (view === "cards") return <ContactCards contacts={contacts} />;
-  return <ContactTable contacts={contacts} />;
+  if (view === "cards") return <ContactCards contacts={contacts} canEdit={canCreate} />;
+  return <ContactTable contacts={contacts} canEdit={canCreate} />;
 }
