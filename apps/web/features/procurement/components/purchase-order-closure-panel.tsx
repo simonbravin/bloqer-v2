@@ -46,7 +46,7 @@ export function PurchaseOrderClosurePanel({ order, history, canManage }: { order
       const response = await changePurchaseOrderBalanceAction(order.projectId, pending.action, pending.input);
       if ("error" in response) {
         setError(response.error);
-        if (!response.uncertain) { setAttempt(null); setPreview(null); try { sessionStorage.removeItem(storageKey); } catch { /* optional */ } }
+        if (!response.uncertain) { setAttempt(null); setPreview(null); try { sessionStorage.removeItem(storageKey); } catch { /* optional */ } router.refresh(); }
       } else {
         setAttempt(null); setPreview(null); try { sessionStorage.removeItem(storageKey); } catch { /* optional */ }
         setResult(`${response.recovered ? "Resultado recuperado" : "Operación registrada"}. El saldo está ${response.activeClosureId ? "cerrado" : "abierto"}.`);
