@@ -152,7 +152,7 @@ export default async function FacturasProveedorPage({ params, searchParams }: Pa
       suppliers = suppliersResult.map(toApPayeeOption);
       poOptions = linkablePOs.map((po) => ({
         id: po.id,
-        code: po.code,
+        code: po.code, balanceClosed: po.balanceClosed,
         supplierContactId: po.supplierContactId,
         currency: po.currency,
       }));

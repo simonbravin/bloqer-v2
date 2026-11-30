@@ -235,3 +235,8 @@ Q-099 resuelta: contrato ADR-022 aprobado íntegramente. Base durable, cifrado, 
 ### Actualización P-EMAIL-06 — 30/11/2026, D-153
 
 El Owner indicó continuar después de recibir el contrato concreto. Se desarrolla recuperación conservadora y conciliación local, sin outbox: ver EMAIL_DIGEST_RECOVERY_CONTRACT.md. El estado de pruebas/publicación se registra en la entrega correspondiente; envío real, evidencia externa, reenvío forzado y outbox conservan su alcance separado.
+
+
+### Aprobación de cierre de saldo — 30/11/2026
+
+D-155 acepta íntegramente ADR-025 y el contrato de cierre/reapertura de OC, incluidas fórmulas y UX/UI. Q-076 y P-AG06-01 tienen su decisión resuelta; la implementación y validación completa siguen pendientes de publicación. No se vuelve a pedir aprobación del alcance.

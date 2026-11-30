@@ -1,3 +1,4 @@
+import { assertPurchaseOrderBalanceOpen } from "./purchase-order-closure-read";
 import { Prisma, prisma, PurchaseReceipt, PurchaseReceiptStatus, PurchaseOrderStatus } from "@bloqer/database";
 import type { CreatePurchaseReceiptInput, UpdatePurchaseReceiptInput } from "@bloqer/validators";
 import { auditProcurement } from "./procurement-audit";
@@ -470,6 +471,7 @@ export async function createPurchaseReceipt(
         const racedReplay = await tx.purchaseReceipt.findFirst({ where: { tenantId: ctx.tenantId, idempotencyKey }, include: receiptInclude });
         if (racedReplay) return checkedReplay(racedReplay);
         assertPoEligibleForReceipt(currentPo.status);
+    await assertPurchaseOrderBalanceOpen(ctx.tenantId, currentPo.id, tx);
         if (input.warehouseId) await assertWarehouseOkForPo(input.warehouseId, currentPo, ctx, tx);
         assertReceiptLinesFit(input.lines, currentPo.lines, tolerancePct, await loadDraftReservedByLine(po.id, currentPo.lines.map((line) => line.id), { ...ctx, companyId: po.companyId }, { db: tx }));
         const racedDraft = await tx.purchaseReceipt.findFirst({
@@ -587,6 +589,7 @@ export async function updatePurchaseReceipt(
     if (!currentPo) throw new ServiceError("NOT_FOUND", "Orden de compra no encontrada");
     assertPurchaseOrderRelations(currentPo);
     assertPoEligibleForReceipt(currentPo.status);
+    await assertPurchaseOrderBalanceOpen(ctx.tenantId, currentPo.id, tx);
     await tx.$queryRaw`
       SELECT id FROM purchase_receipts
       WHERE id = ${id} AND "tenantId" = ${ctx.tenantId}
@@ -683,6 +686,7 @@ export async function confirmPurchaseReceipt(id: string, ctx: ServiceContext): P
     const currentOrder = await tx.purchaseOrder.findFirst({ where: { id: existing.purchaseOrderId, tenantId: ctx.tenantId, projectId: existing.projectId, companyId: existing.companyId } });
     if (!currentOrder) throw new ServiceError("NOT_FOUND", "Orden de compra no encontrada en esta obra y empresa");
     assertPoEligibleForReceipt(currentOrder.status);
+    await assertPurchaseOrderBalanceOpen(ctx.tenantId, currentOrder.id, tx);
     if (currentOrder.supplierContactId !== existing.supplierContactId || existing.lines.length === 0 || existing.lines.some((line) => line.purchaseOrderLine.purchaseOrderId !== existing.purchaseOrderId)) {
       throw new ServiceError("CONFLICT", "Las líneas o el proveedor de la recepción no corresponden a su orden de compra");
     }
@@ -871,6 +875,7 @@ export async function cancelPurchaseReceipt(id: string, ctx: ServiceContext): Pr
       throw new ServiceError("CONFLICT", "La recepción ya está anulada");
     }
 
+    if (before.status === "CONFIRMED") await assertPurchaseOrderBalanceOpen(ctx.tenantId, before.purchaseOrderId, tx);
     const cancelled = await tx.purchaseReceipt.updateMany({
       where: { id, tenantId: ctx.tenantId, status: before.status },
       data: { status: PurchaseReceiptStatus.CANCELLED, updatedBy: ctx.actorUserId },

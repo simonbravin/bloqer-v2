@@ -86,6 +86,7 @@ export default async function SolicitudCompraDetailPage({ params, searchParams }
     status: string;
     projectId: string;
     selectedProcurementQuoteId: string | null;
+    balanceClosed: boolean;
   }> = [];
   let hasAnyPo;
   let awardedLineCount = 0;
@@ -237,7 +238,7 @@ export default async function SolicitudCompraDetailPage({ params, searchParams }
                   {po.code}
                 </Link>
                 {" "}<PurchaseOrderStatusBadge status={po.status} />
-                <PurchaseOrderNextStep status={po.status} />
+                {po.balanceClosed ? <p className="mt-1 font-medium">Saldo cerrado: no se espera el remanente. La adjudicación se conserva; si hace falta reemplazar la compra, creá una nueva SC u OC directa con los controles habituales.</p> : <PurchaseOrderNextStep status={po.status} />}
               </li>
             ))}
           </ul>

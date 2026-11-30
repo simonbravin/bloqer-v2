@@ -1,3 +1,4 @@
+import { closureLineSnapshotSchema } from "../procurement/purchase-order-closure-calc";
 import { z } from "zod";
 
 import {
@@ -192,6 +193,16 @@ export function projectProgressCostEvents(
         },
         order.currency,
       );
+  for (const order of data.orders) {
+    for (const closure of order.closures ?? []) for (const closed of closure.lines) {
+      const line = order.lines.find(l => l.id === closed.purchaseOrderLineId);
+      if (!line) throw new ServiceError("CONFLICT", "El cierre tiene líneas ajenas a la OC");
+      const released = new Prisma.Decimal(closureLineSnapshotSchema.parse(closed.amountsSnapshot).released.subtotal);
+      const eventDate = (at: Date) => formatCalendarDate(calendarPartsInTimeZone(at));
+      push({ wbsNodeId: line.wbsNodeId ?? "", date: eventDate(closure.closedAt), committed: released.negated(), commitmentId: `po-line:${line.id}` }, order.currency);
+      if (closure.reopenedAt) push({ wbsNodeId: line.wbsNodeId ?? "", date: eventDate(closure.reopenedAt), committed: released, commitmentId: `po-line:${line.id}` }, order.currency);
+    }
+  }
   for (const sub of data.subcontracts)
     for (const line of sub.lines)
       push(

@@ -1048,6 +1048,7 @@ export async function getPurchaseRequestPoLinks(
     id: string;
     code: string;
     status: string;
+    balanceClosed: boolean;
     projectId: string;
     selectedProcurementQuoteId: string | null;
   } | null;
@@ -1055,6 +1056,7 @@ export async function getPurchaseRequestPoLinks(
     id: string;
     code: string;
     status: string;
+    balanceClosed: boolean;
     projectId: string;
     selectedProcurementQuoteId: string | null;
   }>;
@@ -1075,6 +1077,7 @@ export async function getPurchaseRequestPoLinks(
       where: { purchaseRequestId },
       select: {
         id: true,
+        closures: { where: { reopenedAt: null }, select: { id: true } },
         tenantId: true,
         companyId: true,
         number: true,
@@ -1115,6 +1118,7 @@ export async function getPurchaseRequestPoLinks(
     id: row.id,
     code: `OC-${String(row.number).padStart(3, "0")}`,
     status: row.status,
+    balanceClosed: row.closures.length > 0,
     projectId: row.projectId,
     selectedProcurementQuoteId: row.selectedProcurementQuoteId,
   }));

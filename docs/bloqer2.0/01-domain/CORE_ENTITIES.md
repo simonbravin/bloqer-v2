@@ -465,3 +465,10 @@ Cinco raíces operativas nuevas: `WhatsAppConnection`, `WhatsAppRecipient`, `Wha
 ### DocumentIntakeItem — D-154 / ADR-024
 
 Raíz operativa con tenant/empresa obligatorios, proyecto opcional, intención idempotente, original DocumentAttachment, revisión versionada y resultado SupplierInvoice. Modelo íntegro: [contrato aprobado](../08-architecture/DOCUMENT_INTAKE_RECOVERY_CONTRACT.md). SupplierInvoice incorpora la referencia fiscal opcional revisada sin backfill.
+
+
+### Cierre de saldo de OC — D-155 / ADR-025
+
+`PurchaseOrderClosure` y `PurchaseOrderClosureLine` tienen tenant propio y snapshot original/retenido/liberado inmutable. La raíz pertenece a tenant/empresa/obra/OC por FK compuesta; cada línea al mismo cierre y renglón de OC. Un solo cierre activo; reapertura completa con actor/motivo/clave recuperable y nuevo antecedente en cada cierre posterior. Campos, precisiones, relaciones y restricciones: [contrato aprobado](../08-architecture/PURCHASE_ORDER_PARTIAL_CLOSE_CONTRACT.md) §8.
+
+Eventos auditados `purchase_order.balance_closed` y `purchase_order.balance_reopened`; afectan únicamente compromiso y pendiente físico. Sin nuevo estado físico de OC, movimiento contable, stock, ajuste AP ni comunicación automática. Fórmulas: [cierre](../04-formulas/PURCHASE_ORDER_CLOSURE_FORMULAS.md); lifecycle: [estados](./STATE_MACHINES.md).

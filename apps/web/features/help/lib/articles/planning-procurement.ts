@@ -2,6 +2,17 @@ import type { HelpArticle } from "../types";
 
 export const PLANNING_ARTICLES: HelpArticle[] = [
   {
+    slug: "cerrar-saldo-oc", title: "Cerrar el saldo de una OC y reabrirlo", summary: "Dejá de esperar el remanente y ajustá su compromiso, conservando recepciones y obligaciones.",
+    intents: ["orden-compra", "recepcion"], modules: ["compras"], level: "project", typicalRoles: ["OWNER / ADMIN"],
+    permissionHint: "Administración, Compras/AP habilitados y política de aprobación sobre el importe original. Obra activa.",
+    where: { menu: "Compras → Órdenes de compra → detalle → Saldo de la orden" },
+    hrefs: [{ kind: "project", suffix: "/ordenes-compra", label: "Órdenes de compra" }],
+    steps: ["Elegí Revisar cierre de saldo en una OC confirmada o parcial.", "Revisá cantidades, original/vigente/liberado y comprobantes. Confirmá o anulá las recepciones en borrador antes de cerrar.", "Escribí Motivo de cierre, aceptá la revisión de obligaciones y elegí Cerrar todo el saldo.", "Para otra entrega o revertir una recepción confirmada, usá Revisar reapertura, motivo y Reabrir todo el saldo.", "Si falta la respuesta, usá Recuperar resultado en la misma pestaña. Consultá Historial de cierres y reaperturas."],
+    effects: ["Saldo cerrado retira lo desistido del pendiente de entrega y del compromiso vigente. El original y lo recibido se conservan.", "Facturas, notas, deuda, pagos y stock conservan sus propios documentos. Los faltantes de materiales pueden reaparecer.", "El PDF agrega la evidencia del cierre sin motivos internos. Compartir requiere una acción explícita."],
+    pitfalls: ["El cierre abarca todo el remanente; no permite elegir renglones.", "Cerrar no significa recibido, pagado ni aceptación del proveedor.", "La SC conserva su adjudicación: para reemplazar la compra necesitás una nueva SC u OC directa por las reglas habituales.", "Si cambió la revisión, cargala de nuevo. No generes otra operación para reemplazar una respuesta incierta."],
+    relatedSlugs: ["orden-de-compra-y-afectar-edt", "revisar-recepcion-facturacion-oc"], keywords: ["saldo cerrado", "cerrar saldo", "reabrir saldo", "desistido", "entrega tardia", "remanente"], guideRef: "§9.2.1",
+  },
+  {
     slug: "revisar-recepcion-facturacion-oc",
     title: "Revisar recepción y facturación de las OC",
     summary: "Consultá entregas pendientes, borradores y avisos de cantidad desde el Tablero de compras.",

@@ -34,7 +34,7 @@ export async function loadScheduleProcurementByWbs(
     prisma.purchaseOrderLine.findMany({
       where: {
         wbsNode: wbsWhere,
-        purchaseOrder: { ...orderScope, status: { in: ["CONFIRMED", "PARTIALLY_RECEIVED"] } },
+        purchaseOrder: { ...orderScope, status: { in: ["CONFIRMED", "PARTIALLY_RECEIVED"] }, closures: { none: { reopenedAt: null } } },
       },
       orderBy: [{ purchaseOrder: { number: "asc" } }, { sortOrder: "asc" }, { id: "asc" }],
       select: {

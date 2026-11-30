@@ -1,3 +1,4 @@
+import { loadPurchaseOrderClosureProjection } from "../procurement/purchase-order-closure-read";
 import { Prisma, prisma } from "@bloqer/database";
 import { can } from "@bloqer/domain";
 import { computeObligationBalanceDue } from "../finance/obligation-balance";
@@ -192,14 +193,18 @@ export async function getProjectSupplierReport(
     warnings.push("No hay documentos en la moneda seleccionada para el período.");
   }
 
+  const closures = await loadPurchaseOrderClosureProjection(ctx.tenantId, purchaseOrders.map(po => po.id));
+  if (closures.orders.size) warnings.push("El compromiso vigente descuenta saldos cerrados. El período selecciona OC por emisión; no representa un cierre histórico. Las obligaciones conservan sus documentos.");
+  if (closures.orders.size) warnings.push("La evidencia de entrega excluye OC con saldo cerrado; no las considera completamente recibidas.");
   const built = buildProjectSupplierReport({
     purchaseOrders: purchaseOrders.filter((po) => po.currency === currency).map((po) => ({
       id: po.id,
       supplierContactId: po.supplierContact.id,
       supplierName: supplierLabel(po.supplierContact),
       status: po.status,
+      balanceClosed: closures.orders.has(po.id),
       issueDate: po.issueDate,
-      lineSubtotal: po.lines.reduce((s, l) => s.add(l.lineSubtotal), new Prisma.Decimal(0)),
+      lineSubtotal: closures.orders.has(po.id) ? new Prisma.Decimal(closures.orders.get(po.id)!.amounts.retained.subtotal) : po.lines.reduce((s, l) => s.add(l.lineSubtotal), new Prisma.Decimal(0)),
     })),
     invoices: invoices.filter((inv) => inv.currency === currency).map((inv) => {
       const payable = inv.payable;
@@ -247,7 +252,7 @@ export async function getProjectSupplierReport(
     apAvailable,
     warnings,
     sectionsExcluded,
-    deliveryEvidence: buildSupplierDeliveryEvidence(purchaseOrders.filter(po => po.currency === currency).map(po => ({
+    deliveryEvidence: buildSupplierDeliveryEvidence(purchaseOrders.filter(po => po.currency === currency && !closures.orders.has(po.id)).map(po => ({
       id: po.id, number: po.number, supplierContactId: po.supplierContact.id,
       supplierName: supplierLabel(po.supplierContact), status: po.status, issueDate: po.issueDate,
       expectedDeliveryDate: po.expectedDeliveryDate,

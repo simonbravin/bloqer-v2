@@ -38,8 +38,9 @@ export function isPurchaseRequestOpen(status: string): boolean {
 export function purchaseOrderDeliveryOverdueDays(
   status: string,
   expectedDeliveryDate: Date | null | undefined,
+  balanceClosed = false,
 ): number {
-  if (!isPurchaseOrderAwaitingReceipt(status)) return 0;
+  if (balanceClosed || !isPurchaseOrderAwaitingReceipt(status)) return 0;
   return daysOverdueFromDate(expectedDeliveryDate);
 }
 

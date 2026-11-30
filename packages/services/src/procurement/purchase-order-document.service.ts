@@ -5,6 +5,7 @@ import { ServiceError, type ServiceContext } from "../types";
 import { getPurchaseOrderById } from "./purchase-order.service";
 
 export type PurchaseOrderDocument = {
+  balanceClosure?: { closedAt: string; lines: Array<{ description: string; originalQuantity: string; receivedQuantity: string; closedQuantity: string; unit: string }> } | null;
   code: string;
   statusLabel: string;
   notice: string | null;
@@ -89,6 +90,7 @@ export async function buildPurchaseOrderDocument(
   return {
     companyId: order.companyId,
     document: {
+      balanceClosure: order.balanceClosure ? { closedAt: order.balanceClosure.closedAt, lines: order.lines.map(l => ({ description: l.description, originalQuantity: decimalDetail(l.quantity), receivedQuantity: decimalDetail(l.receivedQuantity), closedQuantity: decimalDetail(l.closedQuantity ?? "0"), unit: l.unit })) } : null,
       code: order.code,
       statusLabel: STATUS_LABELS[order.status],
       notice: STATUS_NOTICES[order.status] ?? null,

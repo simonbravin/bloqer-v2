@@ -152,7 +152,7 @@ export function DocumentIntakeReviewForm({ initial, suppliers, poOptions, wbsOpt
           <label className="space-y-2 text-sm font-medium">Vencimiento<Input type="date" value={review.invoice.dueDate} onChange={e => invoiceChange({ dueDate: e.target.value })} /></label>
         </div>
         {item.projectId ? <div className="space-y-2"><Label htmlFor="intake-order">Orden de compra (opcional)</Label><SearchableCombobox id="intake-order"
-          options={[{ value: "__none__", label: "Costo directo, sin OC" }, ...poOptions.filter(po => po.currency === "ARS" && po.supplierContactId === review.invoice.supplierContactId).map(po => ({ value: po.id, label: po.code }))]}
+          options={[{ value: "__none__", label: "Costo directo, sin OC" }, ...poOptions.filter(po => po.currency === "ARS" && po.supplierContactId === review.invoice.supplierContactId).map(po => ({ value: po.id, label: po.balanceClosed ? `${po.code} · Saldo cerrado; obligaciones vigentes` : po.code }))]}
           value={review.invoice.purchaseOrderId ?? "__none__"} onValueChange={value => invoiceChange({ purchaseOrderId: value === "__none__" ? null : value,
             lines: review.invoice.lines.map(line => ({ ...line, purchaseOrderLineId: null })) })} /></div> : null}
         <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={review.invoice.pricesIncludeTax} onChange={e => invoiceChange({ pricesIncludeTax: e.target.checked })} />Los precios incluyen IVA</label>

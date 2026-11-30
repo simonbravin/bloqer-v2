@@ -1,3 +1,4 @@
+import { loadPurchaseOrderClosureProjection } from "../procurement/purchase-order-closure-read";
 import { Prisma, prisma } from "@bloqer/database";
 import { can } from "@bloqer/domain";
 import { canViewProcurementProjectArea } from "../procurement/procurement-access";
@@ -168,6 +169,7 @@ export async function getProcurementDeviationReport(
       },
     },
     select: {
+      id: true,
       purchaseOrderId: true,
       wbsNodeId: true,
       // D-095 / D-098: committed = lineSubtotal (neto), same basis as EDT cost-control.
@@ -183,7 +185,10 @@ export async function getProcurementDeviationReport(
     },
   });
 
-  for (const line of poLines) {
+  const closures = await loadPurchaseOrderClosureProjection(ctx.tenantId, poLines.map(l => l.purchaseOrderId));
+  for (const originalLine of poLines) {
+    const closed = closures.lines.get(originalLine.id);
+    const line = { ...originalLine, lineSubtotal: closed ? new Prisma.Decimal(closed.amounts.retained.subtotal) : originalLine.lineSubtotal };
     if (line.purchaseOrder.supplierContact.tenantId !== ctx.tenantId) continue;
     assertBudgetCurrency(budget.currency, line.purchaseOrder.currency);
     const supId = line.purchaseOrder.supplierContact.id;

@@ -1,6 +1,6 @@
-# Fórmulas propuestas — cierre del saldo de OC
+# Fórmulas — cierre del saldo de OC
 
-**PROPUESTA, pendiente de aprobación — 30/11/2026.** Complemento de [contrato de cierre](../08-architecture/PURCHASE_ORDER_PARTIAL_CLOSE_CONTRACT.md), D-128/Q-076. No reemplaza todavía COST_FORMULAS ni habilita nuevas mutaciones. Todos los ejemplos son sintéticos, no importes de clientes.
+**APROBADAS por D-155 — 30/11/2026.** Complemento de [contrato de cierre](../08-architecture/PURCHASE_ORDER_PARTIAL_CLOSE_CONTRACT.md), D-128/Q-076. Complementa COST_FORMULAS sin cambiar devengado, deuda ni pagos. Todos los ejemplos son sintéticos, no importes de clientes.
 
 ## 1. Cantidades retenidas y desistidas
 

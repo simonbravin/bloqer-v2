@@ -1113,3 +1113,16 @@ PENDING con aceptación conocida pasa a SENT mediante escritura condicional loca
 Contrato de campos, relaciones, permisos, límites y concurrencia: [ingreso documental AP](../08-architecture/DOCUMENT_INTAKE_RECOVERY_CONTRACT.md). DocumentIntakeItem conserva tenantId/companyId obligatorios, projectId opcional, idempotencyKey único por tenant, batchKey opcional, sourceDocumentId único, declaredSourceSha256, reviewPayload v1, reviewVersion, submittedPayloadHash, resultInvoiceId único, finalizedAt/discardedAt y auditoría. SupplierInvoice agrega referencia literal/CUIT/punto/número y fecha/actor de revisión, opcionales sin backfill. DOCUMENT_INTAKE_ITEM se incorpora a LinkedEntityType con permisos AP del padre.
 
 No crea estados de factura nuevos. Etiquetas derivadas: Original pendiente, Pendiente de revisión, Revisión guardada, Borrador creado y Descartado. Descartar/reabrir solo antes de finalizar; crear DRAFT exige revisión vigente y original verificado si existe. Eventos: document_intake.created, document_intake.review_saved, document_intake.discarded, document_intake.reopened, document_intake.finalized, document.intake_original_linked; reanudar original usa document.upload_initiated con motivo de reanudación y autor vigente. Ningún evento emite, paga ni envía mensajes. La implementación/publicación se registra en el plan.
+
+## PurchaseOrderClosure — cierre independiente del estado físico (D-155)
+
+Lifecycle derivado, sin enum nuevo: **activo** (`reopenedAt IS NULL`) → **reabierto** (grupo completo de reapertura). Crear genera `purchase_order.balance_closed`; reabrir genera `purchase_order.balance_reopened`. Cada nuevo cierre crea otro antecedente. Snapshot y líneas no se editan. Un único activo por OC/tenant; reintentos recuperan el antecedente por clave sin reiterar efectos.
+
+```mermaid
+stateDiagram-v2
+  [*] --> Activo: Cerrar todo el saldo
+  Activo --> Reabierto: Reabrir con motivo
+  Reabierto --> [*]
+```
+
+PurchaseOrder conserva CONFIRMED/PARTIALLY_RECEIVED y cantidades originales/recibidas; no se agrega CLOSED. Guards, permisos y transiciones: [contrato aprobado](../08-architecture/PURCHASE_ORDER_PARTIAL_CLOSE_CONTRACT.md).

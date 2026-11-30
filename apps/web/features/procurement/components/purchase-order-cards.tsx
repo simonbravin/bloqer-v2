@@ -44,12 +44,14 @@ export function PurchaseOrderCards({
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <span className="text-xs text-muted-foreground">Recepción</span>
             <PurchaseOrderReceiptBadge status={order.status} />
+                {order.balanceClosed && <Badge variant="outline">Saldo cerrado</Badge>}
           </div>
           {order.expectedDeliveryDate ? (
             (() => {
               const overdue = purchaseOrderDeliveryOverdueDays(
                 order.status,
                 order.expectedDeliveryDate,
+                      order.balanceClosed,
               );
               return (
                 <p className="mt-1 flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
@@ -65,6 +67,7 @@ export function PurchaseOrderCards({
           ) : null}
           <p className="mt-3 text-lg font-semibold tabular-nums">
             {formatMoneyAmount(order.totalAmount, order.currency)}
+                {order.balanceClosed && <span className="block text-xs font-normal text-muted-foreground">Vigente {formatMoneyAmount(order.currentTotalAmount ?? order.totalAmount, order.currency)}</span>}
           </p>
         </Link>
       ))}

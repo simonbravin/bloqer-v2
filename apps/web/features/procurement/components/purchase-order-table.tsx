@@ -101,6 +101,7 @@ export function PurchaseOrderTable({
                     const overdue = purchaseOrderDeliveryOverdueDays(
                       order.status,
                       order.expectedDeliveryDate,
+                      order.balanceClosed,
                     );
                     return (
                       <span className="inline-flex flex-wrap items-center gap-1.5">
@@ -119,9 +120,11 @@ export function PurchaseOrderTable({
               </TableCell>
               <TableCell>
                 <PurchaseOrderReceiptBadge status={order.status} />
+                {order.balanceClosed && <Badge variant="outline">Saldo cerrado</Badge>}
               </TableCell>
               <TableCell className="text-right tabular-nums font-medium">
                 {formatMoneyAmount(order.totalAmount, order.currency)}
+                {order.balanceClosed && <span className="block text-xs font-normal text-muted-foreground">Vigente {formatMoneyAmount(order.currentTotalAmount ?? order.totalAmount, order.currency)}</span>}
               </TableCell>
               <TableCell
                 className="max-w-[8rem] truncate text-sm text-muted-foreground"

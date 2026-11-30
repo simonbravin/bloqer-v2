@@ -559,6 +559,8 @@ enum WarehouseTransferStatus {
 // ─── Auth.js v5 adapter tables ────────────────────────────────────────────────
 
 model User {
+  purchaseOrderClosuresClosed PurchaseOrderClosure[] @relation("PurchaseOrderClosureAuthor")
+  purchaseOrderClosuresReopened PurchaseOrderClosure[] @relation("PurchaseOrderClosureReopener")
   reviewedSupplierInvoices SupplierInvoice[] @relation("SupplierInvoiceFiscalReviewer")
   whatsAppRecipients WhatsAppRecipient[]
   id                String     @id @default(uuid())
@@ -641,6 +643,8 @@ model VerificationToken {
 // ─── Tenant & company ─────────────────────────────────────────────────────────
 
 model Tenant {
+  purchaseOrderClosures PurchaseOrderClosure[]
+  purchaseOrderClosureLines PurchaseOrderClosureLine[]
   documentIntakeItems DocumentIntakeItem[]
   quoteInvitations ProcurementQuoteInvitation[]
   id                    String             @id @default(uuid())
@@ -2551,6 +2555,8 @@ model ProcurementQuoteLine {
 }
 
 model PurchaseOrder {
+  closures PurchaseOrderClosure[]
+  @@unique([tenantId, companyId, projectId, id])
   whatsAppDeliveries WhatsAppDelivery[]
   id                         String              @id @default(uuid())
   tenantId                   String
@@ -2613,6 +2619,8 @@ model PurchaseOrder {
 // productId optional — only product-linked lines generate StockMovement IN on receipt confirm.
 // receivedQuantity is maintained by service when receipts are confirmed/cancelled.
 model PurchaseOrderLine {
+  closureLines PurchaseOrderClosureLine[]
+  @@unique([purchaseOrderId, id])
   id                     String                    @id @default(uuid())
   purchaseOrderId        String
   wbsNodeId              String?
@@ -3822,4 +3830,64 @@ model DocumentIntakeItem {
   @@index([tenantId, companyId, createdAt, id])
   @@index([tenantId, companyId, batchKey])
   @@map("document_intake_items")
+}
+
+/// D-155: immutable original/retained/released snapshot; reopening fills its group once.
+model PurchaseOrderClosure {
+  id String @id @default(uuid())
+  tenantId String
+  companyId String
+  projectId String
+  purchaseOrderId String
+  requestKey String @db.Uuid
+  requestHash String @db.VarChar(64)
+  reviewFingerprint String @db.VarChar(64)
+  reason String @db.VarChar(2000)
+  closedAt DateTime @default(now())
+  closedByUserId String
+  currency String @db.VarChar(3)
+  fxRate Decimal @db.Decimal(18,6)
+  amountsSnapshot Json
+  reopenedAt DateTime?
+  reopenedByUserId String?
+  reopenReason String? @db.VarChar(2000)
+  reopenRequestKey String? @db.Uuid
+  reopenRequestHash String? @db.VarChar(64)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  createdBy String
+  updatedBy String
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  purchaseOrder PurchaseOrder @relation(fields: [tenantId, companyId, projectId, purchaseOrderId], references: [tenantId, companyId, projectId, id], onDelete: Restrict)
+  closedBy User @relation("PurchaseOrderClosureAuthor", fields: [closedByUserId], references: [id], onDelete: Restrict)
+  reopenedBy User? @relation("PurchaseOrderClosureReopener", fields: [reopenedByUserId], references: [id], onDelete: Restrict)
+  lines PurchaseOrderClosureLine[]
+  @@unique([tenantId, requestKey])
+  @@unique([tenantId, reopenRequestKey])
+  @@unique([tenantId, purchaseOrderId, id])
+  @@index([tenantId, companyId, projectId])
+  @@index([tenantId, purchaseOrderId, closedAt])
+  @@map("purchase_order_closures")
+}
+model PurchaseOrderClosureLine {
+  id String @id @default(uuid())
+  tenantId String
+  closureId String
+  purchaseOrderId String
+  purchaseOrderLineId String
+  originalQuantity Decimal @db.Decimal(18,4)
+  receivedQuantity Decimal @db.Decimal(18,4)
+  closedQuantity Decimal @db.Decimal(18,4)
+  retainedQuantity Decimal @db.Decimal(18,4)
+  amountsSnapshot Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  createdBy String
+  updatedBy String
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  closure PurchaseOrderClosure @relation(fields: [tenantId, purchaseOrderId, closureId], references: [tenantId, purchaseOrderId, id], onDelete: Restrict)
+  purchaseOrderLine PurchaseOrderLine @relation(fields: [purchaseOrderId, purchaseOrderLineId], references: [purchaseOrderId, id], onDelete: Restrict)
+  @@unique([closureId, purchaseOrderLineId])
+  @@index([tenantId, purchaseOrderId])
+  @@map("purchase_order_closure_lines")
 }

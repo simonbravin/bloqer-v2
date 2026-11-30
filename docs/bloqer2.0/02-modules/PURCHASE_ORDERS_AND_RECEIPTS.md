@@ -126,3 +126,7 @@ La afirmación de numeración ya cerrada omitía que el schema solo tenía UUID 
 ## Hallazgo — primer paquete 2026-11-19: atajo y comunicación externa
 
 El resumen de §8 seguía restringiendo el atajo de D-105, aunque D-106 ya lo amplió para OWNER/ADMIN bajo controles. También negaba toda auto-confirmación al enviar, mientras la guía y `submitPurchaseOrder` aplican D-107 cuando el actor puede auto-aprobar una OC estándar. Se alinea la descripción con las decisiones y el comportamiento vigente sin cambiar permisos ni transiciones. Confirmada identifica el compromiso registrado en Bloqer; el estado por sí solo no acredita que un mensaje haya sido enviado, recibido o aceptado por el proveedor. El PDF individual tampoco agrega esa evidencia.
+
+### Cierre de saldo aprobado (D-155 / ADR-025)
+
+Cerrar todo el remanente sin alterar original, recepciones, stock ni obligaciones. Reapertura auditada previa a entregas/reversas. No libera adjudicaciones SC. Modelo, permisos, validaciones, eventos y UX/UI: [contrato](../08-architecture/PURCHASE_ORDER_PARTIAL_CLOSE_CONTRACT.md); importes y exposición: [fórmulas](../04-formulas/PURCHASE_ORDER_CLOSURE_FORMULAS.md). La condición «Saldo cerrado» es independiente del estado físico y financiero.

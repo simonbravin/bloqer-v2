@@ -330,6 +330,7 @@ export async function readProjectProgressEvidence(
             currency: true,
             issueDate: true,
             lines: { select: { id: true, wbsNodeId: true, lineSubtotal: true } },
+            closures: { where: { tenantId: scope.tenantId }, orderBy: [{ closedAt: "asc" }, { id: "asc" }], select: { closedAt: true, reopenedAt: true, lines: { select: { purchaseOrderLineId: true, amountsSnapshot: true } } } },
           },
         })
       : [],

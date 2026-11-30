@@ -1256,6 +1256,20 @@ En el **detalle** de la OC, debajo del título, hay una **pista de proceso** (Bo
 
 *OC confirmada con links.*
 
+### 9.2.1 Cerrar el saldo y reabrir una OC
+
+En el detalle de una OC confirmada o parcialmente recibida, **Revisar cierre de saldo** permite a OWNER/ADMIN cerrar todo lo que ya no se espera recibir. Requiere Compras y AP habilitados, permisos vigentes, obra activa y la política de aprobación sobre el importe original. No permite cerrar una parte elegida del remanente.
+
+1. Revisá cantidades originales, recibidas, retenidas y desistidas; importes original/vigente/liberado y facturas, notas y obligaciones. Si hay recepciones en borrador, confirmalas o anulalas por su circuito antes de continuar.
+2. Escribí el **Motivo de cierre**, marcá que revisaste los importes y que la acción no elimina deuda y elegí **Cerrar todo el saldo**. Si cambió un documento o la política, actualizá la revisión.
+3. **Saldo cerrado** es una condición independiente: no afirma recepción completa ni pago. Mantiene cantidades, precios, impuestos, FX y documento original, stock, facturas, notas y pagos. Reduce compromiso vigente y pendiente de entrega; los faltantes de materiales/recursos pueden volver a aparecer. Los pendientes de facturación y pago continúan.
+4. Para una entrega tardía o anular una recepción confirmada: **Revisar reapertura**, motivo y **Reabrir todo el saldo**. Se restaura el compromiso original y se conserva lo recibido; después usá el circuito habitual de recepción. Una nueva vez que cierres crea otro antecedente.
+5. Si falta respuesta, usá **Recuperar resultado**. Se conserva la clave de la operación durante la sesión de esa pestaña para comprobar el resultado sin duplicarlo. El **Historial de cierres y reaperturas** muestra autores, fechas y motivos.
+
+La adjudicación de la SC permanece; si necesitás reemplazar la compra, creá una nueva SC u OC directa con los controles habituales. No se reabre automáticamente por una nota de crédito. El PDF mantiene el original y agrega una sección factual del cierre, sin motivos internos ni aceptación implícita del proveedor. Compartir sigue siendo una acción explícita.
+
+Los reportes de situación vigente usan el compromiso retenido. Las curvas registran el ajuste en la fecha real del cierre/reapertura; un filtro por emisión sigue siendo una cohorte de documentos, no un corte histórico. La asignación de facturas conserva su grano y pesos originales.
+
 ### 9.3 Procedimiento — Recepciones
 
 El listado `/proyectos/[id]/recepciones` ofrece **Exportar → Excel / PDF** de todas las recepciones autorizadas de la obra, con su OC, proveedor y estado. Ver §13.2.

@@ -1,3 +1,4 @@
+import { loadPurchaseOrderClosureProjection } from "../procurement/purchase-order-closure-read";
 import { Prisma, prisma, type CostCategory } from "@bloqer/database";
 import { companyScopeFilter } from "../company-scope";
 import { requireProjectAccess } from "../security/access";
@@ -209,6 +210,8 @@ export async function loadMaterialApuCommitments(
         ],
       },
       select: {
+        purchaseOrderId: true,
+        id: true,
         wbsNodeId: true,
         costAnalysisLineId: true,
         productId: true,
@@ -231,7 +234,9 @@ export async function loadMaterialApuCommitments(
       quantity: line.quantity,
     });
   }
-  for (const line of poLines) {
+  const closures = await loadPurchaseOrderClosureProjection(ctx.tenantId, poLines.map(l => l.purchaseOrderId));
+  for (const originalLine of poLines) {
+    const line = { ...originalLine, quantity: closures.lines.get(originalLine.id)?.retainedQuantity ?? originalLine.quantity };
     if (!line.wbsNodeId) continue;
     applyOrderedToApuMap(map, fallbackIndex, {
       wbsNodeId: line.wbsNodeId,

@@ -1,3 +1,5 @@
+import { assertPurchaseOrderBalanceOpen } from "./purchase-order-closure-read";
+import { closureSnapshotSchema, closureLineSnapshotSchema, type ClosureSnapshot } from "./purchase-order-closure-calc";
 import { Prisma, prisma, PurchaseOrder } from "@bloqer/database";
 import type { CreatePurchaseOrderInput, UpdatePurchaseOrderInput } from "@bloqer/validators";
 import { sortByWbsCode } from "../budget/wbs-code-rules";
@@ -95,6 +97,9 @@ export type PurchaseOrderLineView = {
   lineTotal: string;
   receivedQuantity: string;
   remainingQuantity: string;
+  closedQuantity?: string;
+  retainedQuantity?: string;
+  currentLineSubtotal?: string;
   sortOrder: number;
   budgetUnitCostSnapshot: string | null;
   budgetCurrency: string | null;
@@ -131,6 +136,7 @@ export type PurchaseOrderView = Omit<
   createdByName: string | null;
   originRequestedByName: string | null;
   lines: PurchaseOrderLineView[];
+  balanceClosure?: { id: string; closedAt: string; amounts: ClosureSnapshot } | null;
 };
 
 // ─── Serializers ─────────────────────────────────────────────────────────────
@@ -198,6 +204,7 @@ function serializePO(
     supplierContact: { legalName: string; fantasyName: string | null };
     purchaseRequest?: { requestedByUserId: string | null } | null;
     selectedProcurementQuote?: unknown;
+    closures?: Array<{ id: string; closedAt: Date; amountsSnapshot: unknown; lines: Array<{ purchaseOrderLineId: string; closedQuantity: Prisma.Decimal; retainedQuantity: Prisma.Decimal; amountsSnapshot: unknown }> }>;
     lines: Array<Parameters<typeof serializeLine>[0]>;
   },
   names: {
@@ -207,7 +214,9 @@ function serializePO(
   } = { approvedByName: null, createdByName: null, originRequestedByName: null },
 ): PurchaseOrderView {
   const supplierName = po.supplierContact.fantasyName ?? po.supplierContact.legalName;
-  const { supplierContact, lines, purchaseRequest, selectedProcurementQuote, ...header } = po;
+  const { supplierContact, lines, purchaseRequest, selectedProcurementQuote, closures, ...header } = po;
+  const active = closures?.[0];
+  const closedLines = new Map(active?.lines.map(l => [l.purchaseOrderLineId, l]));
   void supplierContact;
   void selectedProcurementQuote;
   return {
@@ -225,7 +234,11 @@ function serializePO(
     originRequestedByName: names.originRequestedByName,
     code:        `OC-${String(po.number).padStart(3, "0")}`,
     supplierName,
-    lines:       lines.map((line) => serializeLine(line, po.currency)),
+    balanceClosure: active ? { id: active.id, closedAt: active.closedAt.toISOString(), amounts: closureSnapshotSchema.parse(active.amountsSnapshot) } : null,
+    lines: lines.map((line) => {
+      const closed = closedLines.get(line.id);
+      return { ...serializeLine(line, po.currency), ...(closed ? { remainingQuantity: "0.0000", closedQuantity: closed.closedQuantity.toFixed(4), retainedQuantity: closed.retainedQuantity.toFixed(4), currentLineSubtotal: closureLineSnapshotSchema.parse(closed.amountsSnapshot).retained.subtotal } : {}) };
+    }),
   };
 }
 
@@ -235,6 +248,7 @@ const lineInclude = {
 };
 
 const poInclude = {
+  closures: { where: { reopenedAt: null }, include: { lines: true } },
   ...procurementOrderParentScopeInclude,
   supplierContact: { select: { legalName: true, fantasyName: true, tenantId: true } },
   purchaseRequest: { select: { requestedByUserId: true, tenantId: true, companyId: true, projectId: true } },
@@ -258,6 +272,7 @@ async function resolveCompanyId(projectId: string, ctx: ServiceContext): Promise
 // ─── Linkable PO helper (for SupplierInvoice form) ───────────────────────────
 
 export type LinkablePurchaseOrder = {
+  balanceClosed: boolean;
   id: string;
   code: string;
   supplierContactId: string;
@@ -295,7 +310,7 @@ export async function listLinkablePurchaseOrders(
         ...(includeIds.length > 0 ? [{ id: { in: includeIds } }] : []),
       ],
     },
-    select: { id: true, number: true, supplierContactId: true, currency: true, status: true },
+    select: { id: true, number: true, supplierContactId: true, currency: true, status: true, closures: { where: { reopenedAt: null }, select: { id: true } } },
     orderBy: { number: "asc" },
   });
 
@@ -303,6 +318,7 @@ export async function listLinkablePurchaseOrders(
     id:                o.id,
     code:              `OC-${String(o.number).padStart(3, "0")}`,
     supplierContactId: o.supplierContactId,
+    balanceClosed: o.closures.length > 0,
     currency:          o.currency,
     status:            o.status,
   }));
@@ -611,6 +627,7 @@ async function readPurchaseOrdersByProject(
     tenantId: ctx.tenantId,
     ...(ctx.companyId ? { companyId: ctx.companyId } : {}), // companyId NOT NULL
     ...(statuses ? { status: { in: statuses } } : {}),
+    ...(search?.pendingReceipt ? { closures: { none: { reopenedAt: null } } } : {}),
   } satisfies Prisma.PurchaseOrderWhereInput;
   const query = {
     where,
@@ -1057,6 +1074,7 @@ export async function cancelPurchaseOrder(id: string, ctx: ServiceContext): Prom
       throw new ServiceError("CONFLICT", "La orden ya no se puede anular (estado cambió)");
     }
     assertPurchaseOrderRelations(current);
+    await assertPurchaseOrderBalanceOpen(ctx.tenantId, current.id, tx);
     if (await tx.purchaseReceipt.count({ where: { purchaseOrderId: id, status: "CONFIRMED" } })) {
       throw new ServiceError("CONFLICT", "No se puede anular: la orden tiene recepciones confirmadas");
     }

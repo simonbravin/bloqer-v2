@@ -1,6 +1,6 @@
-# Cierre del saldo de una OC — contrato para aprobación
+# Cierre del saldo de una OC — contrato aprobado
 
-**Estado: PROPUESTO, 30/11/2026. No implementado ni aprobado en su regla financiera.** Continúa D-128 / Q-076 / P-AG06-01. El Owner autorizó continuar con el diseño; D-128 exige resolver esta representación antes del código. Base comprobada: `main fc24f4e`, después de A1/A4 publicado en PR #54. ADR-025 propuesto.
+**Estado: APROBADO por el Owner, 30/11/2026; implementación en curso (D-155).** Continúa D-128 / Q-076 / P-AG06-01. El Owner autorizó continuar con el diseño; D-128 exige resolver esta representación antes del código. Base comprobada: `main fc24f4e`, después de A1/A4 publicado en PR #54. ADR-025 aceptado por D-155.
 
 ## 1. Decisión concreta recomendada
 
@@ -13,7 +13,7 @@ El primer corte no permite elegir una fracción del remanente ni cerrar renglone
 | Cierre de saldo con reducción del compromiso vigente y reapertura auditada | Retira del pendiente de entrega lo desistido y ajusta la exposición según las fórmulas, preservando obligaciones | **Recomendada**, cumple el objetivo BR-PUR-013 |
 | Cierre solamente operativo | Oculta el pendiente de entrega, pero sigue contabilizando toda la compra como compromiso | Más acotada; no resuelve el objetivo financiero de BR-PUR-013 y debe identificarse como otro alcance |
 
-La aprobación de la opción recomendada abarcaría este contrato y sus [fórmulas propuestas](../04-formulas/PURCHASE_ORDER_CLOSURE_FORMULAS.md), incluidos permisos, reapertura y persistencia. No solicita nuevamente acceso a Node/GitHub.
+La aprobación expresa «apruebo el criterio… implementar los cambios necesarios en ux/ui. procede» abarca este contrato y sus [fórmulas aprobadas](../04-formulas/PURCHASE_ORDER_CLOSURE_FORMULAS.md), incluidos permisos, reapertura y persistencia. No solicita nuevamente acceso a Node/GitHub.
 
 ## 2. Evidencia y comportamiento existente
 
@@ -29,7 +29,7 @@ La aprobación de la opción recomendada abarcaría este contrato y sus [fórmul
 | `materials/material-commitment-pure.ts`, `resources/project-resource-board.service.ts` | La cantidad pedida participa en faltantes y prefills; conservar la cantidad original como cobertura dejaría una necesidad falsamente cubierta |
 | `procurement/purchase-request-to-po.service.ts`, BR-PUR-024 | Una adjudicación activa por línea completa de SC; cierre no es anulación ni división de adjudicación |
 
-## 3. Alcance y permisos propuestos
+## 3. Alcance y permisos aprobados
 
 - Obra operativa y acceso actual a tenant, empresa y proyecto. OC en CONFIRMED o PARTIALLY_RECEIVED, con al menos una cantidad pendiente positiva.
 - Cerrar y reabrir: **OWNER/ADMIN**, además de permisos vigentes de Compras y consulta AP y módulos PROCUREMENT/AP habilitados. El primer corte requiere poder revisar el impacto financiero completo. El permiso de depósito, por sí solo, no habilita estas acciones.
@@ -52,7 +52,7 @@ El cliente envía OC, clave UUID de operación, motivo y huella de la revisión.
 
 ## 5. Efecto físico y económico
 
-Las expresiones, precisión y ejemplos viven exclusivamente en [PURCHASE_ORDER_CLOSURE_FORMULAS.md](../04-formulas/PURCHASE_ORDER_CLOSURE_FORMULAS.md), todavía propuesta.
+Las expresiones, precisión y ejemplos viven exclusivamente en [PURCHASE_ORDER_CLOSURE_FORMULAS.md](../04-formulas/PURCHASE_ORDER_CLOSURE_FORMULAS.md), aprobadas por D-155.
 
 - No editar `quantity`, precios, descuento, IVA, IIBB, FX ni totales originales. No fabricar recepción por lo desistido.
 - Conservar `receivedQuantity` y el estado físico existente. Mostrar **Saldo cerrado** como condición independiente; no usar RECEIVED ni CANCELLED para afirmar algo que no ocurrió.
@@ -87,9 +87,9 @@ NC/ND posteriores y cancelaciones de factura modifican devengado/deuda por sus s
 - PDF de la OC conserva el original y añade una sección factual de cierre (fecha y cantidades originales/recibidas/desistidas), sin publicar motivo interno, presupuesto o aprobadores. No equivale a aceptación del proveedor.
 - B2/B3 WhatsApp y compartir documento mantienen confirmación explícita. El documento de una preparación nueva incluye el cierre y su huella; no reenviar ni alterar entregas previas. Sin envíos automáticos ni plantillas nuevas por este cambio.
 
-## 8. Modelo técnico propuesto — requiere aprobación
+## 8. Modelo técnico aprobado
 
-No se modifica schema en esta propuesta. Dos entidades operativas nuevas **con `tenantId` propio**; ninguna excepción nueva al catálogo ADR-018.
+D-155 autoriza la migración aditiva de este modelo. Dos entidades operativas nuevas **con `tenantId` propio**; ninguna excepción nueva al catálogo ADR-018.
 
 | Entidad | Campos propuestos y límites |
 |---|---|
@@ -98,7 +98,7 @@ No se modifica schema en esta propuesta. Dos entidades operativas nuevas **con `
 
 `amountsSnapshot` de raíz contiene `version: 1` y grupos `original`, `retained`, `released`, cada uno con `subtotal`, `taxAmount`, `iibbPerceptionAmount`, `totalAmount`, `totalAmountArs` como strings monetarios a 2 dp. El de línea contiene `version: 1` y esos tres grupos con `subtotal`, `taxAmount`, `totalAmount`; sin montos JS Number, claves extra ni texto de documentos. Valores calculados exclusivamente por servidor. Snapshot de cierre y líneas inmutables; solo se completa el grupo de reapertura una vez.
 
-Integridad propuesta:
+Integridad aprobada:
 
 - FK de raíz a OC por `(tenantId, companyId, projectId, purchaseOrderId)` y clave compuesta correspondiente en OC; FK tenant y actores. Relaciones con borrado Restrict y verificación de todos los padres.
 - FK de línea a cierre por `(tenantId, purchaseOrderId, closureId)` y a línea de OC por `(purchaseOrderId, purchaseOrderLineId)`; claves compuestas correspondientes, sin agregar tenant artificialmente a hijos históricos del catálogo.
@@ -106,13 +106,13 @@ Integridad propuesta:
 - Unicidad tenant/requestKey para cerrar y tenant/reopenRequestKey para reabrir (dos espacios de idempotencia por acción). Misma clave con otra solicitud produce conflicto.
 - Checks de cantidades no negativas, retención dentro de la cantidad original, conservación de original/retención/desistimiento; cantidades recibidas pueden exceder original por tolerancia válida. Checks del grupo completo de reapertura y hashes válidos. Validación estricta de snapshots en servicio.
 - Lifecycle derivado: activo al crear; reabierto al completar el grupo de reapertura. Incorporarlo a STATE_MACHINES antes de implementación, sin agregar CLOSED a PurchaseOrderStatus.
-- Eventos nuevos propuestos `purchase_order.balance_closed` y `purchase_order.balance_reopened`, con IDs y deltas derivados, alcance y actor; sin datos AP sensibles en logs. Actualizar `updatedAt/updatedBy` de la OC para invalidar sus revisiones/preparaciones, sin cambiar su estado/importes.
+- Eventos nuevos aprobados `purchase_order.balance_closed` y `purchase_order.balance_reopened`, con IDs y deltas derivados, alcance y actor; sin datos AP sensibles en logs. Actualizar `updatedAt/updatedBy` de la OC para invalidar sus revisiones/preparaciones, sin cambiar su estado/importes.
 
-Migración aditiva, sin backfill. Una implementación aprobada deberá actualizar documentos canónicos, catálogo de tenant, validadores, repositorios, servicios, controles de despliegue, Guía/Help/AI y pruebas en la misma entrega.
+Migración aditiva, sin backfill. La implementación actualiza documentos canónicos, catálogo de tenant, validadores, repositorios, servicios, controles de despliegue, Guía/Help/AI y pruebas en la misma entrega.
 
 ## 9. Concurrencia, recuperación y consumidores
 
-Servicios propuestos: `previewPurchaseOrderClosure`, `closePurchaseOrderBalance`, `previewPurchaseOrderReopening`, `reopenPurchaseOrderBalance` y lectura de historial autorizado. Mutaciones transaccionales; bloqueos de proyecto/empresa y OC antes de calcular, revisar cierre activo y guardar; orden compatible con recepciones y AP existentes. No llamadas externas dentro de transacciones.
+Servicios aprobados: `previewPurchaseOrderClosure`, `closePurchaseOrderBalance`, `previewPurchaseOrderReopening`, `reopenPurchaseOrderBalance` y lectura de historial autorizado. Mutaciones transaccionales; bloqueos de proyecto/empresa y OC antes de calcular, revisar cierre activo y guardar; orden compatible con recepciones y AP existentes. No llamadas externas dentro de transacciones.
 
 Todos los caminos que afecten recepción, anulación, facturación vinculada o saldo deben coordinarse con los mismos bloqueos de proyecto/OC. Comprobar permiso/módulos/obra nuevamente antes de mutar. No confiar en botones, snapshots de navegador ni `updatedAt` de la OC como única evidencia de factura modificada.
 
@@ -141,4 +141,4 @@ Reportes que filtran **cohorte por fecha de emisión** conservan ese alcance y m
 6. Navegador escritorio/tablet/celular: revisión con importes, motivo, confirmar, recuperar resultado, historial, bloquear recepción tardía, reabrir y continuar por servicios existentes. Guía/Help/knowledge describen solo funciones realmente implementadas.
 7. Migración y verificación en endpoint productivo validado cuando se publique; no basta DB local/dev. Mantener rollback de aplicación compatible con datos existentes y no eliminar cierres históricos.
 
-Esta propuesta solo prepara la decisión. No modifica producción ni acredita implementación/pruebas de esta funcionalidad.
+La aprobación habilita implementar este contrato completo. El estado de implementación, pruebas y publicación se informa en el plan; aprobación no equivale a despliegue.

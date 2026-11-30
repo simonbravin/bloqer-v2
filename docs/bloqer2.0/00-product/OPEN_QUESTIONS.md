@@ -866,3 +866,8 @@
 2. Decisión tomada → se mueve a [`DECISION_LOG.md`](./DECISION_LOG.md) con ID `D-NNN`.
 3. Acá se marca `RESUELTA → D-NNN`.
 4. Se actualiza el documento bloqueado.
+
+
+### Aprobación de cierre de saldo — 30/11/2026
+
+D-155 acepta íntegramente ADR-025 y el contrato de cierre/reapertura de OC, incluidas fórmulas y UX/UI. Q-076 y P-AG06-01 tienen su decisión resuelta; la implementación y validación completa siguen pendientes de publicación. No se vuelve a pedir aprobación del alcance.

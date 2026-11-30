@@ -1,3 +1,4 @@
+import { loadPurchaseOrderClosureProjection } from "./purchase-order-closure-read";
 import { Prisma, prisma } from "@bloqer/database";
 import { isGlobalUnit } from "@bloqer/domain";
 import { ServiceError } from "../types";
@@ -342,12 +343,13 @@ export async function getWbsBudgetReference(
           : {}),
       },
     },
-    select: { lineSubtotal: true, purchaseOrder: { select: { currency: true, projectId: true } } },
+    select: { id: true, purchaseOrderId: true, lineSubtotal: true, purchaseOrder: { select: { currency: true, projectId: true } } },
   });
   if (commitments.some((line) => line.purchaseOrder.projectId !== node.budget.projectId)) {
     throw new ServiceError("CONFLICT", "Los compromisos de la partida tienen relaciones inconsistentes con su obra");
   }
-  const committed = commitments.reduce((sum, line) => sum.plus(line.lineSubtotal), new Prisma.Decimal(0));
+  const closures = await loadPurchaseOrderClosureProjection(tenantId, commitments.map(l => l.purchaseOrderId), db);
+  const committed = commitments.reduce((sum, line) => sum.plus(closures.lines.get(line.id)?.amounts.retained.subtotal ?? line.lineSubtotal), new Prisma.Decimal(0));
   const pendingRaw = options?.pendingLineSubtotal ?? options?.pendingLineTotal;
   const pending = pendingRaw
     ? new Prisma.Decimal(pendingRaw)

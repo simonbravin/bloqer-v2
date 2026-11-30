@@ -11,6 +11,7 @@ export type ProjectSupplierSourcePo = {
   supplierContactId: string;
   supplierName: string;
   status: string;
+  balanceClosed?: boolean;
   issueDate: Date;
   lineSubtotal: Prisma.Decimal;
 };
@@ -165,7 +166,7 @@ export function buildProjectSupplierReport(input: {
     const acc = accFor(po.supplierContactId, po.supplierName);
     touch(acc, po.supplierName, po.issueDate);
     acc.orders.set(po.id, { committed: po.lineSubtotal, accruedLinked: ZERO });
-    if (isOpenPurchaseOrderStatus(po.status)) acc.openPoIds.add(po.id);
+    if (!po.balanceClosed && isOpenPurchaseOrderStatus(po.status)) acc.openPoIds.add(po.id);
     acc.committed = acc.committed.add(po.lineSubtotal);
   }
 

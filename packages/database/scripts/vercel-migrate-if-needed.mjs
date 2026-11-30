@@ -1,3 +1,4 @@
+import { verifyPurchaseOrderClosureDeploymentSchema } from "./purchase-order-closure-schema-verification.mjs";
 /**
  * On Vercel builds, apply pending Prisma migrations before generate/next build.
  * Uses the deployment's DATABASE_URL / DIRECT_URL (production or preview Neon branch).
@@ -52,6 +53,8 @@ try {
   const verified = await verifyDeploymentSchema(db);
   const whatsapp = await verifyWhatsAppDeploymentSchema(db);
   const intake = await verifyDocumentIntakeDeploymentSchema(db);
+  const closure = await verifyPurchaseOrderClosureDeploymentSchema(db);
+  console.log(`[vercel-migrate] Purchase order closure schema verified (${migration.target}): ${JSON.stringify(closure)}`);
   console.log(`[vercel-migrate] Document intake schema verified (${migration.target}): ${JSON.stringify(intake)}`);
   console.log(`[vercel-migrate] WhatsApp schema verified (${migration.target}): ${JSON.stringify(whatsapp)}`);
   console.log(`[vercel-migrate] SQL schema verified (${migration.target}): ${JSON.stringify(verified)}`);

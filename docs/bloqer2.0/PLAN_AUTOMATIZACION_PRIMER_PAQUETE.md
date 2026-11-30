@@ -927,3 +927,10 @@ D-154 / ADR-024 / Q-093 y Q-094 resueltas por el Owner («ok procede»). Se desa
 **Siguiente trabajo realizado:** [contrato concreto de cierre del saldo de OC](./08-architecture/PURCHASE_ORDER_PARTIAL_CLOSE_CONTRACT.md), fórmulas propuestas y ADR-025, sobre código publicado. Se propone cerrar el saldo completo, conservar recibido/facturado/pagado, reducir compromiso vigente, reabrir con motivo antes de recepciones/reversas y mantener adjudicación SC. Inventario de reportes, abastecimiento, alertas, PDF/WhatsApp, datos persistidos, transacciones y pruebas incluido. No hay runtime ni migración de cierre todavía: D-128 requiere decisión sobre su efecto financiero y representación; la autorización de Node/GitHub sigue vigente.
 
 **Continuidad:** resolver esta única propuesta concreta y, si se acepta, implementar el recorrido completo con Guía/Help/AI, SQL y navegador, publicación y verificación productiva. No declarar hecho BR-PUR-013 por tener diseño. El resto A-J de §§35–39 y los pilotos reales se mantienen, incluidos número/activos Meta para WhatsApp, cuotas IA, offline, finanzas avanzadas, contratos/portal e integraciones. Backup externo y MCP continúan diferidos.
+
+
+## 41. Cierre y reapertura de saldo OC — D-155, 30/11/2026
+
+Owner aprobó expresamente el criterio íntegro de PR #55 y sus cambios UX/UI. ADR-025 aceptado. Implementación preparada: modelo/migración aditivos, snapshots exactos, cierre/reapertura con revisión e idempotencia, guards de recepción/anulación, compromiso/cobertura y curvas por fecha, pendientes/alertas, PDF/WhatsApp, interfaz responsive e historial, guía/help/AI. Sin cambiar originales, obligaciones o adjudicaciones SC.
+
+Validación en curso antes de publicar: aritmética y curvas locales aprobadas (44 pruebas), types/lint y suite de regresión; pruebas SQL descartables y navegador escritorio/tablet/celular incorporadas a CI. No acreditar despliegue hasta verificar CI y el commit integrado en producción. WhatsApp continúa apagado hasta disponer de número/Meta y piloto autorizado. El resto A–J conserva pendientes de §40; no se da por finalizada la serie.

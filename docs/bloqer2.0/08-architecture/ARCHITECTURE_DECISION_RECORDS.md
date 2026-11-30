@@ -427,9 +427,14 @@ El Owner autorizó continuar Compras y proveedores después del refuerzo de aisl
 
 ## ADR-025 — Cierre de saldo de OC separado del documento original
 
-- **Fecha:** 30/11/2026. **Estado:** PROPUESTO; D-128/Q-076 no aprueban aún los campos ni la fórmula.
+- **Fecha:** 30/11/2026. **Estado:** ACEPTADO por D-155; resuelve la representación pendiente D-128/Q-076.
 - **Contexto:** cerrar el remanente no puede falsificar recepción, anular obligaciones ni reducir cantidades/importes confirmados.
-- **Propuesta:** [contrato completo](./PURCHASE_ORDER_PARTIAL_CLOSE_CONTRACT.md) y [fórmulas propuestas](../04-formulas/PURCHASE_ORDER_CLOSURE_FORMULAS.md). Raíz PurchaseOrderClosure y líneas, ambas con tenant propio, snapshots cerrados, claves compuestas, idempotencia y un cierre activo por OC. El cierre y su reapertura son condiciones/evidencias adicionales, no un nuevo PurchaseOrderStatus.
+- **Decisión:** [contrato completo](./PURCHASE_ORDER_PARTIAL_CLOSE_CONTRACT.md) y [fórmulas aprobadas](../04-formulas/PURCHASE_ORDER_CLOSURE_FORMULAS.md). Raíz PurchaseOrderClosure y líneas, ambas con tenant propio, snapshots cerrados, claves compuestas, idempotencia y un cierre activo por OC. El cierre y su reapertura son condiciones/evidencias adicionales, no un nuevo PurchaseOrderStatus.
 - **Consistencia:** transacción coordinada con proyecto/OC/recepciones/AP, revisión por huella, originales inmutables, actor y motivo. Compromiso vigente compartido por línea y ajuste temporal en curvas; reglas de devengado/stock/caja y granos de reporte preservados. Reapertura auditada antes de recibir o revertir recepción confirmada.
 - **Consecuencias:** permite retirar lo desistido sin perder trazabilidad; exige migración, adaptación completa de consumidores y revisión OWNER/ADMIN. No permite repartir una adjudicación SC existente entre nuevas OC ni cerrar solo parte del remanente en este primer corte. No requiere nuevos servicios/dependencias.
-- **Estado operativo:** documentación de decisión solamente. Al aprobar: actualizar dominio, fórmulas canónicas, permisos y guía/ayuda junto a implementación y pruebas.
+- **Estado operativo:** implementación autorizada de dominio, fórmulas, permisos, consumidores y guía/ayuda. Pruebas y publicación se registran en el plan; no confundir aprobación con despliegue.
+
+
+### Aprobación de cierre de saldo — 30/11/2026
+
+D-155 acepta íntegramente ADR-025 y el contrato de cierre/reapertura de OC, incluidas fórmulas y UX/UI. Q-076 y P-AG06-01 tienen su decisión resuelta; la implementación y validación completa siguen pendientes de publicación. No se vuelve a pedir aprobación del alcance.

@@ -497,3 +497,10 @@ B4 / D-152 agrega `Company` → `WhatsAppInboundMessage` y `WhatsAppConnection` 
 ### Ingreso documental AP — D-154 / ADR-024
 
 DocumentIntakeItem es una raíz tenant/empresa con proyecto opcional y referencias compuestas por tenant a empresa, proyecto, original y factura resultante. Un original y un resultado pertenecen como máximo a un ingreso. Leer exige VIEW AP y alcance de empresa/obra; modificar exige EDIT AP con el guard corporativo vigente para filas sin obra. Finalizar conserva los controles del alta SupplierInvoice; recuperar un resultado finalizado requiere lectura actual de la factura. El enlace DOCUMENT_INTAKE_ITEM aplica los mismos permisos al original. No amplía el acceso por conocer un UUID ni cambia la matriz de roles. Contrato: ../08-architecture/DOCUMENT_INTAKE_RECOVERY_CONTRACT.md.
+
+
+### Cierre de saldo de OC — D-155 / ADR-025
+
+`PurchaseOrderClosure` y `PurchaseOrderClosureLine` tienen tenant propio y snapshot original/retenido/liberado inmutable. La raíz pertenece a tenant/empresa/obra/OC por FK compuesta; cada línea al mismo cierre y renglón de OC. Un solo cierre activo; reapertura completa con actor/motivo/clave recuperable y nuevo antecedente en cada cierre posterior. Campos, precisiones, relaciones y restricciones: [contrato aprobado](../08-architecture/PURCHASE_ORDER_PARTIAL_CLOSE_CONTRACT.md) §8.
+
+Eventos auditados `purchase_order.balance_closed` y `purchase_order.balance_reopened`; afectan únicamente compromiso y pendiente físico. Sin nuevo estado físico de OC, movimiento contable, stock, ajuste AP ni comunicación automática. Fórmulas: [cierre](../04-formulas/PURCHASE_ORDER_CLOSURE_FORMULAS.md); lifecycle: [estados](./STATE_MACHINES.md).

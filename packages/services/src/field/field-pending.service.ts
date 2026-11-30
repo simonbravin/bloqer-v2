@@ -276,6 +276,7 @@ export async function getMyFieldPendingItems(
   const poReceiptWhere = {
     tenantId: ctx.tenantId,
     status: { in: poReceiptStatuses },
+    closures: { none: { reopenedAt: null } },
     ...projectWhere,
   };
 

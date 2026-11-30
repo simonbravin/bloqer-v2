@@ -1,3 +1,4 @@
+import { loadPurchaseOrderClosureProjection } from "../procurement/purchase-order-closure-read";
 import { Prisma, prisma, type UserRole } from "@bloqer/database";
 import { getProjectCostControl } from "../cost-control/cost-control.service";
 import type { AvailableBudget } from "../cost-control/cost-control-types";
@@ -305,6 +306,7 @@ async function loadUnallocatedDocuments(
         },
       },
       select: {
+        id: true, purchaseOrderId: true,
         description: true,
         lineSubtotal: true,
         purchaseOrder: {
@@ -316,7 +318,10 @@ async function loadUnallocatedDocuments(
       },
       orderBy: [{ purchaseOrder: { number: "asc" } }, { sortOrder: "asc" }],
     });
-    for (const line of poLines) {
+    const closures = await loadPurchaseOrderClosureProjection(ctx.tenantId, poLines.map(l => l.purchaseOrderId));
+    for (const originalLine of poLines) {
+      const closed = closures.lines.get(originalLine.id);
+      const line = { ...originalLine, lineSubtotal: closed ? new Prisma.Decimal(closed.amounts.retained.subtotal) : originalLine.lineSubtotal };
       const name =
         line.purchaseOrder.supplierContact.fantasyName ??
         line.purchaseOrder.supplierContact.legalName;

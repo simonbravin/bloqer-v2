@@ -91,3 +91,7 @@ La lista anterior de gaps provenía de la alineación documental D-050 y no refl
 
 ## 19. Preguntas abiertas
 - _Ninguna bloqueante para el procedimiento canónico._ Detalle de implementación de SLA (horas exactas) configurable en settings.
+
+### Cierre de saldo aprobado (D-155 / ADR-025)
+
+Cerrar todo el remanente sin alterar original, recepciones, stock ni obligaciones. Reapertura auditada previa a entregas/reversas. No libera adjudicaciones SC. Modelo, permisos, validaciones, eventos y UX/UI: [contrato](../08-architecture/PURCHASE_ORDER_PARTIAL_CLOSE_CONTRACT.md); importes y exposición: [fórmulas](../04-formulas/PURCHASE_ORDER_CLOSURE_FORMULAS.md). La condición «Saldo cerrado» es independiente del estado físico y financiero.
