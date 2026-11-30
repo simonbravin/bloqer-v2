@@ -7,6 +7,10 @@
 
 ## 1. Antes de tocar código
 
+### Autorizaciones vigentes del Owner — 30/11/2026
+
+El Owner ya autorizó el uso de Node, los comandos de desarrollo, pruebas y compilación, y el acceso existente a GitHub para `bloqer-v2`. Reiteró expresamente que no se le vuelva a solicitar ese consentimiento. Continuar dentro del alcance del trabajo autorizado usando los accesos existentes; no pedir confirmación por rutina ni al cambiar de conversación. Esto no modifica restricciones técnicas de la plataforma ni autoriza acciones fuera del proyecto, nuevos servicios, envío de mensajes a terceros o decisiones de negocio no resueltas.
+
 Leer en este orden:
 
 1. [`docs/bloqer2.0/README.md`](./docs/bloqer2.0/README.md) — qué es este producto.
