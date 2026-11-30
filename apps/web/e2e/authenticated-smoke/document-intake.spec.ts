@@ -28,7 +28,7 @@ test("durable manual review survives another page, detects a stale save, and rec
     await expect(page.getByRole("status")).toContainText("Revisión guardada");
     await other.getByLabel("Notas", { exact: true }).fill("Versión atrasada");
     await other.getByRole("button", { name: "Guardar revisión", exact: true }).click();
-    await expect(other.getByRole("alert")).toContainText("cambió en otra sesión", { timeout: 30_000 });
+    await expect(other.getByRole("alert").filter({ hasText: "La revisión cambió en otra sesión" })).toContainText("cambió en otra sesión", { timeout: 30_000 });
     await other.getByRole("button", { name: "Recuperar última revisión guardada", exact: true }).click();
     await expect(other.getByLabel("Notas", { exact: true })).toHaveValue("Guardado por la primera sesión");
   } finally { await other.close(); }
