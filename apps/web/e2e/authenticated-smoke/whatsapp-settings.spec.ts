@@ -66,6 +66,17 @@ test("OC WhatsApp entry and history are usable with the channel off on every vie
   await expect(page.getByRole("button", { name: "Actualizar historial", exact: true })).toBeEnabled();
   await expect(page.locator("main").getByRole("alert")).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.getByRole("link", { name: "Avisos de aprobación e historial", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`${order}/whatsapp/aprobacion$`), { timeout: 30_000 });
+  await expect(page.getByRole("heading", { name: /· Aviso de aprobación/ })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "El canal oficial está deshabilitado" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Historial de avisos de aprobación" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Confirmar aviso por WhatsApp", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Actualizar historial", exact: true }).click();
+  await expect(page.getByTestId("approval-whatsapp-panel")).toHaveAttribute("aria-busy", "false");
+  await expect(page.getByText("Todavía no hay avisos de aprobación por WhatsApp.")).toBeVisible();
+  await expect(page.locator("main").getByRole("alert")).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.getByRole("link", { name: "Volver a la OC" }).click();
   await expect(page).toHaveURL(new RegExp(`${order}$`), { timeout: 30_000 });
 });

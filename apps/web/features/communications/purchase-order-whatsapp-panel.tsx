@@ -5,23 +5,12 @@ import type { getPurchaseOrderWhatsApp, getPurchaseOrderWhatsAppReview, inspectP
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
+import { WhatsAppAttemptStatus } from "./whatsapp-attempt-status";
 import { inspectOrderWhatsAppAction, loadOrderWhatsAppAction, prepareOrderWhatsAppAction, reviewOrderWhatsAppAction, sendOrderWhatsAppAction } from "@/app/(app)/proyectos/[id]/ordenes-compra/[poId]/whatsapp/actions";
 
 type State = Awaited<ReturnType<typeof getPurchaseOrderWhatsApp>>;
 type Review = Awaited<ReturnType<typeof getPurchaseOrderWhatsAppReview>>;
 type Template = Awaited<ReturnType<typeof inspectPurchaseOrderWhatsAppTemplate>>;
-const labels: Record<string, string> = { PREPARED: "Preparado · sin enviar", DISPATCHING: "En proceso · verificar resultado", ACCEPTED: "Aceptado por Meta", REJECTED: "Rechazado por Meta", UNKNOWN: "Resultado incierto · requiere revisión", sent: "Enviado", delivered: "Entregado", read: "Leído" };
-function AttemptStatus({ attempt }: { attempt: Review["attempts"][number] }) {
-  return <div className="space-y-1 text-sm"><Badge variant="outline">Intento {attempt.number} · {labels[attempt.status]}</Badge>
-    {attempt.progress && <p>{labels[attempt.progress]}</p>}
-    {attempt.sentAt && <p>Enviado: {new Date(attempt.sentAt).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires" })}</p>}
-    {attempt.deliveredAt && <p>Entregado: {new Date(attempt.deliveredAt).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires" })}</p>}
-    {attempt.readAt && <p>Leído: {new Date(attempt.readAt).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires" })}</p>}
-    {attempt.failedAt && <p className="text-destructive">Meta informó un fallo. {attempt.requiresReview ? "También hay evidencia de avance; requiere revisión." : "Revisá el resultado con el administrador."}</p>}
-    {attempt.errorCode && <p className="break-all text-muted-foreground">Referencia del resultado: {attempt.errorCode}</p>}
-  </div>;
-}
 
 export function PurchaseOrderWhatsAppPanel({ projectId, purchaseOrderId, initial, initialReview }: { projectId: string; purchaseOrderId: string; initial: State; initialReview: Review | null }) {
   const [state, setState] = useState(initial), [review, setReview] = useState(initialReview);
@@ -63,7 +52,7 @@ export function PurchaseOrderWhatsAppPanel({ projectId, purchaseOrderId, initial
       {review.documentId && <Button asChild variant="outline" className="min-h-11"><a href={`/api/documents/${review.documentId}/download?disposition=inline`} target="_blank" rel="noopener noreferrer">Ver PDF guardado</a></Button>}
       <p className="break-all text-xs text-muted-foreground">{review.filename}</p>
       {review.cancelled && <p role="status">Entrega cancelada por cambios en la operación o en el acceso.</p>}
-      {review.attempts.map(a => <AttemptStatus key={a.id} attempt={a} />)}
+      {review.attempts.map(a => <WhatsAppAttemptStatus key={a.id} attempt={a} />)}
       {latest && ["UNKNOWN", "DISPATCHING"].includes(latest.status) && <p role="status" className="text-sm">No vuelvas a enviarlo: Meta podría haberlo aceptado. Actualizá el seguimiento y pedí al administrador que revise los estados pendientes.</p>}
       {canSend && <div className="space-y-3 border-t pt-4">
         <label className="flex min-h-11 items-start gap-3 text-sm"><input type="checkbox" className="mt-1 h-4 w-4" checked={confirmed} disabled={busy} onChange={e => setConfirmed(e.target.checked)} />Revisé el destinatario, el mensaje y el PDF y confirmo este envío.</label>
@@ -102,7 +91,7 @@ export function PurchaseOrderWhatsAppPanel({ projectId, purchaseOrderId, initial
       {!state.history.length && <p className="text-sm text-muted-foreground">Todavía no hay entregas por WhatsApp.</p>}
       {state.history.map(row => <article key={row.id} className="space-y-2 rounded-lg border p-4 text-sm">
         <p>+{row.phoneNumber} · {new Date(row.createdAt).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires" })}</p><p className="break-all">{row.templateName}</p>
-        {row.cancelled ? <p>Cancelada</p> : row.attempts[0] && <AttemptStatus attempt={row.attempts[0]} />}
+        {row.cancelled ? <p>Cancelada</p> : row.attempts[0] && <WhatsAppAttemptStatus attempt={row.attempts[0]} />}
         <Button type="button" variant="outline" disabled={busy} onClick={() => void run(() => openReview(row.id))}>Revisar entrega</Button>
       </article>)}
       <nav aria-label="Páginas del historial de esta OC" className="flex flex-wrap items-center gap-3">

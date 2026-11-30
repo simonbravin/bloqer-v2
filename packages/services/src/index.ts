@@ -334,3 +334,5 @@ export { reconcileWhatsAppEvents } from "./communications/whatsapp-status.servic
 export { handleWhatsAppWebhook } from "./communications/whatsapp-webhook-http";
 export { getPurchaseOrderWhatsApp, inspectPurchaseOrderWhatsAppTemplate, preparePurchaseOrderWhatsApp, getPurchaseOrderWhatsAppReview, sendPurchaseOrderWhatsApp } from "./communications/purchase-order-whatsapp.service";
 export type { PreparePurchaseOrderWhatsAppInput, PurchaseOrderWhatsAppRenderer } from "./communications/purchase-order-whatsapp.service";
+export { getApprovalWhatsApp, inspectApprovalWhatsAppTemplate, prepareApprovalWhatsApp, getApprovalWhatsAppReview, sendApprovalWhatsApp, discardApprovalWhatsApp } from "./communications/approval-whatsapp.service";
+export type { InspectApprovalWhatsAppInput, PrepareApprovalWhatsAppInput } from "./communications/approval-whatsapp.service";

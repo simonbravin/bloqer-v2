@@ -85,3 +85,9 @@ In-app + campana con polling ([D-054]); email según [Q-009] / [D-050].
 ## Continuación WhatsApp D-151 — 29/11/2026
 
 Configuración → WhatsApp permite a OWNER/ADMIN preparar conexión, consentimiento/bajas y consultar el historial aislado de su empresa. La base durable y el webhook no activan el envío B3: los avisos automáticos siguen pendientes de conectar al productor y comprobar la audiencia/plantilla vigente. Ninguna entrega/lectura modifica una aprobación. Guía §22 y Help describen únicamente la administración disponible; los canales in-app/email y su cron conservan su comportamiento.
+
+### Productor B3 — aprobación de OC, 29/11/2026
+
+La continuación agrega **Avisar aprobación por WhatsApp** desde una OC `SUBMITTED`. Usa su notificación `PURCHASE_ORDER_PENDING_APPROVAL` más reciente por destinatario; exige opt-in y revalida empresa, obra, membresía, umbral, segregación y permiso actuales. El operador revisa plantilla aprobada, variables, teléfono y enlace autenticado antes de confirmar. Una notificación con entrega vigente reutiliza el intento; una fuente resuelta/revocada cancela el aviso pendiente al intentar despacharlo. Leer la notificación no significa resolver la operación.
+
+El disparador inicial es **manual y explícito**, conforme al contrato D-151: no hay envío desde la mutación de compra ni cron nuevo. El enlace abre la OC existente, sin tokens de sesión ni acciones de aprobación por GET. Otros tipos de aprobación y automatización periódica conservan su alcance pendiente. Guía §9.2/§22, Help y plan §33 contienen recorrido y límites; el historial no equivale a piloto real.
