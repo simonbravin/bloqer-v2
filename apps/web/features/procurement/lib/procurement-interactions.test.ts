@@ -182,6 +182,7 @@ test("receipt sends a positive over-receipt quantity to canonical tolerance vali
   const env = environment(), request = deferred<{ error: string }>(), payloads: Record<string, unknown>[] = [];
   const { ReceiptForm } = load<{ ReceiptForm: (props: unknown) => Element }>("../components/receipt-form.tsx", {
     ...env.dependencies,
+    "./receipt-document-assistant": { ReceiptDocumentAssistant: "ReceiptDocumentAssistant" },
     "@bloqer/utils": { toIsoDateInTimeZone },
     "@/app/(app)/proyectos/[id]/ordenes-compra/actions": { createPurchaseReceiptAction: (_project: string, payload: Record<string, unknown>) => { payloads.push(payload); return request.promise; } },
     "@/lib/format-money": { formatQtyFromString: (value: string) => value, isPositiveQty: (value: string) => value !== "" && compareDecimal(value, "0") > 0, compareQty: compareDecimal },
