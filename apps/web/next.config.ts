@@ -67,6 +67,10 @@ const nextConfig: NextConfig = {
     "fontkit",
   ],
   experimental: {
+    // A custom webpack hook disables the default worker. Isolate compilation so
+    // its heap is released before lint/type checks on Vercel's 8 GiB builders.
+    webpackBuildWorker: true,
+    webpackMemoryOptimizations: true,
     serverActions: {
       bodySizeLimit: "52mb",
     },
