@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
@@ -29,6 +29,7 @@ export function usePendingEntityEvidence(options: Options) {
   const [queue, setQueue] = useState<PendingEvidenceQueueItem[]>([]);
   const [retrying, setRetrying] = useState(false);
   const [showRetry, setShowRetry] = useState(false);
+  const retryRunning = useRef(false);
 
   async function uploadItems(
     entityId: string,
@@ -103,7 +104,8 @@ export function usePendingEntityEvidence(options: Options) {
   }
 
   async function retryFailed() {
-    if (!createdId) return;
+    if (!createdId || retryRunning.current) return;
+    retryRunning.current = true;
     setRetrying(true);
     try {
       const after = await uploadItems(createdId, queue);
@@ -116,14 +118,16 @@ export function usePendingEntityEvidence(options: Options) {
       }
       toast.warning(partialMessage(after) ?? "Algunos archivos no se pudieron subir.");
     } finally {
+      retryRunning.current = false;
       setRetrying(false);
     }
   }
 
   async function retryOne(clientId: string) {
-    if (!createdId) return;
+    if (!createdId || retryRunning.current) return;
     const item = queue.find((q) => q.clientId === clientId);
     if (!item || item.status === "ok") return;
+    retryRunning.current = true;
     setRetrying(true);
     try {
       const after = await uploadItems(createdId, queue, { onlyClientId: clientId });
@@ -136,12 +140,15 @@ export function usePendingEntityEvidence(options: Options) {
       }
       toast.warning(partialMessage(after) ?? "Algunos archivos no se pudieron subir.");
     } finally {
+      retryRunning.current = false;
       setRetrying(false);
     }
   }
 
   const failedCount = queue.filter((item) => item.status === "error").length;
-  const retryVisible = showRetry && Boolean(createdId) && failedCount > 0;
+  // Once creation succeeded, uploading the last failed file must never remount
+  // a fresh create form. Keep this panel through upload and pending navigation.
+  const retryVisible = showRetry && Boolean(createdId);
 
   return {
     files,

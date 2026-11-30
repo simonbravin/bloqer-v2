@@ -11,6 +11,8 @@ test("remito review preserves a partial draft and retries its original without c
   const fileName = `remito-${testInfo.project.name}.pdf`;
   const original = Buffer.from("%PDF-1.7\nSYNTHETIC RECEIPT ORIGINAL\n%%EOF");
   let reads = 0, creates = 0, puts = 0, confirms = 0;
+  let releaseRetryUpload!: () => void;
+  const retryUpload = new Promise<void>(resolve => { releaseRetryUpload = resolve; });
   const uploads: Array<{ linkedEntityId: string; linkedEntityType: string; category: string; idempotencyKey: string; originalFileName: string }> = [];
   page.on("request", request => {
     if (request.method() === "POST" && new URL(request.url()).pathname === newPath) creates++;
@@ -36,6 +38,7 @@ test("remito review preserves a partial draft and retries its original without c
     puts++;
     expect(route.request().postDataBuffer()).toEqual(original);
     if (puts === 1) return route.abort("failed");
+    await retryUpload;
     return route.fulfill({ status: 201 });
   });
   await page.route(`**/api/documents/${documentId}/confirm`, async route => { confirms++; return route.fulfill({ json: { ok: true } }); });
@@ -88,6 +91,13 @@ test("remito review preserves a partial draft and retries its original without c
   expect(detailHref).toBe(`/proyectos/${projectId}/recepciones/${uploads[0]!.linkedEntityId}`);
   expect(creates).toBe(1);
   await main.getByRole("button", { name: "Reintentar pendientes", exact: true }).click();
+  try {
+    await expect.poll(() => puts).toBe(2);
+    await expect(main.getByRole("button", { name: "Subiendo…", exact: true })).toBeDisabled();
+    await expect(main.getByRole("link", { name: "Ver recepción", exact: true })).toHaveAttribute("href", detailHref!);
+    await expect(main.getByRole("button", { name: "Guardar borrador", exact: true })).toHaveCount(0);
+    expect(creates).toBe(1);
+  } finally { releaseRetryUpload(); }
   await expect(page).toHaveURL(new RegExp(`${detailHref}$`), { timeout: 30_000 });
   expect(creates).toBe(1); expect(puts).toBe(2); expect(confirms).toBe(1); expect(reads).toBe(2);
   expect(uploads).toHaveLength(2); expect(uploads[1]).toEqual(uploads[0]);
@@ -97,4 +107,9 @@ test("remito review preserves a partial draft and retries its original without c
   await quantity.focus(); await expect(quantity).toHaveValue("3,5000"); await quantity.blur();
   await excluded.focus(); await expect(excluded).toHaveValue("0,0000"); await excluded.blur();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  // A fresh visit still resumes the stored draft; only the in-progress create
+  // keeps its local evidence queue through Server Action revalidation.
+  await page.goto(newPath);
+  await expect(page).toHaveURL(new RegExp(`${detailHref}$`), { timeout: 30_000 });
+  expect(creates).toBe(1);
 });
