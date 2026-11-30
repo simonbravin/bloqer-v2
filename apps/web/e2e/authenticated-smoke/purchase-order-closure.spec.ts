@@ -8,8 +8,8 @@ test("closes and reopens the complete remainder with financial review and respon
   const path = `/proyectos/${projectId}/ordenes-compra/${orderId}`;
   await page.goto("/login");
   await page.getByLabel("Email", { exact: true }).fill(process.env.E2E_USER_EMAIL!);
-  await page.getByLabel("Contrase�a", { exact: true }).fill(process.env.E2E_USER_PASSWORD!);
-  await page.getByRole("button", { name: "Iniciar sesi�n", exact: true }).click();
+  await page.getByLabel("Contraseña", { exact: true }).fill(process.env.E2E_USER_PASSWORD!);
+  await page.getByRole("button", { name: "Iniciar sesión", exact: true }).click();
   await expect(page).toHaveURL(/\/dashboard(?:\?|$)/, { timeout: 30000 });
   await page.goto(path);
   // Scope to the accessible panel: Next's streamed HTML can retain an inert
@@ -17,7 +17,7 @@ test("closes and reopens the complete remainder with financial review and respon
   const panel = page.getByRole("region", { name: "Saldo de la orden de compra", exact: true });
   await expect(panel).toHaveCount(1);
   await panel.getByRole("button", { name: "Revisar cierre de saldo", exact: true }).click();
-  await expect(panel.getByRole("heading", { name: "Revis� el cierre completo" })).toBeVisible();
+  await expect(panel.getByRole("heading", { name: "Revisá el cierre completo" })).toBeVisible();
   await expect(panel.getByText("ARS 600,00", { exact: true })).toBeVisible();
   const close = panel.getByRole("button", { name: "Cerrar todo el saldo", exact: true });
   await expect(close).toBeDisabled();
@@ -36,25 +36,25 @@ test("closes and reopens the complete remainder with financial review and respon
   }
   await close.click();
   if (testInfo.project.name === "phone") {
-    await expect(panel.getByText("No pudimos confirmar la respuesta. Recuper� el resultado para comprobar qu� qued� registrado.", { exact: true })).toBeVisible({ timeout: 30000 });
+    await expect(panel.getByText("No pudimos confirmar la respuesta. Recuperá el resultado para comprobar qué quedó registrado.", { exact: true })).toBeVisible({ timeout: 30000 });
     await page.reload();
     await panel.getByRole("button", { name: "Recuperar resultado", exact: true }).click();
-    await expect(panel.getByText("Resultado recuperado. El saldo est� cerrado.", { exact: true })).toBeVisible({ timeout: 30000 });
+    await expect(panel.getByText("Resultado recuperado. El saldo está cerrado.", { exact: true })).toBeVisible({ timeout: 30000 });
   }
   await expect(panel.getByRole("heading", { name: "Saldo cerrado", exact: true })).toBeVisible({ timeout: 30000 });
-  await expect(page.getByRole("link", { name: "Registrar recepci�n", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Registrar recepción", exact: true })).toHaveCount(0);
   await page.reload();
   await expect(panel.getByRole("heading", { name: "Saldo cerrado", exact: true })).toBeVisible();
   await panel.getByText("Historial de cierres y reaperturas (1)", { exact: true }).click();
   await expect(panel.getByText("SYNTHETIC: proveedor no entrega el remanente", { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await panel.getByRole("button", { name: "Revisar reapertura", exact: true }).click();
-  await panel.getByLabel("Motivo de reapertura", { exact: true }).fill("SYNTHETIC: se autoriza recibir la entrega tard�a");
+  await panel.getByLabel("Motivo de reapertura", { exact: true }).fill("SYNTHETIC: se autoriza recibir la entrega tardía");
   await panel.getByRole("checkbox").check();
   await panel.getByRole("button", { name: "Reabrir todo el saldo", exact: true }).click();
-  await expect(page.getByRole("link", { name: "Registrar recepci�n", exact: true })).toBeVisible({ timeout: 30000 });
+  await expect(page.getByRole("link", { name: "Registrar recepción", exact: true })).toBeVisible({ timeout: 30000 });
   await expect(panel.getByRole("heading", { name: "Saldo de la orden", exact: true })).toBeVisible();
   await page.reload();
   await panel.getByText("Historial de cierres y reaperturas (1)", { exact: true }).click();
-  await expect(panel.getByText("SYNTHETIC: se autoriza recibir la entrega tard�a", { exact: true })).toBeVisible();
+  await expect(panel.getByText("SYNTHETIC: se autoriza recibir la entrega tardía", { exact: true })).toBeVisible();
 });
