@@ -2214,3 +2214,10 @@
 - `BAJA`/`STOP` completos, con espacios exteriores y mayúsculas normalizados, dan de baja sólo consentimientos coincidentes anteriores o iguales al mensaje. Un callback antiguo no revoca un consentimiento posterior; duplicados no reiteran efectos. Sin respuesta automática ni rehabilitación por texto.
 - Bandeja completa para OWNER/ADMIN de la empresa; respuestas de una OC con los permisos vigentes de su operación WhatsApp. No descargar medios, ejecutar instrucciones ni indexar mensajes en Bloqer AI.
 - Desarrollo, migración aditiva y publicación autorizados. El Owner todavía no tiene número: mantener el canal apagado y la configuración preparada; conexión y piloto externo se verifican después. No requiere nuevos servicios, dependencias o cron, ni reabrir permisos de GitHub/Node/publicación.
+
+## D-153 — Recuperación conservadora del resumen diario
+
+- Fecha: 30/11/2026. El Owner indicó «continua ... tenemos que terminar» después de recibir el contrato concreto P-EMAIL-06. Se implementa el criterio recomendado de ese contrato: preservar una identidad diaria incierta en vez de arriesgar un duplicado, aun si eso implica perder el resumen de ese día. La siguiente fecha conserva su programación.
+- Rechazo comprobado: FAILED con prefijo `provider_rejected: `; puede reintentarse con acceso vigente. Timeout, fallo de red o ausencia de confirmación: PENDING, sin caducidad que habilite otro envío. Históricos FAILED sin evidencia también bloquean; no se reescriben para inventar certeza.
+- Conciliación histórica local de PENDING con ID: SENT mediante actualización condicional, sin contactar al proveedor. Reserva y consulta de bloqueadores serializadas por identidad diaria. Ninguna escritura tardía de error u omisión reemplaza una aceptación.
+- Sin schema, migración, nueva dependencia, horario, credencial ni envío real. SENT acredita aceptación del proveedor, no entrega ni lectura. Contrato: EMAIL_DIGEST_RECOVERY_CONTRACT.md; outbox y reenvío forzado quedan separados.

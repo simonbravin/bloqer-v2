@@ -229,3 +229,7 @@ Diagnóstico inicial del 03/11/2026: [subanálisis de arquitectura](./platform-a
 ## P-COMMS-01 — continuación D-151, 29/11/2026
 
 Q-099 resuelta: contrato ADR-022 aprobado íntegramente. Base durable, cifrado, configuración por empresa, consentimiento/baja, historial y webhook implementados en la segunda entrega. Faltan productores/dispatcher B2/B3, plantillas/PDF y preflight de contenido, comprobación de permisos efectivos de aprobación, piloto Meta y B4. No queda pendiente volver a aprobar estos cinco modelos. Número pendiente; no bloquea el desarrollo restante. P-EMAIL-06 y P-AI-QUOTA-01 mantienen alcance propio.
+
+### Actualización P-EMAIL-06 — 30/11/2026, D-153
+
+El Owner indicó continuar después de recibir el contrato concreto. Se desarrolla recuperación conservadora y conciliación local, sin outbox: ver EMAIL_DIGEST_RECOVERY_CONTRACT.md. El estado de pruebas/publicación se registra en la entrega correspondiente; envío real, evidencia externa, reenvío forzado y outbox conservan su alcance separado.

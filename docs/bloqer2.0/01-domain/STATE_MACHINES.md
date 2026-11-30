@@ -1103,3 +1103,7 @@ PREPARED con lease vencido puede reclamarse porque no se inició el envío. `can
 | vínculo nuevo o modificado → `PENDING_REVIEW` | Entrega/destino/conexión concordantes y actor administrador; limpia revisión anterior |
 
 `REVIEWED` = «Revisada», `DISMISSED` = «Descartada», `PENDING_REVIEW` = «Por revisar». Marcar/descartar/reabrir no revierte una baja ni cambia una OC. Toda mutación exige `updatedAt` esperado y guarda auditoría. Resumen de lifecycle: `WhatsAppInboundMessage` usa estos tres estados; `optOutAppliedAt` registra el efecto separado de baja, no un estado de revisión.
+
+### EmailDeliveryLog / NOTIFICATION_DIGEST — D-153
+
+PENDING con aceptación conocida pasa a SENT mediante escritura condicional local. PENDING sin certeza permanece PENDING independientemente de su edad. Sólo un rechazo comprobado pasa a FAILED (`provider_rejected: `). FAILED histórico sin evidencia no se transforma, pero bloquea otra reserva para esa identidad diaria. SKIPPED conserva los motivos existentes. «Sin confirmar» y «Pendiente de registro» son etiquetas de presentación, no enums nuevos. SENT no acredita entrega ni lectura.

@@ -49,6 +49,18 @@ export function scheduledReportDeliveryLabel(status: EmailDeliveryStatus): strin
   return status === "PENDING" ? "Sin confirmar" : EMAIL_DELIVERY_STATUS_LABEL[status];
 }
 
+export function digestDeliveryPresentation(row: {
+  status: EmailDeliveryStatus; errorMessage: string | null; providerMessageId?: string | null; createdAt: Date;
+}, now = new Date()): { label: string; hint: string } {
+  if (row.status === "SENT") return { label: "Enviado", hint: EMAIL_DELIVERY_STATUS_HINT.SENT };
+  if (row.providerMessageId) return { label: "Pendiente de registro", hint: "El proveedor confirmó la aceptación. Se completará el registro local sin volver a enviar el resumen." };
+  if (row.status === "PENDING" || (row.status === "FAILED" && !row.errorMessage?.startsWith("provider_rejected: "))) {
+    const review = row.status === "FAILED" || now.getTime() - row.createdAt.getTime() >= 15 * 60 * 1000;
+    return { label: "Sin confirmar", hint: `${review ? "Requiere revisión. " : ""}No hay confirmación del proveedor. No se repetirá este resumen para evitar duplicados; el día siguiente conserva su programación.` };
+  }
+  return { label: EMAIL_DELIVERY_STATUS_LABEL[row.status], hint: EMAIL_DELIVERY_STATUS_HINT[row.status] };
+}
+
 const PROVIDER_REJECTED_PREFIX = "provider_rejected: ";
 
 export function scheduledReportDeliveryHint(status: EmailDeliveryStatus, errorMessage: string | null): string {

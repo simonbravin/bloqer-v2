@@ -1,12 +1,12 @@
 {
   "version": "2",
-  "generatedAt": "2026-11-30T11:11:04.375Z",
-  "sourceHash": "9a133c22d3733d7762225806c4d6802c5599f8645cadee822b355ce85e7cc4d7",
+  "generatedAt": "2026-11-30T14:18:27.203Z",
+  "sourceHash": "eb9b4f0081c7be3c7e029b220303f7055ed6726deaa4b2af38a2f1423ab3ccc4",
   "sources": [
     {
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
-      "sha256": "35ab5b91256ba4d804309d27bf01d9cb8db6f1524fb92203cd643fdbe66a2370",
-      "bytes": 260404
+      "sha256": "76614a825d76805380580bd208058affaa40886f4b9c375f901a57befe96c652",
+      "bytes": 260975
     },
     {
       "path": "docs/bloqer2.0/00-product/GLOSSARY.md",
@@ -455,7 +455,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "1. Configuración inicial de la empresa (nivel empresa)",
-      "text": "> **Montos en notificaciones:** saldos y montos se muestran a **2 decimales** (D-053), igual que en el resto de la UI.\n\n<!-- capture:04 campana-abierta -->\n![Bloqer — Campana abierta](./guides/assets/screenshots/04-campana-abierta.png)\n\n*Campana abierta.*\n\n---"
+      "text": "> **Montos en notificaciones:** saldos y montos se muestran a **2 decimales** (D-053), igual que en el resto de la UI.\n\n<!-- capture:04 campana-abierta -->\n![Bloqer — Campana abierta](./guides/assets/screenshots/04-campana-abierta.png)\n\n*Campana abierta.*\n\n---\n\n**Resumen diario sin confirmar:** en `/notificaciones/emails`, **Sin confirmar** indica que no se conoce el resultado del proveedor; después de 15 minutos requiere revisión. Ese resumen no se repite, tampoco mediante la ejecución manual; el día siguiente mantiene su programación. **Pendiente de registro** indica una aceptación ya conocida que se conciliará localmente sin reenviar. **Enviado** no confirma entrega ni lectura. Un rechazo comprobado puede reintentarse con los controles vigentes; no existe desbloqueo ni reenvío forzado para los casos inciertos."
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#46",

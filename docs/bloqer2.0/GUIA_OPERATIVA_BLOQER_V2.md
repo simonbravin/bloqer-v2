@@ -341,6 +341,7 @@ En **Políticas → Notificaciones**, **Hora mínima del resumen** ofrece las ho
 
 ---
 
+**Resumen diario sin confirmar:** en `/notificaciones/emails`, **Sin confirmar** indica que no se conoce el resultado del proveedor; después de 15 minutos requiere revisión. Ese resumen no se repite, tampoco mediante la ejecución manual; el día siguiente mantiene su programación. **Pendiente de registro** indica una aceptación ya conocida que se conciliará localmente sin reenviar. **Enviado** no confirma entrega ni lectura. Un rechazo comprobado puede reintentarse con los controles vigentes; no existe desbloqueo ni reenvío forzado para los casos inciertos.
 ## 2. Usuarios, roles y permisos (nivel empresa)
 
 ### 2.1 Alta de usuarios

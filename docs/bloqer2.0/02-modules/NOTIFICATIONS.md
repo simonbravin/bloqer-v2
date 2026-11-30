@@ -107,3 +107,7 @@ La campana y el inbox muestran **Estado actual** para los avisos `PURCHASE_ORDER
 - El título y cuerpo originales se conservan como **Aviso recibido**. La proyección no archiva, elimina, marca como leída ni oculta filas por inferir que una aprobación terminó. El contador de no leídas, los filtros y las acciones `UNREAD` / `READ` / `ARCHIVED` mantienen su significado. El alcance de acceso previo AG-01 se conserva.
 
 La proyección se actualiza al abrir o recargar el inbox y con el polling existente de la campana. No sustituye la validación al operar la OC ni cambia emails, WhatsApp, otros tipos de aviso, recordatorios o escalamientos.
+
+## Recuperación del resumen diario — D-153
+
+Un resumen sin confirmación no se repite para la misma fecha local, incluso al ejecutar manualmente o pasar más de 15 minutos. El historial muestra **Sin confirmar**; después de 15 minutos señala que requiere revisión. Los FAILED históricos sin rechazo comprobado se presentan igualmente como inciertos. **Pendiente de registro** significa que ya existe un identificador de aceptación: la ejecución vigente completa el registro local sin reenviar. **Enviado** acredita aceptación, no entrega ni lectura. El día siguiente conserva su programación. No hay botón de desbloqueo o reenvío forzado.
