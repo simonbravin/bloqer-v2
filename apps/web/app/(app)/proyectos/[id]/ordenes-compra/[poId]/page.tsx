@@ -361,7 +361,7 @@ export default async function OrdenCompraDetailPage({ params, searchParams }: Pa
         ) : null}
       </p>
 
-      <ProcessStepper
+      {!order.balanceClosure && <ProcessStepper
         aria-label="Progreso de la orden de compra"
         steps={purchaseOrderProcessSteps({
           status: order.status,
@@ -374,7 +374,7 @@ export default async function OrdenCompraDetailPage({ params, searchParams }: Pa
           // Returned-to-draft then cancelled: was past Borrador at least once.
           leftDraft: Boolean(order.returnedAt),
         }).filter((step) => billingAvailable || !["invoice", "pay"].includes(step.id))}
-      />
+      />}
 
       {!order.balanceClosure && <PurchaseOrderNextStep status={order.status} paymentSettled={fullyPaid && invoiceSettled} />}
       <PurchaseOrderClosurePanel order={order} history={closureHistory} canManage={ctx.roles.some(r => r === "OWNER" || r === "ADMIN") && (["CONFIRMED", "PARTIALLY_RECEIVED"].includes(order.status) || !!order.balanceClosure)} />

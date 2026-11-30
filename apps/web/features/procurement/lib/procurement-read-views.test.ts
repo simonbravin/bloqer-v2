@@ -234,6 +234,32 @@ for (const scenario of [
 
 const globalUser = { getCurrentUser: async () => ({ session: { user: { id: "actor" } }, tenantCtx: { tenantId: "tenant", companyId: null, roles: ["OWNER"] } }) };
 
+test("closed balance replaces receiving guidance while keeping the original status and billing panel", async () => {
+  for (const balanceClosure of [{ id: "closure" }, null]) {
+    const order = { id: "order", projectId: "project", companyId: "company", code: "OC-001", currency: "ARS", status: "PARTIALLY_RECEIVED", lines: [], supplierName: "Supplier", totalAmount: "1000.00", taxAmount: "0.00", subtotal: "1000.00", balanceClosure };
+    const history = [{ id: "closure", reason: "No se espera el remanente" }];
+    const { default: Page } = load<{ default: (props: unknown) => Promise<Element> }>("../../../app/(app)/proyectos/[id]/ordenes-compra/[poId]/page.tsx", orderServices({
+      getPurchaseOrderById: async () => order,
+      getPurchaseOrderClosureHistory: async (_id: string, ctx: { companyId: string }) => {
+        assert.equal(ctx.companyId, "company");
+        return history;
+      },
+      canEditPurchaseReceipts: () => true,
+      getPurchaseOrderBillingSummary: async () => ({ currency: "ARS", receivedAmount: "600.00", invoicedAmount: "800.00", draftReservedAmount: "0.00", paidAmount: "0.00", pendingToInvoice: "0.00", hasReceivedQuantity: true, draftInvoiceCount: 0, unlinkedInvoiceCount: 0, openDraftInvoiceId: null, lineMatches: [], matchWarningCount: 0, allIssuedInvoicesSettled: false, allReceivedAmountIssued: true, allReceivedInvoiceLinesIssued: true, pendingInvoiceLineIds: [] }),
+      listSupplierInvoicesByPurchaseOrder: async () => [],
+    }), { "@/lib/auth": globalUser });
+    const tree = await Page({ params: Promise.resolve({ id: "project", poId: "order" }), searchParams: Promise.resolve({}) });
+    assert.equal(elements(tree, "ProcessStepper").length, balanceClosure ? 0 : 1);
+    assert.equal(elements(tree, "PurchaseOrderNextStep").length, balanceClosure ? 0 : 1);
+    assert.equal(elements(tree, "Button").some(node => node.props["data-testid"] === "po-register-receipt"), !balanceClosure);
+    const panel = elements(tree, "PurchaseOrderClosurePanel")[0]!;
+    assert.equal(panel.props.order, order);
+    assert.equal(panel.props.history, history);
+    assert.equal(order.status, "PARTIALLY_RECEIVED");
+    assert.equal(elements(tree, "PoBillingNextStepPanel").length, 1);
+  }
+});
+
 test("global context resolves policy and linked documents from the readable order company", async () => {
   const reads: [string, unknown][] = [];
   const { default: Page } = load<{ default: (props: unknown) => Promise<Element> }>("../../../app/(app)/proyectos/[id]/ordenes-compra/[poId]/page.tsx", orderServices({
