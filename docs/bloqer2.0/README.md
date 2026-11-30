@@ -157,6 +157,7 @@ Leer en este orden:
 |---|---|
 | [`BUDGET_FORMULAS.md`](./04-formulas/BUDGET_FORMULAS.md) | Presupuesto |
 | [`COST_FORMULAS.md`](./04-formulas/COST_FORMULAS.md) | Costos y presupuesto vs real |
+| [`PURCHASE_ORDER_CLOSURE_FORMULAS.md`](./04-formulas/PURCHASE_ORDER_CLOSURE_FORMULAS.md) | Propuesta pendiente: cantidades, compromiso y efecto temporal del cierre de saldo de OC |
 | [`SALE_PRICE_FORMULAS.md`](./04-formulas/SALE_PRICE_FORMULAS.md) | Precio de venta |
 | [`TAX_FORMULAS.md`](./04-formulas/TAX_FORMULAS.md) | Impuestos |
 | [`CERTIFICATION_FORMULAS.md`](./04-formulas/CERTIFICATION_FORMULAS.md) | Certificación |
@@ -351,3 +352,5 @@ Glosario completo: [`00-product/GLOSSARY.md`](./00-product/GLOSSARY.md).
 4. Nunca borrar decisiones lockeadas sin actualizar `DECISION_LOG.md` primero.
 
 - [Ingreso documental AP y recuperación A1/A4 (D-154 / ADR-024)](./08-architecture/DOCUMENT_INTAKE_RECOVERY_CONTRACT.md).
+
+- [Cierre de saldo de OC — contrato propuesto pendiente de aprobación (D-128 / Q-076 / ADR-025)](./08-architecture/PURCHASE_ORDER_PARTIAL_CLOSE_CONTRACT.md).

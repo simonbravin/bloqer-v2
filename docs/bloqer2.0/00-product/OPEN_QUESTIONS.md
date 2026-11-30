@@ -685,6 +685,7 @@
 - **Hallazgo:** BR-PUR-013 anuncia el cierre de saldo no recibido, pero no tiene acción implementada ni representación física/regla de compromiso completa. «Cierre» en el diagrama es conceptual, no enum persistido.
 - **Propuesta:** [desarrollo separado con especificación previa; sin simularlo modificando OC confirmadas](../08-architecture/platform-audit/2026-11-04-ag-06-partial-close-scope-proposal.md). Alternativa: mantener AG-06 abierta hasta diseñar/aprobar/implementar esa funcionalidad.
 - **Continuación:** D-128 delimita el cierre correctivo AG-06 y registra el desarrollo separado en PENDING_ARCHITECTURE_ITEMS. La funcionalidad de cierre parcial no está implementada ni aprobada en su diseño; su alcance ya no bloquea AG-06.
+- **Diseño concreto preparado el 30/11/2026:** [contrato de cierre de saldo](../08-architecture/PURCHASE_ORDER_PARTIAL_CLOSE_CONTRACT.md) y [fórmulas propuestas](../04-formulas/PURCHASE_ORDER_CLOSURE_FORMULAS.md), ADR-025 propuesto. Recomienda cerrar todo el remanente, reducir compromiso vigente sin alterar obligaciones, reabrir con motivo antes de nuevas recepciones/reversas y conservar adjudicaciones SC. Pendiente aprobación de esta regla y persistencia; no volver a consultar la separación de alcance ya aprobada ni permisos de herramientas.
 
 ### Q-077 — Unidad maestra y compatibilidad física al afectar stock
 

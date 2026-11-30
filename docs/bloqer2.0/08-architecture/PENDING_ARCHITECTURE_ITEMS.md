@@ -146,6 +146,8 @@ Plan de trabajo: [INDARI_CASA_HOGAR_IMPROVEMENT_PLAN.md](./INDARI_CASA_HOGAR_IMP
 
 ### P-AG06-01 — Representación del saldo que no se recibirá
 
+- **Actualización 30/11/2026:** contrato revisable [PURCHASE_ORDER_PARTIAL_CLOSE_CONTRACT.md](./PURCHASE_ORDER_PARTIAL_CLOSE_CONTRACT.md), fórmulas y ADR-025 propuesto preparados sobre main fc24f4e. Incluye modelo durable, cierre/reapertura, consumidores, concurrencia y matriz de aceptación. Aprobación financiera/física pendiente; todavía no hay cambios de runtime ni migración.
+
 - **Estado:** desarrollo separado aprobado por el Owner, D-128/Q-076 (04/11/2026). No implementado; no bloquea el cierre correctivo AG-06 en su alcance aprobado.
 - **Evidencia:** BR-PUR-013 y destino conceptual «cierre» en el diagrama, pero no hay acción, enum ni campo de remanente desistido en el schema. No se simula editando cantidades/importes de una OC confirmada ni anulando documentos reales.
 - **Antes del código:** especificar representación y efecto exacto en compromiso/exposición, recepción tardía/reversa, facturas/NC/ND, permisos, trazabilidad y migración. El Owner debe aprobar el diseño y las reglas/campos nuevos; D-128 solo aprueba la separación de alcance.
