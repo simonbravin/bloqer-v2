@@ -20,3 +20,23 @@ test("intake accepts only bounded closed document/review payloads", () => {
   assert.equal(documentIntakeSourceSchema.safeParse({ originalFileName: "a.pdf", mimeType: "application/pdf", sizeBytes: 1, sha256: "a".repeat(64), remoteUrl: "https://example.invalid" }).success, false);
   assert.equal(documentIntakeReviewSchema.safeParse({ version: 1, rawAiResponse: "unreviewed" }).success, false);
 });
+
+ test("review limit counts UTF-8 bytes rather than UTF-16 characters", () => {
+  const review = {
+    version: 1,
+    invoice: { issueDate: "", dueDate: "", invoiceLetter: null, pricesIncludeTax: false,
+      iibbPerceptionRate: "", notes: "", lines: [] as { description: string; quantity: string; unitPrice: string; taxRate: string; discountPct: string }[] },
+    fiscalReference: { text: "", issuerCuit: "", pointOfSale: "", voucherNumber: "", confirmed: false },
+  };
+  for (const character of ["a", "\u00e1", "\u754c", "\ud83d\ude00"]) {
+    let accepted = 0;
+    while (Buffer.byteLength(JSON.stringify(review), "utf8") <= 256 * 1024) {
+      assert.equal(documentIntakeReviewSchema.safeParse(review).success, true);
+      accepted++;
+      review.invoice.lines.push({ description: character.repeat(1800), quantity: "1", unitPrice: "1", taxRate: "0", discountPct: "0" });
+    }
+    assert.ok(accepted > 0);
+    assert.equal(documentIntakeReviewSchema.safeParse(review).success, false);
+    review.invoice.lines = [];
+  }
+});

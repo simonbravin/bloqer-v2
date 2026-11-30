@@ -38,6 +38,16 @@ export const intakeFiscalReferenceSchema = z.object({
   confirmed: z.boolean(),
 }).strict();
 
+// Count UTF-8 bytes without depending on browser or Node globals in this shared package.
+function utf8ByteLength(value: string): number {
+  let bytes = 0;
+  for (const character of value) {
+    const point = character.codePointAt(0)!;
+    bytes += point <= 0x7f ? 1 : point <= 0x7ff ? 2 : point <= 0xffff ? 3 : 4;
+  }
+  return bytes;
+}
+
 /** Explicitly saved human review; incomplete values are allowed until final AP validation. */
 export const documentIntakeReviewSchema = z.object({
   version: z.literal(1),
@@ -53,7 +63,7 @@ export const documentIntakeReviewSchema = z.object({
     lines: z.array(reviewLine).max(300),
   }).strict(),
   fiscalReference: intakeFiscalReferenceSchema,
-}).strict().refine(value => new TextEncoder().encode(JSON.stringify(value)).byteLength <= 256 * 1024,
+}).strict().refine(value => utf8ByteLength(JSON.stringify(value)) <= 256 * 1024,
   "La revisión supera el tamaño permitido");
 
 export const documentIntakeVersionSchema = z.object({
