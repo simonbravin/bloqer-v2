@@ -137,7 +137,8 @@ async function mutate(raw: PurchaseOrderClosureInput, action: "close" | "reopen"
           requestKey: input.requestKey, requestHash, reviewFingerprint: input.reviewFingerprint, reason: input.reason, closedAt: now, closedByUserId: ctx.actorUserId,
           currency: current.po.currency, fxRate: current.po.fxRate, amountsSnapshot: current.snapshot.amountsSnapshot,
           createdBy: ctx.actorUserId, updatedBy: ctx.actorUserId,
-          lines: { create: current.snapshot.lines.map(l => ({ ...l, tenantId: ctx.tenantId, purchaseOrderId: current.po.id, createdBy: ctx.actorUserId, updatedBy: ctx.actorUserId })) },
+          // Prisma supplies tenantId/purchaseOrderId through the required composite closure relation.
+          lines: { create: current.snapshot.lines.map(l => ({ ...l, createdBy: ctx.actorUserId, updatedBy: ctx.actorUserId })) },
         }, include: historyInclude });
       } else {
         result = await tx.purchaseOrderClosure.update({ where: { id: current.active!.id, tenantId: ctx.tenantId, reopenedAt: null }, data: { reopenedAt: now, reopenedByUserId: ctx.actorUserId, reopenReason: input.reason, reopenRequestKey: input.requestKey, reopenRequestHash: requestHash, updatedBy: ctx.actorUserId }, include: historyInclude });

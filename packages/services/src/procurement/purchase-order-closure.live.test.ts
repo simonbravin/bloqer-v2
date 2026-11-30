@@ -49,7 +49,7 @@ describe("D-155 closure on disposable SQL", { skip: process.env.BLOQER_AUDIT_LIV
   async function fixture(received = "60", draft = false) {
     const n = number++;
     const po = await prisma.purchaseOrder.create({ data: { ...scope, number: n, issueDate: new Date("2026-11-01"), status: received === "0" ? "CONFIRMED" : "PARTIALLY_RECEIVED", currency: "ARS", fxRate: "1", subtotal: "1000", totalAmount: "1000", totalAmountArs: "1000", originRequestedByUserId: owner.actorUserId, createdBy: owner.actorUserId, lines: { create: { description: "Synthetic closure material", unit: "un", quantity: "100", receivedQuantity: received, unitPrice: "10", lineSubtotal: "1000", lineTotal: "1000" } } }, include: { lines: true } });
-    const receipt = received !== "0" ? await prisma.purchaseReceipt.create({ data: { ...scope, number: n, purchaseOrderId: po.id, receiptDate: new Date("2026-11-02"), status: "CONFIRMED", lines: { create: { purchaseOrderLineId: po.lines[0]!.id, quantityReceived: received } } } }) : null;
+    const receipt = received !== "0" ? await prisma.purchaseReceipt.create({ data: { ...scope, number: n * 10, purchaseOrderId: po.id, receiptDate: new Date("2026-11-02"), status: "CONFIRMED", lines: { create: { purchaseOrderLineId: po.lines[0]!.id, quantityReceived: received } } } }) : null;
     const draftReceipt = draft ? await createPurchaseReceipt({ purchaseOrderId: po.id, receiptDate: "2026-11-30", idempotencyKey: randomUUID(), lines: [{ purchaseOrderLineId: po.lines[0]!.id, quantityReceived: "1" }] }, owner) : null;
     return { po, receipt, draftReceipt };
   }
