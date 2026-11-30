@@ -824,7 +824,7 @@ No presentar B2 publicado como WhatsApp completo ni como cierre de todo el progr
 
 ## 33. B3 — aviso de aprobación de OC y continuidad — 29/11/2026
 
-**Base confirmada:** B2 integrado en `main 00f6fab`, PR #47, despliegue Vercel confirmado. Owner autorizó continuar y reiteró que las autorizaciones de desarrollo, Node/GitHub y publicación del proyecto no deben volver a pedirse. D-151/ADR-022 sigue aprobado. Solo un bloqueo técnico real de acceso exige intervención; no equivale a permiso para activar cuentas o enviar mensajes a terceros.
+**Base confirmada:** B2 integrado en `main 00f6fab`, PR #47, despliegue Vercel confirmado. Entrega B3 y evidencia de CI/publicación: [PR #48](https://github.com/simonbravin/bloqer-v2/pull/48). Owner autorizó continuar y reiteró que las autorizaciones de desarrollo, Node/GitHub y publicación del proyecto no deben volver a pedirse. D-151/ADR-022 sigue aprobado. Solo un bloqueo técnico real de acceso exige intervención; no equivale a permiso para activar cuentas o enviar mensajes a terceros.
 
 **Alcance de B3 en esta entrega:** desde una OC pendiente, **Avisar aprobación por WhatsApp** prepara y confirma un aviso para un miembro que haya consentido el canal y siga habilitado para aprobar. Plantilla aprobada, texto/botón revisados, enlace HTTPS al origen configurado y ficha autenticada. Reutiliza la audiencia persistida, pero vuelve a comprobar membresía, empresa, obra, módulo, umbral y segregación con los servicios de Compras. Aprobación resuelta o revocación cancela el aviso pendiente al despachar; no se ejecuta una aprobación por mensaje, lectura ni GET.
 

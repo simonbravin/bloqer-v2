@@ -115,7 +115,13 @@ describe("D-151 durable WhatsApp on disposable SQL (no external network)", { ski
     assert.equal(a.id, b.id); assert.equal(await prisma.whatsAppDelivery.count({ where: { notificationId: f.notice.id } }), 1);
     const review = await getApprovalWhatsAppReview(f.order.id, projectId, a.id, ctx);
     assert.equal(review.body, `Revisá OC-${f.order.number}`); assert.equal(review.actionUrl, f.link.actionUrl); assert.equal(f.posts(), 0);
-    await assert.rejects(() => prepareApprovalWhatsApp(f.order.id, projectId, { ...f.input, bodyParameters: ["Different"] }, ctx, f.deps));
+    const persisted = await prisma.whatsAppDelivery.findUniqueOrThrow({ where: { id: a.id } });
+    // Either browser may acquire the lock first. Payload conflicts apply to the
+    // requestKey actually persisted, not to the losing browser's unused key.
+    await assert.rejects(() => prepareApprovalWhatsApp(f.order.id, projectId, { ...f.input, requestKey: persisted.requestKey, bodyParameters: ["Different"] }, ctx, f.deps));
+    const reopened = await prepareApprovalWhatsApp(f.order.id, projectId, { ...f.input, requestKey: randomUUID(), bodyParameters: ["Different"] }, ctx, f.deps);
+    assert.equal(reopened.id, a.id);
+    assert.equal((await getApprovalWhatsAppReview(f.order.id, projectId, reopened.id, ctx)).body, review.body);
   });
   it("B3 simultaneous confirmations and accepted replay issue one POST and never approve the OC", async () => {
     const f = await approvalFixture(), d = await preparedApproval(f);
