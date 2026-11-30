@@ -326,7 +326,11 @@ export async function cancelPurchaseReceiptAction(
   }
 }
 
-export async function reviewPurchaseOrderBalanceAction(projectId: string, poId: string, action: "close" | "reopen") {
+export async function reviewPurchaseOrderBalanceAction(
+  projectId: string,
+  poId: string,
+  action: "close" | "reopen",
+): Promise<{ preview: Awaited<ReturnType<typeof previewPurchaseOrderClosure>> } | { error: string }> {
   if (action !== "close" && action !== "reopen") return { error: "Operación de saldo inválida" };
   const ctx = await getCtx();
   const mismatch = await assertPoBelongsToProject(poId, projectId, ctx);
@@ -334,7 +338,11 @@ export async function reviewPurchaseOrderBalanceAction(projectId: string, poId: 
   try { return { preview: await (action === "reopen" ? previewPurchaseOrderReopening : previewPurchaseOrderClosure)(poId, ctx) }; }
   catch (error) { return handle(error); }
 }
-export async function changePurchaseOrderBalanceAction(projectId: string, action: "close" | "reopen", input: PurchaseOrderClosureInput) {
+export async function changePurchaseOrderBalanceAction(
+  projectId: string,
+  action: "close" | "reopen",
+  input: PurchaseOrderClosureInput,
+): Promise<Awaited<ReturnType<typeof closePurchaseOrderBalance>> | { error: string; uncertain: boolean }> {
   if (action !== "close" && action !== "reopen") return { error: "Operación de saldo inválida", uncertain: false };
   const ctx = await getCtx();
   const mismatch = await assertPoBelongsToProject(input.purchaseOrderId, projectId, ctx);

@@ -129,6 +129,7 @@ test("follow-up preserves unavailable billing and pagination rather than claimin
 function orderServices(overrides: Record<string, unknown> = {}) {
   return {
     ServiceError,
+    getPurchaseOrderClosureHistory: async () => [],
     getPurchaseOrderById: async () => ({ id: "order", projectId: "project", companyId: "company", code: "OC-001", currency: "USD", status: "CONFIRMED", lines: [], supplierName: "Supplier", totalAmount: "0", taxAmount: "0", subtotal: "0" }),
     listReceiptsByPurchaseOrder: async () => [], getProjectShellInfo: async () => ({ code: "P", name: "Project" }), getCompanyProcurementSettingsForProject: async () => ({}),
     getPurchaseOrderBillingSummary: async () => { throw new ServiceError("FORBIDDEN", "AP hidden"); }, listSupplierInvoicesByPurchaseOrder: async () => { throw new ServiceError("FORBIDDEN", "AP hidden"); }, listEntityDocuments: async () => [],
