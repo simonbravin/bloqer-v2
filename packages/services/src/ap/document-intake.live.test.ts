@@ -116,7 +116,7 @@ describe("D-154 durable intake on disposable SQL", { skip: process.env.BLOQER_AU
 
   it("reference warnings normalize leading zeroes, do not block, and letter edits invalidate confirmation", async () => {
     const first = await prepareDocumentIntake({ idempotencyKey: randomUUID() }, owner);
-    const values = review("0000012345678901234567890123456789");
+    const values = review("00012345678901234567890123456789");
     const saved = await saveDocumentIntakeReview({ id: first.id, expectedVersion: 0, review: values }, owner);
     const result = await finalizeDocumentIntake({ id: first.id, expectedVersion: saved.reviewVersion }, owner);
     const second = await prepareDocumentIntake({ idempotencyKey: randomUUID() }, owner);
@@ -139,7 +139,8 @@ describe("D-154 durable intake on disposable SQL", { skip: process.env.BLOQER_AU
       fiscalReferenceReviewedAt: new Date(), fiscalReferenceReviewedBy: owner.actorUserId } });
     const project = await prisma.project.create({ data: { tenantId, companyId, name: "Visible synthetic project", code: "INTAKE-VISIBLE", status: "ACTIVE", country: "AR", clientContactId: supplierId } });
     await prisma.projectMembership.create({ data: { tenantId, projectId: project.id, userId: restricted.actorUserId } });
-    const item = await prepareDocumentIntake({ idempotencyKey: randomUUID(), projectId: project.id }, restricted);
+    await assert.rejects(prepareDocumentIntake({ idempotencyKey: randomUUID(), projectId: project.id }, restricted), { code: "FORBIDDEN" });
+    const item = await prepareDocumentIntake({ idempotencyKey: randomUUID(), projectId: project.id }, owner);
     const warning = await previewDocumentIntakeMatches(item.id, values, restricted);
     assert.deepEqual(warning.matches, []); assert.equal(warning.scopeNotice, "Comprobación limitada a documentos que podés consultar");
     assert.ok((await previewDocumentIntakeMatches(item.id, values, owner)).matches.length);
