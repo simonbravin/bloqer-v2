@@ -190,6 +190,81 @@ type SeedCtx = {
   subcontractorId: string;
 };
 
+/** Maintained, synthetic B4 browser data. Never enables a channel or inserts a
+ * credential; this boundary is narrower than the general demo seed. */
+async function seedWhatsAppInboundBrowserFixture(prisma: PrismaClient, ctx: SeedCtx): Promise<void> {
+  if (process.env.CI !== "true") return;
+  for (const raw of [process.env.DATABASE_URL, process.env.DIRECT_URL]) {
+    if (!raw) throw new Error("B4 browser fixtures require explicit database URLs");
+    const url = new URL(raw);
+    if (!["postgresql:", "postgres:"].includes(url.protocol) || url.hostname !== "127.0.0.1" || url.port !== "5432"
+      || url.username !== "bloqer_ci" || url.pathname !== "/bloqer_ci_pilot" || url.search !== "") {
+      throw new Error("B4 browser fixtures require the disposable CI pilot database");
+    }
+  }
+  const identity = await prisma.$queryRaw<Array<{ database: string }>>`SELECT current_database() AS database`;
+  if (identity[0]?.database !== "bloqer_ci_pilot") throw new Error("Unexpected B4 browser fixture database");
+  const id = (number: number) => `a0000b40-0000-4000-8000-${String(number).padStart(12, "0")}`;
+  const scope = { tenantId: ctx.tenantId, companyId: ctx.companyId };
+  const sentAt = new Date("2026-11-29T12:00:00Z");
+  const receivedAt = new Date("2026-11-30T12:00:00Z");
+  const phoneNumber = "15555550140";
+  await prisma.whatsAppConnection.upsert({ where: { id: id(1) }, update: {}, create: {
+    id: id(1), ...scope, wabaId: "900000000140", phoneNumberId: "900000000141", displayPhoneNumber: "+1 555 555 0140",
+    status: "DISABLED", accessTokenCiphertext: null, credentialKeyVersion: null, verifiedAt: sentAt, disabledAt: sentAt,
+    createdBy: ctx.docsUserId,
+  } });
+  await prisma.whatsAppRecipient.upsert({ where: { id: id(2) }, update: {}, create: {
+    id: id(2), ...scope, connectionId: id(1), contactId: ctx.supplierId, phoneNumber,
+    consentGrantedAt: new Date("2026-11-28T12:00:00Z"), consentEvidence: "Fixture sintética de navegador; no autoriza mensajes reales.",
+    optedOutAt: receivedAt, createdBy: ctx.docsUserId,
+  } });
+  for (const [index, viewport] of ["desktop", "tablet", "phone"].entries()) {
+    const orderId = id(10 + index), deliveryId = id(20 + index), messageId = id(40 + index);
+    await prisma.purchaseOrder.upsert({ where: { id: orderId }, update: {}, create: {
+      id: orderId, ...scope, projectId: DOCS_GUIDE_IDS.projectId, supplierContactId: ctx.supplierId,
+      number: 941 + index, status: "APPROVED", issueDate: sentAt, approvedAt: sentAt, approvedByUserId: ctx.docsUserId,
+      currency: "ARS", fxRate: "1.000000", subtotal: "10.00", taxAmount: "0.00", totalAmount: "10.00", totalAmountArs: "10.00",
+      notes: `OC de prueba de respuestas ${viewport}`, createdBy: ctx.docsUserId,
+      lines: { create: { description: `Material de prueba de respuestas ${viewport}`, unit: "u", quantity: "1.0000", unitPrice: "10.0000", lineSubtotal: "10.00", lineTax: "0.00", lineTotal: "10.00", wbsNodeId: DOCS_GUIDE_IDS.wbsItem0101Id, sortOrder: 0 } },
+    } });
+    await prisma.whatsAppDelivery.upsert({ where: { id: deliveryId }, update: {}, create: {
+      id: deliveryId, ...scope, connectionId: id(1), recipientId: id(2), projectId: DOCS_GUIDE_IDS.projectId, purchaseOrderId: orderId,
+      requestKey: id(100 + index), payloadHash: "0".repeat(64), templateName: "fixture_b4", templateLanguage: "es_AR",
+      templateParameters: { version: 1, to: phoneNumber, sourceHash: "0".repeat(64), bodyParameters: [] },
+      createdAt: sentAt, createdBy: ctx.docsUserId,
+    } });
+    await prisma.whatsAppDeliveryAttempt.upsert({ where: { id: id(30 + index) }, update: {}, create: {
+      id: id(30 + index), ...scope, deliveryId, number: 1, status: "ACCEPTED", callbackToken: id(110 + index),
+      providerMessageId: `wamid.b4-browser-${viewport}`, dispatchStartedAt: sentAt, completedAt: sentAt, createdAt: sentAt,
+    } });
+    await prisma.whatsAppInboundMessage.upsert({ where: { id: messageId }, update: {}, create: {
+      id: messageId, ...scope, connectionId: id(1), providerMessageId: `wamid.b4-reply-${viewport}`,
+      payloadHash: createHash("sha256").update(`b4-browser-${viewport}`).digest("hex"), senderPhoneNumber: phoneNumber,
+      messageType: "text", textBody: `Respuesta de prueba ${viewport} <script>window.__inboundExecuted = true</script> https://example.invalid`,
+      occurredAt: receivedAt, receivedAt, reviewStatus: "PENDING_REVIEW",
+    } });
+  }
+  await prisma.whatsAppInboundMessage.upsert({ where: { id: id(50) }, update: {}, create: {
+    id: id(50), ...scope, connectionId: id(1), providerMessageId: "wamid.b4-browser-opt-out",
+    payloadHash: createHash("sha256").update("b4-browser-opt-out").digest("hex"), senderPhoneNumber: phoneNumber,
+    messageType: "text", textBody: "BAJA", occurredAt: receivedAt, receivedAt, optOutAppliedAt: receivedAt, reviewStatus: "PENDING_REVIEW",
+  } });
+  await prisma.whatsAppInboundMessage.upsert({ where: { id: id(51) }, update: {}, create: {
+    id: id(51), ...scope, connectionId: id(1), providerMessageId: "wamid.b4-browser-audio",
+    payloadHash: createHash("sha256").update("b4-browser-audio").digest("hex"), senderPhoneNumber: phoneNumber,
+    messageType: "audio", textBody: null, occurredAt: receivedAt, receivedAt, reviewStatus: "PENDING_REVIEW",
+  } });
+  for (let index = 0; index < 21; index++) {
+    const oldDate = new Date(Date.UTC(2026, 0, 1, 12, index));
+    await prisma.whatsAppInboundMessage.upsert({ where: { id: id(200 + index) }, update: {}, create: {
+      id: id(200 + index), ...scope, connectionId: id(1), providerMessageId: `wamid.b4-browser-page-${index}`,
+      payloadHash: createHash("sha256").update(`b4-browser-page-${index}`).digest("hex"), senderPhoneNumber: phoneNumber,
+      messageType: "text", textBody: `Respuesta histórica de prueba ${index + 1}`, occurredAt: oldDate, receivedAt: oldDate, reviewStatus: "PENDING_REVIEW",
+    } });
+  }
+}
+
 async function seedBudgetAndWbs(prisma: PrismaClient, ctx: SeedCtx): Promise<void> {
   const budgetTotalSale = money(8_450_000);
   const budgetTotalCost = money(5_920_000);
@@ -2953,6 +3028,7 @@ export async function seedDocsGuideDataset(prisma: PrismaClient): Promise<void> 
   await seedFieldPendingEntities(prisma, seedCtx);
   await seedDocsDeliveryIndexFixture(prisma, { ...seedCtx, projectId: DOCS_GUIDE_IDS.projectId, companyId: company.id });
   await seedTenantInvitation(prisma, seedCtx);
+  await seedWhatsAppInboundBrowserFixture(prisma, seedCtx);
 
   const idsPath = path.resolve(__dirname, "../../../docs/bloqer2.0/guides/docs-demo-ids.json");
   fs.mkdirSync(path.dirname(idsPath), { recursive: true });

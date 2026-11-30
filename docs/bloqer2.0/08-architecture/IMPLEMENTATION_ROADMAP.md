@@ -30,6 +30,8 @@ Ver [`MVP_TECHNICAL_SCOPE.md`](./MVP_TECHNICAL_SCOPE.md): define **qué debe est
 
 ## Próximo backlog de bases (post corte Phase 1 Q-001 / Q-030)
 
+**Continuidad B4 y C1/C3, 30/11/2026:** D-152/ADR-023 aprobados. Recepción firmada, dedupe, asociación con envío comprobado, bandeja/revisión y baja exacta BAJA/STOP implementadas; canal desactivado mientras el Owner no tenga número. Los avisos de aprobación de OC consultan estado y permisos actuales, conservando su historial. Evidencia de pruebas/publicación y siguiente A3/E4 (remito a recepción DRAFT) y D2 (parte asistido) en [§35 del plan](../PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md#whatsapp-b4). El piloto externo y las decisiones pendientes de los restantes A–J siguen separados del desarrollo.
+
 **Continuidad B3, 29/11/2026:** B2 publicado en `main 00f6fab`, despliegue confirmado. B3 incorpora el aviso explícito de aprobación de OC con destinatario opt-in, política vigente, enlace autenticado y seguimiento, sin cron nuevo. Estado y continuidad en [§33 del plan](../PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md#whatsapp-b3). No declarar automatización periódica ni otros tipos de aprobación implementados por este corte. Siguiente: piloto cuando estén los activos Meta y B4 (respuestas/baja); restantes A–J conservan §28/§33.
 
 **Continuidad B2, 29/11/2026:** contrato D-151/ADR-022 aprobado; base durable publicada en main 8e0a52f. El envío individual de OC incorpora plantilla verificada, PDF privado, revisión explícita y seguimiento desde la ficha. Estado de validación/publicación y siguiente B3 en [§32 del plan](../PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md#whatsapp-b2). B3, B4, activación/piloto real y resto A–J siguen pendientes; las notas del 28/11 son el corte histórico anterior.

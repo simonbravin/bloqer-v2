@@ -12,6 +12,7 @@ import { whatsappPayloadHash } from "./whatsapp-delivery-policy";
 import { withIdempotentCreate } from "../idempotency/idempotency";
 import { discardApprovalWhatsApp, getApprovalWhatsApp, getApprovalWhatsAppReview, inspectApprovalWhatsAppTemplate, prepareApprovalWhatsApp, sendApprovalWhatsApp } from "./approval-whatsapp.service";
 import { buildWhatsAppApprovalLink } from "./whatsapp-approval-api";
+import { linkWhatsAppInboundMessage, listWhatsAppInboundLinkCandidates, listWhatsAppInboundMessages, reconcileWhatsAppInboundMessages, reviewWhatsAppInboundMessage } from "./whatsapp-inbound.service";
 
 describe("D-151 durable WhatsApp on disposable SQL (no external network)", { skip: process.env.BLOQER_AUDIT_LIVE !== "1", concurrency: false }, () => {
   const tenantId = randomUUID(), foreignTenantId = randomUUID(), companyId = randomUUID(), otherCompanyId = randomUUID(), foreignCompanyId = randomUUID();
@@ -40,6 +41,7 @@ describe("D-151 durable WhatsApp on disposable SQL (no external network)", { ski
     if (!verified) return;
     try {
       await prisma.$transaction(async db => {
+        await db.whatsAppInboundMessage.deleteMany({ where: { tenantId: tenants } });
         await db.whatsAppDeliveryEvent.deleteMany({ where: { tenantId: tenants } });
         await db.whatsAppDeliveryAttempt.deleteMany({ where: { tenantId: tenants } });
         await db.whatsAppDelivery.deleteMany({ where: { tenantId: tenants } });
@@ -507,5 +509,184 @@ describe("D-151 durable WhatsApp on disposable SQL (no external network)", { ski
     await prisma.userMembership.update({ where: { userId_tenantId: { userId: actorUserId, tenantId } }, data: { roles: ["VIEWER"] } });
     try { await assert.rejects(() => f.send(prepared.id, review.attempts[0]!.id)); assert.equal(f.counts().messages, 0); }
     finally { await prisma.userMembership.update({ where: { userId_tenantId: { userId: actorUserId, tenantId } }, data: { roles: ["OWNER"] } }); }
+  });
+
+  async function inboundFixture(context = ctx) {
+    const f = await fixture(context), lease = await start(f), outboundMessageId = `wamid.${randomUUID()}`;
+    await completeWhatsAppDispatch(f.delivery.id, { tenantId: context.tenantId, companyId: context.companyId! }, lease, { kind: "accepted", messageId: outboundMessageId });
+    await prisma.whatsAppRecipient.update({ where: { id: f.recipient.id }, data: { consentGrantedAt: new Date(Date.now() - 60_000) } });
+    await prisma.whatsAppDelivery.update({ where: { id: f.delivery.id }, data: { createdAt: new Date(Date.now() - 45_000) } });
+    await prisma.whatsAppDeliveryAttempt.update({ where: { id: lease.attemptId }, data: { dispatchStartedAt: new Date(Date.now() - 30_000) } });
+    return { ...f, lease, outboundMessageId };
+  }
+  function inboundPayload(f: Fixture, overrides: Record<string, unknown> = {}) {
+    return { id: `wamid.${randomUUID()}`, from: f.input.snapshot.to, timestamp: String(Math.floor((Date.now() - 1000) / 1000)), type: "text", text: { body: "Llegamos mañana 🏗️" }, ...overrides };
+  }
+  async function receive(f: Fixture, message: Record<string, unknown>, signature?: string) {
+    const body = Buffer.from(JSON.stringify({ object: "whatsapp_business_account", entry: [{ id: f.connection.wabaId, changes: [{ field: "messages", value: { messaging_product: "whatsapp", metadata: { phone_number_id: f.connection.phoneNumberId }, messages: [message] } }] }] }));
+    return ingestWhatsAppWebhook(body, signature ?? `sha256=${createHmac("sha256", env.WHATSAPP_APP_SECRET).update(body).digest("hex")}`);
+  }
+  const inboundRow = (f: Fixture, id: unknown) => prisma.whatsAppInboundMessage.findUniqueOrThrow({ where: { connectionId_providerMessageId: { connectionId: f.connection.id, providerMessageId: String(id) } } });
+
+  it("B4 concurrent signed replies dedupe once, preserve text and correlate only the quoted delivery", async () => {
+    const f = await inboundFixture(), payload = inboundPayload(f, { context: { id: f.outboundMessageId }, text: { body: "<script>confirmar()</script>\nMañana 🏗️" } });
+    const results = await Promise.all([receive(f, payload), receive(f, payload)]);
+    assert.ok(results.every(r => r.ok));
+    const row = await inboundRow(f, payload.id);
+    assert.equal(row.deliveryId, f.delivery.id); assert.equal(row.textBody, "<script>confirmar()</script>\nMañana 🏗️");
+    assert.equal(row.reviewStatus, "PENDING_REVIEW"); assert.equal(row.reviewedBy, null);
+    assert.equal(await prisma.whatsAppInboundMessage.count({ where: { connectionId: f.connection.id, providerMessageId: String(payload.id) } }), 1);
+    assert.equal(await prisma.auditLog.count({ where: { tenantId, entityId: row.id, action: "whatsapp.message_received" } }), 1);
+    assert.equal((await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: f.order.id } })).status, "APPROVED");
+    const logs = await prisma.auditLog.findMany({ where: { tenantId, entityId: row.id } });
+    assert.doesNotMatch(JSON.stringify(logs), /confirmar|Mañana|5491112345678/);
+    const conflict = await receive(f, { ...payload, text: { body: "STOP" } });
+    assert.ok(conflict.ok); if (conflict.ok) assert.equal(conflict.messageConflicts, 1);
+    assert.equal((await inboundRow(f, payload.id)).textBody, row.textBody);
+    assert.equal((await prisma.whatsAppRecipient.findUniqueOrThrow({ where: { id: f.recipient.id } })).optedOutAt, null);
+  });
+
+  it("B4 bad signatures never persist; tenant/company scope and SQL parent links remain isolated", async () => {
+    const f = await inboundFixture(), payload = inboundPayload(f);
+    assert.deepEqual(await receive(f, payload, "sha256=" + "0".repeat(64)), { ok: false, status: 401 });
+    assert.equal(await prisma.whatsAppInboundMessage.count({ where: { providerMessageId: String(payload.id) } }), 0);
+    await receive(f, payload); const row = await inboundRow(f, payload.id);
+    for (const context of [{ ...ctx, companyId: otherCompanyId }, { ...ctx, tenantId: foreignTenantId, companyId: foreignCompanyId }]) {
+      assert.ok(!(await listWhatsAppInboundMessages(context)).items.some(item => item.id === row.id));
+      await assert.rejects(() => reviewWhatsAppInboundMessage(context, { messageId: row.id, status: "REVIEWED", expectedUpdatedAt: row.updatedAt.toISOString() }));
+      await assert.rejects(() => listWhatsAppInboundLinkCandidates(context, { messageId: row.id }));
+    }
+    const other = await connect({ ...ctx, companyId: otherCompanyId });
+    const data = { tenantId, companyId, connectionId: f.connection.id, providerMessageId: `wamid.${randomUUID()}`, payloadHash: "a".repeat(64), senderPhoneNumber: "5491112345678", messageType: "text", textBody: "Synthetic", occurredAt: new Date() };
+    await assert.rejects(() => prisma.whatsAppInboundMessage.create({ data: { ...data, companyId: otherCompanyId } }));
+    await assert.rejects(() => prisma.whatsAppInboundMessage.create({ data: { ...data, connectionId: other.id } }));
+    await assert.rejects(() => prisma.whatsAppInboundMessage.create({ data: { ...data, senderPhoneNumber: null } }));
+    await assert.rejects(() => prisma.whatsAppInboundMessage.create({ data: { ...data, reviewStatus: "REVIEWED" } }));
+  });
+
+  it("B4 signed batches resolve each company separately and never follow another company's quoted ID", async () => {
+    const a = await inboundFixture(), b = await inboundFixture({ ...ctx, companyId: otherCompanyId });
+    const messageId = `wamid.${randomUUID()}`;
+    const messages = [a, b].map(f => inboundPayload(f, { id: messageId, context: { id: f.outboundMessageId } }));
+    const body = Buffer.from(JSON.stringify({ object: "whatsapp_business_account", entry: [a, b].map((f, index) => ({ id: f.connection.wabaId, changes: [{ field: "messages", value: { messaging_product: "whatsapp", metadata: { phone_number_id: f.connection.phoneNumberId }, messages: [messages[index]] } }] })) }));
+    const result = await ingestWhatsAppWebhook(body, `sha256=${createHmac("sha256", env.WHATSAPP_APP_SECRET).update(body).digest("hex")}`);
+    assert.ok(result.ok); if (result.ok) { assert.equal(result.messagesStored, 2); assert.equal(result.unlinkedMessages, 0); }
+    assert.equal((await inboundRow(a, messageId)).deliveryId, a.delivery.id);
+    assert.equal((await inboundRow(b, messageId)).deliveryId, b.delivery.id);
+    const crossQuote = inboundPayload(a, { context: { id: b.outboundMessageId } });
+    await receive(a, crossQuote); assert.equal((await inboundRow(a, crossQuote.id)).deliveryId, null);
+    const otherSender = inboundPayload(a, { from: "5491112349999", context: { id: a.outboundMessageId } });
+    await receive(a, otherSender); assert.equal((await inboundRow(a, otherSender.id)).deliveryId, null);
+  });
+
+  it("B4 uses known BSUID without phone but rejects contradictory or unknown identities for linking and opt-out", async () => {
+    const f = await inboundFixture();
+    await prisma.whatsAppRecipient.update({ where: { id: f.recipient.id }, data: { businessScopedUserId: "US.known" } });
+    for (const [identity, matches] of [
+      [{ from: undefined, from_user_id: "US.known" }, true],
+      [{ from: undefined, from_user_id: "US.unknown" }, false],
+      [{ from: "5491112349999", from_user_id: "US.known" }, false],
+      [{ from: "5491112345678", from_user_id: "US.other" }, false],
+    ] as const) {
+      const payload = inboundPayload(f, { ...identity, context: { id: f.outboundMessageId } });
+      await receive(f, payload); assert.equal((await inboundRow(f, payload.id)).deliveryId, matches ? f.delivery.id : null);
+    }
+    const unknownStop = inboundPayload(f, { from: undefined, from_user_id: "US.unknown", text: { body: "STOP" } });
+    await receive(f, unknownStop);
+    assert.equal((await inboundRow(f, unknownStop.id)).optOutAppliedAt, null);
+    assert.equal((await prisma.whatsAppRecipient.findUniqueOrThrow({ where: { id: f.recipient.id } })).optedOutAt, null);
+  });
+
+  it("B4 exact opt-out blocks prepared dispatch, does not repeat after renewed consent and cannot be undone by review", async () => {
+    const f = await fixture(), lease = await claimWhatsAppDelivery(f.delivery.id, ctx); assert.ok(lease);
+    await prisma.whatsAppRecipient.update({ where: { id: f.recipient.id }, data: { consentGrantedAt: new Date(Date.now() - 60_000) } });
+    for (const payload of [inboundPayload(f, { text: { body: "baja el precio" } }), inboundPayload(f, { type: "button", button: { text: "BAJA", payload: "hidden" } })]) await receive(f, payload);
+    assert.equal((await prisma.whatsAppRecipient.findUniqueOrThrow({ where: { id: f.recipient.id } })).optedOutAt, null);
+    const stop = inboundPayload(f, { text: { body: " \nSTOP\t" } });
+    const result = await receive(f, stop); assert.ok(result.ok); if (result.ok) assert.equal(result.optOutsApplied, 1);
+    const row = await inboundRow(f, stop.id); assert.ok(row.optOutAppliedAt);
+    assert.equal(await beginWhatsAppDispatch(f.delivery.id, lease, ctx, "12345"), null);
+    const reviewed = await reviewWhatsAppInboundMessage(ctx, { messageId: row.id, expectedUpdatedAt: row.updatedAt.toISOString(), status: "DISMISSED" });
+    assert.equal(reviewed.optOutAppliedAt, row.optOutAppliedAt.toISOString());
+    const renewed = await recordWhatsAppConsent({ connectionId: f.connection.id, contactId: supplierId, recipientUserId: null, phoneNumber: "5491112345678", consentEvidence: "Renewed synthetic consent after stop" }, ctx);
+    await receive(f, stop);
+    await receive(f, { ...stop, id: `wamid.${randomUUID()}` });
+    assert.equal((await prisma.whatsAppRecipient.findUniqueOrThrow({ where: { id: renewed.id } })).optedOutAt, null);
+    assert.equal(await prisma.auditLog.count({ where: { entityId: f.recipient.id, action: "whatsapp.recipient_opted_out" } }), 1);
+  });
+
+  it("B4 manual links list only eligible prior sends, reset review and refuse future or foreign sends", async () => {
+    const f = await inboundFixture(), payload = inboundPayload(f); await receive(f, payload);
+    const row = await inboundRow(f, payload.id);
+    assert.equal(row.deliveryId, null);
+    const candidates = await listWhatsAppInboundLinkCandidates(ctx, { messageId: row.id });
+    assert.ok(candidates.items.some(item => item.id === f.delivery.id));
+    const reviewed = await reviewWhatsAppInboundMessage(ctx, { messageId: row.id, expectedUpdatedAt: row.updatedAt.toISOString(), status: "REVIEWED" });
+    const linked = await linkWhatsAppInboundMessage(ctx, { messageId: row.id, deliveryId: f.delivery.id, expectedUpdatedAt: reviewed.updatedAt });
+    assert.equal(linked.reviewStatus, "PENDING_REVIEW"); assert.equal(linked.reviewedAt, null); assert.equal(linked.purchaseOrderId, f.order.id);
+    await assert.rejects(() => linkWhatsAppInboundMessage(ctx, { messageId: row.id, deliveryId: f.delivery.id, expectedUpdatedAt: row.updatedAt.toISOString() }));
+    const future = await fixture(); await start(future);
+    await assert.rejects(() => linkWhatsAppInboundMessage(ctx, { messageId: row.id, deliveryId: future.delivery.id, expectedUpdatedAt: linked.updatedAt }));
+    const other = await inboundFixture({ ...ctx, companyId: otherCompanyId });
+    await assert.rejects(() => linkWhatsAppInboundMessage(ctx, { messageId: row.id, deliveryId: other.delivery.id, expectedUpdatedAt: linked.updatedAt }));
+  });
+
+  it("B4 review is concurrent-safe and enforces the exact order context even for an owner", async () => {
+    const f = await inboundFixture(), payload = inboundPayload(f, { context: { id: f.outboundMessageId } }); await receive(f, payload);
+    const row = await inboundRow(f, payload.id), version = row.updatedAt.toISOString();
+    const results = await Promise.allSettled(["REVIEWED", "DISMISSED"].map(status => reviewWhatsAppInboundMessage(ctx, { messageId: row.id, status: status as "REVIEWED" | "DISMISSED", expectedUpdatedAt: version, purchaseOrderId: f.order.id, projectId })));
+    assert.equal(results.filter(result => result.status === "fulfilled").length, 1);
+    const updated = await inboundRow(f, payload.id);
+    const g = await fixture();
+    await assert.rejects(() => reviewWhatsAppInboundMessage(ctx, { messageId: row.id, status: "REVIEWED", expectedUpdatedAt: updated.updatedAt.toISOString(), purchaseOrderId: g.order.id, projectId }));
+    const reopened = await reviewWhatsAppInboundMessage(ctx, { messageId: row.id, status: "PENDING_REVIEW", expectedUpdatedAt: updated.updatedAt.toISOString(), purchaseOrderId: f.order.id, projectId });
+    assert.equal(reopened.reviewedAt, null); assert.equal(reopened.textBody, row.textBody);
+    assert.equal((await inboundRow(f, payload.id)).reviewedBy, null);
+  });
+
+  it("B4 order users cannot read the admin inbox and revoked access is checked again for review", async () => {
+    const f = await inboundFixture(), payload = inboundPayload(f, { context: { id: f.outboundMessageId } }); await receive(f, payload);
+    const row = await inboundRow(f, payload.id), memberCtx = { ...ctx, actorUserId: approverUserId, roles: ["PROCUREMENT" as const] };
+    await assert.rejects(() => listWhatsAppInboundMessages(memberCtx));
+    await assert.rejects(() => listWhatsAppInboundLinkCandidates(memberCtx, { messageId: row.id }));
+    const list = await listWhatsAppInboundMessages(memberCtx, { purchaseOrderId: f.order.id, projectId });
+    assert.equal(list.canManage, false); assert.equal(list.items[0]?.id, row.id);
+    await prisma.projectMembership.deleteMany({ where: { tenantId, projectId, userId: approverUserId } });
+    try {
+      await assert.rejects(() => listWhatsAppInboundMessages(memberCtx, { purchaseOrderId: f.order.id, projectId }));
+      await assert.rejects(() => reviewWhatsAppInboundMessage(memberCtx, { messageId: row.id, status: "REVIEWED", expectedUpdatedAt: row.updatedAt.toISOString(), purchaseOrderId: f.order.id, projectId }));
+    } finally { await prisma.projectMembership.create({ data: { tenantId, projectId, userId: approverUserId } }); }
+  });
+
+  it("B4 response-before-callback recovery crosses orphan pages without accepting or resending an attempt", async () => {
+    const f = await fixture(), lease = await start(f), outbound = `wamid.${randomUUID()}`;
+    await prisma.whatsAppDelivery.update({ where: { id: f.delivery.id }, data: { createdAt: new Date(Date.now() - 45_000) } });
+    await prisma.whatsAppDeliveryAttempt.update({ where: { id: lease.attemptId }, data: { dispatchStartedAt: new Date(Date.now() - 30_000) } });
+    const payload = inboundPayload(f, { context: { id: outbound } }); await receive(f, payload);
+    const row = await inboundRow(f, payload.id); assert.equal(row.deliveryId, null);
+    assert.equal((await prisma.whatsAppDeliveryAttempt.findUniqueOrThrow({ where: { id: lease.attemptId } })).status, "DISPATCHING");
+    await prisma.whatsAppInboundMessage.createMany({ data: Array.from({ length: 105 }, (_, index) => ({ id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`, tenantId, companyId, connectionId: f.connection.id, providerMessageId: `wamid.orphan.${randomUUID()}`, payloadHash: "b".repeat(64), senderPhoneNumber: "5491112345678", messageType: "image", occurredAt: new Date() })) });
+    await callback(f, lease.callbackToken, outbound);
+    let cursor: string | null = null, scanned = 0, correlated = 0;
+    do { const batch = await reconcileWhatsAppInboundMessages(ctx, cursor); scanned += batch.scanned; correlated += batch.correlated; cursor = batch.nextCursor; } while (cursor);
+    assert.ok(scanned >= 106); assert.ok(correlated >= 1); assert.equal((await inboundRow(f, payload.id)).deliveryId, f.delivery.id);
+    assert.equal(await prisma.whatsAppDeliveryAttempt.count({ where: { deliveryId: f.delivery.id } }), 1);
+    await assert.rejects(() => reconcileWhatsAppInboundMessages(ctx, "invalid"));
+    const page = await listWhatsAppInboundMessages(ctx, { page: 2, reviewStatus: "PENDING_REVIEW" });
+    assert.equal(page.page, 2); assert.equal(page.items.length, 20); assert.ok(page.total > 100);
+  });
+
+  it("B4 disabled connections keep evidence and honor later opt-outs without credentials or media downloads", async () => {
+    const f = await inboundFixture(); await disableWhatsAppConnection(f.connection.id, ctx);
+    const media = inboundPayload(f, { type: "document", document: { url: "https://do-not-fetch.invalid/private", caption: "private-media" } });
+    const contactsBefore = await prisma.contact.count({ where: { tenantId } });
+    await receive(f, media);
+    const stored = await inboundRow(f, media.id); assert.equal(stored.textBody, null); assert.equal(stored.messageType, "document");
+    const stop = inboundPayload(f, { text: { body: "baja" } }); await receive(f, stop);
+    assert.ok((await inboundRow(f, stop.id)).optOutAppliedAt);
+    assert.equal((await prisma.whatsAppConnection.findUniqueOrThrow({ where: { id: f.connection.id } })).accessTokenCiphertext, null);
+    assert.equal(await prisma.contact.count({ where: { tenantId } }), contactsBefore);
+    const next = await fixture();
+    await assert.rejects(() => prisma.whatsAppInboundMessage.update({ where: { id: stored.id }, data: { deliveryId: next.delivery.id } }));
   });
 });

@@ -19,7 +19,10 @@ export default async function PurchaseOrderWhatsAppPage({ params, searchParams }
     return <PageShell>
       <PageListHeader title={`${initial.code} · WhatsApp`} subtitle="Revisá el destinatario, el mensaje y el PDF antes de confirmar cada envío."
         actions={<Button asChild variant="outline"><a href={`/proyectos/${id}/ordenes-compra/${poId}`}>Volver a la OC</a></Button>} />
-      <a className="mt-4 inline-block text-sm underline" href={`/proyectos/${id}/ordenes-compra/${poId}/whatsapp/aprobacion`}>Avisos de aprobación e historial</a>
+      <nav aria-label="Seguimiento de WhatsApp de la OC" className="mt-4 flex flex-wrap gap-4 text-sm">
+        <a className="underline" href={`/proyectos/${id}/ordenes-compra/${poId}/whatsapp/aprobacion`}>Avisos de aprobación e historial</a>
+        <a className="underline" href={`/proyectos/${id}/ordenes-compra/${poId}/whatsapp/respuestas`}>Respuestas recibidas</a>
+      </nav>
       <PurchaseOrderWhatsAppPanel projectId={id} purchaseOrderId={poId} initial={initial} initialReview={review} />
     </PageShell>;
   } catch (error) {

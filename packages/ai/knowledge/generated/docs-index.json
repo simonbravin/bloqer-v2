@@ -1,12 +1,12 @@
 {
   "version": "2",
-  "generatedAt": "2026-11-30T00:03:03.018Z",
-  "sourceHash": "21e6863b3f65be51daadf4c8dca6ce0a1bd3073dbe5762354335f2a973c4efc5",
+  "generatedAt": "2026-11-30T08:09:09.245Z",
+  "sourceHash": "267113c5acdc7205a3bfae2bc9ea5a4b0da925bc696110da90413c59154555c4",
   "sources": [
     {
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
-      "sha256": "243f6a593e31ccca4954ba95b44050ffd8a549e58995ca4660445c7510bd1901",
-      "bytes": 253163
+      "sha256": "98d0122d4de6dc1e317f66274347d62cb4c9b624d6ffb08eb77268875ba0e0a2",
+      "bytes": 256353
     },
     {
       "path": "docs/bloqer2.0/00-product/GLOSSARY.md",
@@ -391,7 +391,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "1. Configuración inicial de la empresa (nivel empresa)",
-      "text": "- Exports CSV/PDF usan la misma zona (el encabezado CSV indica la zona, ej. `Fecha (Buenos Aires (GMT-3))`).\n- **Desde** y **Hasta** también usan esa zona. Lista, detalle y exportaciones respetan empresa y obra. Los históricos cuyo alcance no se puede comprobar requieren una sesión con alcance global (D-144).\n\n### 1.4 Notificaciones (campana, inbox, alertas y emails) — D-054 / D-091 / D-094 / D-114\n\nLas notificaciones in-app se abren desde la **campana del encabezado** (no tienen ítem propio en el menú lateral de módulos).\n\nLa campana distingue entre **Cargando notificaciones…**, **No hay notificaciones recientes** y un error de carga. Si falla, usá **Reintentar** o **Ver todas**. Abrir un aviso lleva a su destino aunque falle marcarlo como leído.\n\n**Preferencias personales de email ([D-114]):** Configuración → **Notificaciones** → `/configuracion/notificaciones`. Cada usuario elige categorías de correo (compras flujo / escalamientos, CxP, CxC, libro de obra, etc.) según su rol. La **campana no se apaga**. Por defecto Propietario/Administrador **no** reciben el flujo diario SC/OC por email (sí ven la campana); Compras y Jefe de obra sí. Pueden prenderlo. Auth/invitación siempre se "
+      "text": "- Exports CSV/PDF usan la misma zona (el encabezado CSV indica la zona, ej. `Fecha (Buenos Aires (GMT-3))`).\n- **Desde** y **Hasta** también usan esa zona. Lista, detalle y exportaciones respetan empresa y obra. Los históricos cuyo alcance no se puede comprobar requieren una sesión con alcance global (D-144).\n\n### 1.4 Notificaciones (campana, inbox, alertas y emails) — D-054 / D-091 / D-094 / D-114\n\nLas notificaciones in-app se abren desde la **campana del encabezado** (no tienen ítem propio en el menú lateral de módulos).\n\nLa campana distingue entre **Cargando notificaciones…**, **No hay notificaciones recientes** y un error de carga. Si falla, usá **Reintentar** o **Ver todas**. Abrir un aviso lleva a su destino aunque falle marcarlo como leído.\n\n**Avisos de aprobación de OC:** la campana y el inbox muestran el **Estado actual** de la orden, separado del **Aviso recibido**. **Revisar aprobación** aparece si la OC sigue pendiente y hoy tenés permiso para aprobarla según la política de compras. Si ya fue aprobada, confirmada, recibida, cancelada o devuelta, el acceso cambia a **Ver orden de compra**, siempre que conserves permiso para consultarla. Leer o archivar el aviso no aprueb"
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#38",
@@ -399,7 +399,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "1. Configuración inicial de la empresa (nivel empresa)",
-      "text": "envían. Desde el inbox `/notificaciones` hay un enlace **Configurar emails**.\n\nLas preferencias de correo no apagan la campana. Si la plataforma deshabilita el módulo **Notificaciones** de toda la organización, campana e inbox no muestran avisos ni contadores y no admiten cambios de estado hasta habilitarlo. El historial se conserva. Al quitar el acceso a una obra, sus avisos anteriores también dejan de verse; recibir un aviso no concede acceso a esa obra."
+      "text": "a la OC; un aviso leído puede seguir requiriendo aprobación. El historial y el contador de no leídas mantienen su función habitual.\n\n**Preferencias personales de email ([D-114]):** Configuración → **Notificaciones** → `/configuracion/notificaciones`. Cada usuario elige categorías de correo (compras flujo / escalamientos, CxP, CxC, libro de obra, etc.) según su rol. La **campana no se apaga**. Por defecto Propietario/Administrador **no** reciben el flujo diario SC/OC por email (sí ven la campana); Compras y Jefe de obra sí. Pueden prenderlo. Auth/invitación siempre se envían. Desde el inbox `/notificaciones` hay un enlace **Configurar emails**."
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#39",
@@ -407,7 +407,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "1. Configuración inicial de la empresa (nivel empresa)",
-      "text": "**Políticas de notificaciones (empresa):** Configuración → **Políticas** → sección **Notificaciones** (`/configuracion/politicas#notificaciones`): alertas de vencimiento y canal CxP (campana vs campana+email, [D-070]/[D-097]); más **Email a dirección** (solo Propietario/Administrador): CC del flujo diario y digest matutino on/off + hora local ([D-114]).\n\n**Digest diario:** un mail a Propietario/Administrador con Pendientes y alertas críticas sin leer que puede consultar. La revisión automática ocurre una vez al día a las 10:05 UTC (07:05 en Argentina). El resumen puede salir si en la zona de la organización es la hora elegida o hasta tres horas después, dentro del mismo día.\n\nEn **Políticas → Notificaciones**, **Hora mínima del resumen** ofrece las horas compatibles con la próxima revisión prevista en la zona de la organización. En Argentina la pasada de 07:05 admite horas de 04 a 07: esas horas habilitan el resumen para la misma revisión diaria, no programan envíos separados. La hora de llegada puede variar. Si ya estaba guardada una hora incompatible (por ejemplo, 09), se conserva con advertencia: elegí una opción compatible y pulsá **Guardar política de email** para corregirla. "
+      "text": "Las preferencias de correo no apagan la campana. Si la plataforma deshabilita el módulo **Notificaciones** de toda la organización, campana e inbox no muestran avisos ni contadores y no admiten cambios de estado hasta habilitarlo. El historial se conserva. Al quitar el acceso a una obra, sus avisos anteriores también dejan de verse; recibir un aviso no concede acceso a esa obra.\n\n**Políticas de notificaciones (empresa):** Configuración → **Políticas** → sección **Notificaciones** (`/configuracion/politicas#notificaciones`): alertas de vencimiento y canal CxP (campana vs campana+email, [D-070]/[D-097]); más **Email a dirección** (solo Propietario/Administrador): CC del flujo diario y digest matutino on/off + hora local ([D-114]).\n\n**Digest diario:** un mail a Propietario/Administrador con Pendientes y alertas críticas sin leer que puede consultar. La revisión automática ocurre una vez al día a las 10:05 UTC (07:05 en Argentina). El resumen puede salir si en la zona de la organización es la hora elegida o hasta tres horas después, dentro del mismo día.\n\nEn **Políticas → Notificaciones**, **Hora mínima del resumen** ofrece las horas compatibles con la próxima revisión prevista en la z"
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#40",
@@ -415,7 +415,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "1. Configuración inicial de la empresa (nivel empresa)",
-      "text": "Podés cambiar otras preferencias sin modificar esa hora histórica. El servidor vuelve a validar al guardar; si cambió la fecha o zona horaria, recargá para ver las opciones vigentes. No se cambian frecuencias ni se contratan servicios adicionales [D-147]."
+      "text": "ona de la organización. En Argentina la pasada de 07:05 admite horas de 04 a 07: esas horas habilitan el resumen para la misma revisión diaria, no programan envíos separados. La hora de llegada puede variar. Si ya estaba guardada una hora incompatible (por ejemplo, 09), se conserva con advertencia: elegí una opción compatible y pulsá **Guardar política de email** para corregirla. Podés cambiar otras preferencias sin modificar esa hora histórica. El servidor vuelve a validar al guardar; si cambió la fecha o zona horaria, recargá para ver las opciones vigentes. No se cambian frecuencias ni se contratan servicios adicionales [D-147]."
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#41",
@@ -2631,7 +2631,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "22. WhatsApp de la empresa",
-      "text": "En **Consentimiento y bajas**, elegí proveedor o miembro, cargá el teléfono internacional completo en dígitos y describí cuándo/cómo autorizó las comunicaciones de esta empresa. **Registrar consentimiento** no envía un mensaje. No se toma el teléfono del Directorio como autorización. Cambiar de teléfono requiere consentimiento nuevo; el anterior queda con baja. **Registrar baja** bloquea futuros intentos para ese destinatario. Las respuestas entrantes todavía no procesan bajas automáticamente: acordá y atendé un canal de baja antes del piloto.\n\nLos consentimientos se muestran de a 50, con total y navegación **Más consentimientos / Consentimientos anteriores**. Los registros antiguos siguen disponibles para registrar su baja, aunque haya más de 100 registros o muchas renovaciones. Al registrar una baja se conserva la empresa y la página consultada.\n\n**Historial de entregas** distingue preparado, en proceso, aceptado por Meta, rechazado y resultado incierto. Los estados externos enviado/entregado/leído y los fallos se conservan; leído no implica aprobación ni confirmación de compra. **Revisar estados pendientes** marca los intentos vencidos como inciertos y asocia evidencia recibida;"
+      "text": "En **Consentimiento y bajas**, elegí proveedor o miembro, cargá el teléfono internacional completo en dígitos y describí cuándo/cómo autorizó las comunicaciones de esta empresa. **Registrar consentimiento** no envía un mensaje. No se toma el teléfono del Directorio como autorización. Cambiar de teléfono requiere consentimiento nuevo; el anterior queda con baja. **Registrar baja** bloquea futuros intentos para ese destinatario. Con la recepción conectada, un mensaje completo **BAJA** o **STOP** registra la baja del remitente conocido; otras solicitudes se atienden manualmente desde la bandeja.\n\nLos consentimientos se muestran de a 50, con total y navegación **Más consentimientos / Consentimientos anteriores**. Los registros antiguos siguen disponibles para registrar su baja, aunque haya más de 100 registros o muchas renovaciones. Al registrar una baja se conserva la empresa y la página consultada.\n\n**Historial de entregas** distingue preparado, en proceso, aceptado por Meta, rechazado y resultado incierto. Los estados externos enviado/entregado/leído y los fallos se conservan; leído no implica aprobación ni confirmación de compra. **Revisar estados pendientes** marca los intentos ve"
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#318",
@@ -2639,7 +2639,39 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "22. WhatsApp de la empresa",
-      "text": " no reenvía mensajes. Un timeout no demuestra que no se envió. La conexión real, las plantillas y el piloto externo siguen pendientes; disponer del código no acredita recepción por WhatsApp.\n\nLa revisión procesa hasta 100 eventos por lote de la empresa, incluidas conexiones desconectadas. Si quedan eventos por recorrer, usá **Continuar revisión de estados** hasta ver **Recorrido completo**. Los eventos que no se pueden asociar se conservan sin impedir revisar los siguientes. **Reiniciar revisión** vuelve al inicio para intentar asociar evidencia nueva; el total pendiente distingue ese saldo del lote recién revisado. Nunca se reenvían mensajes como consecuencia de esta revisión."
+      "text": "ncidos como inciertos y asocia evidencia recibida; no reenvía mensajes. Un timeout no demuestra que no se envió. La conexión real, las plantillas y el piloto externo siguen pendientes; disponer del código no acredita recepción por WhatsApp."
+    },
+    {
+      "id": "GUIA_OPERATIVA_BLOQER_V2.md#319",
+      "sourceType": "bloqer_docs",
+      "title": "Guía operativa — Bloqer v2",
+      "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
+      "section": "22. WhatsApp de la empresa",
+      "text": "La revisión procesa hasta 100 eventos por lote de la empresa, incluidas conexiones desconectadas. Si quedan eventos por recorrer, usá **Continuar revisión de estados** hasta ver **Recorrido completo**. Los eventos que no se pueden asociar se conservan sin impedir revisar los siguientes. **Reiniciar revisión** vuelve al inicio para intentar asociar evidencia nueva; el total pendiente distingue ese saldo del lote recién revisado. Nunca se reenvían mensajes como consecuencia de esta revisión.\n\n### 22.1 Respuestas y bajas\n\n**Respuestas de WhatsApp** abre la bandeja de la empresa desde Configuración → WhatsApp (`/configuracion/whatsapp/respuestas`). Propietario/Administrador consulta todas las respuestas de la empresa seleccionada. Desde **WhatsApp y seguimiento** de una OC, el mismo acceso (`/proyectos/[id]/ordenes-compra/[poId]/whatsapp/respuestas`) muestra únicamente respuestas vinculadas a esa orden y exige permisos vigentes para operarla.\n\nEl filtro **Revisión** distingue **Todas**, **Por revisar**, **Revisadas** y **Descartadas**. La bandeja es paginada y presenta remitente, fecha del mensaje, fecha de recepción y envío asociado. El texto se conserva tal como se recibió; audio, do"
+    },
+    {
+      "id": "GUIA_OPERATIVA_BLOQER_V2.md#320",
+      "sourceType": "bloqer_docs",
+      "title": "Guía operativa — Bloqer v2",
+      "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
+      "section": "22. WhatsApp de la empresa",
+      "text": "cumentos e imágenes muestran su tipo y fecha con **Contenido no disponible en Bloqer. Revisalo en WhatsApp.** No se descargan adjuntos ni se ejecutan instrucciones recibidas.\n\nUna respuesta que cita un envío conocido se asocia sólo si el destinatario y la conexión coinciden. Sin cita o ante dudas queda pendiente de asociación administrativa: **Elegir envío → Vincular respuesta** permite seleccionar una entrega compatible. No se deduce la OC por un número escrito en el texto ni por la última compra. Cambiar el vínculo vuelve la respuesta a **Por revisar**."
+    },
+    {
+      "id": "GUIA_OPERATIVA_BLOQER_V2.md#321",
+      "sourceType": "bloqer_docs",
+      "title": "Guía operativa — Bloqer v2",
+      "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
+      "section": "22. WhatsApp de la empresa",
+      "text": "Usá **Marcar revisada**, **Descartar** o **Volver a por revisar** para registrar la atención interna. Si otra persona cambió la revisión o el vínculo, actualizá antes de decidir nuevamente. Las acciones conservan auditoría y no modifican texto, compras, aprobaciones, recepciones ni finanzas.\n\n**Asociar respuestas pendientes** recorre citas pendientes en lotes de 100; **Continuar asociación** procesa los siguientes aunque haya respuestas sin correspondencia. Puede repetirse el recorrido cuando aparezca evidencia nueva. No vuelve a aplicar bajas ni reenvía mensajes.\n\n**Baja registrada** indica que el mensaje completo **BAJA** o **STOP** dio de baja consentimientos coincidentes anteriores o iguales a su fecha. Se ignoran mayúsculas y espacios exteriores; «baja el precio» no es una baja. Un mensaje antiguo no revoca un consentimiento posterior. Revisar o descartar no revierte la baja; renovar consentimiento requiere evidencia nueva desde administración. No hay respuesta automática ni rehabilitación por mensajes **ALTA**/**START**.\n\nSin número, cuenta y recepción conectados podés abrir la bandeja y preparar la configuración; no habrá respuestas reales. La activación y el piloto con Meta"
+    },
+    {
+      "id": "GUIA_OPERATIVA_BLOQER_V2.md#322",
+      "sourceType": "bloqer_docs",
+      "title": "Guía operativa — Bloqer v2",
+      "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
+      "section": "22. WhatsApp de la empresa",
+      "text": " son una comprobación posterior a la publicación."
     },
     {
       "id": "00-product/GLOSSARY.md#1",

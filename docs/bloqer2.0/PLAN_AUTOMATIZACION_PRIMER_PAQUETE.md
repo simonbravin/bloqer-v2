@@ -851,3 +851,33 @@ No presentar B2 publicado como WhatsApp completo ni como cierre de todo el progr
 **Trabajo independiente preparado:** normalizador del protocolo de mensajes entrantes y ocho pruebas nuevas; reconoce texto y etiquetas de botón/lista, conserva solo metadatos de otros tipos, admite BSUID sin teléfono y descarta IDs/fechas/textos inválidos. No está conectado al endpoint ni exportado públicamente; no escribe DB, aplica bajas, descarga medios ni llama a Meta. Sin impacto en Guía/Help/knowledge mientras no exista el flujo funcional. El PR acredita validación integral; pruebas sintéticas no equivalen a recepción real.
 
 **Siguiente tramo:** con el contrato resuelto, trasladar el modelo a los documentos canónicos, implementar migración/repositorio/servicios/bandeja/vínculo/revisión, actualizar ayuda y validar concurrencia/aislamiento con SQL y navegador. Mantener pendiente el piloto real y el resto completo de §33, incluida automatización B3; MCP y backup externo conservan su alcance diferido.
+
+<a id="whatsapp-b4"></a>
+
+## 35. B4 completo en código y relevancia de aprobaciones — 30/11/2026
+
+**Autorización y continuidad:** el Owner pidió «completa b4, whtsapp aun no tengo numero asi que que quede todo armado. desarrolla resto de programa». Queda aprobado el contrato presentado en §34: Q-100 → D-152, ADR-023 aceptado. Las autorizaciones de desarrollo, commit/push y publicación del proyecto siguen vigentes; no volver a pedir acceso a GitHub/Node ya concedido. La ausencia de número impide activar y pilotear WhatsApp, no construir ni verificar el resto.
+
+**B4 implementado:** raíz `WhatsAppInboundMessage` con tenant/empresa, migración aditiva y claves compuestas que impiden vincular otra conexión. Webhook firmado sobre bytes, texto mínimo inmutable, dedupe por conexión/ID y conflicto explícito de payload. Asociación por mensaje citado y remitente comprobado; asociación manual restringida a envíos anteriores compatibles. Recuperación por cursor en lotes de 100, sin que huérfanos antiguos bloqueen los posteriores. Bandeja administrativa y consulta/revisión desde la OC, filtros, páginas y edición concurrente controlada por versión. Estados internos Por revisar/Revisada/Descartada sin modificar compras. Baja exacta BAJA/STOP para consentimientos anteriores al mensaje; no revoca un consentimiento posterior, descarga medios ni responde automáticamente.
+
+**C1/C3, recorrido de aprobación de OC:** campana e inbox separan «Estado actual» de «Aviso recibido». La acción se calcula con estado, membresía, empresa/obra, módulo y política vigentes: «Revisar aprobación» cuando procede y «Ver orden de compra» cuando sólo corresponde consultar. Avisos leídos o archivados conservan su semántica; no se inventa una supresión, agrupación o escalamiento general. No hay cambio de cron, horario, enums ni persistencia de notificaciones. La política de aprobación se comparte sin duplicar reglas financieras.
+
+**Verificación:** pruebas mantenidas de protocolo/política/esquema, diez escenarios SQL B4 añadidos a la suite descartable y smoke autenticado en escritorio/tablet/celular. Incluye duplicados/conflictos, empresa/conexión/obra ajenas, BSUID, baja/consentimiento posterior, versión concurrente, cursor, canal desactivado y texto externo literal. C1/C3 añade regresiones de listado/campana/política. Guía, Help, documentación canónica e índice AI se actualizan juntos. El PR de esta entrega registra los resultados efectivos de CI y despliegue; la existencia de pruebas no se toma como evidencia de ejecución ni como piloto de Meta.
+
+**WhatsApp pendiente:** número y cuenta Meta, credenciales, plantillas aprobadas, suscripción del webhook y prueba con destinatarios autorizados. La implementación queda desactivada por defecto y no envía mensajes reales durante desarrollo. Automatización periódica de B3 y otras clases de aprobación conservan su alcance pendiente; B3 actual tiene confirmación explícita desde la OC.
+
+**Siguientes recorridos independientes:** A3/E4, leer un remito y preparar una recepción DRAFT con correspondencia manual de líneas, unidades/cantidades/fecha/depósito revisados y original adjunto; la confirmación del ingreso conserva su paso separado. D2, preparar campos descriptivos de un parte desde texto/audio/foto, revisar y guardar por el flujo existente, sin inferir avances, consumos ni identidades. Reutilizar permisos, estados e idempotencia actuales; no ampliar modelos financieros por analogía.
+
+**Restante completo del programa:**
+
+| Frente | Trabajo pendiente y dependencia real |
+|---|---|
+| A / E | A3/E4 siguiente; A1 lotes, A4 duplicados y reanudación durable dependen de Q-093/Q-094. Pilotos A2/E1/E2, captura guiada y ampliaciones de documentos conservan su alcance |
+| B / C | Piloto WhatsApp cuando esté el número; disparador periódico B3, otras aprobaciones, agrupación/escalamiento con política explícita, recepción efectiva del resumen diario |
+| D / G | D2 siguiente; audio real, borrador offline con conflicto/revalidación, índice privado con citas y permisos, observaciones/inspecciones con dominio aprobado |
+| F | Q-061 históricos, Q-062 factura multi-OC, Q-063 anticipos y representación del cierre parcial ya autorizado por Q-076/D-128; no volver a preguntar su alcance aprobado |
+| H | RFI Q-006, contratos/adendas Q-057, portal Q-014, dossier y garantías; precisar cada contrato antes de persistencia nueva |
+| I | Correo documental sobre A1/A4; API/webhooks para integrador y caso elegidos, credenciales revocables y recuperación. MCP posterior; fiscal/bancos/BIM con iniciativa propia |
+| J | P-EMAIL-06 recuperación sin reenvío incierto; P-AI-QUOTA-01 cuota compartida; calidad de datos, pilotos por rol y adopción. Backup externo continúa postergado |
+
+El desarrollo continúa por recorridos completos mientras se resuelven las decisiones nuevas que realmente los bloquean. No se declara cerrado todo A–J por terminar B4 ni se informa un porcentaje arbitrario.

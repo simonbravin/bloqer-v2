@@ -87,3 +87,5 @@ El permiso delegado se comprueba en cada operación: membresía activa y rol act
 ## WhatsApp — D-151
 
 Las cinco raíces ADR-022 llevan tenantId y companyId propios obligatorios; no amplían el catálogo cerrado de hijos heredados. Scope de sesión revalidado con membresía actual; callbacks resuelven WABA/número contra conexión registrada. Relaciones nuevas compuestas impiden cruzar empresas. Una firma válida no permite usar token/wamid de otra conexión. Los eventos huérfanos permanecen en su conexión hasta correlación, nunca reasignan destinatarios o empresas.
+
+D-152 / ADR-023 agrega `WhatsAppInboundMessage` al catálogo de raíces con `tenantId` y `companyId` obligatorios. FK compuestas a empresa, conexión y entrega vinculada; no agrega hijos al catálogo de las 22 excepciones. La baja y asociación verifican identidad del remitente y conexión exactas. Una respuesta sin vínculo queda sólo en la bandeja administrativa de su empresa; las consultas desde OC exigen relación y autorización de esa OC. La revisión con `updatedAt` esperado evita sobrescribir otra revisión o vínculo concurrente.

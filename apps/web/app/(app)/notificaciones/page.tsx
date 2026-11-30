@@ -176,7 +176,9 @@ export default async function NotificacionesPage({ searchParams }: PageProps) {
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <h2 className="font-semibold leading-tight">{n.title}</h2>
+                          <h2 className="font-semibold leading-tight">
+                            {n.approvalAction ? `Estado actual: ${n.approvalAction.summary}` : n.title}
+                          </h2>
                           <Badge variant={severityVariant(n.severity)} className="text-[10px]">
                             {notificationSeverityLabelEs(n.severity)}
                           </Badge>
@@ -186,13 +188,16 @@ export default async function NotificacionesPage({ searchParams }: PageProps) {
                             </Badge>
                           )}
                         </div>
+                        {n.approvalAction && (
+                          <p className="text-sm text-muted-foreground">Aviso recibido: {n.title}</p>
+                        )}
                         <p className="whitespace-pre-wrap text-sm text-muted-foreground">{n.body}</p>
                         <p className="text-xs text-muted-foreground">{fmtWhen(n.createdAt)}</p>
                         {actionHref && (
                           <p className="pt-1">
                             <Button variant="link" className="h-auto p-0 text-sm" asChild>
                               <Link href={actionHref}>
-                                {notificationActionLinkLabel(n.type, n.actionUrl, n.linkedEntityType)}
+                                {notificationActionLinkLabel(n.type, n.actionUrl, n.linkedEntityType, n.approvalAction)}
                               </Link>
                             </Button>
                           </p>

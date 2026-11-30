@@ -5,6 +5,7 @@ import { log } from "../audit/audit.service";
 import { ServiceError, type ServiceContext } from "../types";
 import { assertWhatsAppActor, whatsappScope } from "./whatsapp-access";
 import { parseWhatsAppStatusWebhook, verifyWhatsAppChallenge } from "./whatsapp-webhook";
+import { storeWhatsAppInboundMessage } from "./whatsapp-inbound.service";
 
 async function correlate(event: WhatsAppDeliveryEvent, db: WhatsAppDb) {
   const [byId, byToken] = await Promise.all([
@@ -52,7 +53,16 @@ export async function ingestWhatsAppWebhook(raw: Uint8Array, signature: string |
     });
     if (result === "duplicate") duplicates++; else { stored++; if (result === "unassigned") unassigned++; }
   }
-  return { ok: true as const, stored, duplicates, unassigned, unknownConnections, unsupportedChanges: parsed.unsupportedChanges, unsupportedMessages: parsed.unsupportedMessages, unsupportedStatuses: parsed.unsupportedStatuses };
+  let messagesStored = 0, messageDuplicates = 0, messageConflicts = 0, unlinkedMessages = 0, optOutsApplied = 0;
+  for (const message of parsed.messages) {
+    const result = await storeWhatsAppInboundMessage(message);
+    if (result.kind === "stored") { messagesStored++; if (!result.correlated) unlinkedMessages++; optOutsApplied += result.optedOut; }
+    else if (result.kind === "duplicate") messageDuplicates++;
+    else if (result.kind === "conflict") messageConflicts++;
+    else unknownConnections++;
+  }
+  return { ok: true as const, stored, duplicates, unassigned, unknownConnections, messagesStored, messageDuplicates, messageConflicts, unlinkedMessages, optOutsApplied,
+    unsupportedChanges: parsed.unsupportedChanges, unsupportedMessages: parsed.unsupportedMessages, unsupportedStatuses: parsed.unsupportedStatuses };
 }
 
 export async function reconcileWhatsAppEvents(ctx: ServiceContext, afterId: string | null = null) {

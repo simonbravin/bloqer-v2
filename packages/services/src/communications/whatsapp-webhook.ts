@@ -1,4 +1,5 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { normalizeWhatsAppInboundMessage, type WhatsAppInboundMessageData } from "./whatsapp-inbound-message";
 
 /** Internal provider boundary (ADR-022); no authorization, persistence or HTTP acknowledgment. */
 export const WHATSAPP_WEBHOOK_MAX_BYTES = 1024 * 1024;
@@ -19,7 +20,7 @@ export type WhatsAppStatusEvent = {
 };
 export type WhatsAppWebhookResult =
   | { ok: false; reason: "body_too_large" | "invalid_signature" | "invalid_payload" }
-  | { ok: true; events: WhatsAppStatusEvent[]; unsupportedChanges: number; unsupportedMessages: number; unsupportedStatuses: number };
+  | { ok: true; events: WhatsAppStatusEvent[]; messages: WhatsAppInboundMessageData[]; unsupportedChanges: number; unsupportedMessages: number; unsupportedStatuses: number };
 
 const record = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const identifier = (value: unknown): value is string => typeof value === "string" && /^\d{1,40}$/.test(value);
@@ -51,7 +52,8 @@ export function parseWhatsAppStatusWebhook(rawBody: Uint8Array, signature: strin
   try { payload = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(rawBody)); } catch { return invalid(); }
   if (!record(payload) || payload.object !== "whatsapp_business_account" || !Array.isArray(payload.entry) || payload.entry.length > MAX_EVENTS) return invalid();
   const events: WhatsAppStatusEvent[] = [];
-  let unsupportedChanges = 0, unsupportedMessages = 0, unsupportedStatuses = 0, changesSeen = 0, statusesSeen = 0;
+  const messages: WhatsAppInboundMessageData[] = [];
+  let unsupportedChanges = 0, unsupportedMessages = 0, unsupportedStatuses = 0, changesSeen = 0, eventsSeen = 0;
   for (const entry of payload.entry as unknown[]) {
     if (!record(entry) || !identifier(entry.id) || !Array.isArray(entry.changes)) return invalid();
     for (const change of entry.changes as unknown[]) {
@@ -61,13 +63,18 @@ export function parseWhatsAppStatusWebhook(rawBody: Uint8Array, signature: strin
       if (!record(value) || value.messaging_product !== "whatsapp" || !record(value.metadata) || !identifier(value.metadata.phone_number_id)) return invalid();
       if (value.messages !== undefined) {
         if (!Array.isArray(value.messages)) return invalid();
-        unsupportedMessages += value.messages.length;
-        if (unsupportedMessages > MAX_EVENTS) return invalid();
+        for (const input of value.messages as unknown[]) {
+          if (++eventsSeen > MAX_EVENTS) return invalid();
+          const normalized = normalizeWhatsAppInboundMessage(input, { wabaId: entry.id, phoneNumberId: value.metadata.phone_number_id });
+          if (normalized.kind === "invalid") return invalid();
+          if (normalized.kind === "group") unsupportedMessages++;
+          else messages.push(normalized.message);
+        }
       }
       if (value.statuses === undefined) { if (value.messages === undefined) unsupportedChanges += 1; continue; }
       if (!Array.isArray(value.statuses)) return invalid();
       for (const status of value.statuses as unknown[]) {
-        if (++statusesSeen > MAX_EVENTS || !record(status) || typeof status.status !== "string") return invalid();
+        if (++eventsSeen > MAX_EVENTS || !record(status) || typeof status.status !== "string") return invalid();
         if (!(STATUSES as readonly string[]).includes(status.status) || status.recipient_type === "group") { unsupportedStatuses += 1; continue; }
         if (!boundedString(status.id, 512) || !status.id.startsWith("wamid.")
           || typeof status.timestamp !== "string" || !/^\d{1,12}$/.test(status.timestamp)) return invalid();
@@ -88,5 +95,5 @@ export function parseWhatsAppStatusWebhook(rawBody: Uint8Array, signature: strin
       }
     }
   }
-  return { ok: true, events, unsupportedChanges, unsupportedMessages, unsupportedStatuses };
+  return { ok: true, events, messages, unsupportedChanges, unsupportedMessages, unsupportedStatuses };
 }

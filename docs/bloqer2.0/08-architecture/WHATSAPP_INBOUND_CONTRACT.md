@@ -1,6 +1,6 @@
 # WhatsApp B4 — respuestas y baja automática
 
-Fecha: 29/11/2026. **PROPUESTA revisable**, continuación solicitada por el Owner después de B3. D-151/ADR-022 autoriza el canal y su continuidad; su modelo de cinco tablas excluye expresamente el texto entrante de B4. Q-100 solicita únicamente la ampliación de persistencia y las reglas que siguen. No reabre permisos de desarrollo, Node, GitHub, commit o publicación.
+Fecha: 29/11/2026. **APROBADO por el Owner el 30/11/2026, D-152 / ADR-023.** Después de presentar esta propuesta, el Owner indicó «completa b4, whtsapp aun no tengo numero asi que que quede todo armado. desarrolla resto de programa». Q-100 queda resuelta para esta ampliación concreta de persistencia y reglas. La autorización de desarrollo, migración aditiva y publicación sigue vigente. El canal queda preparado y apagado hasta disponer del número y realizar su conexión/piloto; no se configuran cuentas ni se envían mensajes reales por esta entrega.
 
 ## Recorrido propuesto
 

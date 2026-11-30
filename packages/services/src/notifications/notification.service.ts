@@ -6,6 +6,7 @@ import { resolveAccessibleProjectScope } from "../security/access";
 import { assertTenantModuleEnabled, isTenantModuleEnabled } from "../tenant-modules/tenant-module.service";
 import { ServiceContext, ServiceError } from "../types";
 import { activeNotificationMembershipWhere } from "./notification-audience.service";
+import { getPurchaseOrderApprovalNotificationActions, type NotificationApprovalAction } from "./notification-approval-action";
 
 export type NotificationInboxFilter = "all" | "unread" | "read" | "archived";
 
@@ -41,6 +42,8 @@ export type NotificationListItem = {
   createdAt: string;
   readAt: string | null;
   archivedAt: string | null;
+  /** Current source eligibility; never persisted or used to change read/archive status. */
+  approvalAction?: Omit<NotificationApprovalAction, "actionUrl">;
 };
 
 async function assertRecipientInTenant(recipientUserId: string, tenantId: string, db: Prisma.TransactionClient): Promise<void> {
@@ -248,9 +251,10 @@ export async function listMyNotifications(
     skip: (page - 1) * pageSize,
     take: pageSize,
   });
+  const approvalActions = await getPurchaseOrderApprovalNotificationActions(rows, ctx);
 
   return {
-    items: rows.map(serializeRow),
+    items: rows.map((row) => serializeRow(row, approvalActions.get(row.id))),
     total,
     page,
     pageSize,
@@ -294,7 +298,8 @@ export async function getNotificationBellSnapshot(ctx: ServiceContext): Promise<
     }),
   ]);
 
-  return { unreadCount, items: rows.map(serializeRow) };
+  const approvalActions = await getPurchaseOrderApprovalNotificationActions(rows, ctx);
+  return { unreadCount, items: rows.map((row) => serializeRow(row, approvalActions.get(row.id))) };
 }
 
 function assertOwnNotificationId(notificationId: string): void {
@@ -376,7 +381,7 @@ function serializeRow(row: {
   createdAt: Date;
   readAt: Date | null;
   archivedAt: Date | null;
-}): NotificationListItem {
+}, approvalAction?: NotificationApprovalAction): NotificationListItem {
   return {
     id: row.id,
     type: row.type,
@@ -387,9 +392,12 @@ function serializeRow(row: {
     linkedEntityType: row.linkedEntityType,
     linkedEntityId: row.linkedEntityId,
     projectId: row.projectId,
-    actionUrl: row.actionUrl,
+    actionUrl: approvalAction ? approvalAction.actionUrl : row.actionUrl,
     createdAt: row.createdAt.toISOString(),
     readAt: row.readAt?.toISOString() ?? null,
     archivedAt: row.archivedAt?.toISOString() ?? null,
+    ...(approvalAction ? { approvalAction: {
+      canApprove: approvalAction.canApprove, summary: approvalAction.summary, actionLabel: approvalAction.actionLabel,
+    } } : {}),
   };
 }

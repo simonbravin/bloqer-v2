@@ -310,6 +310,8 @@ export const CONTROL_ARTICLES: HelpArticle[] = [
       "Ver todas → /notificaciones (filtros Todas / No leídas / Leídas / Archivadas).",
       "Desde el inbox: Configurar emails → elegí qué categorías recibís por correo.",
       "Compras: Nueva solicitud (a quien aprueba SC/OC), OC pendiente / aprobada / confirmada. Si podés recibir, el aviso de OC confirmada abre el formulario de recepción.",
+      "En avisos de aprobación de OC, Estado actual consulta la orden y tus permisos vigentes. Revisar aprobación aparece sólo si todavía podés aprobarla; si ya cambió o sólo podés consultarla, Ver orden de compra abre el detalle permitido.",
+      "Aviso recibido conserva el título y texto originales. Una OC devuelta, cancelada o resuelta no sigue invitando a aprobar; sin acceso actual a la orden, el aviso no ofrece enlace a ella.",
       "Compras — vencimientos ([D-097]): OC con entrega prevista pasada, SC con fecha requerida pasada, OC recibida sin factura. Campana con CC OWNER/ADMIN; el email respeta tus preferencias.",
       "Libro de obra: Parte pendiente / Parte devuelto / Parte aprobado en campana.",
       "OWNER/ADMIN: Alertas operativas en /notificaciones/alertas (cron diario 12:00 UTC). Campana siempre; email según preferencia.",
@@ -318,6 +320,7 @@ export const CONTROL_ARTICLES: HelpArticle[] = [
     ],
     effects: [
       "Marcar leída solo afecta tu copia; no cambia la de otro usuario.",
+      "Leer no resuelve la aprobación: un aviso leído puede seguir pendiente. Resolver la OC no archiva avisos ni descuenta automáticamente el contador de no leídas.",
       "Al perder acceso a una obra, también dejan de verse sus avisos anteriores.",
     ],
     pitfalls: [
@@ -332,6 +335,7 @@ export const CONTROL_ARTICLES: HelpArticle[] = [
       "cargar-libro-de-obra",
       "asignar-equipo-de-obra",
       "recibir-una-oc",
+      "orden-de-compra-y-afectar-edt",
     ],
     keywords: [
       "notificaciones",
@@ -343,6 +347,11 @@ export const CONTROL_ARTICLES: HelpArticle[] = [
       "email",
       "registrar recepcion",
       "oc confirmada",
+      "estado actual",
+      "aviso recibido",
+      "aprobacion resuelta",
+      "oc devuelta",
+      "revisar aprobacion",
       "listo para pagar",
       "entrega vencida",
       "fecha requerida vencida",

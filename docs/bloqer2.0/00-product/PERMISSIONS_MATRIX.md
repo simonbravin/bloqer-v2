@@ -265,3 +265,14 @@ El visitante sin cuenta sólo puede consultar el snapshot mínimo y enviar una r
 ## WhatsApp oficial — D-151
 
 Configurar/rotar/desconectar, registrar consentimiento/baja y consultar diagnósticos: OWNER/ADMIN vigente de la empresa activa. Las consultas nunca devuelven token ni ciphertext. Enviar OC: EDIT PURCHASE_ORDERS + módulo PROCUREMENT + acceso actual a obra/empresa, OC APPROVED/CONFIRMED/PARTIALLY_RECEIVED/RECEIVED y destinatario proveedor de esa OC. Avisos internos: destinatario de la notificación con membresía activa y permiso de aprobación vigente; el enlace exige sesión normal. No agrega permiso para confirmar, aprobar, recibir o pagar desde WhatsApp. Historial limitado al alcance autorizado; UNKNOWN no ofrece reenvío.
+
+### Respuestas B4 — D-152
+
+| Operación | Autoridad vigente |
+|---|---|
+| Bandeja completa, sin vínculo, asociación manual y recuperación | OWNER/ADMIN de la empresa activa; entrega y remitente de la misma conexión/empresa |
+| Leer/revisar respuestas vinculadas a una OC | EDIT PURCHASE_ORDERS, PROCUREMENT habilitado y acceso actual a empresa/obra; la consulta de OC no expone respuestas de otras compras |
+| Abrir una OC desde administración | Revalidar acceso a la OC; administrar el canal no elude permisos de la operación |
+| Recepción / baja exacta | Proveedor autenticado por firma y conexión; baja sólo sobre identidad conocida y consentimiento no posterior al mensaje |
+
+Todas las mutaciones humanas revalidan membresía y versión; la respuesta no concede acceso ni consentimiento. Contenido privado fuera de Bloqer AI.

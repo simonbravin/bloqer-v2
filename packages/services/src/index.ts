@@ -336,3 +336,5 @@ export { getPurchaseOrderWhatsApp, inspectPurchaseOrderWhatsAppTemplate, prepare
 export type { PreparePurchaseOrderWhatsAppInput, PurchaseOrderWhatsAppRenderer } from "./communications/purchase-order-whatsapp.service";
 export { getApprovalWhatsApp, inspectApprovalWhatsAppTemplate, prepareApprovalWhatsApp, getApprovalWhatsAppReview, sendApprovalWhatsApp, discardApprovalWhatsApp } from "./communications/approval-whatsapp.service";
 export type { InspectApprovalWhatsAppInput, PrepareApprovalWhatsAppInput } from "./communications/approval-whatsapp.service";
+export { listWhatsAppInboundMessages, listWhatsAppInboundLinkCandidates, linkWhatsAppInboundMessage, reviewWhatsAppInboundMessage, reconcileWhatsAppInboundMessages } from "./communications/whatsapp-inbound.service";
+export type { WhatsAppInboundMessageDto, WhatsAppInboundListInput, WhatsAppInboundReviewInput, WhatsAppInboundLinkInput } from "./communications/whatsapp-inbound.service";
