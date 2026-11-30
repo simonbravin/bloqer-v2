@@ -1,6 +1,6 @@
 # P-EMAIL-06 — Recuperación de resúmenes diarios por email
 
-Fecha: 30/11/2026. **Estado: PROPUESTO, no aprobado.** Este documento concreta una decisión pendiente; no modifica D-114, no amplía D-143 y no autoriza implementar la política propuesta. La corrección independiente de persistencia de una aceptación conocida se describe por separado.
+Fecha: 30/11/2026. **Estado: adoptado en D-153 tras la instrucción de continuar del Owner (30/11/2026).** D-153 autoriza la política concreta de este contrato; conserva el calendario de D-114 y no amplía el alcance de reportes de D-143. La corrección independiente de persistencia de una aceptación conocida se describe por separado.
 
 ## Problema y comportamiento actual
 
@@ -10,11 +10,11 @@ Actualmente `notification-digest.service.ts` marca `FAILED` cualquier resultado 
 
 La idempotencia de Resend conserva la clave durante 24 horas y exige el mismo contenido. El digest vuelve a calcular conteos, destinatario, enlaces y texto al ejecutar; su clave diaria no acredita igualdad del payload. El proveedor documenta conflictos por contenido diferente y por una solicitud simultánea. Esos resultados tampoco prueban que la solicitud original no haya sido aceptada.
 
-## Decisión propuesta para aprobar como conjunto
+## Decisión adoptada como conjunto — D-153
 
 Priorizar la ausencia de duplicados del mismo resumen diario cuando falta evidencia. Esto puede dejar sin enviar un resumen reservado cuyo proceso murió antes de contactar al proveedor. El día siguiente conserva su ejecución normal, con otra identidad; no se arrastra ni reenvía automáticamente el resumen incierto del día anterior.
 
-| Evidencia disponible | Persistencia propuesta | Repetición de esa identidad diaria |
+| Evidencia disponible | Persistencia adoptada | Repetición de esa identidad diaria |
 |---|---|---|
 | Aceptación con identificador de Resend | Guardar `providerMessageId` y `SENT`; si falla DB, repetir exclusivamente la escritura local | Bloqueada |
 | Rechazo explícito según el clasificador existente de `sendEmail` | `FAILED`, con `errorMessage` prefijado por `provider_rejected: ` y diagnóstico acotado | Permitida por los disparadores existentes, después de revalidar acceso y preferencias |
@@ -49,13 +49,13 @@ La conciliación sin ID por API externa necesitaría un contrato adicional de ev
 
 No se reescriben registros para inventar evidencia, no se transforman en bloque los `FAILED` a `PENDING` y no se toca el contenido de correos anteriores. El servicio clasifica conservadoramente los históricos al decidir si puede reservar la misma identidad.
 
-No se agrega schema, migración, dependencia, estado, evento ni credencial. Se reutilizan `EmailDeliveryLog`, `PENDING/SENT/FAILED/SKIPPED`, `providerMessageId`, `errorMessage`, `createdAt` y los helpers existentes. El prefijo `provider_rejected: ` se documentaría para digest antes de su implementación; su uso actual en reportes no autoriza por sí mismo ampliarlo.
+No se agrega schema, migración, dependencia, estado, evento ni credencial. Se reutilizan `EmailDeliveryLog`, `PENDING/SENT/FAILED/SKIPPED`, `providerMessageId`, `errorMessage`, `createdAt` y los helpers existentes. El prefijo `provider_rejected: ` se adopta para digest en D-153.
 
-La implementación aprobada deberá actualizar en el mismo cambio el contrato canónico correspondiente, estados documentados cuando describan estas transiciones, Guía operativa, Help y knowledge. Este documento propuesto no enseña todavía un flujo disponible.
+La implementación actualiza en el mismo cambio el contrato canónico correspondiente, estados documentados cuando describan estas transiciones, Guía operativa, Help y knowledge. La disponibilidad efectiva depende del estado de publicación del PR correspondiente.
 
-## Pruebas de aceptación de la política propuesta
+## Pruebas de aceptación de la política
 
-Estas pruebas fijan el comportamiento esperado **sólo si se aprueba la propuesta**. Se ejecutarán con un proveedor simulado y SQL descartable, sin correos reales.
+Estas pruebas fijan el comportamiento esperado **según D-153**. Se ejecutarán con un proveedor simulado y SQL descartable, sin correos reales.
 
 | Escenario | Evidencia exigida |
 |---|---|

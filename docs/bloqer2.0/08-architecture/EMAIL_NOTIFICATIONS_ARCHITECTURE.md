@@ -87,3 +87,7 @@ Enviar correos transaccionales con **Resend** cuando el proyecto tenga variables
 - [`DEPLOYMENT_PLAN.md`](./DEPLOYMENT_PLAN.md)
 - [`OBSERVABILITY_ARCHITECTURE.md`](./OBSERVABILITY_ARCHITECTURE.md)
 - [`SECURITY_ARCHITECTURE.md`](./SECURITY_ARCHITECTURE.md)
+
+### Recuperación del digest — D-153, 30/11/2026
+
+Sustituye la liberación por antigüedad: PENDING nunca se convierte a FAILED por timeout local. FAILED sólo habilita otra reserva si conserva `provider_rejected: `; cualquier ID de aceptación bloquea. La consulta contempla todos los registros de la identidad, sin límite de diez. Un advisory lock transaccional por idempotencyKey serializa consulta y reserva; el POST queda fuera de la transacción. La ejecución por tenant concilia previamente PENDING históricos con ID, en páginas de 100 y cursor por ID, con update condicional por tenant/estado/ID del proveedor. Errores y omisiones tardías sólo escriben sobre PENDING sin ID. Ver EMAIL_DIGEST_RECOVERY_CONTRACT.md. No agrega scheduler, outbox ni esquema.

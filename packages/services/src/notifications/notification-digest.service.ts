@@ -11,9 +11,7 @@ import {
 import type { UserRole as DomainUserRole } from "@bloqer/domain";
 import {
   createEmailDeliveryLog,
-  markEmailDeliveryFailed,
   markEmailDeliverySent,
-  markEmailDeliverySkipped,
 } from "../email-delivery/email-delivery-log.service";
 import { getSoleActiveCompanyIdForTenant } from "../company/company.service";
 import { getMyFieldPendingCounts } from "../field/field-pending.service";
@@ -30,11 +28,11 @@ import {
   type TenantNotificationEmailPolicyView,
 } from "./notification-email-preference.service";
 import { getUnreadNotificationCount } from "./notification.service";
+import { DIGEST_REJECTION_PREFIX, findBlockingDigestLog, reconcileAcceptedDigests } from "./notification-digest-recovery";
 import { sendDigestEmailAndRecordAcceptance } from "./notification-digest-delivery";
 
 const DIGEST_CRON_ACTOR = "00000000-0000-4000-8000-0000000000d1";
-/** Stuck PENDING rows older than this are treated as failed and may retry. */
-const STALE_PENDING_MS = 15 * 60 * 1000;
+
 
 const CRITICAL_TYPES: NotificationType[] = [
   "PROCUREMENT_SLA_REMINDER",
@@ -131,77 +129,16 @@ function shouldRunDigestForHour(params: {
   return params.localHour <= params.digestHourLocal + 3;
 }
 
-/**
- * Skip when already SENT / empty SKIPPED / fresh PENDING.
- * SKIPPED(email_not_configured) blocks only while Resend is still down (or when not forcing).
- * PENDING rows that already have providerMessageId are healed to SENT (send succeeded, mark failed).
- */
-async function findBlockingDigestLog(params: {
-  tenantId: string;
-  idempotencyKey: string;
-  now: Date;
-  allowRetryConfigurableSkips?: boolean;
-}): Promise<{ id: string; status: string } | null> {
-  const rows = await prisma.emailDeliveryLog.findMany({
-    where: {
-      tenantId: params.tenantId,
-      emailType: "NOTIFICATION_DIGEST",
-      idempotencyKey: params.idempotencyKey,
-    },
-    select: {
-      id: true,
-      status: true,
-      createdAt: true,
-      skippedReason: true,
-      providerMessageId: true,
-    },
-    orderBy: { createdAt: "desc" },
-    take: 10,
-  });
-  for (const row of rows) {
-    if (row.status === "SENT") return row;
-    if (row.status === "SKIPPED" && row.skippedReason === "digest_empty") return row;
-    if (row.status === "SKIPPED" && row.skippedReason === "email_not_configured") {
-      const canRetry =
-        params.allowRetryConfigurableSkips === true || isEmailConfigured();
-      if (!canRetry) return row;
-      continue;
-    }
-    if (row.status === "PENDING") {
-      if (row.providerMessageId) {
-        // Send likely succeeded; mark SENT so catch-up never double-sends.
-        await prisma.emailDeliveryLog.updateMany({
-          where: { id: row.id, tenantId: params.tenantId, status: "PENDING", providerMessageId: row.providerMessageId },
-          data: {
-            status: "SENT",
-            provider: "RESEND",
-            sentAt: new Date(),
-            skippedReason: null,
-            errorMessage: null,
-          },
-        });
-        return row;
-      }
-      const age = params.now.getTime() - row.createdAt.getTime();
-      if (age < STALE_PENDING_MS) return row;
-      const expired = await prisma.emailDeliveryLog.updateMany({
-        where: { id: row.id, tenantId: params.tenantId, status: "PENDING", providerMessageId: null },
-        data: {
-          status: "FAILED",
-          errorMessage: "stale_pending_timeout",
-        },
-      });
-      if (expired.count === 0) return row;
-    }
-  }
-  return null;
-}
-
-async function claimDigestLogOrSkip(
-  create: () => Promise<{ id: string }>,
+export async function claimDigestLogOrSkip(
+  tenantId: string, idempotencyKey: string, allowConfigurableSkipRetry: boolean,
+  create: (db: Prisma.TransactionClient) => Promise<{ id: string }>,
 ): Promise<{ id: string } | "duplicate"> {
   try {
-    return await create();
+    return await prisma.$transaction(async (db) => {
+      await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${idempotencyKey}, 0))`;
+      if (await findBlockingDigestLog(db, tenantId, idempotencyKey, allowConfigurableSkipRetry)) return "duplicate" as const;
+      return create(db);
+    });
   } catch (err) {
     if (isUniqueViolation(err)) return "duplicate";
     throw err;
@@ -223,6 +160,8 @@ export async function runNotificationDigestForTenant(
   if (!tenant) {
     return { tenantId, ok: true, sent: 0, skipped: 0, errors: 0 };
   }
+
+  await reconcileAcceptedDigests(prisma, tenantId);
 
   let policy: TenantNotificationEmailPolicyView;
   try {
@@ -294,12 +233,7 @@ export async function runNotificationDigestForTenant(
       }
 
       const idempotencyKey = `notification-digest:${tenantId}:${m.userId}:${dateKey}`;
-      const blocked = await findBlockingDigestLog({
-        tenantId,
-        idempotencyKey,
-        now,
-        allowRetryConfigurableSkips,
-      });
+      const blocked = await findBlockingDigestLog(prisma, tenantId, idempotencyKey, allowRetryConfigurableSkips || isEmailConfigured());
       if (blocked) {
         skipped += 1;
         continue;
@@ -322,7 +256,7 @@ export async function runNotificationDigestForTenant(
           : [];
 
       if (pendingFields.length === 0 && criticalFields.length === 0 && counts.total === 0) {
-        const claimed = await claimDigestLogOrSkip(() =>
+        const claimed = await claimDigestLogOrSkip(tenantId, idempotencyKey, allowRetryConfigurableSkips || isEmailConfigured(), (db) =>
           createEmailDeliveryLog(
             {
               recipientEmail: email,
@@ -336,7 +270,7 @@ export async function runNotificationDigestForTenant(
               skippedReason: "digest_empty",
               metadata: { digestDate: dateKey },
             },
-            system,
+            system, db,
           ),
         );
         if (claimed === "duplicate") {
@@ -352,8 +286,8 @@ export async function runNotificationDigestForTenant(
       const settingsUrlAbsolute = base ? `${base}/configuracion/notificaciones` : null;
 
       if (!isEmailConfigured()) {
-        // Not covered by unique index — findBlocking prevents hourly spam.
-        await createEmailDeliveryLog(
+        // Configuration skips use the same serialized identity check.
+        await claimDigestLogOrSkip(tenantId, idempotencyKey, allowRetryConfigurableSkips, (db) => createEmailDeliveryLog(
           {
             recipientEmail: email,
             subject,
@@ -366,8 +300,8 @@ export async function runNotificationDigestForTenant(
             skippedReason: "email_not_configured",
             metadata: { digestDate: dateKey },
           },
-          system,
-        );
+          system, db,
+        ));
         skipped += 1;
         continue;
       }
@@ -379,7 +313,7 @@ export async function runNotificationDigestForTenant(
         continue;
       }
 
-      const claimed = await claimDigestLogOrSkip(() =>
+      const claimed = await claimDigestLogOrSkip(tenantId, idempotencyKey, allowRetryConfigurableSkips || isEmailConfigured(), (db) =>
         createEmailDeliveryLog(
           {
             recipientEmail: email,
@@ -390,7 +324,7 @@ export async function runNotificationDigestForTenant(
             idempotencyKey,
             metadata: { digestDate: dateKey, pendingTotal: counts.total, criticalUnread },
           },
-          system,
+          system, db,
         ),
       );
       if (claimed === "duplicate") {
@@ -431,12 +365,20 @@ export async function runNotificationDigestForTenant(
         markSent: (messageId) => markEmailDeliverySent(logId, messageId, system),
       });
       if (result.provider === "disabled") {
-        await markEmailDeliverySkipped(logId, "email_not_configured", system);
+        await prisma.emailDeliveryLog.updateMany({
+          where: { id: logId, tenantId, status: "PENDING", providerMessageId: null },
+          data: { status: "SKIPPED", provider: "DISABLED", skippedReason: "email_not_configured", errorMessage: null },
+        });
         skipped += 1;
         continue;
       }
       if (!result.ok) {
-        await markEmailDeliveryFailed(logId, result.error ?? "send_failed", system, "RESEND");
+        await prisma.emailDeliveryLog.updateMany({
+          where: { id: logId, tenantId, status: "PENDING", providerMessageId: null },
+          data: result.failureKind === "rejected"
+            ? { status: "FAILED", provider: "RESEND", errorMessage: `${DIGEST_REJECTION_PREFIX}${result.error ?? "send_failed"}`.slice(0, 512), skippedReason: null }
+            : { provider: "RESEND", errorMessage: "delivery_unconfirmed" },
+        });
         errors += 1;
         continue;
       }
