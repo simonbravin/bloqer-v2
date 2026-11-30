@@ -14,6 +14,7 @@ import {
 } from "./money";
 import { treasurySettlementFieldsSchema } from "./treasury-settlement";
 import { invoiceLetterSchema } from "./contact";
+import { intakeFiscalReferenceSchema } from "./document-intake";
 import { idempotencyKeySchema } from "./idempotency";
 
 const supplierInvoiceLineSchema = z.object({
@@ -60,6 +61,7 @@ export const createSupplierInvoiceSchema = z.object({
 });
 
 export const updateSupplierInvoiceSchema = z.object({
+  fiscalReference: intakeFiscalReferenceSchema.optional(),
   supplierContactId: z.string().guid().optional(),
   issueDate:         calendarDate.optional(),
   dueDate:           calendarDate.optional(),

@@ -1,3 +1,4 @@
+import { SupplierInvoiceFiscalReference } from "@/features/ap/components/supplier-invoice-fiscal-reference";
 import { formatDate } from "@/lib/format";
 import { formatMoneyAmount, formatQtyFromString, formatRatePctFromString, formatUnitPriceFromString } from "@/lib/format-money";
 import Link from "next/link";
@@ -367,6 +368,7 @@ export default async function FinanzasFacturaProveedorDetailPage({
         </Card>
       ) : null}
 
+      <SupplierInvoiceFiscalReference invoice={invoice} />
       <EntityDocumentsPanel
         scope={{
           kind: "company-finanzas",

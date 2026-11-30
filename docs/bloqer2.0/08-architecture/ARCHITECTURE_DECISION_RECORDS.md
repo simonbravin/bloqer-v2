@@ -415,3 +415,12 @@ Una única raíz nueva `ProcurementQuoteInvitation` / `procurement_quote_invitat
 ### Aplicación del patrón ADR-019 al bloque 5/E1 — 23/11/2026
 
 El Owner autorizó continuar Compras y proveedores después del refuerzo de aislamiento del chat. La lectura de cotizaciones reutiliza el patrón efímero existente: archivo explícito → proveedor configurado sin tools/IDs → servicio autorizado → propuesta → revisión humana → acción de alta canónica. No cambia arquitectura, persistencia, estados, reglas monetarias ni selección/adjudicación. Se autoriza solicitud y obra antes de la extracción, se limita cuerpo/archivo/respuesta y se conserva el flag propio apagado. Correspondencia manual de renglones, sin conversiones ni cambios de cantidades de SC. La oferta se registra como RECEIVED por el servicio existente, no como un nuevo estado de borrador. Guía, Help y smoke describen el flujo y sus límites.
+
+## ADR-024 — Identidad durable del ingreso documental AP
+
+- **Estado:** ACEPTADO, 30/11/2026, D-154. Contrato vinculante: [DOCUMENT_INTAKE_RECOVERY_CONTRACT.md](./DOCUMENT_INTAKE_RECOVERY_CONTRACT.md).
+- Una raíz DocumentIntakeItem con tenant y empresa obligatorios. FK compuestas tenant/empresa, tenant/proyecto, tenant/documento y tenant/factura; claves únicas tenant/idempotencyKey, sourceDocumentId y resultInvoiceId. Auditoría por actor, sin payload financiero duplicado en logs.
+- ReviewPayload v1 cerrado y limitado a 256 KiB; cantidades y montos como strings, revisión optimista. Finalización sella SHA-256 del payload normalizado, adopta el original y crea la factura con el servicio AP existente en una transacción. Reintento usa resultado/version guardados, no recomputa desde una factura editada.
+- Orden de locks: proyecto → empresa → ingreso → documento; las operaciones concurrentes observan el resultado después del mismo lock. URLs R2 y llamadas IA fuera de la transacción. Recuperación explícita de subidas por un segundo actor autorizado, conservando uploadedBy.
+- Índice fiscal **no único**: tenant/empresa/CUIT/tipo/letra + coalesce(nullif(ltrim(punto,'0'),''),'0') y equivalente para número; parcial para referencias confirmadas. Conserva valores literales; no convierte a Number ni bloquea coincidencias. Sin cambios en fórmulas financieras.
+- No enum de estado para intake: las etiquetas derivan de documento verificado, revisión, finalizedAt y discardedAt. No nuevas excepciones al catálogo de hijos sin tenant. Cambios observables se reflejan en Guía/Help/AI con la implementación.

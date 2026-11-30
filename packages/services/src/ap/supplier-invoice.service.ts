@@ -1,3 +1,4 @@
+import { reviewedFiscalReference } from "./intake-fiscal-reference";
 import { Prisma, prisma, SupplierInvoice, type CostCategory } from "@bloqer/database";
 import { DEFAULT_IIBB_PERCEPTION_RATE_PCT } from "@bloqer/domain";
 import { createSupplierInvoiceSchema, updateSupplierInvoiceSchema, type CreateSupplierInvoiceInput, type UpdateSupplierInvoiceInput } from "@bloqer/validators";
@@ -975,6 +976,12 @@ export async function updateSupplierInvoice(
   }
   assertSupplierInvoiceEditable(existing);
   input = parseApInput(updateSupplierInvoiceSchema, input);
+  if (input.fiscalReference && (existing.documentKind !== "INVOICE" || existing.currency !== "ARS")) {
+    throw new ServiceError("VALIDATION", "La referencia revisada se admite para facturas normales en ARS");
+  }
+  const fiscalReference = input.fiscalReference
+    ? reviewedFiscalReference(input.fiscalReference, input.invoiceLetter !== undefined ? input.invoiceLetter : existing.invoiceLetter) : null;
+
 
   if (input.purchaseOrderId !== undefined) {
     assertAutoFromPoKeepsPurchaseOrderLink({
@@ -1128,6 +1135,14 @@ export async function updateSupplierInvoice(
     const headerClaim = await tx.supplierInvoice.updateMany({
       where: { id, tenantId: ctx.tenantId, status: "DRAFT", updatedAt: existing.updatedAt },
       data: {
+        ...(input.invoiceLetter !== undefined && input.invoiceLetter !== existing.invoiceLetter
+          ? { fiscalReferenceReviewedAt: null, fiscalReferenceReviewedBy: null } : {}),
+        ...(fiscalReference ? {
+          fiscalReferenceText: fiscalReference.fiscalReferenceText, fiscalIssuerCuit: fiscalReference.fiscalIssuerCuit,
+          fiscalPointOfSale: fiscalReference.fiscalPointOfSale, fiscalVoucherNumber: fiscalReference.fiscalVoucherNumber,
+          fiscalReferenceReviewedAt: fiscalReference.reviewed ? new Date() : null,
+          fiscalReferenceReviewedBy: fiscalReference.reviewed ? ctx.actorUserId : null,
+        } : {}),
         supplierContactId: input.supplierContactId,
         issueDate:       input.issueDate ? new Date(input.issueDate) : undefined,
         dueDate:         input.dueDate   ? new Date(input.dueDate)   : undefined,

@@ -10,6 +10,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { prepareVercelMigrationEnvironment } from "./vercel-migration-target.mjs";
 import { verifyDeploymentSchema } from "./deployment-schema-verification.mjs";
+import { verifyDocumentIntakeDeploymentSchema } from "./document-intake-schema-verification.mjs";
 import { verifyWhatsAppDeploymentSchema } from "./whatsapp-schema-verification.mjs";
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -50,6 +51,8 @@ const db = new PrismaClient({ datasourceUrl: migration.env.DIRECT_URL, log: [] }
 try {
   const verified = await verifyDeploymentSchema(db);
   const whatsapp = await verifyWhatsAppDeploymentSchema(db);
+  const intake = await verifyDocumentIntakeDeploymentSchema(db);
+  console.log(`[vercel-migrate] Document intake schema verified (${migration.target}): ${JSON.stringify(intake)}`);
   console.log(`[vercel-migrate] WhatsApp schema verified (${migration.target}): ${JSON.stringify(whatsapp)}`);
   console.log(`[vercel-migrate] SQL schema verified (${migration.target}): ${JSON.stringify(verified)}`);
 } catch (error) {

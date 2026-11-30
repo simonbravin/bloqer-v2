@@ -461,3 +461,7 @@ Cinco raíces operativas nuevas: `WhatsAppConnection`, `WhatsAppRecipient`, `Wha
 ### Respuestas B4 — D-152 / ADR-023
 
 `WhatsAppInboundMessage` es una sexta raíz operativa, con `id`, `tenantId`, `companyId`, `connectionId`, `providerMessageId`, `payloadHash`, `senderPhoneNumber`, `senderBusinessScopedUserId`, `inReplyToMessageId`, `messageType`, `textBody`, `occurredAt`, `receivedAt`, `deliveryId`, `reviewStatus`, `reviewedAt`, `reviewedBy`, `optOutAppliedAt` y auditoría estándar. Nulabilidad, límites y restricciones se definen en el [contrato B4 aprobado](../08-architecture/WHATSAPP_INBOUND_CONTRACT.md#modelo-aditivo-propuesto). Conserva contenido mínimo inmutable y revisión separada; no reutiliza estados de entrega ni altera operaciones. Firma y conexión resuelven el alcance; texto/nombre del remitente nunca crean identidad interna.
+
+### DocumentIntakeItem — D-154 / ADR-024
+
+Raíz operativa con tenant/empresa obligatorios, proyecto opcional, intención idempotente, original DocumentAttachment, revisión versionada y resultado SupplierInvoice. Modelo íntegro: [contrato aprobado](../08-architecture/DOCUMENT_INTAKE_RECOVERY_CONTRACT.md). SupplierInvoice incorpora la referencia fiscal opcional revisada sin backfill.

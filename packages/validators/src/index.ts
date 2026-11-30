@@ -36,3 +36,5 @@ export * from "./notification-email-preferences";
 export * from "./money";
 export * from "./credentials-auth";
 export * from "./supplier-quote-invitation";
+
+export * from "./document-intake";

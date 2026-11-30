@@ -1613,6 +1613,22 @@ Si el “empleado” es monotributista y te pasa factura C: cargalo como **Prove
 
 ---
 
+### 12.3 Ingreso documental por lotes y revisión recuperable — D-154
+
+**Ruta:** Facturas y gastos (empresa) o Facturas proveedor (obra) → **Ingreso documental**. El alcance se fija al preparar el ingreso: desde la bandeja general las cargas nuevas son sin obra; para imputar a una obra, entrar desde sus facturas. Solo facturas normales INVOICE en ARS en este primer corte. Los demás comprobantes conservan sus circuitos actuales.
+
+1. Seleccionar hasta **20 archivos por lote**, de hasta **3 MiB cada uno**, PDF/JPEG/PNG/WebP. La pantalla sube dos archivos por vez y muestra progreso individual. También admite **Ingreso manual sin archivo**. No se crea todavía ninguna factura.
+2. Abrir **Revisar**. El original subido y verificado queda guardado. Si la lectura IA está habilitada, **Leer comprobante** o **Leer seleccionados** envía esos archivos al proveedor configurado, uno por vez. La propuesta queda en memoria de esa sesión; **Aplicar propuesta para revisar** reemplaza campos locales, sin guardarlos.
+3. Revisar proveedor, letra, fechas, renglones, precios con/sin IVA, IIBB y partidas EDT. La referencia fiscal opcional es distinta del número interno: texto literal, CUIT argentino, punto y número separados. Confirmar los componentes y la letra contra el original habilita la comparación.
+4. **Comprobar coincidencias** muestra solo documentos accesibles: posibles duplicados, antecedentes anulados y archivo idéntico. No bloquea, fusiona ni reemplaza facturas. El historial sin referencia revisada no participa. Sin coincidencias no certifica unicidad; no es validación fiscal oficial.
+5. **Guardar revisión** conserva también datos incompletos. Se puede cerrar y retomar en otro dispositivo con los permisos vigentes. Los cambios locales que no se guardaron y las propuestas IA pendientes no se recuperan. Si otra sesión guardó, se exige recuperar esa revisión antes de volver a escribir.
+6. Con los datos completos y el original verificado, confirmar la revisión guardada y pulsar **Crear borrador**. Original, resultado y factura se vinculan atómicamente. No emite, paga, aprueba ni modifica stock. Cada ingreso crea una sola factura; una carga nueva explícita es otra intención y puede generar una advertencia.
+7. Ante una respuesta perdida, usar **Recuperar última revisión guardada** en el mismo ingreso. Si ya se creó la factura, **Abrir factura existente** recupera ese resultado. No crear otro ingreso para resolver un timeout. Recuperar reemplaza los cambios locales no guardados.
+8. Si el original no terminó de subir, seleccionar nuevamente el mismo archivo (nombre, tipo, tamaño y contenido). **Reintentar esta carga** conserva la identidad. Un original eliminado por limpieza administrativa requiere una carga nueva explícita; no se resucita la anterior.
+9. **Descartar ingreso** y **Reabrir ingreso** conservan el historial antes de finalizar. La bandeja permite pendientes, borradores creados, descartados y lote, con páginas de 20 entradas.
+
+La factura muestra la referencia del proveedor por separado. En **Editar** un borrador INVOICE ARS se puede completar/corregir; cambiar componentes o letra invalida la confirmación anterior hasta confirmarlos de nuevo. No habilita edición de emitidas/anuladas. Los permisos de empresa/obra se vuelven a comprobar al recuperar, descargar, guardar y crear.
+
 ## 13. EDT y costos, rentabilidad y reportes (nivel proyecto)
 
 ### 13.1 EDT y costos (control de costos)

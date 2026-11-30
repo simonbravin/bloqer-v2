@@ -1,3 +1,4 @@
+import { SupplierInvoiceFiscalReference } from "@/features/ap/components/supplier-invoice-fiscal-reference";
 import { formatDate } from "@/lib/format";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -421,6 +422,7 @@ export default async function SupplierInvoiceDetailPage({ params, searchParams }
         </Card>
       ) : null}
 
+      <SupplierInvoiceFiscalReference invoice={invoice} />
       <EntityDocumentsPanel
         scope={{ kind: "project", projectId: id }}
         linkedEntity={{ type: "SUPPLIER_INVOICE", id: supplierInvoiceId }}
