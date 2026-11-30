@@ -937,3 +937,6 @@ CI #689 confirmó los siete casos SQL del cierre, restauración, lint y tipos de
 
 
 Revisión UX adicional: con saldo cerrado, el panel de cierre reemplaza la barra que seguía indicando Recibir. Al reabrir se restituye la barra; el estado físico original, la facturación y los pagos se conservan. Guía/Help/AI alineados. Regresión de pantalla ampliada: 27/27 casos aprobados, tipos estrictos aprobados e índice AI verificado (688 fragmentos).
+
+
+CI #697 aprobó SQL/restauración, lint/tipos, unitarias, índice, build y 15 recorridos públicos. El smoke autenticado aprobó 108 y detectó dos fallos de actualización tras reabrir en escritorio/tablet; teléfono, incluida recuperación de respuesta perdida, pasó. Se elimina el refresh cliente redundante después de una mutación exitosa: la server action ya revalida el detalle y entrega el árbol actualizado. Se conserva el refresh ante rechazo conocido, donde no hubo revalidación del servidor. El smoke exige estado y acción de recepción actualizados antes de recargar. Resultados finales de la nueva corrida, integración y despliegue se acreditan en PR #55; esta nota no los anticipa.

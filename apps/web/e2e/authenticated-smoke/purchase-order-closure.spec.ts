@@ -52,8 +52,9 @@ test("closes and reopens the complete remainder with financial review and respon
   await panel.getByLabel("Motivo de reapertura", { exact: true }).fill("SYNTHETIC: se autoriza recibir la entrega tardía");
   await panel.getByRole("checkbox").check();
   await panel.getByRole("button", { name: "Reabrir todo el saldo", exact: true }).click();
-  await expect(page.getByRole("link", { name: "Registrar recepción", exact: true })).toBeVisible({ timeout: 30000 });
-  await expect(panel.getByRole("heading", { name: "Saldo de la orden", exact: true })).toBeVisible();
+  // Verify that the action updates the existing page, before any manual reload.
+  await expect(panel.getByRole("heading", { name: "Saldo de la orden", exact: true })).toBeVisible({ timeout: 30000 });
+  await expect(page.getByRole("link", { name: "Registrar recepción", exact: true })).toBeVisible();
   await page.reload();
   await panel.getByText("Historial de cierres y reaperturas (1)", { exact: true }).click();
   await expect(panel.getByText("SYNTHETIC: se autoriza recibir la entrega tardía", { exact: true })).toBeVisible();

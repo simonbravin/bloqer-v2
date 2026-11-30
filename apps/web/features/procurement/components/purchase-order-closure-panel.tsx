@@ -50,7 +50,8 @@ export function PurchaseOrderClosurePanel({ order, history, canManage }: { order
       } else {
         setAttempt(null); setPreview(null); try { sessionStorage.removeItem(storageKey); } catch { /* optional */ }
         setResult(`${response.recovered ? "Resultado recuperado" : "Operación registrada"}. El saldo está ${response.activeClosureId ? "cerrado" : "abierto"}.`);
-        router.refresh();
+        // The action revalidates this page and returns its updated server tree.
+        // A second refresh here can interrupt that response and leave stale props.
       }
     } catch { setError("No pudimos confirmar la respuesta. Recuperá el resultado para comprobar qué quedó registrado."); }
     finally { setBusy(false); }
