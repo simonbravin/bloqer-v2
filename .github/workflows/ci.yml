@@ -115,6 +115,7 @@ jobs:
         run: pnpm ai:check-docs-index
 
       - name: Production build with isolated services
+        id: build
         working-directory: apps/web
         env:
           APP_ENV: test
@@ -131,6 +132,7 @@ jobs:
         run: pnpm build
 
       - name: Install Chromium for public smoke
+        id: browser
         working-directory: apps/web
         run: pnpm exec playwright install --with-deps chromium
 
@@ -150,13 +152,14 @@ jobs:
           retention-days: 7
 
       - name: Purchase order closure smoke with disposable Postgres
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.browser.outcome == 'success' }}
         working-directory: apps/web
         env:
           E2E_USER_EMAIL: pilot-ci@example.invalid
-          PLAYWRIGHT_HTML_REPORT: playwright-report-closure
         run: pnpm test:e2e:authenticated purchase-order-closure.spec.ts --output test-results/closure-smoke
 
       - name: Remaining authenticated smoke with disposable Postgres
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.browser.outcome == 'success' }}
         working-directory: apps/web
         env:
           E2E_USER_EMAIL: pilot-ci@example.invalid
@@ -170,6 +173,7 @@ jobs:
           path: |
             apps/web/playwright-report-authenticated/
             apps/web/test-results/authenticated-smoke/
+            apps/web/test-results/closure-smoke/
           if-no-files-found: ignore
           retention-days: 7
 
