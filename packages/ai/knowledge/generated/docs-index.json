@@ -1,7 +1,7 @@
 {
   "version": "2",
-  "generatedAt": "2026-12-01T16:42:13.943Z",
-  "sourceHash": "e3895919bf418c1e3c7c97da6002fd8111e2b19af7f728f3c8c82bedb9eebafb",
+  "generatedAt": "2026-12-01T19:30:27.142Z",
+  "sourceHash": "2d4f98f6d8a90e9cdbdba792b733c70333727ed2a3bd30b1eabd058e43d57301",
   "sources": [
     {
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
@@ -35,8 +35,8 @@
     },
     {
       "path": "docs/bloqer2.0/02-modules/PURCHASE_ORDERS_AND_RECEIPTS.md",
-      "sha256": "51987560f9c3229364e71da56e462843263839d558108a0a5d5b4de792192e8c",
-      "bytes": 14388
+      "sha256": "2524b6515e88583e434df7e04050a7f619e4896425761784dbd213a9b8c529d2",
+      "bytes": 15089
     },
     {
       "path": "docs/bloqer2.0/02-modules/INVENTORY.md",
@@ -3777,7 +3777,7 @@
       "title": "Órdenes de compra y Recepciones",
       "path": "docs/bloqer2.0/02-modules/PURCHASE_ORDERS_AND_RECEIPTS.md",
       "section": "8. Acciones disponibles",
-      "text": "Mostrar **costo referencial** y **saldo de partida** al armar/enviar ([BR-PUR-011]).\n- Registrar recepción(es) parciales. **Cerrar saldo** no recibido ([BR-PUR-013]) requiere desarrollo separado (D-128); no hay acción disponible ni estado nuevo."
+      "text": "Mostrar **costo referencial** y **saldo de partida** al armar/enviar ([BR-PUR-011]).\n- Registrar recepciones parciales. En una OC confirmada o parcialmente recibida, **Revisar cierre de saldo** permite cerrar todo el remanente que se deja de esperar. **Revisar reapertura** lo habilita de nuevo antes de registrar otra entrega o anular una recepción confirmada ([BR-PUR-013], D-155)."
     },
     {
       "id": "02-modules/PURCHASE_ORDERS_AND_RECEIPTS.md#11",
@@ -3881,7 +3881,7 @@
       "title": "Órdenes de compra y Recepciones",
       "path": "docs/bloqer2.0/02-modules/PURCHASE_ORDERS_AND_RECEIPTS.md",
       "section": "16. Permisos",
-      "text": "## 16. Permisos\n- Crear/editar/confirmar: PROCUREMENT, PM (borrador), ADMIN, OWNER.\n- Aprobar estándar: PROCUREMENT, ADMIN, OWNER.\n- Aprobar alto monto / `EXTRA_APPROVAL`: solo ADMIN u OWNER ([D-044], [Q-017] cerrada).\n- Recepción: WAREHOUSE, PROCUREMENT, ADMIN, OWNER."
+      "text": "## 16. Permisos\n- Crear/editar/confirmar: PROCUREMENT, PM (borrador), ADMIN, OWNER.\n- Aprobar estándar: PROCUREMENT, ADMIN, OWNER.\n- Aprobar alto monto / `EXTRA_APPROVAL`: solo ADMIN u OWNER ([D-044], [Q-017] cerrada).\n- Recepción: WAREHOUSE, PROCUREMENT, ADMIN, OWNER.\n- Para cerrar y reabrir el saldo se requiere OWNER o ADMIN, con Compras y AP habilitados, acceso vigente a la obra activa y cumplimiento de la política de aprobación sobre el importe original de la OC."
     },
     {
       "id": "02-modules/PURCHASE_ORDERS_AND_RECEIPTS.md#24",
@@ -3897,7 +3897,7 @@
       "title": "Órdenes de compra y Recepciones",
       "path": "docs/bloqer2.0/02-modules/PURCHASE_ORDERS_AND_RECEIPTS.md",
       "section": "18. Fase de implementación",
-      "text": "## 18. Fase de implementación\n**Fase 1, núcleo implementado.** Baseline directo, devolución con motivo, email/SLA y saldo están implementados. El cierre parcial formal BR-PUR-013 sigue sin acción/representación física; Q-076 requiere definición de alcance. AG-06 corrige alcance, concurrencia, FX/monedas e integridad de recepciones/facturación. D-127 agrega correlativo a recepciones nuevas: `RC-NNN`, único por tenant y empresa; los históricos conservan UUID y número nulo. Anulación y reintento no reutilizan ni cambian el número."
+      "text": "## 18. Fase de implementación\n**Fase 1, núcleo implementado.** Baseline directo, devolución con motivo, email/SLA y saldo están implementados. D-155 entrega el cierre de todo el saldo pendiente y la reapertura auditada de la OC. AG-06 corrige alcance, concurrencia, FX/monedas e integridad de recepciones/facturación. D-127 agrega correlativo a recepciones nuevas: `RC-NNN`, único por tenant y empresa; los históricos conservan UUID y número nulo. Anulación y reintento no reutilizan ni cambian el número."
     },
     {
       "id": "02-modules/PURCHASE_ORDERS_AND_RECEIPTS.md#26",
@@ -3913,7 +3913,7 @@
       "title": "Órdenes de compra y Recepciones",
       "path": "docs/bloqer2.0/02-modules/PURCHASE_ORDERS_AND_RECEIPTS.md",
       "section": "19. Preguntas abiertas",
-      "text": "## 19. Preguntas abiertas\n- Q-075 resuelta en D-129: si cambia el FX al confirmar se renueva la aprobación con actor habilitado y segregación dentro de la misma transacción; si no, OC intacta. Numeración: D-050 para OC/SC y D-127 para recepciones nuevas, con históricos UUID preservados. Cierre parcial formal diferido expresamente por D-128."
+      "text": "## 19. Preguntas abiertas\n- Q-075 resuelta en D-129: si cambia el FX al confirmar se renueva la aprobación con actor habilitado y segregación dentro de la misma transacción; si no, OC intacta. Numeración: D-050 para OC/SC y D-127 para recepciones nuevas, con históricos UUID preservados.\n- D-155 y ADR-025 resuelven la representación del cierre de saldo de Q-076 que D-128 había diferido."
     },
     {
       "id": "02-modules/PURCHASE_ORDERS_AND_RECEIPTS.md#28",
@@ -3921,7 +3921,15 @@
       "title": "Órdenes de compra y Recepciones",
       "path": "docs/bloqer2.0/02-modules/PURCHASE_ORDERS_AND_RECEIPTS.md",
       "section": "Hallazgo — primer paquete 2026-11-19: atajo y comunicación externa",
-      "text": "## Hallazgo — primer paquete 2026-11-19: atajo y comunicación externa\n\nEl resumen de §8 seguía restringiendo el atajo de D-105, aunque D-106 ya lo amplió para OWNER/ADMIN bajo controles. También negaba toda auto-confirmación al enviar, mientras la guía y `submitPurchaseOrder` aplican D-107 cuando el actor puede auto-aprobar una OC estándar. Se alinea la descripción con las decisiones y el comportamiento vigente sin cambiar permisos ni transiciones. Confirmada identifica el compromiso registrado en Bloqer; el estado por sí solo no acredita que un mensaje haya sido enviado, recibido o aceptado por el proveedor. El PDF individual tampoco agrega esa evidencia.\n\n### Cierre de saldo aprobado (D-155 / ADR-025)\n\nCerrar todo el remanente sin alterar original, recepciones, stock ni obligaciones. Reapertura auditada previa a entregas/reversas. No libera adjudicaciones SC. Modelo, permisos, validaciones, eventos y UX/UI: [contrato](../08-architecture/PURCHASE_ORDER_PARTIAL_CLOSE_CONTRACT.md); importes y exposición: [fórmulas](../04-formulas/PURCHASE_ORDER_CLOSURE_FORMULAS.md). La condición «Saldo cerrado» es independiente del estado físico y financiero."
+      "text": "## Hallazgo — primer paquete 2026-11-19: atajo y comunicación externa\n\nEl resumen de §8 seguía restringiendo el atajo de D-105, aunque D-106 ya lo amplió para OWNER/ADMIN bajo controles. También negaba toda auto-confirmación al enviar, mientras la guía y `submitPurchaseOrder` aplican D-107 cuando el actor puede auto-aprobar una OC estándar. Se alinea la descripción con las decisiones y el comportamiento vigente sin cambiar permisos ni transiciones. Confirmada identifica el compromiso registrado en Bloqer; el estado por sí solo no acredita que un mensaje haya sido enviado, recibido o aceptado por el proveedor. El PDF individual tampoco agrega esa evidencia."
+    },
+    {
+      "id": "02-modules/PURCHASE_ORDERS_AND_RECEIPTS.md#29",
+      "sourceType": "bloqer_docs",
+      "title": "Órdenes de compra y Recepciones",
+      "path": "docs/bloqer2.0/02-modules/PURCHASE_ORDERS_AND_RECEIPTS.md",
+      "section": "Hallazgo — El cierre de saldo ya está disponible (D-155 / ADR-025)",
+      "text": "## Hallazgo — El cierre de saldo ya está disponible (D-155 / ADR-025)\n\nLas secciones de acciones y fase todavía describían la postergación de D-128. El detalle de la OC, la guía operativa y la ayuda ya incorporan el cierre y la reapertura. [Guía operativa, §9.2.1](../GUIA_OPERATIVA_BLOQER_V2.md#921-cerrar-el-saldo-y-reabrir-una-oc)\n\n### Cierre de saldo aprobado (D-155 / ADR-025)\n\nCerrar todo el remanente sin alterar original, recepciones, stock ni obligaciones. Reapertura auditada previa a entregas/reversas. No libera adjudicaciones SC. Modelo, permisos, validaciones, eventos y UX/UI: [contrato](../08-architecture/PURCHASE_ORDER_PARTIAL_CLOSE_CONTRACT.md); importes y exposición: [fórmulas](../04-formulas/PURCHASE_ORDER_CLOSURE_FORMULAS.md). La condición «Saldo cerrado» es independiente del estado físico y financiero."
     },
     {
       "id": "02-modules/INVENTORY.md#1",
