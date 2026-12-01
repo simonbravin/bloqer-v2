@@ -47,6 +47,7 @@ import { ProcurementSubmitButton } from "@/features/procurement/components/procu
 import { EntityDocumentsPanel } from "@/features/documents";
 import { ProcessStepper } from "@/components/ui/process-stepper";
 import { purchaseRequestProcessSteps } from "@/features/procurement/lib/purchase-request-process-steps";
+import { purchaseRequestWbsLabel } from "@/features/procurement/lib/purchase-request-wbs-label";
 import { isStorageConfigured, supplierQuoteLinksEnabled } from "@bloqer/config";
 import { listSupplierQuoteInvitations } from "@bloqer/services";
 import { SupplierQuoteInvitationsPanel } from "@/features/procurement/components/supplier-quote-invitations-panel";
@@ -337,6 +338,7 @@ export default async function SolicitudCompraDetailPage({ params, searchParams }
             <TableHeader>
               <TableRow>
                 <TableHead>Descripción</TableHead>
+                <TableHead>Partida EDT</TableHead>
                 <TableHead className="text-right">Cant.</TableHead>
                 <TableHead className="text-right">Unidad</TableHead>
                 <TableHead className="text-right">Ref. presup.</TableHead>
@@ -351,6 +353,7 @@ export default async function SolicitudCompraDetailPage({ params, searchParams }
                       <span className="ml-2 text-xs text-muted-foreground">(adjudicado)</span>
                     ) : null}
                   </TableCell>
+                  <TableCell>{purchaseRequestWbsLabel(line) ?? "Sin partida registrada"}</TableCell>
                   <TableCell className="text-right tabular-nums">{formatQtyFromString(line.quantity)}</TableCell>
                   <TableCell className="text-right">{line.unit}</TableCell>
                   <TableCell className="text-right tabular-nums text-muted-foreground">

@@ -5,6 +5,7 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { compareDecimal } from "@bloqer/utils";
 import * as orderProcess from "./purchase-order-process-steps";
+import { purchaseRequestWbsLabel } from "./purchase-request-wbs-label";
 
 type Element = { type: string; props: Record<string, unknown>; key?: string };
 const jsx = (type: string, props: Record<string, unknown>, key?: string): Element => ({ type, props, ...(key === undefined ? {} : { key }) });
@@ -38,6 +39,7 @@ function load<T>(file: string, services: Record<string, unknown>, dependencies: 
     if (name === "@/lib/format") return { formatDbDate: () => "date", formatDate: () => "date" };
     if (name === "@/lib/date-input") return { toDateInput: () => "date" };
     if (name === "@/lib/searchable-options") return { toContactPickerOption: (value: unknown) => value };
+    if (name.endsWith("/purchase-request-wbs-label")) return { purchaseRequestWbsLabel };
     if (name === "@/features/procurement/lib/purchase-order-process-steps") return dependencies[name] ?? { purchaseOrderProcessSteps: () => ["draft", "approve", "confirm", "receive", "invoice", "pay"].map((id) => ({ id })) };
     if (name === "@/features/procurement/lib/procurement-ui") return { procurementActionBtnClass: "action", procurementAmberBannerClass: "warning" };
     if (name === "@bloqer/services/purchase-variance-pure") return { varianceJustificationReasonEs: () => "reason" };
@@ -337,8 +339,13 @@ for (const row of [receiptRows[0]!, receiptRows[2]!]) {
   });
 }
 
-test("SC desktop and mobile preserve per-line currencies across multiple budgets and historical quotes", async () => {
-  const lines = ["USD", "ARS", null].map((budgetCurrency, index) => ({ id: `line-${index}`, description: `Item ${index}`, quantity: "1", unit: "un", wbsNodeId: `wbs-${index}`, wbsNodeCode: `${index + 1}`, budgetUnitCostSnapshot: `${index + 10}`, budgetCurrency, awardedPurchaseOrderId: null }));
+test("SC desktop and mobile preserve each line's own WBS and currency across current and historical requests", async () => {
+  const lines = ["USD", "ARS", null].map((budgetCurrency, index) => ({
+    id: `line-${index}`, description: `Item ${index}`, quantity: "1", unit: "un",
+    wbsNodeId: budgetCurrency ? `wbs-${index}` : null, wbsNodeCode: budgetCurrency ? `${index + 1}` : null,
+    wbsNodeName: budgetCurrency ? `Partida ${index + 1}` : null,
+    budgetUnitCostSnapshot: `${index + 10}`, budgetCurrency, awardedPurchaseOrderId: null,
+  }));
   const quotes = [{ id: "quote", supplierName: "Supplier", status: "REJECTED", totalAmount: "30", currency: "ARS", leadTimeDays: null, validUntil: null, iibbPerceptionAmount: "0", lines: lines.map((line) => ({ purchaseRequestLineId: line.id, description: line.description, quantity: "1", unit: "un", offerKind: "QUOTED", unitPrice: "10", discountPct: "0", taxRate: "0", lineTotal: "10", budgetCurrency: line.budgetCurrency })) }];
   const pr = { id: "request", projectId: "project", code: "SC-001", status: "DRAFT", lines, notes: null, createdAt: new Date("2026-11-04"), submittedAt: null, neededByDate: null };
   const { default: Page } = load<{ default: (props: unknown) => Promise<Element> }>("../../../app/(app)/proyectos/[id]/solicitudes-compra/[prId]/page.tsx", {
@@ -353,6 +360,12 @@ test("SC desktop and mobile preserve per-line currencies across multiple budgets
     "../lib/purchase-request-award-selection": { canQuickAwardQuoteLine: () => false, quoteLineOfferLabel: () => "Cotizado" }, "./purchase-request-status-badge": components, "./procurement-quote-status-badge": components, "./procurement-quote-form": components, "./po-line-budget-ref": components,
   });
   const mobile = PurchaseRequestDetailMobileSections(elements(desktop, "PurchaseRequestDetailMobileSections")[0]!.props);
+  for (const [index, expected] of ["1 — Partida 1", "2 — Partida 2", "Sin partida registrada"].entries()) {
+    const row = elements(desktop, "TableRow").find(node => text(node).includes(`Item ${index}`));
+    const card = elements(mobile, "article").find(node => node.props["aria-label"] === `Item ${index}`);
+    assert.ok(text(row).includes(expected));
+    assert.ok(text(card).includes(expected));
+  }
   assert.ok(text(mobile).includes("Cotizaciones"));
   const mobileRefs = elements(mobile, "PoLineBudgetRef");
   assert.deepEqual(Array.from(mobileRefs, (node) => node.props.currency), ["USD", "ARS", null, "USD", "ARS", null]);

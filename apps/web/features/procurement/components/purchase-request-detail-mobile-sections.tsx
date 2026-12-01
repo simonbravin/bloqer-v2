@@ -1,5 +1,6 @@
 import type { QuoteLineOfferKind } from "@bloqer/domain";
 import { canQuickAwardQuoteLine, quoteLineOfferLabel } from "../lib/purchase-request-award-selection";
+import { purchaseRequestWbsLabel } from "../lib/purchase-request-wbs-label";
 import { formatDate, formatDbDate } from "@/lib/format";
 import {
   formatMoneyAmount,
@@ -51,11 +52,6 @@ export function PurchaseRequestDetailMobileSections({
   projectId: string;
   canAward?: boolean;
 }) {
-  const line = pr.lines[0];
-  const wbs =
-    line?.wbsNodeCode && line.wbsNodeName
-      ? `${line.wbsNodeCode} — ${line.wbsNodeName}`
-      : line?.wbsNodeCode ?? null;
   const freeLineIds = new Set(
     pr.lines.filter((l) => !l.awardedPurchaseOrderId).map((l) => l.id),
   );
@@ -97,7 +93,7 @@ export function PurchaseRequestDetailMobileSections({
       <section className="rounded-lg border bg-card p-4 space-y-3">
         <h2 className="font-semibold">Pedido</h2>
         {pr.lines.map((item) => (
-          <div key={item.id} className="space-y-1 rounded-md border p-3">
+          <article key={item.id} aria-label={item.description} className="space-y-1 rounded-md border p-3">
             <p className="font-medium">{item.description}</p>
             <p className="text-sm tabular-nums text-muted-foreground">
               {formatQtyWithUnit(item.quantity, item.unit)}
@@ -109,14 +105,8 @@ export function PurchaseRequestDetailMobileSections({
             {item.awardedPurchaseOrderId ? (
               <p className="text-xs text-muted-foreground">Adjudicado</p>
             ) : null}
-            {item.wbsNodeCode ? (
-              <p className="text-sm text-muted-foreground">
-                {item.wbsNodeName ? `${item.wbsNodeCode} — ${item.wbsNodeName}` : item.wbsNodeCode}
-              </p>
-            ) : wbs ? (
-              <p className="text-sm text-muted-foreground">{wbs}</p>
-            ) : null}
-          </div>
+            <p className="text-sm text-muted-foreground">{purchaseRequestWbsLabel(item) ?? "Sin partida registrada"}</p>
+          </article>
         ))}
       </section>
 

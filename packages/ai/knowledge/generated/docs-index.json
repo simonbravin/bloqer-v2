@@ -1,12 +1,12 @@
 {
   "version": "2",
-  "generatedAt": "2026-12-01T20:26:04.288Z",
-  "sourceHash": "c7504115bcc2445746f2cc98daca7a3d7143a51de7e2f3f8d8b3c6f7669b5686",
+  "generatedAt": "2026-12-01T21:21:14.048Z",
+  "sourceHash": "a7a25a3ff3c54714a6df71c4911ccabbc265cc1cf5e7bb01137c0018bc829367",
   "sources": [
     {
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
-      "sha256": "ddda50e06826a04cdb3668276277bd9ce9f6f406db690a224c480dbf32233dc6",
-      "bytes": 269410
+      "sha256": "1fdd750ba05a396d2aca54571bdf859c314e98b27bc1eca8cedbe55118ef2d51",
+      "bytes": 269965
     },
     {
       "path": "docs/bloqer2.0/00-product/GLOSSARY.md",
@@ -30,8 +30,8 @@
     },
     {
       "path": "docs/bloqer2.0/02-modules/PURCHASE_REQUESTS.md",
-      "sha256": "6af619b02e64e97c7e35f59f1f22a674ed996195d2ed43e53860f9aae558f5d9",
-      "bytes": 14715
+      "sha256": "943d2c1e52a750b1b70e57c59e95f9b5b8517f6edd323df0dfa5347c83057e55",
+      "bytes": 15283
     },
     {
       "path": "docs/bloqer2.0/02-modules/PURCHASE_ORDERS_AND_RECEIPTS.md",
@@ -1439,7 +1439,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "9. Compras, materiales y abastecimiento (nivel proyecto)",
-      "text": "Si falta permiso de micrófono o falla el procesamiento, podés elegir un archivo o escribir el pedido. **Cancelar procesamiento** descarta respuestas tardías; **Continuar manualmente** vuelve al formulario previo. Al cerrar el asistente se pierde la transcripción no guardada. La función puede estar deshabilitada; el formulario manual sigue disponible.\n\n### 9.1.1 Compra realizada o cotización vencida\n\nDesde la SC, desplegá **Si la compra ya se realizó o la oferta venció** y abrí **Ver qué revisar antes de continuar**. La ayuda `/ayuda/revisar-compra-realizada-o-cotizacion-vencida` reúne los antecedentes necesarios para revisar el caso; no ejecuta una regularización.\n\nPara una compra nueva, pedí al proveedor condiciones y vigencia reales y usá la edición permitida por el estado. Para una compra ya realizada o pagada, reuní factura completa, remito o conformidad del servicio y comprobante de pago; anotá proveedor, fecha, cantidades, unidades y SC/OC. Consultá las OC vinculadas, sus **Facturas vinculadas** y el listado de facturas del proyecto: una carga por otra vía puede no estar vinculada a la OC. Compará el número fiscal, los renglones y los pagos; FP es un código interno y una coin"
+      "text": "Si falta permiso de micrófono o falla el procesamiento, podés elegir un archivo o escribir el pedido. **Cancelar procesamiento** descarta respuestas tardías; **Continuar manualmente** vuelve al formulario previo. Al cerrar el asistente se pierde la transcripción no guardada. La función puede estar deshabilitada; el formulario manual sigue disponible.\n\n**Del capataz al jefe de obra.** Al guardar, el capataz anota el número **SC** que aparece en el título. El jefe de obra abre **Solicitudes de compra** en la misma obra con su usuario, elige **Borrador**, busca ese número y selecciona **Detalle** o **Ver solicitud**. En la ficha compara el número, el solicitante y, por cada renglón, la partida EDT, el material, la cantidad y la unidad. Un renglón histórico sin partida muestra **Sin partida registrada**. Para terminar la revisión alcanza con comprobar que la solicitud sigue en **Borrador**.\n\n### 9.1.1 Compra realizada o cotización vencida\n\nDesde la SC, desplegá **Si la compra ya se realizó o la oferta venció** y abrí **Ver qué revisar antes de continuar**. La ayuda `/ayuda/revisar-compra-realizada-o-cotizacion-vencida` reúne los antecedentes necesarios para revisar el caso; no ejecuta "
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#169",
@@ -1447,7 +1447,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "9. Compras, materiales y abastecimiento (nivel proyecto)",
-      "text": "cidencia de importe no demuestra duplicación ni doble pago bancario.\n\nCon diferencias de unidad, producto, impuestos o varias OC en una factura, pedí el desglose y acordá el tratamiento con Administración y soporte. No copies el total completo en varias facturas, cambies fechas para sortear controles, anules una compra real para editar una oferta, simules recepción ni reduzcas la compra al anticipo. Los casos procesados o potencialmente duplicados requieren identificar qué conservar y una secuencia admitida por sus estados antes de actuar."
+      "text": "una regularización.\n\nPara una compra nueva, pedí al proveedor condiciones y vigencia reales y usá la edición permitida por el estado. Para una compra ya realizada o pagada, reuní factura completa, remito o conformidad del servicio y comprobante de pago; anotá proveedor, fecha, cantidades, unidades y SC/OC. Consultá las OC vinculadas, sus **Facturas vinculadas** y el listado de facturas del proyecto: una carga por otra vía puede no estar vinculada a la OC. Compará el número fiscal, los renglones y los pagos; FP es un código interno y una coincidencia de importe no demuestra duplicación ni doble pago bancario."
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#170",
@@ -1455,7 +1455,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "9. Compras, materiales y abastecimiento (nivel proyecto)",
-      "text": "### 9.1.1 Respuestas de proveedores por enlace (opcional)\n\nDisponible sólo cuando se habilita esta capacidad; permanece apagada por defecto. En el detalle de una SC **Enviada**, abrí **Respuestas por enlace**, elegí **Proveedor** y pulsá **Crear enlace**. Revisá **qué vas a compartir** y los ítems antes de **Copiar enlace**. Se comparte empresa, obra, código SC, proveedor y descripción/cantidad/unidad; no se comparten presupuesto, otras ofertas ni documentos internos.\n\nCompartilo manualmente con el proveedor. **Quien tenga el enlace puede usarlo**, sin iniciar sesión: vence en siete días y se puede **Revocar enlace**. No se envían mensajes automáticamente. El enlace completo sólo se muestra al crearlo. Crear otro para ese proveedor/SC revoca el anterior pendiente; si ya respondió, la evidencia se conserva.\n\nEl proveedor abre `/cotizar/<invitación>`, completa moneda, precios con/sin IVA, percepción IIBB (0 si no corresponde), plazo, vigencia y todos los renglones. Puede indicar **Cotizado**, **No cotizado** o **Bonificado**, sin cambiar cantidades/unidades. Debe existir al menos un importe positivo. **Revisar respuesta** permite comprobar los datos; **Volver a editar** corrige; **Co"
+      "text": "Con diferencias de unidad, producto, impuestos o varias OC en una factura, pedí el desglose y acordá el tratamiento con Administración y soporte. No copies el total completo en varias facturas, cambies fechas para sortear controles, anules una compra real para editar una oferta, simules recepción ni reduzcas la compra al anticipo. Los casos procesados o potencialmente duplicados requieren identificar qué conservar y una secuencia admitida por sus estados antes de actuar.\n\n### 9.1.1 Respuestas de proveedores por enlace (opcional)\n\nDisponible sólo cuando se habilita esta capacidad; permanece apagada por defecto. En el detalle de una SC **Enviada**, abrí **Respuestas por enlace**, elegí **Proveedor** y pulsá **Crear enlace**. Revisá **qué vas a compartir** y los ítems antes de **Copiar enlace**. Se comparte empresa, obra, código SC, proveedor y descripción/cantidad/unidad; no se comparten presupuesto, otras ofertas ni documentos internos.\n\nCompartilo manualmente con el proveedor. **Quien tenga el enlace puede usarlo**, sin iniciar sesión: vence en siete días y se puede **Revocar enlace**. No se envían mensajes automáticamente. El enlace completo sólo se muestra al crearlo. Crear otro "
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#171",
@@ -1463,7 +1463,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "9. Compras, materiales y abastecimiento (nivel proyecto)",
-      "text": "nfirmar y enviar respuesta** guarda una única respuesta. Un reintento idéntico no la duplica. No hay adjuntos ni IA en este formulario.\n\nCompras vuelve a la SC y pulsa **Revisar respuesta**. Puede ajustar los datos para la cotización y debe completar el tipo de cambio si la moneda no es ARS. Después de **Revisar respuesta**, **Incorporar cotización** genera una cotización recibida en la comparación existente. No adjudica ni crea una OC. La respuesta original y quién la incorporó se conservan. **Ver respuesta original** permite consultar la evidencia sin las correcciones de Compras, incluso después de incorporarla. Vencimiento/revocación no borran evidencia recibida; si cambió la solicitud, pedí una nueva respuesta. Si el enlace deja de estar disponible, verificá también permisos del emisor, acceso a la obra, estado del proveedor y que la SC siga Enviada."
+      "text": "para ese proveedor/SC revoca el anterior pendiente; si ya respondió, la evidencia se conserva.\n\nEl proveedor abre `/cotizar/<invitación>`, completa moneda, precios con/sin IVA, percepción IIBB (0 si no corresponde), plazo, vigencia y todos los renglones. Puede indicar **Cotizado**, **No cotizado** o **Bonificado**, sin cambiar cantidades/unidades. Debe existir al menos un importe positivo. **Revisar respuesta** permite comprobar los datos; **Volver a editar** corrige; **Confirmar y enviar respuesta** guarda una única respuesta. Un reintento idéntico no la duplica. No hay adjuntos ni IA en este formulario."
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#172",
@@ -1471,7 +1471,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "9. Compras, materiales y abastecimiento (nivel proyecto)",
-      "text": "### 9.2 Procedimiento — Orden de compra (OC)\n\nAl elegir **Producto** en una línea nueva, **Unidad** toma la del catálogo, por ejemplo «bolsa». Si ya habías indicado otra unidad, elegí la del producto en la lista y revisá la cantidad y el precio por unidad antes de guardar.\n\nDesde el listado, **Exportar → Excel / PDF** conserva la búsqueda y el estado elegidos. **Activas** excluye las anuladas. Los importes identifican su moneda original; ver §13.2 para los límites de descarga.\n\n**Próximo paso**, visible en escritorio y celular, explica qué revisar y qué área interviene según el estado de la OC. Un borrador todavía no fue enviado; una orden pendiente de aprobación requiere revisión de un aprobador habilitado; una aprobada requiere confirmar al proveedor. En recepción parcial se revisa el saldo físico y, en recibida, facturas y pagos: **Recibida no significa pagada**. Es orientación de lectura; no agrega acciones, permisos ni cambia las políticas.\n\nLa cabecera identifica código de OC y proveedor. **Ver solicitud de origen** lleva a la SC vinculada cuando existe; no se deduce la procedencia por el texto de las notas.\n\n**Envío oficial individual:** **WhatsApp y seguimiento** abre prepa"
+      "text": "Compras vuelve a la SC y pulsa **Revisar respuesta**. Puede ajustar los datos para la cotización y debe completar el tipo de cambio si la moneda no es ARS. Después de **Revisar respuesta**, **Incorporar cotización** genera una cotización recibida en la comparación existente. No adjudica ni crea una OC. La respuesta original y quién la incorporó se conservan. **Ver respuesta original** permite consultar la evidencia sin las correcciones de Compras, incluso después de incorporarla. Vencimiento/revocación no borran evidencia recibida; si cambió la solicitud, pedí una nueva respuesta. Si el enlace deja de estar disponible, verificá también permisos del emisor, acceso a la obra, estado del proveedor y que la SC siga Enviada.\n\n### 9.2 Procedimiento — Orden de compra (OC)\n\nAl elegir **Producto** en una línea nueva, **Unidad** toma la del catálogo, por ejemplo «bolsa». Si ya habías indicado otra unidad, elegí la del producto en la lista y revisá la cantidad y el precio por unidad antes de guardar.\n\nDesde el listado, **Exportar → Excel / PDF** conserva la búsqueda y el estado elegidos. **Activas** excluye las anuladas. Los importes identifican su moneda original; ver §13.2 para los límites "
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#173",
@@ -1479,7 +1479,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "9. Compras, materiales y abastecimiento (nivel proyecto)",
-      "text": "ración e historial de esta OC. Requiere permiso de edición, OC aprobada/confirmada/recibida, canal habilitado y consentimiento del proveedor. Consultá primero el historial. Completá nombre/idioma y **Consultar plantilla aprobada**; este corte admite encabezado Documento, variables numeradas y pie opcional, sin botones. Completá las variables y usá **Preparar PDF y revisar**. Se guarda una copia privada, todavía sin enviar."
+      "text": "de descarga.\n\n**Próximo paso**, visible en escritorio y celular, explica qué revisar y qué área interviene según el estado de la OC. Un borrador todavía no fue enviado; una orden pendiente de aprobación requiere revisión de un aprobador habilitado; una aprobada requiere confirmar al proveedor. En recepción parcial se revisa el saldo físico y, en recibida, facturas y pagos: **Recibida no significa pagada**. Es orientación de lectura; no agrega acciones, permisos ni cambia las políticas."
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#174",
@@ -1487,7 +1487,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "9. Compras, materiales y abastecimiento (nivel proyecto)",
-      "text": "En **Revisar entrega**, comprobá teléfono, mensaje y **Ver PDF guardado**. Marcá la confirmación y pulsá **Confirmar envío por WhatsApp**. **Actualizar seguimiento** distingue preparado, aceptado, entregado, leído, rechazo e incertidumbre. Solo un rechazo confirmado permite **Confirmar reintento**. Si está en proceso o incierto, no vuelvas a enviarlo: el administrador revisa estados pendientes (§22). **Volver al historial**, **Anteriores / Más entregas** y **Revisar entrega** permiten recuperar cada original e intento; la URL de revisión se conserva al recargar. Si la fuente cambió, revisá el historial antes de preparar otra entrega.\n\n**Aviso a un aprobador:** para una OC pendiente, **Avisar aprobación por WhatsApp** abre `/proyectos/[id]/ordenes-compra/[poId]/whatsapp/aprobacion`. También se puede consultar después desde **WhatsApp y seguimiento → Avisos de aprobación e historial**. Elegí un **Aprobador** con consentimiento y acceso vigente; **Aprobadores anteriores / Más aprobadores** permite recorrer la audiencia. No alcanza tener teléfono ni haber recibido una notificación antigua: se comprueban membresía, obra, política de monto y segregación actuales.\n\nIndicá nombre/idioma y "
+      "text": "La cabecera identifica código de OC y proveedor. **Ver solicitud de origen** lleva a la SC vinculada cuando existe; no se deduce la procedencia por el texto de las notas.\n\n**Envío oficial individual:** **WhatsApp y seguimiento** abre preparación e historial de esta OC. Requiere permiso de edición, OC aprobada/confirmada/recibida, canal habilitado y consentimiento del proveedor. Consultá primero el historial. Completá nombre/idioma y **Consultar plantilla aprobada**; este corte admite encabezado Documento, variables numeradas y pie opcional, sin botones. Completá las variables y usá **Preparar PDF y revisar**. Se guarda una copia privada, todavía sin enviar.\n\nEn **Revisar entrega**, comprobá teléfono, mensaje y **Ver PDF guardado**. Marcá la confirmación y pulsá **Confirmar envío por WhatsApp**. **Actualizar seguimiento** distingue preparado, aceptado, entregado, leído, rechazo e incertidumbre. Solo un rechazo confirmado permite **Confirmar reintento**. Si está en proceso o incierto, no vuelvas a enviarlo: el administrador revisa estados pendientes (§22). **Volver al historial**, **Anteriores / Más entregas** y **Revisar entrega** permiten recuperar cada original e intento; la URL d"
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#175",
@@ -1495,7 +1495,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "9. Compras, materiales y abastecimiento (nivel proyecto)",
-      "text": "**Consultar plantilla aprobada**. **Plantilla requerida en Meta** muestra el patrón de URL: cuerpo con variables numeradas, pie opcional y un único botón hacia Bloqer, sin encabezado. **Preparar aviso y revisar** todavía no envía. Comprobá teléfono, mensaje y enlace; marcá la confirmación y usá **Confirmar aviso por WhatsApp**. El destinatario inicia sesión y aprueba o devuelve desde la OC con sus permisos; ni abrir el enlace ni leer el aviso aprueba la compra."
+      "text": "e revisión se conserva al recargar. Si la fuente cambió, revisá el historial antes de preparar otra entrega.\n\n**Aviso a un aprobador:** para una OC pendiente, **Avisar aprobación por WhatsApp** abre `/proyectos/[id]/ordenes-compra/[poId]/whatsapp/aprobacion`. También se puede consultar después desde **WhatsApp y seguimiento → Avisos de aprobación e historial**. Elegí un **Aprobador** con consentimiento y acceso vigente; **Aprobadores anteriores / Más aprobadores** permite recorrer la audiencia. No alcanza tener teléfono ni haber recibido una notificación antigua: se comprueban membresía, obra, política de monto y segregación actuales."
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#176",
@@ -1503,7 +1503,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "9. Compras, materiales y abastecimiento (nivel proyecto)",
-      "text": "**Historial de avisos de aprobación** conserva todos los intentos; **Actualizar historial**, **Revisar aviso** y **Actualizar seguimiento** recuperan el resultado. Una notificación con aviso vigente reutiliza su entrega incluso desde otro navegador. Una aprobación resuelta o revocación detectada antes del envío cancela el aviso. **Descartar aviso sin enviar** permite reemplazar una preparación sin actividad o un rechazo confirmado; nunca un envío aceptado, incierto o en proceso. Solo el rechazo ofrece **Confirmar reintento del aviso**. Este corte avisa aprobaciones de OC con confirmación explícita: no agrega automatismos al enviar la OC a aprobación ni cambia el correo/resumen diario.\n\n**PDF individual para el proveedor:** en la ficha, **PDF para proveedor** abre la preparación del documento. **Preparando PDF…** cambia a **PDF listo para revisar**, con el nombre del archivo. Usá **Ver PDF** para revisar emisor/proveedor, obra, fechas, moneda, renglones, descuentos, impuestos y total. **Descargar PDF** guarda el archivo. **Mensaje para el proveedor** permite editar el texto sugerido antes de **Copiar mensaje** o **Compartir archivo**. El mensaje se prepara solo en este diálogo; no s"
+      "text": "Indicá nombre/idioma y **Consultar plantilla aprobada**. **Plantilla requerida en Meta** muestra el patrón de URL: cuerpo con variables numeradas, pie opcional y un único botón hacia Bloqer, sin encabezado. **Preparar aviso y revisar** todavía no envía. Comprobá teléfono, mensaje y enlace; marcá la confirmación y usá **Confirmar aviso por WhatsApp**. El destinatario inicia sesión y aprueba o devuelve desde la OC con sus permisos; ni abrir el enlace ni leer el aviso aprueba la compra.\n\n**Historial de avisos de aprobación** conserva todos los intentos; **Actualizar historial**, **Revisar aviso** y **Actualizar seguimiento** recuperan el resultado. Una notificación con aviso vigente reutiliza su entrega incluso desde otro navegador. Una aprobación resuelta o revocación detectada antes del envío cancela el aviso. **Descartar aviso sin enviar** permite reemplazar una preparación sin actividad o un rechazo confirmado; nunca un envío aceptado, incierto o en proceso. Solo el rechazo ofrece **Confirmar reintento del aviso**. Este corte avisa aprobaciones de OC con confirmación explícita: no agrega automatismos al enviar la OC a aprobación ni cambia el correo/resumen diario.\n\n**PDF individua"
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#177",
@@ -1511,7 +1511,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "9. Compras, materiales y abastecimiento (nivel proyecto)",
-      "text": "e guarda como comunicación enviada. Si el dispositivo admite compartir archivos, **Compartir archivo** abre sus opciones con PDF y texto: comprobá que la aplicación elegida incluya ambos, elegí el destinatario y completá allí el envío. Si no aparece esa opción, copiá el mensaje, descargá y adjuntá el PDF a tu correo o WhatsApp. Si copiar falla, podés seleccionar el texto manualmente. **Qué contiene el archivo** despliega su alcance. **Cerrar** vuelve a la ficha y, si todavía se preparaba el PDF, interrumpe la espera."
+      "text": "l para el proveedor:** en la ficha, **PDF para proveedor** abre la preparación del documento. **Preparando PDF…** cambia a **PDF listo para revisar**, con el nombre del archivo. Usá **Ver PDF** para revisar emisor/proveedor, obra, fechas, moneda, renglones, descuentos, impuestos y total. **Descargar PDF** guarda el archivo. **Mensaje para el proveedor** permite editar el texto sugerido antes de **Copiar mensaje** o **Compartir archivo**. El mensaje se prepara solo en este diálogo; no se guarda como comunicación enviada. Si el dispositivo admite compartir archivos, **Compartir archivo** abre sus opciones con PDF y texto: comprobá que la aplicación elegida incluya ambos, elegí el destinatario y completá allí el envío. Si no aparece esa opción, copiá el mensaje, descargá y adjuntá el PDF a tu correo o WhatsApp. Si copiar falla, podés seleccionar el texto manualmente. **Qué contiene el archivo** despliega su alcance. **Cerrar** vuelve a la ficha y, si todavía se preparaba el PDF, interrumpe la espera."
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#178",
@@ -3665,8 +3665,8 @@
       "sourceType": "bloqer_docs",
       "title": "Solicitudes de compra y cotizaciones",
       "path": "docs/bloqer2.0/02-modules/PURCHASE_REQUESTS.md",
-      "section": "19. Preguntas abiertas",
-      "text": "## 19. Preguntas abiertas\n\n### Bloque 5/E1 — lectura asistida de cotizaciones\n\nEn una SC **Enviada**, con permiso de cargar cotizaciones, el formulario **Cargar cotización** está disponible también en celular. Si está habilitada la capacidad, **Leer cotización desde archivo** acepta PDF/JPG/PNG/WebP de hasta 3 MiB. **Leer oferta** envía el archivo al proveedor IA configurado y devuelve evidencia efímera, sin IDs internos ni herramientas operativas. El servicio autoriza tenant, empresa, usuario, obra y solicitud antes del proveedor y comprueba que la SC admite nuevas ofertas.\n\nEl usuario vincula cada renglón leído con un ítem de la SC o lo excluye expresamente. No hay vinculación automática: las cantidades y unidades deben coincidir, sin conversiones ni modificación de la SC; las diferencias o datos de cantidad/unidad desconocidos requieren carga manual. Las omisiones no se clasifican como No cotizado y un cero no implica Bonificado. Las clasificaciones siguen D-118.\n\n**Aplicar propuesta al formulario** reemplaza los valores actuales, no guarda. El proveedor se elige manualmente; moneda, IVA, descuento e IIBB desconocidos quedan pendientes de completar, FX se ingresa manualmente y p"
+      "section": "Hallazgo — selección y consulta de la partida del borrador",
+      "text": "## Hallazgo — selección y consulta de la partida del borrador\n\nEl selector de partidas exigía acceso a órdenes de compra al abrir el listado, el alta o la edición de una SC. Ahora acepta el permiso de edición de solicitudes de §16 y consulta los ítems del presupuesto aprobado o cerrado de la empresa y obra habilitadas. Los saldos de órdenes conservan su permiso propio. La ficha muestra la partida guardada de cada renglón en todos los tamaños de pantalla. El jefe de obra puede cotejarla con el capataz buscando el mismo número de SC en **Borrador**."
     },
     {
       "id": "02-modules/PURCHASE_REQUESTS.md#25",
@@ -3674,7 +3674,7 @@
       "title": "Solicitudes de compra y cotizaciones",
       "path": "docs/bloqer2.0/02-modules/PURCHASE_REQUESTS.md",
       "section": "19. Preguntas abiertas",
-      "text": "lazo/vigencia conservan el contrato vigente. Se revisan precios con/sin IVA, total, correspondencias y exclusiones. Cambiar los valores después de confirmar invalida la revisión, incluso si se vuelve al valor anterior. **Registrar cotización** usa el servicio canónico y crea una oferta **Recibida**; no selecciona proveedor ganador, no genera OC ni adjudica. Ofertas existentes/congeladas no reciben propuestas de archivo."
+      "text": "## 19. Preguntas abiertas\n\n### Bloque 5/E1 — lectura asistida de cotizaciones\n\nEn una SC **Enviada**, con permiso de cargar cotizaciones, el formulario **Cargar cotización** está disponible también en celular. Si está habilitada la capacidad, **Leer cotización desde archivo** acepta PDF/JPG/PNG/WebP de hasta 3 MiB. **Leer oferta** envía el archivo al proveedor IA configurado y devuelve evidencia efímera, sin IDs internos ni herramientas operativas. El servicio autoriza tenant, empresa, usuario, obra y solicitud antes del proveedor y comprueba que la SC admite nuevas ofertas.\n\nEl usuario vincula cada renglón leído con un ítem de la SC o lo excluye expresamente. No hay vinculación automática: las cantidades y unidades deben coincidir, sin conversiones ni modificación de la SC; las diferencias o datos de cantidad/unidad desconocidos requieren carga manual. Las omisiones no se clasifican como No cotizado y un cero no implica Bonificado. Las clasificaciones siguen D-118.\n\n**Aplicar propuesta al formulario** reemplaza los valores actuales, no guarda. El proveedor se elige manualmente; moneda, IVA, descuento e IIBB desconocidos quedan pendientes de completar, FX se ingresa manualmente y p"
     },
     {
       "id": "02-modules/PURCHASE_REQUESTS.md#26",
@@ -3682,15 +3682,15 @@
       "title": "Solicitudes de compra y cotizaciones",
       "path": "docs/bloqer2.0/02-modules/PURCHASE_REQUESTS.md",
       "section": "19. Preguntas abiertas",
-      "text": "La comparación de importes usa el kernel actual: cargos no representables o totales completos inconsistentes se derivan a carga manual. Los importes incompletos no se completan con supuestos. La evidencia no se persiste ni se adjunta automáticamente; después de registrar, el original se agrega por **Adjuntos por cotización**. Flag propio `BLOQER_AI_PROCUREMENT_QUOTE_PREVIEW_ENABLED=false`, además de los gates globales/producción, sin nuevos servicios, dependencias o campos persistidos. La activación requiere piloto real separado; las pruebas con IA interceptada no acreditan precisión de lectura.\n- SLA exacto (horas) por defecto en settings — sugerido 48–72 h; no bloquea el procedimiento."
+      "text": "lazo/vigencia conservan el contrato vigente. Se revisan precios con/sin IVA, total, correspondencias y exclusiones. Cambiar los valores después de confirmar invalida la revisión, incluso si se vuelve al valor anterior. **Registrar cotización** usa el servicio canónico y crea una oferta **Recibida**; no selecciona proveedor ganador, no genera OC ni adjudica. Ofertas existentes/congeladas no reciben propuestas de archivo."
     },
     {
       "id": "02-modules/PURCHASE_REQUESTS.md#27",
       "sourceType": "bloqer_docs",
       "title": "Solicitudes de compra y cotizaciones",
       "path": "docs/bloqer2.0/02-modules/PURCHASE_REQUESTS.md",
-      "section": "Respuesta externa por enlace — D-149 / ADR-021",
-      "text": "## Respuesta externa por enlace — D-149 / ADR-021\n\nCapacidad opcional y apagada por defecto. En una SC Enviada de obra activa, Compras puede crear un enlace para un proveedor activo del tenant. Es un permiso acotado a esa SC, empresa y proyecto, sin cuenta externa. Vence en siete días; quien lo tenga puede responder. Un nuevo enlace revoca el anterior pendiente del mismo proveedor/SC. La entrega es manual: no envía emails ni WhatsApp.\n\nEl proveedor sólo ve nombres de empresa, obra y proveedor, código SC y descripciones, cantidades y unidades solicitadas. No accede a presupuestos, WBS/APU, otras ofertas, archivos, IA ni navegación interna. Completa moneda, interpretación de IVA, IIBB, plazo, vigencia, observaciones y oferta/precio/IVA/descuento de cada ítem. No modifica cantidades ni unidades. D-118 y el kernel financiero se validan en servidor.\n\nUna única respuesta definitiva queda como evidencia inmutable en `ProcurementQuoteInvitation`; reintentos idénticos son idempotentes. No crea una cotización automáticamente. Compras revisa, puede corregir los valores a incorporar y completa FX si corresponde. La incorporación usa el servicio canónico de `ProcurementQuote` en la misma transa"
+      "section": "19. Preguntas abiertas",
+      "text": "La comparación de importes usa el kernel actual: cargos no representables o totales completos inconsistentes se derivan a carga manual. Los importes incompletos no se completan con supuestos. La evidencia no se persiste ni se adjunta automáticamente; después de registrar, el original se agrega por **Adjuntos por cotización**. Flag propio `BLOQER_AI_PROCUREMENT_QUOTE_PREVIEW_ENABLED=false`, además de los gates globales/producción, sin nuevos servicios, dependencias o campos persistidos. La activación requiere piloto real separado; las pruebas con IA interceptada no acreditan precisión de lectura.\n- SLA exacto (horas) por defecto en settings — sugerido 48–72 h; no bloquea el procedimiento."
     },
     {
       "id": "02-modules/PURCHASE_REQUESTS.md#28",
@@ -3698,10 +3698,18 @@
       "title": "Solicitudes de compra y cotizaciones",
       "path": "docs/bloqer2.0/02-modules/PURCHASE_REQUESTS.md",
       "section": "Respuesta externa por enlace — D-149 / ADR-021",
-      "text": "cción que registra el vínculo: genera `RECEIVED`, nunca adjudica ni crea OC. Se conserva la respuesta original y el revisor. La expiración/revocación no elimina una respuesta ya recibida; cambios en la estructura o ciclo de envío de la SC bloquean su incorporación. Eliminar una cotización incorporada no permite volver a importar la evidencia."
+      "text": "## Respuesta externa por enlace — D-149 / ADR-021\n\nCapacidad opcional y apagada por defecto. En una SC Enviada de obra activa, Compras puede crear un enlace para un proveedor activo del tenant. Es un permiso acotado a esa SC, empresa y proyecto, sin cuenta externa. Vence en siete días; quien lo tenga puede responder. Un nuevo enlace revoca el anterior pendiente del mismo proveedor/SC. La entrega es manual: no envía emails ni WhatsApp.\n\nEl proveedor sólo ve nombres de empresa, obra y proveedor, código SC y descripciones, cantidades y unidades solicitadas. No accede a presupuestos, WBS/APU, otras ofertas, archivos, IA ni navegación interna. Completa moneda, interpretación de IVA, IIBB, plazo, vigencia, observaciones y oferta/precio/IVA/descuento de cada ítem. No modifica cantidades ni unidades. D-118 y el kernel financiero se validan en servidor.\n\nUna única respuesta definitiva queda como evidencia inmutable en `ProcurementQuoteInvitation`; reintentos idénticos son idempotentes. No crea una cotización automáticamente. Compras revisa, puede corregir los valores a incorporar y completa FX si corresponde. La incorporación usa el servicio canónico de `ProcurementQuote` en la misma transa"
     },
     {
       "id": "02-modules/PURCHASE_REQUESTS.md#29",
+      "sourceType": "bloqer_docs",
+      "title": "Solicitudes de compra y cotizaciones",
+      "path": "docs/bloqer2.0/02-modules/PURCHASE_REQUESTS.md",
+      "section": "Respuesta externa por enlace — D-149 / ADR-021",
+      "text": "cción que registra el vínculo: genera `RECEIVED`, nunca adjudica ni crea OC. Se conserva la respuesta original y el revisor. La expiración/revocación no elimina una respuesta ya recibida; cambios en la estructura o ciclo de envío de la SC bloquean su incorporación. Eliminar una cotización incorporada no permite volver a importar la evidencia."
+    },
+    {
+      "id": "02-modules/PURCHASE_REQUESTS.md#30",
       "sourceType": "bloqer_docs",
       "title": "Solicitudes de compra y cotizaciones",
       "path": "docs/bloqer2.0/02-modules/PURCHASE_REQUESTS.md",

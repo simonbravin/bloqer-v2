@@ -190,20 +190,23 @@ type SeedCtx = {
   subcontractorId: string;
 };
 
-/** Maintained, synthetic B4 browser data. Never enables a channel or inserts a
- * credential; this boundary is narrower than the general demo seed. */
-async function seedWhatsAppInboundBrowserFixture(prisma: PrismaClient, ctx: SeedCtx): Promise<void> {
-  if (process.env.CI !== "true") return;
+async function assertBrowserFixtureDatabase(prisma: PrismaClient): Promise<void> {
   for (const raw of [process.env.DATABASE_URL, process.env.DIRECT_URL]) {
-    if (!raw) throw new Error("B4 browser fixtures require explicit database URLs");
+    if (!raw) throw new Error("Browser fixtures require explicit database URLs");
     const url = new URL(raw);
     if (!["postgresql:", "postgres:"].includes(url.protocol) || url.hostname !== "127.0.0.1" || url.port !== "5432"
       || url.username !== "bloqer_ci" || url.pathname !== "/bloqer_ci_pilot" || url.search !== "") {
-      throw new Error("B4 browser fixtures require the disposable CI pilot database");
+      throw new Error("Browser fixtures require the disposable CI pilot database");
     }
   }
   const identity = await prisma.$queryRaw<Array<{ database: string }>>`SELECT current_database() AS database`;
-  if (identity[0]?.database !== "bloqer_ci_pilot") throw new Error("Unexpected B4 browser fixture database");
+  if (identity[0]?.database !== "bloqer_ci_pilot") throw new Error("Unexpected browser fixture database");
+}
+
+/** Maintained, synthetic B4 browser data. Never enables a channel or inserts a credential. */
+async function seedWhatsAppInboundBrowserFixture(prisma: PrismaClient, ctx: SeedCtx): Promise<void> {
+  if (process.env.CI !== "true") return;
+  await assertBrowserFixtureDatabase(prisma);
   const id = (number: number) => `a0000b40-0000-4000-8000-${String(number).padStart(12, "0")}`;
   const scope = { tenantId: ctx.tenantId, companyId: ctx.companyId };
   const sentAt = new Date("2026-11-29T12:00:00Z");
@@ -278,14 +281,7 @@ async function seedWhatsAppInboundBrowserFixture(prisma: PrismaClient, ctx: Seed
 /** Dedicated receipt drafts for the browser contract. Synthetic CI database only. */
 async function seedReceiptDocumentBrowserFixture(prisma: PrismaClient, ctx: SeedCtx): Promise<void> {
   if (process.env.CI !== "true") return;
-  for (const raw of [process.env.DATABASE_URL, process.env.DIRECT_URL]) {
-    if (!raw) throw new Error("Receipt browser fixtures require explicit database URLs");
-    const url = new URL(raw);
-    if (!["postgresql:", "postgres:"].includes(url.protocol) || url.hostname !== "127.0.0.1" || url.port !== "5432"
-      || url.username !== "bloqer_ci" || url.pathname !== "/bloqer_ci_pilot" || url.search !== "") throw new Error("Receipt browser fixtures require the disposable CI pilot database");
-  }
-  const identity = await prisma.$queryRaw<Array<{ database: string }>>`SELECT current_database() AS database`;
-  if (identity[0]?.database !== "bloqer_ci_pilot") throw new Error("Unexpected receipt browser fixture database");
+  await assertBrowserFixtureDatabase(prisma);
   const id = (number: number) => `a0000a30-0000-4000-8000-${String(number).padStart(12, "0")}`;
   const date = new Date("2026-11-29T12:00:00Z");
   for (const [index, viewport] of ["desktop", "tablet", "phone"].entries()) {
@@ -1342,104 +1338,32 @@ async function remapLegacyDemoCompanyId(
   await prisma.company.delete({ where: { id: LEGACY_DEMO_COMPANY_ID } });
 }
 
-async function seedFieldPmUser(
+async function seedFieldUser(
   prisma: PrismaClient,
   ctx: SeedCtx,
   password: string,
-): Promise<void> {
-  const pmUser = await prisma.user.upsert({
-    where: { email: DOCS_PM_EMAIL },
-    update: {
-      name: "Jefe de obra Demo",
-      status: "ACTIVE",
-      emailVerified: new Date(),
-    },
-    create: {
-      email: DOCS_PM_EMAIL,
-      name: "Jefe de obra Demo",
-      status: "ACTIVE",
-      emailVerified: new Date(),
-    },
+  email: string,
+  name: string,
+  role: "PROJECT_MANAGER" | "VIEWER" | "SITE_FOREMAN",
+): Promise<string> {
+  const account = {
+    name,
+    status: "ACTIVE" as const,
+    emailVerified: new Date(),
+    ...(password ? { passwordHash: await hash(password, 12), passwordUpdatedAt: new Date() } : {}),
+  };
+  const user = await prisma.user.upsert({
+    where: { email },
+    update: account,
+    create: { email, ...account },
   });
-
-  if (password) {
-    const passwordHash = await hash(password, 12);
-    await prisma.user.update({
-      where: { id: pmUser.id },
-      data: {
-        passwordHash,
-        passwordUpdatedAt: new Date(),
-        emailVerified: new Date(),
-        status: "ACTIVE",
-      },
-    });
-  }
-
+  const membership = { companyId: ctx.companyId, roles: [role], status: "ACTIVE" as const };
   await prisma.userMembership.upsert({
-    where: { userId_tenantId: { userId: pmUser.id, tenantId: ctx.tenantId } },
-    update: {
-      companyId: ctx.companyId,
-      roles: ["PROJECT_MANAGER"],
-      status: "ACTIVE",
-    },
-    create: {
-      userId: pmUser.id,
-      tenantId: ctx.tenantId,
-      companyId: ctx.companyId,
-      roles: ["PROJECT_MANAGER"],
-      status: "ACTIVE",
-    },
+    where: { userId_tenantId: { userId: user.id, tenantId: ctx.tenantId } },
+    update: membership,
+    create: { userId: user.id, tenantId: ctx.tenantId, ...membership },
   });
-}
-
-async function seedFieldViewerUser(
-  prisma: PrismaClient,
-  ctx: SeedCtx,
-  password: string,
-): Promise<void> {
-  const viewer = await prisma.user.upsert({
-    where: { email: DOCS_VIEWER_EMAIL },
-    update: {
-      name: "Consulta Demo",
-      status: "ACTIVE",
-      emailVerified: new Date(),
-    },
-    create: {
-      email: DOCS_VIEWER_EMAIL,
-      name: "Consulta Demo",
-      status: "ACTIVE",
-      emailVerified: new Date(),
-    },
-  });
-
-  if (password) {
-    const passwordHash = await hash(password, 12);
-    await prisma.user.update({
-      where: { id: viewer.id },
-      data: {
-        passwordHash,
-        passwordUpdatedAt: new Date(),
-        emailVerified: new Date(),
-        status: "ACTIVE",
-      },
-    });
-  }
-
-  await prisma.userMembership.upsert({
-    where: { userId_tenantId: { userId: viewer.id, tenantId: ctx.tenantId } },
-    update: {
-      companyId: ctx.companyId,
-      roles: ["VIEWER"],
-      status: "ACTIVE",
-    },
-    create: {
-      userId: viewer.id,
-      tenantId: ctx.tenantId,
-      companyId: ctx.companyId,
-      roles: ["VIEWER"],
-      status: "ACTIVE",
-    },
-  });
+  return user.id;
 }
 
 async function seedFieldScheduleItems(
@@ -2860,8 +2784,8 @@ export async function seedDocsGuideDataset(prisma: PrismaClient): Promise<void> 
     subcontractorId: subcontractor.id,
   };
 
-  await seedFieldPmUser(prisma, seedCtx, password);
-  await seedFieldViewerUser(prisma, seedCtx, password);
+  const fieldPmId = await seedFieldUser(prisma, seedCtx, password, DOCS_PM_EMAIL, "Jefe de obra Demo", "PROJECT_MANAGER");
+  await seedFieldUser(prisma, seedCtx, password, DOCS_VIEWER_EMAIL, "Consulta Demo", "VIEWER");
 
   const projectStart = new Date("2026-01-15T12:00:00.000Z");
   await prisma.project.upsert({
@@ -3032,6 +2956,12 @@ export async function seedDocsGuideDataset(prisma: PrismaClient): Promise<void> 
   // Dedicated maintained browser fixtures: never mutate an existing demo request.
   // Each viewport owns one request so concurrent smoke runs cannot consume another's link.
   if (process.env.CI === "true") {
+    await assertBrowserFixtureDatabase(prisma);
+    const foremanId = await seedFieldUser(prisma, seedCtx, password, "foreman-ci@example.invalid", "Capataz de prueba", "SITE_FOREMAN");
+    await prisma.projectMembership.createMany({
+      data: [foremanId, fieldPmId].map((userId) => ({ tenantId: tenant.id, projectId: DOCS_GUIDE_IDS.projectId, userId })),
+      skipDuplicates: true,
+    });
     const secondCompanyId = "a0000e30-0000-4000-8000-000000000030";
     const secondIssuerId = "a0000e31-0000-4000-8000-000000000031";
     const secondProjectId = "a0000e32-0000-4000-8000-000000000032";

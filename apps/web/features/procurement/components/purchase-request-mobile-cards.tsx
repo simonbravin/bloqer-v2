@@ -8,16 +8,7 @@ import type { PurchaseRequestView } from "@bloqer/services";
 import type { ReactNode } from "react";
 import { formatQtyFromString } from "@/lib/format-money";
 import { purchaseRequestNeededByOverdueDays } from "../lib/purchase-delivery-overdue";
-
-function primaryLine(pr: PurchaseRequestView) {
-  return pr.lines[0] ?? null;
-}
-
-function wbsLabel(pr: PurchaseRequestView): string | null {
-  const line = primaryLine(pr);
-  if (!line?.wbsNodeCode) return null;
-  return line.wbsNodeName ? `${line.wbsNodeCode} — ${line.wbsNodeName}` : line.wbsNodeCode;
-}
+import { purchaseRequestWbsLabel } from "../lib/purchase-request-wbs-label";
 
 export function PurchaseRequestMobileCards({
   requests,
@@ -42,8 +33,8 @@ export function PurchaseRequestMobileCards({
     <div className="space-y-3 md:hidden">
       {requests.map((pr) => {
         const href = `/proyectos/${projectId}/solicitudes-compra/${pr.id}`;
-        const line = primaryLine(pr);
-        const wbs = wbsLabel(pr);
+        const line = pr.lines[0];
+        const wbs = purchaseRequestWbsLabel(line);
         return (
           <article
             key={pr.id}

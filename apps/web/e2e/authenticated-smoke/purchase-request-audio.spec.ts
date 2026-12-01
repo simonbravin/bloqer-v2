@@ -1,19 +1,21 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 const projectId = "a0000010-0000-4000-8000-000000000010";
 const path = `/proyectos/${projectId}/solicitudes-compra/nueva`;
 const endpoint = "/api/ai/purchase-request-audio";
 
-test.beforeEach(async ({ page }) => {
+async function signIn(page: Page, email: string) {
   await page.goto("/login");
-  await page.getByLabel("Email", { exact: true }).fill(process.env.E2E_USER_EMAIL!);
+  await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByLabel("Contraseña", { exact: true }).fill(process.env.E2E_USER_PASSWORD!);
   await page.getByRole("button", { name: "Iniciar sesión", exact: true }).click();
   await expect(page).toHaveURL(/\/dashboard(?:\?|$)/, { timeout: 30_000 });
-});
+}
 
-test("audio proposal requires completion and renewed review before creating a real draft", async ({ page }, testInfo) => {
-  const description = `PRUEBA CI audio ${testInfo.project.name}`;
+test("foreman reviews the audio proposal and the project manager opens the same saved draft", async ({ page, browser, baseURL }, testInfo) => {
+  await signIn(page, "foreman-ci@example.invalid");
+  const description = `Separadores de armadura · ${testInfo.project.name}`;
+  const wbs = "01.02 — Hormigón de fundación";
   let transcriptions = 0, proposals = 0;
   // Only AI is intercepted. The existing action, session and disposable SQL are real.
   await page.route(`**${endpoint}`, async (route) => {
@@ -43,8 +45,9 @@ test("audio proposal requires completion and renewed review before creating a re
   await page.getByRole("button", { name: "Usar propuesta y completar", exact: true }).click();
   const save = page.getByRole("button", { name: "Guardar borrador", exact: true });
   await expect(save).toBeDisabled();
-  await page.locator("#pr-wbs").click();
-  await page.getByRole("option").first().click();
+  const wbsSelector = page.getByRole("combobox", { name: "Ítem EDT (obligatorio)", exact: true });
+  await wbsSelector.click();
+  await page.getByRole("option", { name: /01\.02 — Hormigón de fundación/ }).click();
   await expect(page.getByLabel("Descripción / material", { exact: true })).toHaveValue(description);
   await page.getByLabel("Unidad", { exact: true }).click();
   await page.getByRole("option", { name: "Unidad", exact: true }).click();
@@ -67,6 +70,9 @@ test("audio proposal requires completion and renewed review before creating a re
   const draftUrl = page.url();
   await page.reload();
   await expect(page).toHaveURL(draftUrl);
+  const heading = page.getByRole("heading", { level: 1, name: /^SC-\d+$/ });
+  await expect(heading).toBeVisible();
+  const code = (await heading.innerText()).trim();
   // The detail keeps both the mobile card and desktop table in the DOM.
   // Assert one visible row, rather than counting the intentionally hidden layout.
   const persistedLine = page.getByText(description, { exact: true }).and(page.locator(":visible"));
@@ -77,9 +83,53 @@ test("audio proposal requires completion and renewed review before creating a re
   const layout = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth }));
   expect(layout.scroll).toBeLessThanOrEqual(layout.width + 1);
   await testInfo.attach("reviewed-purchase-request-draft", { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
+  const edit = page.getByRole("link", { name: "Editar", exact: true });
+  await expect(edit).toHaveAttribute("href", `${new URL(draftUrl).pathname}/editar`);
+  await edit.click();
+  await expect(page).toHaveURL(`${draftUrl}/editar`);
+  await expect(wbsSelector).toContainText(wbs);
+
+  const managerContext = await browser.newContext({
+    baseURL, viewport: page.viewportSize(), isMobile: testInfo.project.use.isMobile, hasTouch: testInfo.project.use.hasTouch,
+  });
+  try {
+    const manager = await managerContext.newPage();
+    await signIn(manager, "docs-pm@bloqer.demo");
+    await manager.goto(`/proyectos/${projectId}/solicitudes-compra?status=DRAFT`);
+    const search = manager.getByRole("textbox", { name: "Buscar solicitudes de compra", exact: true });
+    await expect(search).toHaveCount(1);
+    await search.fill(code);
+    await expect(search).toHaveValue(code);
+    const detail = manager.getByRole("link", { name: /^(Detalle|Ver solicitud)$/ });
+    await expect(detail).toHaveCount(1);
+    await expect(detail).toHaveAttribute("href", new URL(draftUrl).pathname);
+    await detail.click();
+    await expect(manager).toHaveURL(draftUrl);
+    const title = manager.getByRole("heading", { level: 1, name: code, exact: true });
+    await expect(title).toBeVisible();
+    await expect(title.locator("..").getByText("Borrador", { exact: true })).toBeVisible();
+    await expect(manager.getByText("Capataz de prueba", { exact: true }).and(manager.locator(":visible"))).toBeVisible();
+    const line = manager.getByRole("row").filter({ has: manager.getByText(description, { exact: true }) })
+      .or(manager.getByRole("article", { name: description, exact: true }));
+    await expect(line).toHaveCount(1);
+    const savedWbs = line.getByText(wbs, { exact: true });
+    await expect(savedWbs).toBeVisible();
+    await expect(line).toContainText(/3,00\s*un/);
+    await expect(manager.getByRole("button", { name: "Enviar solicitud", exact: true })).toBeVisible();
+    await testInfo.attach("jefe-de-obra-borrador", { body: await manager.screenshot({ fullPage: true }), contentType: "image/png" });
+    await line.evaluate(element => element.scrollIntoView({ block: "center", behavior: "instant" }));
+    await expect(savedWbs).toBeInViewport();
+    await testInfo.attach("renglon-verificado", { body: await line.screenshot(), contentType: "image/png" });
+    const evidence = { code, id: new URL(draftUrl).pathname.split("/").pop(), status: "DRAFT", wbs, quantity: 3, unit: "un" };
+    await testInfo.attach("solicitud-verificada", { body: JSON.stringify(evidence), contentType: "application/json" });
+    console.info(`Piloto Obra e IA · ${testInfo.project.name} · ${code} · ${evidence.id}`);
+  } finally {
+    await managerContext.close();
+  }
 });
 
 test("disabled audio preserves manual creation and denies provider access", async ({ page }) => {
+  await signIn(page, "foreman-ci@example.invalid");
   const capability = await page.request.get(endpoint);
   expect(capability.status()).toBe(200);
   expect(await capability.json()).toEqual({ enabled: false });
