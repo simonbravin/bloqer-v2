@@ -1007,3 +1007,13 @@ El Owner pidió sincronizar los últimos ajustes y comenzar los siete frentes si
 | Calidad y adopción | Checklist vigente + evidencia por rol, sin confundir CI con UAT | Calidad avanzada de maestros y capacitación; backup externo postergado |
 
 **Cuánto falta:** D-155 y D-156 están entregados. Los siete frentes completos siguen abiertos; este lote reduce la brecha de documentos/calidad y corrige instrucciones obsoletas. El cierre de entrega de este lote se acredita con CI, integración y despliegue en PR #57. Para el programa faltan los recorridos y dependencias del cuadro; no hay una fecha global verificable sin cerrar los contratos pendientes. Siguiente lote recomendado: Finanzas/Tesorería y Compras/Depósito sobre los flujos existentes, antes de agregar dominios nuevos.
+
+## 45. Remito, factura y pago de una misma compra — 01/12/2026
+
+Compras ya puede conservar la unidad del producto al preparar la OC. El ingreso documental muestra a cada rol la revisión guardada que tiene permiso de consultar. [Ingreso documental por rol](https://github.com/simonbravin/bloqer-v2/pull/57) · [Unidad de la orden](https://github.com/simonbravin/bloqer-v2/pull/58)
+
+La prueba SQL del piloto recorre una compra de 100 unidades a $10. Compras crea, envía y confirma la OC con su partida EDT. Depósito adjunta el remito y confirma la recepción de 60 unidades. Finanzas recupera el remito, factura esa recepción y adjunta la factura original. Tesorería consulta esa factura y paga los $600 por transferencia. Los cuatro roles operan sobre la misma compra, con membresías y usuarios distintos.
+
+Antes del cierre, con el saldo cerrado y después de reabrirlo, la prueba compara los dos archivos byte por byte y verifica sus responsables. Las 40 unidades pendientes pasan a cero al cerrar y vuelven al reabrir. Se conserva una entrada de stock de 60 unidades, un pago, un egreso de $600 y la cuenta por pagar saldada. La lectura de cada original exige acceso a su entidad. La suite usa PostgreSQL descartable y simula el almacenamiento de objetos en memoria. [Prueba de cierre y reapertura](../../packages/services/src/procurement/purchase-order-closure.live.test.ts)
+
+Para la aceptación operativa quedan la prueba con sesión de producción de **Ingreso documental** y **Nueva orden de compra**, y el ensayo de las cuatro áreas con un remito, una factura y un extracto de muestra. El ensayo con operadores debe registrar los números de OC, recepción, factura, pago y conciliación de un único caso, además de comprobar la descarga de ambos originales en el entorno con almacenamiento habilitado. Los otros pendientes del programa continúan en el cuadro de §44.

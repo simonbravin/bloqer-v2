@@ -2,14 +2,20 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { prisma } from "@bloqer/database";
+import { createTreasuryAccountSchema } from "@bloqer/validators";
+import { getPayableBySupplierInvoiceId } from "../ap/payable.service";
+import { createPayment } from "../ap/payment.service";
+import { getDocumentFileBytes, listEntityDocuments, uploadDocument } from "../documents/document.service";
 import { assertAuditDatabaseIdentity } from "../testing/audit-fixture";
+import { withSyntheticStorageObjects } from "../testing/storage-signing-fixture";
+import { createTreasuryAccount } from "../treasury/treasury-account.service";
 import { clearProjectAccessModeCache } from "../security/access";
 import type { ServiceContext } from "../types";
-import { getPurchaseOrderById, cancelPurchaseOrder } from "./purchase-order.service";
-import { createPurchaseReceipt, cancelPurchaseReceipt } from "./purchase-receipt.service";
+import { cancelPurchaseOrder, confirmPurchaseOrder, createPurchaseOrder, getPurchaseOrderById, submitPurchaseOrder } from "./purchase-order.service";
+import { createPurchaseReceipt, cancelPurchaseReceipt, confirmPurchaseReceipt } from "./purchase-receipt.service";
 import { previewPurchaseOrderClosure, previewPurchaseOrderReopening, closePurchaseOrderBalance, reopenPurchaseOrderBalance, getPurchaseOrderClosureHistory } from "./purchase-order-closure.service";
 import { createSupplierInvoiceDraftFromPurchaseOrder } from "../ap/supplier-invoice-from-po.service";
-import { updateSupplierInvoice } from "../ap/supplier-invoice.service";
+import { issueSupplierInvoice, updateSupplierInvoice } from "../ap/supplier-invoice.service";
 import { buildPurchaseOrderDocument } from "./purchase-order-document.service";
 import { loadPurchaseOrderClosureProjection } from "./purchase-order-closure-read";
 import { getProjectSupplierReport } from "../reports/project-supplier-report.service";
@@ -18,10 +24,15 @@ describe("D-155 closure on disposable SQL", { skip: process.env.BLOQER_AUDIT_LIV
   const tenantId = randomUUID(), companyId = randomUUID(), projectId = randomUUID(), supplierId = randomUUID();
   const owner: ServiceContext = { tenantId, companyId, actorUserId: randomUUID(), roles: ["OWNER"] };
   const admin: ServiceContext = { ...owner, actorUserId: randomUUID(), roles: ["ADMIN"] };
-  const readers: ServiceContext[] = ["PROCUREMENT", "PROJECT_MANAGER", "VIEWER"].map(role => ({
-    ...owner, actorUserId: randomUUID(), roles: [role as ServiceContext["roles"][number]],
-  }));
-  const actors = [owner, admin, ...readers];
+  function projectActor(role: ServiceContext["roles"][number]): ServiceContext {
+    return { ...owner, actorUserId: randomUUID(), roles: [role] };
+  }
+  const buyer = projectActor("PROCUREMENT");
+  const warehouse = projectActor("WAREHOUSE");
+  const finance = projectActor("FINANCE");
+  const treasurer = projectActor("TREASURER");
+  const readers = [buyer, projectActor("PROJECT_MANAGER"), projectActor("VIEWER")];
+  const actors = [owner, admin, ...readers, warehouse, finance, treasurer];
   let verified = false, number = 1;
   const scope = { tenantId, companyId, projectId, supplierContactId: supplierId };
   before(async () => {
@@ -33,6 +44,7 @@ describe("D-155 closure on disposable SQL", { skip: process.env.BLOQER_AUDIT_LIV
     await prisma.contact.create({ data: { id: supplierId, tenantId, legalName: "Synthetic supplier", country: "AR" } });
     await prisma.contactRole.create({ data: { tenantId, contactId: supplierId, role: "SUPPLIER" } });
     await prisma.project.create({ data: { id: projectId, tenantId, companyId, name: "Synthetic closure project", code: "CLOSURE", country: "AR", clientContactId: supplierId, status: "ACTIVE" } });
+    await prisma.projectMembership.createMany({ data: [buyer, warehouse, finance, treasurer].map(actor => ({ tenantId, projectId, userId: actor.actorUserId })) });
     await prisma.companyProcurementSettings.create({ data: { companyId, apPaymentNotificationChannel: "IN_APP", allowSelfApproval: true } });
   });
   after(async () => {
@@ -40,10 +52,22 @@ describe("D-155 closure on disposable SQL", { skip: process.env.BLOQER_AUDIT_LIV
       if (!verified) return;
       await prisma.$transaction(async tx => {
         await tx.notification.deleteMany({ where: { tenantId } }); await tx.auditLog.deleteMany({ where: { tenantId } });
+        await tx.documentAttachment.deleteMany({ where: { tenantId } });
+        await tx.documentFolder.deleteMany({ where: { tenantId } });
+        await tx.stockMovement.deleteMany({ where: { tenantId } });
+        await tx.accountMovement.deleteMany({ where: { tenantId } });
+        await tx.payment.deleteMany({ where: { tenantId } });
+        await tx.treasuryAccount.deleteMany({ where: { tenantId } });
         await tx.purchaseOrderClosureLine.deleteMany({ where: { tenantId } }); await tx.purchaseOrderClosure.deleteMany({ where: { tenantId } });
         await tx.supplierInvoiceLine.deleteMany({ where: { invoice: { tenantId } } }); await tx.payable.deleteMany({ where: { tenantId } }); await tx.supplierInvoice.deleteMany({ where: { tenantId } });
         await tx.purchaseReceiptLine.deleteMany({ where: { purchaseReceipt: { tenantId } } }); await tx.purchaseReceipt.deleteMany({ where: { tenantId } });
         await tx.purchaseOrderLine.deleteMany({ where: { purchaseOrder: { tenantId } } }); await tx.purchaseOrder.deleteMany({ where: { tenantId } });
+        await tx.costAnalysisLine.deleteMany({ where: { budget: { tenantId } } });
+        await tx.costItem.deleteMany({ where: { budget: { tenantId } } });
+        await tx.warehouse.deleteMany({ where: { tenantId } });
+        await tx.product.deleteMany({ where: { tenantId } });
+        await tx.wbsNode.deleteMany({ where: { budget: { tenantId } } });
+        await tx.budget.deleteMany({ where: { tenantId } });
         await tx.projectMembership.deleteMany({ where: { tenantId } }); await tx.project.deleteMany({ where: { tenantId } });
         await tx.contactRole.deleteMany({ where: { tenantId } }); await tx.contact.deleteMany({ where: { tenantId } });
         await tx.companyProcurementSettings.deleteMany({ where: { companyId } }); await tx.userMembership.deleteMany({ where: { tenantId } });
@@ -152,5 +176,96 @@ describe("D-155 closure on disposable SQL", { skip: process.env.BLOQER_AUDIT_LIV
     const { po } = await fixture(); await prisma.purchaseOrderLine.update({ where: { id: po.lines[0]!.id }, data: { receivedQuantity: "61" } });
     await assert.rejects(previewPurchaseOrderClosure(po.id, owner), { code: "CONFLICT" });
     assert.equal(await prisma.purchaseOrderClosure.count({ where: { purchaseOrderId: po.id } }), 0);
+  });
+
+  it("preserves the receipt and invoice originals through closure and reopening across purchasing roles", async () => {
+    const budget = await prisma.budget.create({ data: { tenantId, companyId, projectId, versionNumber: 1, name: "Pilot budget", status: "APPROVED" } });
+    const item = await prisma.wbsNode.create({ data: { budgetId: budget.id, type: "ITEM", code: "1", name: "Pilot cost item" } });
+    const product = await prisma.product.create({ data: { tenantId, companyId, sku: randomUUID(), name: "Pilot material", unit: "un" } });
+    const cost = await prisma.costItem.create({ data: {
+      budgetId: budget.id, wbsNodeId: item.id, unit: "un", quantity: 100,
+      unitCostDirect: 10, totalCostDirect: 1000, unitSalePrice: 10, totalSalePrice: 1000,
+    } });
+    const material = await prisma.costAnalysisLine.create({ data: {
+      budgetId: budget.id, costItemId: cost.id, productId: product.id, category: "MATERIAL",
+      description: product.name, unit: "un", coefficient: 1, unitCost: 10, totalCost: 10,
+    } });
+    const depot = await prisma.warehouse.create({ data: { tenantId, companyId, name: "Pilot warehouse" } });
+    const po = await createPurchaseOrder({
+      projectId, supplierContactId: supplierId, issueDate: "2026-11-01", currency: "ARS", iibbPerceptionRate: "0",
+      lines: [{ wbsNodeId: item.id, costAnalysisLineId: material.id, productId: product.id, description: product.name, unit: "un", quantity: "100",
+        unitPrice: "10", taxRate: "0", discountPct: "0", sortOrder: 0 }],
+    }, buyer);
+    await submitPurchaseOrder(po.id, buyer);
+    await confirmPurchaseOrder(po.id, buyer);
+    const receipt = await createPurchaseReceipt({
+      purchaseOrderId: po.id, warehouseId: depot.id, receiptDate: "2026-11-02",
+      idempotencyKey: randomUUID(), lines: [{ purchaseOrderLineId: po.lines[0]!.id, quantityReceived: "60" }],
+    }, warehouse);
+
+    await withSyntheticStorageObjects(async () => {
+      const receiptBytes = Buffer.from("%PDF-1.7\nPilot delivery note: 60 units");
+      const receiptFile = await uploadDocument({
+        projectId, linkedEntityType: "PURCHASE_RECEIPT", linkedEntityId: receipt.id,
+        originalFileName: "remito.pdf", category: "RECEIPT", mimeType: "application/pdf",
+        sizeBytes: receiptBytes.length, idempotencyKey: randomUUID(),
+      }, receiptBytes, warehouse);
+      await confirmPurchaseReceipt(receipt.id, warehouse);
+      assert.deepEqual((await getDocumentFileBytes(receiptFile.documentId, finance)).body, receiptBytes);
+      const invoice = await createSupplierInvoiceDraftFromPurchaseOrder({
+        projectId, purchaseOrderId: po.id, purchaseReceiptId: receipt.id, basis: "received",
+      }, finance);
+      assert.equal(invoice.purchaseOrderId, po.id);
+      const invoiceBytes = Buffer.from("%PDF-1.7\nPilot supplier invoice: ARS 600");
+      const invoiceFile = await uploadDocument({
+        projectId, linkedEntityType: "SUPPLIER_INVOICE", linkedEntityId: invoice.id,
+        originalFileName: "factura.pdf", category: "INVOICE", mimeType: "application/pdf",
+        sizeBytes: invoiceBytes.length, idempotencyKey: randomUUID(),
+      }, invoiceBytes, finance);
+      await updateSupplierInvoice(invoice.id, {
+        invoiceLetter: "C", issueDate: "2026-11-03", dueDate: "2026-12-03",
+      }, finance);
+      await issueSupplierInvoice(invoice.id, finance, projectId);
+      assert.deepEqual((await getDocumentFileBytes(invoiceFile.documentId, treasurer)).body, invoiceBytes);
+      const due = await getPayableBySupplierInvoiceId(invoice.id, treasurer, projectId);
+      assert.ok(due);
+      assert.equal(due.balanceDue, "600.00");
+      const payableId = due.id;
+      const account = await createTreasuryAccount(createTreasuryAccountSchema.parse({
+        name: "Pilot bank", type: "BANK", currency: "ARS", openingBalance: "1000",
+      }), treasurer);
+      const payment = await createPayment({
+        payableId, accountId: account.id, amount: "600", paymentDate: "2026-12-01",
+        paymentMethod: "BANK_TRANSFER", reference: "PILOT", idempotencyKey: randomUUID(),
+      }, treasurer, projectId);
+
+      async function checkHandoff(remaining: string) {
+        const view = await getPurchaseOrderById(po.id, buyer);
+        assert.equal(view.lines[0]!.remainingQuantity, remaining);
+        const deliveries = await listEntityDocuments("PURCHASE_RECEIPT", receipt.id, buyer, { projectId });
+        assert.deepEqual(deliveries.map(doc => [doc.id, doc.uploadedBy]), [[receiptFile.documentId, warehouse.actorUserId]]);
+        assert.deepEqual((await getDocumentFileBytes(receiptFile.documentId, finance)).body, receiptBytes);
+        const bills = await listEntityDocuments("SUPPLIER_INVOICE", invoice.id, treasurer, { projectId });
+        assert.deepEqual(bills.map(doc => [doc.id, doc.uploadedBy]), [[invoiceFile.documentId, finance.actorUserId]]);
+        assert.deepEqual((await getDocumentFileBytes(invoiceFile.documentId, treasurer)).body, invoiceBytes);
+        const payable = await getPayableBySupplierInvoiceId(invoice.id, treasurer, projectId);
+        assert.equal(payable?.id, payableId);
+        assert.equal(payable.balanceDue, "0.00");
+        const payments = await prisma.payment.findMany({ where: { tenantId, payableId } });
+        assert.deepEqual(payments.map(row => row.id), [payment.id]);
+        const debits = await prisma.accountMovement.findMany({ where: { tenantId, accountId: account.id, sourceType: "PAYMENT" } });
+        assert.deepEqual(debits.map(row => [row.sourceId, row.type, row.amount.toFixed(2)]), [[payment.id, "OUTFLOW", "600.00"]]);
+        const stock = await prisma.stockMovement.findMany({ where: { tenantId, purchaseReceiptId: receipt.id } });
+        assert.deepEqual(stock.map(row => [row.productId, row.type, row.quantity.toFixed(4)]), [[product.id, "IN", "60.0000"]]);
+      }
+
+      await checkHandoff("40.0000");
+      await closePurchaseOrderBalance(await closeInput(po.id), owner);
+      await checkHandoff("0.0000");
+      await reopen(po.id);
+      await checkHandoff("40.0000");
+      await assert.rejects(getDocumentFileBytes(receiptFile.documentId, treasurer), { code: "FORBIDDEN" });
+      await assert.rejects(getDocumentFileBytes(invoiceFile.documentId, warehouse), { code: "FORBIDDEN" });
+    });
   });
 });
