@@ -1486,9 +1486,10 @@ export const PROCUREMENT_ARTICLES: HelpArticle[] = [
     steps: [
       "Con SC: flujo completo de cotización y selección.",
       "OC directa: Nueva OC sin SC si la política lo permite; umbrales altos pueden exigir motivo de emergencia.",
+      "Al elegir Producto con la unidad vacía, Bloqer completa la unidad del catálogo. Si la línea ya tenía otra, elegí la del producto en Unidad y revisá cantidad y precio antes de guardar.",
     ],
     relatedSlugs: ["politicas-de-compras", "orden-de-compra-y-afectar-edt"],
-    keywords: ["oc directa", "sin solicitud", "emergencia"],
+    keywords: ["oc directa", "sin solicitud", "emergencia", "unidad del producto", "bolsa"],
     guideRef: "§9.2",
   },
 ];
