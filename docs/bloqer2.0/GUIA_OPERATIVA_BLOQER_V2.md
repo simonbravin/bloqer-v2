@@ -1645,6 +1645,8 @@ Si el “empleado” es monotributista y te pasa factura C: cargalo como **Prove
 8. Si el original no terminó de subir, seleccionar nuevamente el mismo archivo (nombre, tipo, tamaño y contenido). **Reintentar esta carga** conserva la identidad. Un original eliminado por limpieza administrativa requiere una carga nueva explícita; no se resucita la anterior.
 9. **Descartar ingreso** y **Reabrir ingreso** conservan el historial antes de finalizar. La bandeja permite pendientes, borradores creados, descartados y lote, con páginas de 20 entradas.
 
+**Consulta sin edición:** con permiso AP de lectura, el detalle muestra **Revisión guardada (solo lectura)**: contacto, letra, fechas, precios con/sin IVA, IIBB, renglones y partidas EDT, notas y referencia del proveedor. Conserva los datos incompletos tal como se guardaron; no es una factura ni presenta un total validado. Una referencia ajena o inexistente se muestra como no disponible. **Recuperar última revisión guardada** actualiza la consulta. No se ofrecen guardar, crear borrador, descartar ni lectura IA. Un ingreso descartado conserva su resumen; si ya finalizó, **Abrir factura existente** lleva a los datos de la factura con autorización vigente.
+
 La factura muestra la referencia del proveedor por separado. En **Editar** un borrador INVOICE ARS se puede completar/corregir; cambiar componentes o letra invalida la confirmación anterior hasta confirmarlos de nuevo. No habilita edición de emitidas/anuladas. Los permisos de empresa/obra se vuelven a comprobar al recuperar, descargar, guardar y crear.
 
 ## 13. EDT y costos, rentabilidad y reportes (nivel proyecto)

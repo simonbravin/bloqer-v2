@@ -19,7 +19,12 @@ describe("D-154 durable intake on disposable SQL", { skip: process.env.BLOQER_AU
   const owner: ServiceContext = { tenantId, companyId, actorUserId: randomUUID(), roles: ["OWNER"] };
   const colleague: ServiceContext = { ...owner, actorUserId: randomUUID() };
   const restricted: ServiceContext = { ...owner, actorUserId: randomUUID(), roles: ["PROJECT_FINANCE"] };
-  const actors = [owner, colleague, restricted];
+  const viewer: ServiceContext = { ...owner, actorUserId: randomUUID(), roles: ["VIEWER"] };
+  const pm: ServiceContext = { ...owner, actorUserId: randomUUID(), roles: ["PROJECT_MANAGER"] };
+  const finance: ServiceContext = { ...owner, actorUserId: randomUUID(), roles: ["FINANCE"] };
+  const procurement: ServiceContext = { ...owner, actorUserId: randomUUID(), roles: ["PROCUREMENT"] };
+  const actors = [owner, colleague, restricted, viewer, pm, finance, procurement];
+  const foreignTenantId = randomUUID(), foreignSupplierId = randomUUID();
   let verified = false;
   const review = (number = randomUUID().replace(/\D/g, "").padEnd(12, "1")): DocumentIntakeReview => ({ version: 1,
     invoice: { supplierContactId: supplierId, issueDate: "2026-11-30", dueDate: "2026-12-30", invoiceLetter: "C",
@@ -29,6 +34,8 @@ describe("D-154 durable intake on disposable SQL", { skip: process.env.BLOQER_AU
   before(async () => {
     await assertAuditDatabaseIdentity(prisma); verified = true; clearProjectAccessModeCache();
     await prisma.tenant.create({ data: { id: tenantId, name: "Synthetic intake", slug: `audit-intake-${tenantId}`, projectAccessMode: "MEMBERSHIP_SCOPED" } });
+    await prisma.tenant.create({ data: { id: foreignTenantId, name: "Foreign synthetic intake", slug: `audit-intake-${foreignTenantId}` } });
+    await prisma.contact.create({ data: { id: foreignSupplierId, tenantId: foreignTenantId, legalName: "PRIVATE FOREIGN SUPPLIER", country: "AR" } });
     await prisma.company.createMany({ data: [companyId, otherCompany].map(id => ({ id, tenantId, name: "Synthetic intake company", country: "AR" })) });
     await prisma.user.createMany({ data: actors.map(actor => ({ id: actor.actorUserId, name: "Synthetic intake actor", email: `${actor.actorUserId}@example.invalid` })) });
     await prisma.userMembership.createMany({ data: actors.map(actor => ({ userId: actor.actorUserId, tenantId, companyId, roles: actor.roles, status: "ACTIVE" })) });
@@ -48,6 +55,9 @@ describe("D-154 durable intake on disposable SQL", { skip: process.env.BLOQER_AU
         await tx.documentFolder.deleteMany({ where: { tenantId } });
         await tx.supplierInvoiceLine.deleteMany({ where: { invoice: { tenantId } } });
         await tx.supplierInvoice.deleteMany({ where: { tenantId } });
+        await tx.purchaseOrder.deleteMany({ where: { tenantId } });
+        await tx.wbsNode.deleteMany({ where: { budget: { tenantId } } });
+        await tx.budget.deleteMany({ where: { tenantId } });
         await tx.projectMembership.deleteMany({ where: { tenantId } });
         await tx.project.deleteMany({ where: { tenantId } });
         await tx.contactRole.deleteMany({ where: { tenantId } });
@@ -55,6 +65,8 @@ describe("D-154 durable intake on disposable SQL", { skip: process.env.BLOQER_AU
         await tx.userMembership.deleteMany({ where: { tenantId } });
         await tx.company.deleteMany({ where: { tenantId } });
         await tx.tenant.delete({ where: { id: tenantId } });
+        await tx.contact.deleteMany({ where: { tenantId: foreignTenantId } });
+        await tx.tenant.delete({ where: { id: foreignTenantId } });
         await tx.user.deleteMany({ where: { id: { in: actors.map(actor => actor.actorUserId) } } });
       }, { timeout: 30_000 });
     } finally { clearProjectAccessModeCache(); await prisma.$disconnect(); }
@@ -98,6 +110,8 @@ describe("D-154 durable intake on disposable SQL", { skip: process.env.BLOQER_AU
     await updateSupplierInvoice(invoice.id, { notes: "Edited after creation" }, owner);
     const retry = await finalizeDocumentIntake({ id: item.id, expectedVersion: saved.reviewVersion }, colleague);
     assert.equal(retry.invoiceId, invoice.id);
+    const readerReplay = await finalizeDocumentIntake({ id: item.id, expectedVersion: saved.reviewVersion }, viewer);
+    assert.equal(readerReplay.invoiceId, invoice.id); assert.equal(readerReplay.replayed, true);
     assert.equal((await prisma.documentIntakeItem.findUniqueOrThrow({ where: { id: item.id } })).submittedPayloadHash, stored.submittedPayloadHash);
     assert.equal((await recoverDocumentIntake((await prisma.documentIntakeItem.findUniqueOrThrow({ where: { id: item.id } })).idempotencyKey, owner))?.resultInvoiceId, invoice.id);
     await assert.rejects(finalizeDocumentIntake({ id: item.id, expectedVersion: 0 }, owner), { code: "CONFLICT" });
@@ -146,6 +160,72 @@ describe("D-154 durable intake on disposable SQL", { skip: process.env.BLOQER_AU
     assert.ok((await previewDocumentIntakeMatches(item.id, values, owner)).matches.length);
     assert.ok((await listDocumentIntakes(restricted)).data.every(row => row.projectId === project.id));
   });
+
+
+  it("readers see saved values in their scope while all pending mutations remain denied", async () => {
+    const project = await prisma.project.create({ data: { tenantId, companyId, name: "Role pilot", code: "INTAKE-ROLES", status: "ACTIVE", country: "AR", clientContactId: supplierId } });
+    await prisma.projectMembership.createMany({ data: [viewer, pm, restricted, finance, procurement].map(actor => ({
+      tenantId, projectId: project.id, userId: actor.actorUserId,
+    })) });
+    clearProjectAccessModeCache();
+    const item = await prepareDocumentIntake({ idempotencyKey: randomUUID(), projectId: project.id }, owner);
+    const saved = await saveDocumentIntakeReview({ id: item.id, expectedVersion: 0, review: review() }, owner);
+    const hidden = await prepareDocumentIntake({ idempotencyKey: randomUUID(), projectId: hiddenProjectId }, owner);
+    const beforeAudits = await prisma.auditLog.count({ where: { tenantId } });
+    for (const reader of [viewer, pm, restricted]) {
+      const data = await getDocumentIntake(item.id, reader);
+      assert.equal(data.canEdit, false);
+      assert.deepEqual(data.review, saved.review);
+      assert.equal(data.reviewLabels.supplierName, "Synthetic supplier");
+      await assert.rejects(saveDocumentIntakeReview({ id: item.id, expectedVersion: saved.reviewVersion, review: review() }, reader), { code: "FORBIDDEN" });
+      await assert.rejects(finalizeDocumentIntake({ id: item.id, expectedVersion: saved.reviewVersion }, reader), { code: "FORBIDDEN" });
+      await assert.rejects(setDocumentIntakeDiscarded({ id: item.id, expectedVersion: saved.reviewVersion }, true, reader), { code: "FORBIDDEN" });
+      await assert.rejects(resumeDocumentIntakeUpload(item.id, reader), { code: "FORBIDDEN" });
+      await assert.rejects(confirmDocumentIntakeSource(item.id, reader), { code: "FORBIDDEN" });
+      await assert.rejects(getDocumentIntake(hidden.id, reader), { code: "FORBIDDEN" });
+      assert.ok(!(await listDocumentIntakes(reader)).data.some(row => row.id === hidden.id));
+    }
+    assert.equal(await prisma.auditLog.count({ where: { tenantId } }), beforeAudits);
+    assert.deepEqual((await getDocumentIntake(item.id, owner)).review, saved.review);
+    assert.equal((await getDocumentIntake(item.id, owner)).reviewVersion, saved.reviewVersion);
+    assert.equal(await prisma.supplierInvoice.count({ where: { tenantId, projectId: project.id } }), 0);
+    let current = saved;
+    for (const editor of [finance, procurement]) {
+      assert.equal((await getDocumentIntake(item.id, editor)).canEdit, true);
+      current = await saveDocumentIntakeReview({ id: item.id, expectedVersion: current.reviewVersion, review: review() }, editor);
+    }
+    const corporate = await prepareDocumentIntake({ idempotencyKey: randomUUID() }, finance);
+    assert.equal((await getDocumentIntake(corporate.id, viewer)).canEdit, false);
+    for (const reader of [pm, restricted, procurement]) {
+      await assert.rejects(getDocumentIntake(corporate.id, reader), { code: "FORBIDDEN" });
+    }
+    await prisma.projectMembership.delete({ where: { tenantId_projectId_userId: { tenantId, projectId: project.id, userId: pm.actorUserId } } });
+    clearProjectAccessModeCache();
+    await assert.rejects(getDocumentIntake(item.id, pm), { code: "FORBIDDEN" });
+  });
+
+  it("resolves labels only in the intake tenant, company and project, including shared budgets", async () => {
+    const project = await prisma.project.create({ data: { tenantId, companyId, name: "Label pilot", code: "INTAKE-LABELS", status: "ACTIVE", country: "AR", clientContactId: supplierId } });
+    const ownBudget = await prisma.budget.create({ data: { tenantId, companyId: null, projectId: project.id, versionNumber: 1, name: "Shared budget",
+      wbsNodes: { create: { type: "ITEM", code: "1", name: "Permitted item" } } }, include: { wbsNodes: true } });
+    const otherBudget = await prisma.budget.create({ data: { tenantId, companyId: otherCompany, projectId: project.id, versionNumber: 2, name: "PRIVATE COMPANY BUDGET",
+      wbsNodes: { create: { type: "ITEM", code: "2", name: "PRIVATE COMPANY ITEM" } } }, include: { wbsNodes: true } });
+    const hiddenBudget = await prisma.budget.create({ data: { tenantId, companyId, projectId: hiddenProjectId, versionNumber: 1, name: "PRIVATE PROJECT BUDGET",
+      wbsNodes: { create: { type: "ITEM", code: "3", name: "PRIVATE PROJECT ITEM" } } }, include: { wbsNodes: true } });
+    const foreignOrder = await prisma.purchaseOrder.create({ data: { tenantId, companyId: otherCompany, projectId: project.id, supplierContactId: supplierId, number: 8800, issueDate: new Date("2026-11-30") } });
+    const item = await prepareDocumentIntake({ idempotencyKey: randomUUID(), projectId: project.id }, owner);
+    const values = review();
+    values.invoice.supplierContactId = foreignSupplierId;
+    values.invoice.purchaseOrderId = foreignOrder.id;
+    values.invoice.lines = [ownBudget, otherBudget, hiddenBudget].map(budget => ({ ...values.invoice.lines[0]!, wbsNodeId: budget.wbsNodes[0]!.id }));
+    const saved = await saveDocumentIntakeReview({ id: item.id, expectedVersion: 0, review: values }, owner);
+    assert.equal(saved.reviewLabels.supplierName, null);
+    assert.equal(saved.reviewLabels.purchaseOrderCode, null);
+    assert.deepEqual(saved.reviewLabels.wbsNames, { [ownBudget.wbsNodes[0]!.id]: "1 · Permitted item" });
+    assert.deepEqual(saved.review, values, "The saved partial review remains readable without validating it as a new invoice");
+    assert.ok(!JSON.stringify(saved.reviewLabels).includes("PRIVATE"));
+  });
+
 
   it("verifies original bytes, resumes as another actor, and adopts the same document atomically", async () => {
     await withSyntheticStorageObjects(async objects => {

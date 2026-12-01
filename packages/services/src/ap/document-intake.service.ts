@@ -105,10 +105,31 @@ async function view(item: DocumentIntakeItem, ctx: ServiceContext, includeReview
     throw new ServiceError("CONFLICT", "El original no corresponde a este ingreso");
   }
   if (item.resultInvoiceId) await getSupplierInvoiceById(item.resultInvoiceId, ctx, item.projectId);
+  const review = includeReview && item.reviewPayload ? parse(documentIntakeReviewSchema.safeParse(item.reviewPayload)) : null;
+  // A saved, incomplete review can contain unvalidated IDs. Resolve only labels
+  // within the already-authorized AP scope, never an arbitrary related record.
+  const wbsIds = [...new Set(review?.invoice.lines.flatMap(line => line.wbsNodeId ? [line.wbsNodeId] : []) ?? [])];
+  const [supplier, order, nodes] = await Promise.all([
+    review?.invoice.supplierContactId ? prisma.contact.findFirst({
+      where: { id: review.invoice.supplierContactId, tenantId: item.tenantId }, select: { legalName: true },
+    }) : null,
+    review?.invoice.purchaseOrderId && item.projectId ? prisma.purchaseOrder.findFirst({
+      where: { id: review.invoice.purchaseOrderId, tenantId: item.tenantId, companyId: item.companyId, projectId: item.projectId },
+      select: { number: true },
+    }) : null,
+    wbsIds.length && item.projectId ? prisma.wbsNode.findMany({
+      where: { id: { in: wbsIds }, budget: { tenantId: item.tenantId, projectId: item.projectId,
+        OR: [{ companyId: item.companyId }, { companyId: null }] } },
+      select: { id: true, code: true, name: true },
+    }) : [],
+  ]);
   return {
     id: item.id, projectId: item.projectId, batchKey: item.batchKey, reviewVersion: item.reviewVersion,
     hasReview: item.reviewPayload !== null,
-    review: includeReview && item.reviewPayload ? parse(documentIntakeReviewSchema.safeParse(item.reviewPayload)) : null,
+    review,
+    reviewLabels: { supplierName: supplier?.legalName ?? null,
+      purchaseOrderCode: order ? `OC-${String(order.number).padStart(3, "0")}` : null,
+      wbsNames: Object.fromEntries(nodes.map(node => [node.id, `${node.code} · ${node.name}`])) },
     source: source ? { id: source.id, originalFileName: source.originalFileName, mimeType: source.mimeType,
       sizeBytes: source.sizeBytes, status: source.status, verified: (source.status === "ACTIVE" || Boolean(item.finalizedAt && source.status === "ARCHIVED")) && source.contentSha256 === item.declaredSourceSha256 } : null,
     resultInvoiceId: item.resultInvoiceId, finalizedAt: item.finalizedAt?.toISOString() ?? null,

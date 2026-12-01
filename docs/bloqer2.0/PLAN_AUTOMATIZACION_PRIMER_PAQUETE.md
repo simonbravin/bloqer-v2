@@ -966,7 +966,7 @@ CI #704 confirmó instalación, SQL/restauración, lint, tipos, suites e índice
 
 **Siguiente bloque preparado:** [AI_SHARED_QUOTA_CONTRACT.md](./08-architecture/AI_SHARED_QUOTA_CONTRACT.md), Q-101 / ADR-026 propuestos. Inventario de seis entradas, dos contadores con tenant obligatorio, transacción atómica, ventanas, fallos/reintentos, migración, UX y aceptación. Recomendación: Neon existente, límites actuales 20/minuto por usuario y 200/hora por tenant, sin liberar admisiones inciertas y sin llamar IA cuando el contador falla. La aprobación de Node/GitHub sigue vigente; esta decisión se refiere a persistencia y política de producto. No se implementa ni migra por la sola preparación del contrato.
 
-**Qué falta ahora:** cierre de OC sin desarrollo pendiente; cuota IA requiere aprobar este contrato, implementar servicios/DB/seis entradas y UX/Help, validar SQL+navegador y publicar. Son tres pasos pendientes para ese bloque; no se estima un porcentaje global sin alcance cerrado.
+**Actualización 01/12:** cierre de OC D-155 y cuota IA D-156 entregados. La aprobación/implementación pendiente de este corte histórico queda reemplazada por §43–44. Los siete frentes siguientes conservan trabajo, contratos específicos y pilotos reales; no se estima un porcentaje global sin alcance cerrado.
 
 | Frente restante | Alcance que sigue pendiente al 01/12/2026 |
 |---|---|
@@ -976,7 +976,7 @@ CI #704 confirmó instalación, SQL/restauración, lint, tipos, suites e índice
 | Finanzas | Q-061 históricos, Q-062 factura multi-OC y Q-063 anticipos; sin reabrir D-155 |
 | Contratos y portal | RFI Q-006, contratos/adendas Q-057, portal Q-014, dossier y garantías según contrato específico |
 | Integraciones | Correo documental, API/webhooks para un caso elegido, credenciales y recuperación; MCP diferido |
-| Calidad y adopción | Cuota IA de este contrato, calidad avanzada de datos y pilotos por rol; backup externo postergado |
+| Calidad y adopción | Calidad avanzada de datos y pilotos por rol; cuota IA D-156 entregada; backup externo postergado |
 
 WhatsApp sigue preparado y desactivado hasta contar con número, activos Meta y piloto autorizado. No se declara terminado el programa completo por cerrar D-155.
 
@@ -985,4 +985,25 @@ WhatsApp sigue preparado y desactivado hasta contar con número, activos Meta y 
 
 El Owner aprobó íntegramente PR #56. D-156 / ADR-026 / Q-101 resuelta. Se agregan dos contadores técnicos con tenant obligatorio y FK de membresía; ventanas de 60/3.600 segundos con reloj SQL, admisión atómica y sin devolución posterior. Las seis rutas usan la misma cuota desde services, después de permisos/validación; contador incierto o caído devuelve 503 sin iniciar proveedor. Web traduce errores, conserva las entradas y bloquea sólo IA durante Retry-After; chat, formularios e ingreso documental mantienen reintento explícito y alternativa manual. Guía, Help, ERD e índice alineados.
 
-Validación local y suite SQL descartable/navegador mantenidas en el mismo PR. Los resultados ejecutados de CI, integración y despliegue se acreditan en [PR #56](https://github.com/simonbravin/bloqer-v2/pull/56); la existencia del código o tests no los anticipa. Para cerrar este bloque resta validar/publicar la revisión completa. §42 conserva los restantes frentes A–J; WhatsApp sigue apagado y el presupuesto monetario IA no forma parte de D-156.
+**Entrega verificada:** [PR #56](https://github.com/simonbravin/bloqer-v2/pull/56) integrado en `454ff5fd4d607698c9f1dd98eb6dc4ce29bda676`; [CI #711 del PR](https://github.com/simonbravin/bloqer-v2/actions/runs/46655607940) y [CI #712 de main](https://github.com/simonbravin/bloqer-v2/actions/runs/46659341996) exitosas; [despliegue productivo Vercel](https://vercel.com/simons-projects-6be5b5cc/bloqer-v2-web/39hVkW5dVst9j2YHyViKGAYgioVa) exitoso. Pasaron 2.151 unitarias TS y 32 pruebas MTS de servicios, 672 TS y 3 RSC de web, 9 pruebas SQL de cuota, restauración, tipos/lint/índice/build y 131 recorridos de navegador (15 públicos, 3 cierre, 113 autenticados restantes). Se conservan una omisión unitaria y una de navegador preexistentes. El build exige migración y verificación SQL del esquema; no se acredita inspección manual de la consola productiva ni piloto de IA con proveedor real. §42 conserva los restantes frentes A–J; WhatsApp sigue apagado y el presupuesto monetario IA no forma parte de D-156.
+
+
+## 44. Cierre de los siete frentes: primer lote por roles — 01/12/2026
+
+El Owner pidió sincronizar los últimos ajustes y comenzar los siete frentes siguiendo la recomendación de pilotos por rol. Se verificaron los 3.061 archivos de la base publicada `454ff5f`: 211 archivos locales actualizados y 164 faltantes recuperados, conservando resguardo de las versiones reemplazadas. La metadata Git del checkout local permanece en `71db5fd` por la restricción de escritura de la sesión; no representa la versión de los archivos sincronizados. No se publica un diff masivo contra ese HEAD antiguo.
+
+**Primer resultado implementado:** el detalle de ingreso AP ocultaba toda la revisión a quien tenía consulta sin edición. Ahora muestra datos guardados, aunque incompletos, con nombres de referencias restringidos al ámbito autorizado. Recuperar mantiene consulta; finalizar remite a la factura existente y deja de mostrar el aviso de revisión pendiente. Sin nuevas entidades, migraciones, reglas financieras, dependencias ni permisos. Guía/Help y catálogo IA acompañan el cambio.
+
+**Validación de este lote:** se amplían las suites mantenidas de ingreso/cierre con lectores, editores, ADMIN, membresía revocada, referencias cruzadas, replay autorizado de factura existente y mutaciones denegadas. El navegador suma VIEWER y PM en los tres tamaños, consulta y recuperación sin controles de edición, negativos de Tesorería/Finanzas corporativas y cierre. Resultados ejecutados, SHA, CI y deploy se registran en [PR #57](https://github.com/simonbravin/bloqer-v2/pull/57); su estado y evidencia de entrega son la referencia vigente de este lote. CI #713 aprobó SQL/restauración, lint/tipos/unitarias/índice/build, 15 recorridos públicos, 3 de cierre y 118 autenticados. Un único caso VIEWER desktop falló al intentar cambiar de usuario borrando cookies mientras llegaban respuestas de OWNER. El piloto usa ahora contextos de navegador separados para los actores, conservando trazas y viewport del lector; no amplía tiempos ni omite aserciones. La nueva corrida y publicación se acreditan en el PR.
+
+| Frente | Próximo cierre concreto | Pendiente posterior / dependencia |
+|---|---|---|
+| Documentos y compras | Consulta y recuperación por roles; después recorrido Compras → Finanzas → Depósito, original/recepción/cierre | Pilotos reales A/E y ampliaciones de tipos/monedas con contrato |
+| Comunicaciones | Recorridos con canal apagado y checklist de aceptación/recepción | Número/Meta/plantillas/webhook, piloto externo; periodicidad B3 y otras aprobaciones/agrupación |
+| Obra e IA | Piloto de propuesta → revisión → parte/SC DRAFT por roles de obra | Audio real; contrato offline/conflictos; índice privado e inspecciones |
+| Finanzas | Piloto FINANCE/TREASURER de conciliación, factura y pago | Casos de regularización Q-061; contratos multi-OC Q-062 y anticipos Q-063 |
+| Contratos y portal | Especificar primero RFI Q-006 con roles, respuesta, SLA y cierre | Contratos/adendas Q-057, portal Q-014, dossier/garantías |
+| Integraciones | Especificar ingreso de correo reutilizando A1/A4 y elegir caso de integración | Credenciales revocables, API/webhooks y recuperación; MCP diferido |
+| Calidad y adopción | Checklist vigente + evidencia por rol, sin confundir CI con UAT | Calidad avanzada de maestros y capacitación; backup externo postergado |
+
+**Cuánto falta:** D-155 y D-156 están entregados. Los siete frentes completos siguen abiertos; este lote reduce la brecha de documentos/calidad y corrige instrucciones obsoletas. El cierre de entrega de este lote se acredita con CI, integración y despliegue en PR #57. Para el programa faltan los recorridos y dependencias del cuadro; no hay una fecha global verificable sin cerrar los contratos pendientes. Siguiente lote recomendado: Finanzas/Tesorería y Compras/Depósito sobre los flujos existentes, antes de agregar dominios nuevos.
