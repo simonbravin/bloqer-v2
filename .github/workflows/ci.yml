@@ -148,11 +148,18 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-      - name: Authenticated smoke with disposable Postgres
+      - name: Purchase order closure smoke with disposable Postgres
         working-directory: apps/web
         env:
           E2E_USER_EMAIL: pilot-ci@example.invalid
-        run: pnpm test:e2e:authenticated
+          PLAYWRIGHT_HTML_REPORT: playwright-report-closure
+        run: pnpm test:e2e:authenticated purchase-order-closure.spec.ts --output test-results/closure-smoke
+
+      - name: Remaining authenticated smoke with disposable Postgres
+        working-directory: apps/web
+        env:
+          E2E_USER_EMAIL: pilot-ci@example.invalid
+        run: pnpm test:e2e:authenticated --grep-invert "closes and reopens the complete remainder"
 
       - name: Upload authenticated smoke evidence
         if: always()

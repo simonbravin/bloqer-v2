@@ -6,6 +6,31 @@ test("closes and reopens the complete remainder with financial review and respon
   const projectId = "a0000010-0000-4000-8000-000000000010";
   const orderId = `a0000a40-0000-4000-8000-${String(10 + index).padStart(12, "0")}`;
   const path = `/proyectos/${projectId}/ordenes-compra/${orderId}`;
+  // Keep render evidence separate from prefetch traffic. Fixtures are synthetic;
+  // never print action payloads, request headers, cookies or credentials.
+  const rendering: { at: number; kind: string; detail: string }[] = [];
+  const started = Date.now();
+  const record = (kind: string, detail: string) => {
+    rendering.push({ at: Date.now() - started, kind, detail: detail.slice(0, 1500) });
+    if (rendering.length > 60) rendering.shift();
+  };
+  page.on("console", message => {
+    if (message.type() === "error" || message.type() === "warning") record("console", message.text());
+  });
+  page.on("response", async response => {
+    if (new URL(response.url()).pathname !== path || response.request().method() !== "POST") return;
+    const receivedAt = Date.now() - started;
+    const failure = await response.finished().catch((error: Error) => error);
+    const body = await response.text().catch(() => "");
+    record("action-response", JSON.stringify({
+      receivedAt, status: response.status(), failure: failure?.message ?? null,
+      bytes: body.length,
+      containsPanel: body.includes("Saldo de la orden de compra"),
+      containsClosedHeading: body.includes('"Saldo cerrado"'),
+      containsReceiptLink: body.includes("Registrar recepción"),
+    }));
+  });
+  try {
   await page.goto("/login");
   await page.getByLabel("Email", { exact: true }).fill(process.env.E2E_USER_EMAIL!);
   await page.getByLabel("Contraseña", { exact: true }).fill(process.env.E2E_USER_PASSWORD!);
@@ -60,4 +85,19 @@ test("closes and reopens the complete remainder with financial review and respon
   await page.reload();
   await panel.getByText("Historial de cierres y reaperturas (1)", { exact: true }).click();
   await expect(panel.getByText("SYNTHETIC: se autoriza recibir la entrega tardía", { exact: true })).toBeVisible();
+  } finally {
+    const state = await page.evaluate(() => ({
+      panels: [...document.querySelectorAll('[data-testid="po-balance-panel"]')].map(panel => ({
+        heading: panel.querySelector("h2")?.textContent,
+        hidden: !!panel.closest('[hidden], [inert]'),
+        buttons: [...panel.querySelectorAll("button")].map(button => ({ text: button.textContent, disabled: button.disabled })),
+      })),
+      styles: [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')].map(link => ({
+        path: new URL(link.href).pathname, loaded: !!link.sheet,
+      })),
+    })).catch(() => null);
+    const evidence = JSON.stringify({ viewport: testInfo.project.name, rendering, state });
+    console.log("PO closure rendering: " + evidence);
+    await testInfo.attach("po-closure-rendering", { body: evidence, contentType: "application/json" });
+  }
 });
