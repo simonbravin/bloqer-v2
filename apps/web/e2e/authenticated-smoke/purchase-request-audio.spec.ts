@@ -112,10 +112,13 @@ test("foreman reviews the audio proposal and the project manager opens the same 
     const line = manager.getByRole("row").filter({ has: manager.getByText(description, { exact: true }) })
       .or(manager.getByRole("article", { name: description, exact: true }));
     await expect(line).toHaveCount(1);
-    await expect(line).toContainText(wbs);
+    const savedWbs = line.getByText(wbs, { exact: true });
+    await expect(savedWbs).toBeVisible();
     await expect(line).toContainText(/3,00\s*un/);
     await expect(manager.getByRole("button", { name: "Enviar solicitud", exact: true })).toBeVisible();
     await testInfo.attach("jefe-de-obra-borrador", { body: await manager.screenshot({ fullPage: true }), contentType: "image/png" });
+    await line.evaluate(element => element.scrollIntoView({ block: "center", behavior: "instant" }));
+    await expect(savedWbs).toBeInViewport();
     await testInfo.attach("renglon-verificado", { body: await line.screenshot(), contentType: "image/png" });
     const evidence = { code, id: new URL(draftUrl).pathname.split("/").pop(), status: "DRAFT", wbs, quantity: 3, unit: "un" };
     await testInfo.attach("solicitud-verificada", { body: JSON.stringify(evidence), contentType: "application/json" });
