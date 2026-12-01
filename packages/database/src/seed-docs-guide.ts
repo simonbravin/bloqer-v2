@@ -238,6 +238,16 @@ async function seedWhatsAppInboundBrowserFixture(prisma: PrismaClient, ctx: Seed
       id: id(30 + index), ...scope, deliveryId, number: 1, status: "ACCEPTED", callbackToken: id(110 + index),
       providerMessageId: `wamid.b4-browser-${viewport}`, dispatchStartedAt: sentAt, completedAt: sentAt, createdAt: sentAt,
     } });
+    // Three histories on the disabled connection: acceptance alone, delivery, and read without a delivery event.
+    const status = [null, "delivered", "read"][index];
+    if (status) {
+      await prisma.whatsAppDeliveryEvent.upsert({ where: { id: id(300 + index) }, update: {}, create: {
+        id: id(300 + index), ...scope, connectionId: id(1), attemptId: id(30 + index),
+        providerMessageId: `wamid.b4-browser-${viewport}`, providerStatus: status,
+        occurredAt: receivedAt, receivedAt, errorCodes: [],
+        eventHash: createHash("sha256").update(`browser-receipt-${status}`).digest("hex"),
+      } });
+    }
     await prisma.whatsAppInboundMessage.upsert({ where: { id: messageId }, update: {}, create: {
       id: messageId, ...scope, connectionId: id(1), providerMessageId: `wamid.b4-reply-${viewport}`,
       payloadHash: createHash("sha256").update(`b4-browser-${viewport}`).digest("hex"), senderPhoneNumber: phoneNumber,

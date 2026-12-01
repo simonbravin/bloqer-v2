@@ -8,7 +8,7 @@ export async function whatsappAdminAction(form: FormData) {
   const originalCtx = await buildTenantServiceContext(); if (!originalCtx) return "/login";
   const text = (key: string) => String(form.get(key) ?? "").trim();
   const destination = new URLSearchParams();
-  for (const key of ["page", "recipientPage", "reconcileAfter"]) if (text(key)) destination.set(key, text(key));
+  for (const key of ["page", "recipientPage", "reconcileAfter", "evidencia"]) if (text(key)) destination.set(key, text(key));
   let message = "Cambios guardados.";
   try {
     const selection = await getWhatsAppCompanySelection(originalCtx, text("empresa"));
