@@ -1,35 +1,47 @@
 import { randomUUID } from "node:crypto";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+async function signIn(page: Page, email: string) {
+  await page.goto("/login");
+  await page.getByLabel("Email", { exact: true }).fill(email);
+  await page.getByLabel("Contraseña", { exact: true }).fill(process.env.E2E_USER_PASSWORD!);
+  await page.getByRole("button", { name: "Iniciar sesión", exact: true }).click();
+  await expect(page).toHaveURL(/\/dashboard(?:\?|$)/, { timeout: 30_000 });
+}
 
 for (const role of [
   { name: "VIEWER", email: "docs-viewer@bloqer.demo", project: false },
   { name: "PROJECT_MANAGER", email: "docs-pm@bloqer.demo", project: true },
 ]) {
-  test(`${role.name} reads the saved intake without edit controls or company treasury access`, async ({ page, context }, testInfo) => {
+  test(`${role.name} reads the saved intake without edit controls or company treasury access`, async ({ page, browser, baseURL }, testInfo) => {
     const projectId = "a0000010-0000-4000-8000-000000000010";
     const description = `Consulta ${role.name} ${testInfo.project.name} ${randomUUID()}`;
-    await page.goto(role.project ? `/ingreso-documental?projectId=${projectId}` : "/ingreso-documental");
-    await page.getByRole("button", { name: "Ingreso manual sin archivo", exact: true }).click();
-    await expect(page).toHaveURL(/\/ingreso-documental\/[a-f0-9-]+$/, { timeout: 30_000 });
-    const intakeUrl = page.url();
-    await page.getByRole("textbox", { name: "Descripción", exact: true }).fill(description);
-    await page.getByLabel("Proveedor o empleado", { exact: true }).click();
-    const supplier = page.getByRole("option").first();
-    const supplierName = (await supplier.innerText()).split(" · ")[0]!.split(" (")[0]!.trim();
-    await supplier.click();
-    await page.getByLabel("Fecha de emisión", { exact: true }).fill("2026-11-30");
-    await page.getByLabel("Vencimiento", { exact: true }).fill("2026-12-30");
-    await page.getByRole("textbox", { name: "Referencia literal", exact: true }).fill("ORIGINAL DE PRUEBA");
-    await page.getByRole("textbox", { name: "Notas", exact: true }).fill("Revisión incompleta conservada");
-    await page.getByRole("button", { name: "Guardar revisión", exact: true }).click();
-    await expect(page.getByRole("status")).toContainText("Revisión guardada", { timeout: 30_000 });
+    // Independent actors: an in-flight OWNER response must never renew cookies
+    // in the reader's browser. Keep the reader on Playwright's traced viewport.
+    const ownerContext = await browser.newContext({ baseURL });
+    let intakeUrl: string;
+    let supplierName: string;
+    try {
+      const ownerPage = await ownerContext.newPage();
+      await signIn(ownerPage, process.env.E2E_USER_EMAIL!);
+      await ownerPage.goto(role.project ? `/ingreso-documental?projectId=${projectId}` : "/ingreso-documental");
+      await ownerPage.getByRole("button", { name: "Ingreso manual sin archivo", exact: true }).click();
+      await expect(ownerPage).toHaveURL(/\/ingreso-documental\/[a-f0-9-]+$/, { timeout: 30_000 });
+      intakeUrl = ownerPage.url();
+      await ownerPage.getByRole("textbox", { name: "Descripción", exact: true }).fill(description);
+      await ownerPage.getByLabel("Proveedor o empleado", { exact: true }).click();
+      const supplier = ownerPage.getByRole("option").first();
+      supplierName = (await supplier.innerText()).split(" · ")[0]!.split(" (")[0]!.trim();
+      await supplier.click();
+      await ownerPage.getByLabel("Fecha de emisión", { exact: true }).fill("2026-11-30");
+      await ownerPage.getByLabel("Vencimiento", { exact: true }).fill("2026-12-30");
+      await ownerPage.getByRole("textbox", { name: "Referencia literal", exact: true }).fill("ORIGINAL DE PRUEBA");
+      await ownerPage.getByRole("textbox", { name: "Notas", exact: true }).fill("Revisión incompleta conservada");
+      await ownerPage.getByRole("button", { name: "Guardar revisión", exact: true }).click();
+      await expect(ownerPage.getByRole("status")).toContainText("Revisión guardada", { timeout: 30_000 });
+    } finally { await ownerContext.close(); }
 
-    await context.clearCookies();
-    await page.goto("/login");
-    await page.getByLabel("Email", { exact: true }).fill(role.email);
-    await page.getByLabel("Contraseña", { exact: true }).fill(process.env.E2E_USER_PASSWORD!);
-    await page.getByRole("button", { name: "Iniciar sesión", exact: true }).click();
-    await expect(page).toHaveURL(/\/dashboard(?:\?|$)/, { timeout: 30_000 });
+    await signIn(page, role.email);
     await page.goto(intakeUrl);
     const summary = page.getByRole("region", { name: "Revisión guardada (solo lectura)", exact: true });
     await expect(summary).toBeVisible();
@@ -59,15 +71,8 @@ for (const role of [
 }
 
 
-test.beforeEach(async ({ page }) => {
-  await page.goto("/login");
-  await page.getByLabel("Email", { exact: true }).fill(process.env.E2E_USER_EMAIL!);
-  await page.getByLabel("Contraseña", { exact: true }).fill(process.env.E2E_USER_PASSWORD!);
-  await page.getByRole("button", { name: "Iniciar sesión", exact: true }).click();
-  await expect(page).toHaveURL(/\/dashboard(?:\?|$)/, { timeout: 30_000 });
-});
-
 test("durable manual review survives another page, detects a stale save, and recovers one draft", async ({ page, context }, testInfo) => {
+  await signIn(page, process.env.E2E_USER_EMAIL!);
   const description = `Ingreso CI ${testInfo.project.name} ${randomUUID()}`;
   await page.goto("/finanzas/facturas-proveedor");
   await page.getByRole("link", { name: "Ingreso documental", exact: true }).click();
