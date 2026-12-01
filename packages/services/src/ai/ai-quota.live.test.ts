@@ -90,20 +90,18 @@ describe("D-156 shared AI admissions on disposable SQL", { skip: process.env.BLO
   });
   it("a failed transaction rolls both increments back and never retries", async () => {
     let attempts = 0;
-    const db = Object.create(prisma) as typeof prisma;
-    db.$transaction = (async (work: (tx: import("@bloqer/database").Prisma.TransactionClient) => Promise<void>) => {
+    const db = { $transaction: (async (work: (tx: import("@bloqer/database").Prisma.TransactionClient) => Promise<void>) => {
       attempts++;
       return prisma.$transaction(async tx => { await work(tx); throw new Error("Synthetic failure before commit"); });
-    }) as unknown as typeof prisma.$transaction;
+    }) as typeof prisma.$transaction };
     await assert.rejects(admitAiRequest(ctx, config, db), { code: "AI_QUOTA_UNAVAILABLE" });
     assert.equal(attempts, 1); assert.equal((await counts()).length, 0);
   });
   it("commit uncertainty preserves consumed quota and does not automatically repeat", async () => {
     let attempts = 0;
-    const db = Object.create(prisma) as typeof prisma;
-    db.$transaction = (async (work: (tx: import("@bloqer/database").Prisma.TransactionClient) => Promise<void>) => {
+    const db = { $transaction: (async (work: (tx: import("@bloqer/database").Prisma.TransactionClient) => Promise<void>) => {
       attempts++; await prisma.$transaction(work); throw new Error("Synthetic lost commit response");
-    }) as unknown as typeof prisma.$transaction;
+    }) as typeof prisma.$transaction };
     await assert.rejects(admitAiRequest(ctx, config, db), (error: unknown) => error instanceof AiQuotaError && error.retryAfterSec === undefined);
     assert.equal(attempts, 1); assert.equal((await counts())[0]!.count, 1);
     await assert.rejects(admitAiRequest(ctx, config), { code: "AI_QUOTA_EXCEEDED" });

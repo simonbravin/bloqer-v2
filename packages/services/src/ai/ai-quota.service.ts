@@ -3,7 +3,7 @@ import { ServiceError, type ServiceContext } from "../types";
 import { AiQuotaError, evaluateAiQuota, getAiQuotaConfig, type AiQuotaConfig } from "./ai-quota-policy";
 
 /** Call after channel authorization/validation and immediately before provider work. */
-export async function admitAiRequest(ctx: ServiceContext, config: AiQuotaConfig = getAiQuotaConfig(), db = prisma): Promise<void> {
+export async function admitAiRequest(ctx: ServiceContext, config: AiQuotaConfig = getAiQuotaConfig(), db: Pick<typeof prisma, "$transaction"> = prisma): Promise<void> {
   if (!ctx.tenantId || !ctx.actorUserId) throw new ServiceError("UNAUTHORIZED", "Sesión requerida.");
   try {
     if (Object.values(config).some(value => !Number.isSafeInteger(value) || value <= 0 || value > 2_147_483_647)) throw new Error("Invalid AI quota configuration");
