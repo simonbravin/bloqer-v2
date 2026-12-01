@@ -344,3 +344,6 @@ export { jobsiteLogPreviewAvailable, transcribeJobsiteLogAudio, previewJobsiteLo
 export * from "./ap/document-intake.service";
 
 export * from "./procurement/purchase-order-closure.service";
+
+export { admitAiRequest } from "./ai/ai-quota.service";
+export { AiQuotaError } from "./ai/ai-quota-policy";

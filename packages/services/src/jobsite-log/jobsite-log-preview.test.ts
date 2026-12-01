@@ -1,3 +1,4 @@
+import { AiQuotaError } from "../ai/ai-quota-policy";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createFakeAiProvider, type AiProvider } from "@bloqer/ai";
@@ -15,7 +16,7 @@ function fixture() {
   provider.transcribeAudio = async () => { calls++; return "Se trabajó en frente norte."; };
   provider.generateResponse = async () => { calls++; return { message: { role: "assistant", content: JSON.stringify(proposal) }, finishReason: "stop", usage: {} }; };
   const deps: NonNullable<Parameters<typeof previewJobsiteLogText>[2]> = {
-    enabled: () => true, assertModule: async (scope) => { assert.equal(scope, ctx); },
+    admit: async () => {}, enabled: () => true, assertModule: async (scope) => { assert.equal(scope, ctx); },
     assertProject: async (id, scope) => { assert.equal(id, projectId); assert.equal(scope.tenantId, ctx.tenantId); return { id, tenantId: ctx.tenantId, companyId: "company", status: "ACTIVE", country: "AR" }; },
     resolveCompany: async () => "company", provider: () => provider, transcriptionModel: () => "test-transcription",
     config: () => ({ enabled: true, providerId: "fake", model: "test", timeoutMs: 5000, maxToolCalls: 0, maxAgentTurns: 0, maxOutputTokens: 4000 }),
@@ -61,4 +62,15 @@ test("a late provider response after cancellation is discarded", async () => {
   const f = fixture(); const controller = new AbortController();
   f.provider.transcribeAudio = async () => { controller.abort(); return "No aplicar"; };
   await assert.rejects(transcribeJobsiteLogAudio({ projectId, bytes: wav, mimeType: "audio/wav", signal: controller.signal }, ctx, f.deps));
+});
+
+test("invalid inputs do not consume quota and shared denial prevents provider work", async () => {
+  const f = fixture(); let admissions = 0;
+  f.deps.admit = async () => { admissions++; throw new AiQuotaError(10); };
+  await assert.rejects(previewJobsiteLogText({ projectId, text: "" }, ctx, f.deps));
+  assert.equal(admissions, 0);
+  await assert.rejects(previewJobsiteLogText({ projectId, text: "Relato" }, ctx, f.deps), { code: "AI_QUOTA_EXCEEDED" });
+  await assert.rejects(previewJobsiteLogPhoto({ projectId, bytes: new Uint8Array([1]), mimeType: "image/jpeg" }, ctx, f.deps), { code: "AI_QUOTA_EXCEEDED" });
+  await assert.rejects(transcribeJobsiteLogAudio({ projectId, bytes: wav, mimeType: "audio/wav" }, ctx, f.deps), { code: "AI_QUOTA_EXCEEDED" });
+  assert.equal(admissions, 3); assert.equal(f.calls(), 0);
 });

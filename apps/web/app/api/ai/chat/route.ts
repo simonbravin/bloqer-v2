@@ -30,10 +30,8 @@ import {
   aiCanViewTreasury,
 } from "@bloqer/services";
 import { getCurrentUser } from "@/lib/auth";
-import {
-  AI_RATE_LIMIT_USER_MESSAGE,
-  checkAiChatRateLimit,
-} from "@/lib/ai-rate-limit";
+import { aiQuotaErrorResponse } from "@/lib/ai-rate-limit";
+import { admitAiRequest } from "@bloqer/services";
 import { buildTenantServiceContext } from "@/lib/tenant-service-context";
 import { filterSafeAiLinks } from "@/features/bloqer-ai/lib/safe-ai-content";
 import { AI_CHAT_MAX_MESSAGE_CHARS, AI_CHAT_MAX_MESSAGES } from "@/features/bloqer-ai/lib/chat-history";
@@ -193,6 +191,10 @@ function sanitizeCurrentRouteHint(route: string | undefined): string | undefined
 }
 
 export async function POST(req: Request) {
+  const origin = req.headers.get("origin");
+  if ((origin && origin !== new URL(req.url).origin) || req.headers.get("sec-fetch-site") === "cross-site") {
+    return Response.json({ error: "Origen no permitido." }, { status: 403, headers: { "Cache-Control": "no-store" } });
+  }
   if (!isBloqerAiEnabled()) {
     return Response.json({ error: "Bloqer AI no está habilitado." }, { status: 503 });
   }
@@ -212,21 +214,6 @@ export async function POST(req: Request) {
     body = bodySchema.parse(await req.json());
   } catch {
     return Response.json({ error: "Payload inválido." }, { status: 400 });
-  }
-
-  // After auth + body validation so invalid payloads do not burn AI quota.
-  const rate = checkAiChatRateLimit({
-    tenantId: service.tenantId,
-    userId: service.actorUserId,
-  });
-  if (!rate.ok) {
-    return Response.json(
-      { error: AI_RATE_LIMIT_USER_MESSAGE },
-      {
-        status: 429,
-        headers: { "Retry-After": String(rate.retryAfterSec) },
-      },
-    );
   }
 
   // Never turn a denied project request into a broader company-level consultation.
@@ -306,6 +293,14 @@ export async function POST(req: Request) {
     return Response.json({ error: clientSafeAiErrorMessage(err) }, { status: 503 });
   }
 
+  try {
+    req.signal.throwIfAborted();
+    await admitAiRequest(service);
+  } catch (error) {
+    const quotaResponse = aiQuotaErrorResponse(error);
+    if (quotaResponse) return quotaResponse;
+    return Response.json({ error: "No se pudo autorizar la consulta. Reintentá desde una sesión vigente." }, { status: 403, headers: { "Cache-Control": "no-store" } });
+  }
   const started = Date.now();
   const encoder = new TextEncoder();
   const streamCancellation = new AbortController();

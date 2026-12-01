@@ -1,5 +1,7 @@
 "use client";
 
+import { useAiQuotaCooldown } from "@/lib/use-ai-quota-cooldown";
+
 import { useEffect, useRef, useState } from "react";
 import { FileSearch, Loader2 } from "lucide-react";
 import type { SupplierInvoiceDocumentPreview } from "@bloqer/ai";
@@ -20,6 +22,7 @@ type Props = {
 export function SupplierInvoiceDocumentAssistant({
   file, originalUrl, projectId, disabled, onApply, onBusyChange, onManual,
 }: Props) {
+  const quota = useAiQuotaCooldown();
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<SupplierInvoiceDocumentPreview | null>(null);
   const [previewFile, setPreviewFile] = useState<File | null>(null);
@@ -43,6 +46,7 @@ export function SupplierInvoiceDocumentAssistant({
   }, [preview]);
 
   async function readDocument() {
+    if (quota.isBlocked()) return;
     if (!file || fileError || request.current || busy || disabled) return;
     const controller = new AbortController();
     request.current = controller;
@@ -62,7 +66,7 @@ export function SupplierInvoiceDocumentAssistant({
       const body = await response.json() as { preview?: SupplierInvoiceDocumentPreview; error?: string };
       if (controller.signal.aborted) return;
       if (!response.ok || !body.preview) {
-        setError(body.error ?? "No se pudo leer el comprobante. Reintentá o seguí con la carga manual.");
+        setError(quota.onResponse(response, body.error ?? "No se pudo leer el comprobante. Reintentá o seguí con la carga manual."));
         return;
       }
       setPreviewFile(file);
@@ -81,7 +85,7 @@ export function SupplierInvoiceDocumentAssistant({
   return (
     <section className="min-w-0 space-y-4" aria-label="Lectura asistida del comprobante">
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-        <Button type="button" className="min-h-11" disabled={!file || Boolean(fileError) || disabled || busy} onClick={() => void readDocument()}>
+        <Button type="button" className="min-h-11" disabled={quota.blocked || !file || Boolean(fileError) || disabled || busy} onClick={() => void readDocument()}>
           {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden /> : <FileSearch className="mr-2 h-4 w-4" aria-hidden />}
           {busy ? "Leyendo comprobante…" : preview ? "Volver a leer" : "Leer comprobante"}
         </Button>

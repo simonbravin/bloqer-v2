@@ -89,6 +89,7 @@ function fixture(options: { permission?: "deferred" | "denied"; mime?: "mp4" | "
       compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
     }).outputText;
     runInNewContext(code, { exports, ...globals, require(name: string) {
+      if (name === "@/lib/use-ai-quota-cooldown") return { useAiQuotaCooldown: () => ({ blocked: false, isBlocked: () => false, onResponse: (_response: unknown, message: string) => message }) };
       if (name === "react") return react;
       if (name === "react/jsx-runtime") return { jsx: (type: unknown, props: Record<string, unknown>) => ({ type, props }), jsxs: (type: unknown, props: Record<string, unknown>) => ({ type, props }) };
       if (name === "@/lib/use-local-audio-recorder") return load("../../../lib/use-local-audio-recorder.ts");

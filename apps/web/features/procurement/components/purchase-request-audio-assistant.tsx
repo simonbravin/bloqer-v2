@@ -1,5 +1,7 @@
 "use client";
 
+import { useAiQuotaCooldown } from "@/lib/use-ai-quota-cooldown";
+
 import { useEffect, useRef, useState } from "react";
 import type { PurchaseRequestAudioProposal } from "@bloqer/ai";
 import { Button } from "@/components/ui/button";
@@ -16,6 +18,7 @@ type Props = {
 };
 
 export function PurchaseRequestAudioAssistant({ projectId, onApply, onCancel, onPendingChange }: Props) {
+  const quota = useAiQuotaCooldown();
   const [file, setFile] = useState<File | null>(null);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [transcript, setTranscript] = useState("");
@@ -79,7 +82,7 @@ export function PurchaseRequestAudioAssistant({ projectId, onApply, onCancel, on
       });
       const data = await response.json();
       if (generation.current !== token) return;
-      if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "No se pudo procesar el pedido.");
+      if (!response.ok) throw new Error(quota.onResponse(response, typeof data.error === "string" ? data.error : "No se pudo procesar el pedido."));
       if (kind === "transcribe") {
         if (typeof data.transcript !== "string" || !data.transcript.trim() || data.transcript.length > 8000) throw new Error("No se obtuvo una transcripción válida.");
         setTranscript(data.transcript);
@@ -109,13 +112,13 @@ export function PurchaseRequestAudioAssistant({ projectId, onApply, onCancel, on
       <Input id="request-audio-file" type="file" accept="audio/webm,audio/mp4,audio/wav" disabled={busy} onChange={(event) => { chooseFile(event.target.files?.[0] ?? null); event.target.value = ""; }} />
       {file ? <p className="break-words text-sm">{file.name}</p> : null}
       {audioUrl ? <audio controls src={audioUrl} className="w-full" aria-label="Escuchar pedido" /> : null}
-      <Button type="button" disabled={busy || !file} onClick={() => void run("transcribe")}>{busy && !recording ? "Procesando…" : "Transcribir audio"}</Button>
+      <Button type="button" disabled={quota.blocked || busy || !file} onClick={() => void run("transcribe")}>{busy && !recording ? "Procesando…" : "Transcribir audio"}</Button>
     </div>
     <div className="space-y-2">
       <Label htmlFor="request-transcript">Revisá el texto del pedido</Label>
       <AutoGrowTextarea id="request-transcript" maxLength={8000} value={transcript} disabled={busy} onChange={(event) => { setTranscript(event.target.value); setReviewed(false); setProposal(null); }} />
       <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={reviewed} disabled={busy || !transcript.trim()} onChange={(event) => setReviewed(event.target.checked)} />Revisé el texto: refleja mi pedido.</label>
-      <Button type="button" disabled={busy || !reviewed || !transcript.trim()} onClick={() => void run("prepare")}>Preparar renglones</Button>
+      <Button type="button" disabled={quota.blocked || busy || !reviewed || !transcript.trim()} onClick={() => void run("prepare")}>Preparar renglones</Button>
     </div>
     {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
     {proposal ? <div className="space-y-3">

@@ -1,5 +1,7 @@
 "use client";
 
+import { useAiQuotaCooldown } from "@/lib/use-ai-quota-cooldown";
+
 import { useEffect, useRef, useState } from "react";
 import type { PurchaseReceiptDocumentPreview } from "@bloqer/ai";
 import { Button } from "@/components/ui/button";
@@ -14,6 +16,7 @@ export function ReceiptDocumentAssistant({ projectId, purchaseOrderId, lines, di
   onApply(value: ReceiptDocumentPrefill, file: File): void;
   onKeepOriginal(file: File): void;
 }) {
+  const quota = useAiQuotaCooldown();
   const [enabled, setEnabled] = useState(false), [open, setOpen] = useState(false);
   const [file, setFile] = useState<File | null>(null), [preview, setPreview] = useState<PurchaseReceiptDocumentPreview | null>(null);
   const [choices, setChoices] = useState<string[]>([]), [reviewed, setReviewed] = useState(false);
@@ -34,6 +37,7 @@ export function ReceiptDocumentAssistant({ projectId, purchaseOrderId, lines, di
   }, []);
   function clear() { active.current?.abort(); active.current = null; setBusy(false); setPreview(null); setChoices([]); setReviewed(false); setError(null); }
   async function read() {
+    if (quota.isBlocked()) return;
     if (!file || active.current || disabled) return;
     if (!file.size || file.size > 3 * 1024 * 1024 || !["application/pdf", "image/jpeg", "image/png", "image/webp"].includes(file.type)) { setError("Elegí un PDF, JPG, PNG o WebP de hasta 3 MiB."); return; }
     const controller = new AbortController(); active.current = controller;
@@ -43,7 +47,7 @@ export function ReceiptDocumentAssistant({ projectId, purchaseOrderId, lines, di
       const response = await fetch(endpoint, { method: "POST", body: form, signal: controller.signal });
       const result = await response.json();
       if (controller.signal.aborted || active.current !== controller) return;
-      if (!response.ok) { setError(result.error || "No se pudo leer el remito."); return; }
+      if (!response.ok) { setError(quota.onResponse(response, result.error || "No se pudo leer el remito.")); return; }
       setPreview(result.preview); setChoices(result.preview.lines.map(() => ""));
     } catch { if (!controller.signal.aborted && active.current === controller) setError("No se pudo leer el remito. Reintentá o continuá por carga manual."); }
     finally { if (active.current === controller) { active.current = null; setBusy(false); } }
@@ -57,7 +61,7 @@ export function ReceiptDocumentAssistant({ projectId, purchaseOrderId, lines, di
       <Label htmlFor={`receipt-file-${purchaseOrderId}`}>Archivo de remito</Label>
       <Input id={`receipt-file-${purchaseOrderId}`} type="file" accept="application/pdf,image/jpeg,image/png,image/webp" disabled={disabled || busy} onChange={event => { clear(); setFile(event.target.files?.[0] ?? null); }} />
       {fileUrl ? <a href={fileUrl} target="_blank" rel="noopener noreferrer" className="block text-sm underline">Abrir original seleccionado</a> : null}
-      <Button type="button" disabled={disabled || busy || !file} onClick={() => void read()}>{busy ? "Leyendo remito…" : "Leer remito"}</Button>
+      <Button type="button" disabled={quota.blocked || disabled || busy || !file} onClick={() => void read()}>{busy ? "Leyendo remito…" : "Leer remito"}</Button>
       {busy ? <Button type="button" variant="outline" onClick={clear}>Cancelar lectura</Button> : null}
       {file ? <Button type="button" variant="outline" disabled={disabled} onClick={() => {
         clear(); onKeepOriginal(file); setFile(null); setOpen(false);

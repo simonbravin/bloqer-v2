@@ -1,7 +1,7 @@
 # Plan de automatización — primer paquete
 
 > **Fecha de apertura:** 19/11/2026.  
-> **Estado vigente al 28/11/2026:** revisión integral del programa en [§28](#cierre-integral). Base publicada `main 7cd5140`, incluido el ensayo aislado E2 de PR #43. El programa completo **no está terminado**: WhatsApp oficial y otras capacidades documentadas necesitan desarrollo, además de los pilotos. La planificación vuelve a cubrir las diez categorías y conserva los 40 IDs.
+> **Estado vigente al 01/12/2026:** cierre/reapertura de OC publicado en PR #55, `main c675d4e`; CI #705/#706 y Vercel aprobados. Resultado y restante actualizado en [§42](#42-cierre-publicado-y-siguiente-contrato--01122026). Cuota compartida IA: contrato aprobado D-156, implementación y validación en PR #56 / §43. Las secciones anteriores conservan el historial.
 > **Origen:** relevamiento «Bloqer: competencia, IA y automatización operativa», 19/11/2026: 40 oportunidades en 10 categorías.  
 > **Relación con otros planes:** complementa el [roadmap técnico](./08-architecture/IMPLEMENTATION_ROADMAP.md) y el [roadmap de Bloqer AI](./BLOQER_AI_ROADMAP.md). Sus etapas P0/P1a son lotes de esta iniciativa; no reemplazan las fases generales 0–5 ni las versiones V1–V4 de AI.
 
@@ -954,3 +954,35 @@ CI se ejecuta por `pull_request` en ramas de revisión y por `push` a `main`. Es
 **Pendiente para entregar este bloque:** verificar la corrección en el smoke focal, completar la suite integral y publicar/verificar el commit y migración productivos. El resultado de cada corrida queda en PR #55. El resto del programa A–J continúa según §40; WhatsApp permanece apagado hasta contar con número/Meta.
 
 CI #704 confirmó instalación, SQL/restauración, lint, tipos, suites e índice y build con Next 16.4.5; Vercel Preview también quedó Ready. El smoke público detectó una suposición de tests: construían URL sin base a partir de Location, que ahora puede ser relativo. Se resuelve contra la URL de la respuesta y se exige además mismo origen, manteniendo 307, login, callback y protección del contenido. Se cubren también las aserciones equivalentes del piloto documental autenticado. Los grupos de navegador independientes continúan aunque falle otro grupo, siempre tras build y Chromium exitosos; el job conserva cualquier fallo y adjunta las trazas del cierre. La corrección del render sigue pendiente de acreditar con el smoke focal y la publicación no está realizada.
+
+
+## 42. Cierre publicado y siguiente contrato — 01/12/2026
+
+**D-155 entregado:** [PR #55](https://github.com/simonbravin/bloqer-v2/pull/55) integrado en main `c675d4e38f80674e4352217280398374f0d40074`. [CI #705 del PR](https://github.com/simonbravin/bloqer-v2/actions/runs/46567860145) y [CI #706 de main](https://github.com/simonbravin/bloqer-v2/actions/runs/46570188346) exitosas; estado Vercel exitoso para ese commit y [despliegue de producción](https://vercel.com/simons-projects-6be5b5cc/bloqer-v2-web/EayWvG4j6DPTywmkzx5C3qZQbeeM). Esta evidencia reemplaza los pendientes de publicación históricos de §41.
+
+**Validación ejecutada:** SQL aislado de cierre/concurrencia/restauración, tipos/lint/build, 2.143 pruebas unitarias de servicios y 125 recorridos de navegador aprobados (15 públicos, 3 focales de cierre y 107 autenticados restantes). Una omisión preexistente en servicios y otra en el smoke autenticado se mantienen visibles. El recorrido focal acredita cierre/reapertura sin depender del refresco periódico, escritorio/tablet/teléfono y recuperación de respuesta perdida. Ninguna prueba modifica documentos productivos ni sustituye el piloto real por rol.
+
+**CI y render corregidos:** Next 16.4.5 con Webpack conserva el plugin Prisma e incorpora la corrección React de transición suspendida. Los redirects relativos se verifican contra el origen correcto. Una ejecución por PR y otra al integrar en main, con cancelación de revisiones obsoletas; se eliminaron las corridas duplicadas de push a ramas de revisión sin omitir controles. Vercel ejecuta migración y verificación SQL obligatoria sin caché del build de database. El conector de Neon/Vercel no ofreció acceso directo al proyecto en esta sesión: la evidencia productiva disponible es el estado oficial Vercel del commit junto con ese verificador obligatorio, no una consulta manual independiente de SQL.
+
+**Siguiente bloque preparado:** [AI_SHARED_QUOTA_CONTRACT.md](./08-architecture/AI_SHARED_QUOTA_CONTRACT.md), Q-101 / ADR-026 propuestos. Inventario de seis entradas, dos contadores con tenant obligatorio, transacción atómica, ventanas, fallos/reintentos, migración, UX y aceptación. Recomendación: Neon existente, límites actuales 20/minuto por usuario y 200/hora por tenant, sin liberar admisiones inciertas y sin llamar IA cuando el contador falla. La aprobación de Node/GitHub sigue vigente; esta decisión se refiere a persistencia y política de producto. No se implementa ni migra por la sola preparación del contrato.
+
+**Qué falta ahora:** cierre de OC sin desarrollo pendiente; cuota IA requiere aprobar este contrato, implementar servicios/DB/seis entradas y UX/Help, validar SQL+navegador y publicar. Son tres pasos pendientes para ese bloque; no se estima un porcentaje global sin alcance cerrado.
+
+| Frente restante | Alcance que sigue pendiente al 01/12/2026 |
+|---|---|
+| Documentos y compras | Ampliaciones y pilotos de A/E; A1/A4, A3/E4 y cierre de OC ya entregados |
+| Comunicaciones | Número/activos Meta y piloto WhatsApp; periodicidad B3, otras aprobaciones y políticas de agrupación/escalamiento; recepción real de email |
+| Obra e IA | Offline/conflictos, índice privado y permisos, dominio de inspecciones; D1/D2 ya entregados, pilotos de audio real pendientes |
+| Finanzas | Q-061 históricos, Q-062 factura multi-OC y Q-063 anticipos; sin reabrir D-155 |
+| Contratos y portal | RFI Q-006, contratos/adendas Q-057, portal Q-014, dossier y garantías según contrato específico |
+| Integraciones | Correo documental, API/webhooks para un caso elegido, credenciales y recuperación; MCP diferido |
+| Calidad y adopción | Cuota IA de este contrato, calidad avanzada de datos y pilotos por rol; backup externo postergado |
+
+WhatsApp sigue preparado y desactivado hasta contar con número, activos Meta y piloto autorizado. No se declara terminado el programa completo por cerrar D-155.
+
+
+## 43. Cuotas IA aprobadas e implementación — 01/12/2026
+
+El Owner aprobó íntegramente PR #56. D-156 / ADR-026 / Q-101 resuelta. Se agregan dos contadores técnicos con tenant obligatorio y FK de membresía; ventanas de 60/3.600 segundos con reloj SQL, admisión atómica y sin devolución posterior. Las seis rutas usan la misma cuota desde services, después de permisos/validación; contador incierto o caído devuelve 503 sin iniciar proveedor. Web traduce errores, conserva las entradas y bloquea sólo IA durante Retry-After; chat, formularios e ingreso documental mantienen reintento explícito y alternativa manual. Guía, Help, ERD e índice alineados.
+
+Validación local y suite SQL descartable/navegador mantenidas en el mismo PR. Los resultados ejecutados de CI, integración y despliegue se acreditan en [PR #56](https://github.com/simonbravin/bloqer-v2/pull/56); la existencia del código o tests no los anticipa. Para cerrar este bloque resta validar/publicar la revisión completa. §42 conserva los restantes frentes A–J; WhatsApp sigue apagado y el presupuesto monetario IA no forma parte de D-156.

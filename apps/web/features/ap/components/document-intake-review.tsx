@@ -1,5 +1,7 @@
 "use client";
 
+import { useAiQuotaCooldown } from "@/lib/use-ai-quota-cooldown";
+
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { SupplierInvoiceDocumentPreview } from "@bloqer/ai";
@@ -31,6 +33,7 @@ function emptyReview(): DocumentIntakeReview {
 export function DocumentIntakeReviewForm({ initial, suppliers, poOptions, wbsOptions, aiEnabled }: {
   initial: DocumentIntakeView; suppliers: SupplierOption[]; poOptions: POOption[]; wbsOptions: InvoiceWbsOption[]; aiEnabled: boolean;
 }) {
+  const quota = useAiQuotaCooldown();
   const [item, setItem] = useState(initial);
   const [review, setReview] = useState<DocumentIntakeReview>(() => initial.review ?? emptyReview());
   const [busy, setBusy] = useState(false);
@@ -98,8 +101,9 @@ export function DocumentIntakeReviewForm({ initial, suppliers, poOptions, wbsOpt
     setMessage(result.replayed ? "Se recuperó el borrador existente." : "Borrador creado. No se emitió ni se registró un pago.");
   }
   async function read() {
+    if (quota.isBlocked()) return;
     const controller = new AbortController(); abort.current = controller;
-    try { const next = await readIntakeOriginal(item.id, item.reviewVersion, item.projectId, controller.signal); setProposal(next); }
+    try { const next = await readIntakeOriginal(item.id, item.reviewVersion, item.projectId, controller.signal, quota.onResponse); setProposal(next); }
     finally { abort.current = null; }
   }
   function applyProposal() {
@@ -117,7 +121,7 @@ export function DocumentIntakeReviewForm({ initial, suppliers, poOptions, wbsOpt
       {item.source?.verified ? <Button variant="outline" disabled={busy} onClick={() => void run(async () => {
         setOriginalUrl(unwrapIntakeResult(await intakeOriginalAction(item.id)).url);
       })}>Consultar original</Button> : null}
-      {aiEnabled && editable && item.source?.verified ? <Button variant="outline" disabled={busy || uncertain} onClick={() => void run(read)}>Leer comprobante</Button> : null}
+      {aiEnabled && editable && item.source?.verified ? <Button variant="outline" disabled={quota.blocked || busy || uncertain} onClick={() => void run(read)}>Leer comprobante</Button> : null}
       {abort.current ? <Button variant="outline" onClick={() => abort.current?.abort()}>Cancelar lectura</Button> : null}
     </div>
     {originalUrl ? <a className="inline-flex min-h-11 items-center text-sm text-primary underline" href={originalUrl} target="_blank" rel="noopener noreferrer">Ver o descargar original (otra pestaña)</a> : null}

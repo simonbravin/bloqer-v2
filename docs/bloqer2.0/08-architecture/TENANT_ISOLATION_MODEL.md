@@ -99,3 +99,15 @@ No crea estados de factura nuevos. Etiquetas derivadas: Original pendiente, Pend
 ### D-155 — Cierre de OC
 
 PurchaseOrderClosure y PurchaseOrderClosureLine tienen `tenantId` obligatorio propio; no amplían las 22 excepciones. FK compuesta raíz→OC por tenant/empresa/obra/OC; línea→raíz por tenant/OC/cierre y línea→renglón por OC/renglón. Lecturas y mutaciones comprueban alcance y padres; actores con FK Restrict.
+
+
+## Contadores técnicos de IA — D-156 / ADR-026
+
+Persistencia aprobada en [AI_SHARED_QUOTA_CONTRACT.md](../08-architecture/AI_SHARED_QUOTA_CONTRACT.md): dos raíces con tenant propio, sin estados operativos ni datos de documentos.
+
+| Modelo | Identidad y relaciones | Datos |
+|---|---|---|
+| AiTenantQuotaBucket | PK tenantId; FK obligatoria Tenant | count Int no negativo, resetAt timestamptz(3) |
+| AiUserQuotaBucket | PK tenantId+userId; FK Tenant y FK userId+tenantId a UserMembership | count Int no negativo, resetAt timestamptz(3) |
+
+La unicidad inversa userId+tenantId representa la relación 1:1 de Prisma; equivale a la unicidad de la PK y no admite otra fila por membresía. Cascada sólo en borrado físico del propietario. No aumenta el catálogo de 22 hijos sin tenant, no guarda un historial por solicitud y reutiliza filas expiradas. La autorización de cada canal precede la admisión, que además verifica tenant/cuenta/membresía activos.

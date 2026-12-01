@@ -871,3 +871,11 @@
 ### Aprobación de cierre de saldo — 30/11/2026
 
 D-155 acepta íntegramente ADR-025 y el contrato de cierre/reapertura de OC, incluidas fórmulas y UX/UI. Q-076 y P-AG06-01 tienen su decisión resuelta; la implementación y validación completa siguen pendientes de publicación. No se vuelve a pedir aprobación del alcance.
+
+
+### Q-101 — Cuota de IA compartida entre instancias
+
+- **Fecha:** 01/12/2026. **Estado:** RESUELTA → D-156 / ADR-026 aceptado. El Owner aprobó íntegramente el contrato. El planteo siguiente conserva el historial de la decisión.
+- **Propuesta concreta:** [AI_SHARED_QUOTA_CONTRACT.md](../08-architecture/AI_SHARED_QUOTA_CONTRACT.md). Neon existente, dos contadores con tenant obligatorio, límites actuales 20/minuto por usuario y 200/hora por tenant; admisión atómica sin devolución, 503 sin llamar al proveedor cuando el contador falla. Alternativa manual conservada.
+- **Decisión requerida:** aprobar persistencia y política ante fallos. Los nuevos intentos explícitos consumen otra unidad; un fallo después de admitir puede consumir cupo sin devolver resultado. Sin presupuesto monetario, nuevo proveedor ni activación de funciones apagadas.
+- **Alcance revisable:** ventanas, seis canales, validación previa, concurrencia, incertidumbre de commit, migración, UX y pruebas detallados en el contrato. No se presenta como implementado.

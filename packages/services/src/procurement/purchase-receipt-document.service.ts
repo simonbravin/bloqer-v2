@@ -1,3 +1,4 @@
+import { admitAiRequest } from "../ai/ai-quota.service";
 import { z } from "zod";
 import { Prisma } from "@bloqer/database";
 import {
@@ -14,6 +15,7 @@ import { canEditPurchaseReceipts } from "./procurement-access";
 import { getPurchaseOrderById } from "./purchase-order.service";
 
 const defaults = {
+  admit: admitAiRequest,
   enabled: isPurchaseReceiptPreviewEnabled, module: assertProcurementTenantModule,
   order: getPurchaseOrderById, company: findActiveCompanyInTenant, project: assertProjectAllowsOperationalMutation,
   sniff: assertUploadContentMatchesDeclaredMime, provider: createAiProviderFromEnv, config: getBloqerAiEnv,
@@ -67,6 +69,8 @@ export async function previewPurchaseReceiptDocument(input: {
   const config = deps.config();
   const timeout = AbortSignal.timeout(Math.min(config.timeoutMs, 55_000));
   const signal = input.signal ? AbortSignal.any([input.signal, timeout]) : timeout;
+  signal.throwIfAborted();
+  await deps.admit(ctx);
   signal.throwIfAborted();
   return buildPurchaseReceiptDocumentPreview(await extractPurchaseReceiptDocument({ provider: deps.provider(), model: config.model, mimeType: input.mimeType as SupplierInvoicePreviewMime, bytes: input.bytes, signal }));
 }

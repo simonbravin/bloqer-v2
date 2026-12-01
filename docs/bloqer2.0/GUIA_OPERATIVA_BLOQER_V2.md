@@ -108,6 +108,10 @@ El botón es circular y compacto: muestra el ícono de destellos y despliega el 
 
 Ficha in-app: `/ayuda/preguntale-a-bloqer`.
 
+**Límite compartido de IA (D-156):** el chat, la lectura de comprobantes/cotizaciones/remitos y la preparación de solicitudes/partes comparten el mismo cupo de la organización, incluidas sus empresas. Por defecto son 20 solicitudes por minuto por usuario y 200 por hora por organización; la configuración del entorno puede ajustar esos valores. Transcribir y preparar después son dos solicitudes. No es un presupuesto de dinero ni de tokens.
+
+Al agotarlo, la pantalla muestra el tiempo de espera y deshabilita sólo la acción de IA. El texto, audio o archivo se conserva en la pantalla y la carga manual sigue disponible. Al terminar la espera, elegí nuevamente la acción: no se reenvía sola. Si aparece **No se pudo verificar la disponibilidad de IA**, podés reintentar explícitamente o continuar manualmente; no se inicia IA sin verificar. Una solicitud admitida consume cupo aunque después falle o se cancele. Recargar no restablece el contador compartido; la conservación local de archivos/texto no implica guardado entre dispositivos.
+
 ### 0.4 Índice de capturas (dónde pegar pantallazos)
 
 En el Markdown y en el DOCX, cada bloque con este formato es un **hueco para imagen real**:

@@ -1,3 +1,4 @@
+import { verifyAiQuotaDeploymentSchema } from "./ai-quota-schema-verification.mjs";
 import { verifyPurchaseOrderClosureDeploymentSchema } from "./purchase-order-closure-schema-verification.mjs";
 /**
  * On Vercel builds, apply pending Prisma migrations before generate/next build.
@@ -54,6 +55,8 @@ try {
   const whatsapp = await verifyWhatsAppDeploymentSchema(db);
   const intake = await verifyDocumentIntakeDeploymentSchema(db);
   const closure = await verifyPurchaseOrderClosureDeploymentSchema(db);
+  const quota = await verifyAiQuotaDeploymentSchema(db);
+  console.log(`[vercel-migrate] AI quota schema verified (${migration.target}): ${JSON.stringify(quota)}`);
   console.log(`[vercel-migrate] Purchase order closure schema verified (${migration.target}): ${JSON.stringify(closure)}`);
   console.log(`[vercel-migrate] Document intake schema verified (${migration.target}): ${JSON.stringify(intake)}`);
   console.log(`[vercel-migrate] WhatsApp schema verified (${migration.target}): ${JSON.stringify(whatsapp)}`);

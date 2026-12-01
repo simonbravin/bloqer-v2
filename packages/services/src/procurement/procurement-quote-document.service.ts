@@ -1,3 +1,4 @@
+import { admitAiRequest } from "../ai/ai-quota.service";
 import { z } from "zod";
 import { Prisma } from "@bloqer/database";
 import { createAiProviderFromEnv, extractProcurementQuoteDocument, getBloqerAiEnv, isProcurementQuotePreviewEnabled,
@@ -13,6 +14,7 @@ import { canManageProcurementQuotes } from "./procurement-access";
 import { getPurchaseRequestById } from "./purchase-request.service";
 
 const defaults = {
+  admit: admitAiRequest,
   enabled: isProcurementQuotePreviewEnabled, module: assertProcurementTenantModule,
   request: getPurchaseRequestById, project: assertProjectAllowsOperationalMutation,
   sniff: assertUploadContentMatchesDeclaredMime, provider: createAiProviderFromEnv, config: getBloqerAiEnv,
@@ -69,6 +71,8 @@ export async function previewProcurementQuoteDocument(input: {
   const config = deps.config();
   const timeout = AbortSignal.timeout(Math.min(config.timeoutMs, 55_000));
   const signal = input.signal ? AbortSignal.any([input.signal, timeout]) : timeout;
+  signal.throwIfAborted();
+  await deps.admit(ctx);
   signal.throwIfAborted();
   return buildProcurementQuoteDocumentPreview(await extractProcurementQuoteDocument({ provider: deps.provider(), model: config.model, mimeType: input.mimeType as SupplierInvoicePreviewMime, bytes: input.bytes, signal }));
 }

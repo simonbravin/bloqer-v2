@@ -1,5 +1,7 @@
 "use client";
 
+import { useAiQuotaCooldown } from "@/lib/use-ai-quota-cooldown";
+
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -15,6 +17,7 @@ type Upload = { key: string; batchKey: string; file: File; id?: string; progress
 export function DocumentIntakeInbox({ items, projectId, companyId, canCreate, storageConfigured }: {
   items: DocumentIntakeView[]; companyId: string; projectId: string | null; canCreate: boolean; storageConfigured: boolean;
 }) {
+  const quota = useAiQuotaCooldown();
   const router = useRouter();
   const [uploads, setUploads] = useState<Upload[]>([]);
   const [busy, setBusy] = useState(false);
@@ -84,17 +87,20 @@ export function DocumentIntakeInbox({ items, projectId, companyId, canCreate, st
     finally { running.current = false; setBusy(false); }
   }
   async function readSelected() {
-    if (running.current) return;
+    if (running.current || quota.isBlocked()) return;
     running.current = true; setBusy(true);
     const controller = new AbortController(); abort.current = controller;
     try {
       for (const item of items.filter(item => selected.includes(item.id))) {
-        if (controller.signal.aborted) break;
+        if (controller.signal.aborted || quota.isBlocked()) break;
         setReadStatus(rows => ({ ...rows, [item.id]: "Leyendo…" }));
         try {
-          await readIntakeOriginal(item.id, item.reviewVersion, item.projectId, controller.signal);
+          await readIntakeOriginal(item.id, item.reviewVersion, item.projectId, controller.signal, quota.onResponse);
           setReadStatus(rows => ({ ...rows, [item.id]: "Lectura lista: abrí Revisar para aplicarla. Todavía no se guardó." }));
-        } catch (err) { setReadStatus(rows => ({ ...rows, [item.id]: controller.signal.aborted ? "Lectura cancelada" : err instanceof Error ? err.message : "No se pudo leer" })); }
+        } catch (err) {
+          setReadStatus(rows => ({ ...rows, [item.id]: controller.signal.aborted ? "Lectura cancelada" : err instanceof Error ? err.message : "No se pudo leer" }));
+          if (err && typeof err === "object" && "status" in err && (err.status === 429 || err.status === 503)) break;
+        }
       }
     } finally { abort.current = null; running.current = false; setBusy(false); }
   }
@@ -119,7 +125,7 @@ export function DocumentIntakeInbox({ items, projectId, companyId, canCreate, st
     </section> : null}
     {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
     {aiEnabled ? <div className="space-y-2"><div className="flex flex-wrap gap-2">
-      <Button variant="outline" disabled={busy || !selected.length} onClick={() => void readSelected()}>Leer seleccionados ({selected.length})</Button>
+      <Button variant="outline" disabled={quota.blocked || busy || !selected.length} onClick={() => void readSelected()}>Leer seleccionados ({selected.length})</Button>
       {abort.current ? <Button variant="outline" onClick={() => abort.current?.abort()}>Cancelar lecturas</Button> : null}
     </div><p className="text-xs text-muted-foreground">La lectura envía los archivos seleccionados al proveedor IA configurado, uno por vez. Las propuestas quedan en esta sesión hasta que las revises y guardes.</p></div> : null}
     {!items.length ? <p className="rounded-lg border p-6 text-sm text-muted-foreground">No hay ingresos en esta vista.</p> :

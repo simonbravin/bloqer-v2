@@ -643,6 +643,8 @@ model VerificationToken {
 // ─── Tenant & company ─────────────────────────────────────────────────────────
 
 model Tenant {
+  aiQuotaBucket AiTenantQuotaBucket?
+  aiUserQuotaBuckets AiUserQuotaBucket[]
   purchaseOrderClosures PurchaseOrderClosure[]
   purchaseOrderClosureLines PurchaseOrderClosureLine[]
   documentIntakeItems DocumentIntakeItem[]
@@ -952,6 +954,7 @@ model OverheadAutoPeriodSnapshot {
 // ─── RBAC ─────────────────────────────────────────────────────────────────────
 
 model UserMembership {
+  aiQuotaBucket AiUserQuotaBucket?
   id        String           @id @default(uuid())
   userId    String
   tenantId  String
@@ -3890,4 +3893,26 @@ model PurchaseOrderClosureLine {
   @@unique([closureId, purchaseOrderLineId])
   @@index([tenantId, purchaseOrderId])
   @@map("purchase_order_closure_lines")
+}
+
+
+/// D-156: bounded request counters, no prompt/document history.
+model AiTenantQuotaBucket {
+  tenantId String @id
+  count Int @default(0)
+  resetAt DateTime @db.Timestamptz(3)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  @@map("ai_tenant_quota_buckets")
+}
+
+model AiUserQuotaBucket {
+  tenantId String
+  userId String
+  count Int @default(0)
+  resetAt DateTime @db.Timestamptz(3)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  membership UserMembership @relation(fields: [userId, tenantId], references: [userId, tenantId], onDelete: Cascade)
+  @@id([tenantId, userId])
+  @@unique([userId, tenantId])
+  @@map("ai_user_quota_buckets")
 }

@@ -262,3 +262,8 @@ En una empresa de prueba, usar más de 80 acciones de una misma fuente y al meno
 Validación local de esta entrega (27/11/2026): 21 pruebas aprobadas (11 de permisos existentes, 3 de lectura completa, 4 de exportación/filtros, 1 de render PDF con 123 filas y 2 HTTP). Typecheck de web/services/report-pdf, lint de archivos intervenidos e índice de knowledge correctos. Sin SQL real ni smoke visual autenticado. Dos intentos de `next build` bloqueados por `EPERM mkdir` en carpetas generadas de `.next`; no se acredita build completo ni publicación.
 
 Regresión del límite: con más de 10.000 acciones, verificar en ambas rutas que la bandeja conserve filtros, muestre la advertencia de selección y mantenga el rechazo de exportaciones incompletas. `field-pending-complete.test.ts` cubre esta recuperación, ámbito y acceso denegado.
+
+
+### Cuota IA compartida — D-156
+
+El build verifica la migración 20261201120000_ai_shared_quota, columnas no nulas y tipos/precisión, PK, FK compuesta de membresía, checks de count e índices válidos con ai-quota-schema-verification.mjs sobre el mismo endpoint que migrate deploy. El control es obligatorio en producción y tiene prueba SQL mantenida de CI. El paso de integración aislada ejercita dos clientes, expiración, aislamiento y fallos de transacción. Smoke autenticado simula 429/503 en comprobantes y chat en los tres tamaños; no usa proveedores reales. La primera versión inicia contadores vacíos; retirar tráfico de versiones antiguas antes de atribuir garantía global. Un rollback al código anterior conserva las tablas pero vuelve al límite local.

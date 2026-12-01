@@ -1,3 +1,4 @@
+import { AiQuotaError } from "../ai/ai-quota-policy";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createFakeAiProvider, type AiProvider } from "@bloqer/ai";
@@ -17,7 +18,7 @@ function fixture() {
     return { message: { role: "assistant", content: JSON.stringify({ neededByDate: null, observations: null, lines: [{ description: "Cemento", quantity: "2", unit: "bolsa" }] }) }, finishReason: "stop", usage: {} };
   };
   const deps: NonNullable<Parameters<typeof transcribePurchaseRequestAudio>[2]> = {
-    enabled: () => true,
+    admit: async () => {}, enabled: () => true,
     assertModule: async (scope) => { assert.equal(scope, ctx); },
     assertProject: async (id, scope) => { assert.equal(id, projectId); assert.equal(scope.tenantId, ctx.tenantId); return { id, tenantId: ctx.tenantId, companyId: "company", status: "ACTIVE", country: "AR" }; },
     provider: () => provider, transcriptionModel: () => "test-transcription",
@@ -53,4 +54,14 @@ test("bad bytes, empty or oversized transcripts and cancellation stop before pro
   for (const transcript of [" ", "x".repeat(8001)]) await assert.rejects(previewPurchaseRequestTranscript({ projectId, transcript }, ctx, f.deps));
   await assert.rejects(transcribePurchaseRequestAudio({ projectId, bytes: wav, mimeType: "audio/wav", signal: AbortSignal.abort() }, ctx, f.deps));
   assert.equal(f.calls(), 0);
+});
+
+test("invalid inputs do not consume quota and shared denial prevents provider work", async () => {
+  const f = fixture(); let admissions = 0;
+  f.deps.admit = async () => { admissions++; throw new AiQuotaError(); };
+  await assert.rejects(previewPurchaseRequestTranscript({ projectId, transcript: "" }, ctx, f.deps));
+  assert.equal(admissions, 0);
+  await assert.rejects(previewPurchaseRequestTranscript({ projectId, transcript: "Pedido" }, ctx, f.deps), { code: "AI_QUOTA_UNAVAILABLE" });
+  await assert.rejects(transcribePurchaseRequestAudio({ projectId, bytes: wav, mimeType: "audio/wav" }, ctx, f.deps), { code: "AI_QUOTA_UNAVAILABLE" });
+  assert.equal(admissions, 2); assert.equal(f.calls(), 0);
 });
