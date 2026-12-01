@@ -16,21 +16,23 @@ test("durable manual review survives another page, detects a stale save, and rec
   await page.getByRole("button", { name: "Ingreso manual sin archivo", exact: true }).click();
   await expect(page).toHaveURL(/\/ingreso-documental\/[a-f0-9-]+$/, { timeout: 30_000 });
   const intakeUrl = page.url();
-  await page.getByLabel("Descripción", { exact: true }).fill(description);
+  await page.getByRole("textbox", { name: "Descripción", exact: true }).fill(description);
   await page.getByRole("button", { name: "Guardar revisión", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("Revisión guardada", { timeout: 30_000 });
   const other = await context.newPage();
   try {
     await other.goto(intakeUrl);
-    await expect(other.getByLabel("Descripción", { exact: true })).toHaveValue(description);
-    await page.getByLabel("Notas", { exact: true }).fill("Guardado por la primera sesión");
+    // Role queries target the accessible form, excluding a hidden render tree.
+    // Strict matching still fails if two editable descriptions are exposed.
+    await expect(other.getByRole("textbox", { name: "Descripción", exact: true })).toHaveValue(description);
+    await page.getByRole("textbox", { name: "Notas", exact: true }).fill("Guardado por la primera sesión");
     await page.getByRole("button", { name: "Guardar revisión", exact: true }).click();
     await expect(page.getByRole("status")).toContainText("Revisión guardada");
-    await other.getByLabel("Notas", { exact: true }).fill("Versión atrasada");
+    await other.getByRole("textbox", { name: "Notas", exact: true }).fill("Versión atrasada");
     await other.getByRole("button", { name: "Guardar revisión", exact: true }).click();
     await expect(other.getByRole("alert").filter({ hasText: "La revisión cambió en otra sesión" })).toContainText("cambió en otra sesión", { timeout: 30_000 });
     await other.getByRole("button", { name: "Recuperar última revisión guardada", exact: true }).click();
-    await expect(other.getByLabel("Notas", { exact: true })).toHaveValue("Guardado por la primera sesión");
+    await expect(other.getByRole("textbox", { name: "Notas", exact: true })).toHaveValue("Guardado por la primera sesión");
   } finally { await other.close(); }
   await page.getByLabel("Proveedor o empleado", { exact: true }).click();
   await page.getByRole("option").first().click();
@@ -38,7 +40,7 @@ test("durable manual review survives another page, detects a stale save, and rec
   await page.getByLabel("Vencimiento", { exact: true }).fill("2026-12-30");
   await page.getByLabel("Letra del comprobante", { exact: true }).click();
   await page.getByRole("option", { name: "Factura C", exact: true }).click();
-  const price = page.getByLabel("P. unit.", { exact: true });
+  const price = page.getByRole("textbox", { name: "P. unit.", exact: true });
   await price.fill("100"); await price.blur();
   await page.getByRole("button", { name: "Guardar revisión", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("Revisión guardada");
