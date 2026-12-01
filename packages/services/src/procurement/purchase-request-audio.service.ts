@@ -1,3 +1,4 @@
+import { admitAiRequest } from "../ai/ai-quota.service";
 import { z } from "zod";
 import {
   createAiProviderFromEnv, getBloqerAiEnv, getPurchaseRequestTranscriptionModel,
@@ -12,6 +13,7 @@ import { canEditPurchaseRequests } from "./procurement-access";
 import { validateAudioPreview } from "../ai/audio-input";
 
 type Dependencies = {
+  admit: (ctx: ServiceContext) => Promise<void>;
   enabled: typeof isPurchaseRequestAudioEnabled;
   assertModule: typeof assertProcurementTenantModule;
   assertProject: typeof assertProjectAllowsOperationalMutation;
@@ -20,6 +22,7 @@ type Dependencies = {
   transcriptionModel: typeof getPurchaseRequestTranscriptionModel;
 };
 const defaults: Dependencies = {
+  admit: admitAiRequest,
   enabled: isPurchaseRequestAudioEnabled, assertModule: assertProcurementTenantModule,
   assertProject: assertProjectAllowsOperationalMutation, provider: createAiProviderFromEnv,
   config: getBloqerAiEnv, transcriptionModel: getPurchaseRequestTranscriptionModel,
@@ -63,6 +66,8 @@ export async function transcribePurchaseRequestAudio(input: {
   if (!provider.transcribeAudio) throw new ServiceError("VALIDATION", "El proveedor no admite transcripción. Podés escribir el texto.");
   const signal = boundedSignal(input.signal, deps.config().timeoutMs);
   signal.throwIfAborted();
+  await deps.admit(ctx);
+  signal.throwIfAborted();
   const transcript = await provider.transcribeAudio({ model: deps.transcriptionModel(), bytes: input.bytes, mimeType, signal });
   signal.throwIfAborted();
   return validatePurchaseRequestTranscript(transcript);
@@ -74,6 +79,9 @@ export async function previewPurchaseRequestTranscript(input: {
   await authorize(input.projectId, ctx, deps);
   const transcript = validatePurchaseRequestTranscript(input.transcript);
   const config = deps.config();
+  input.signal?.throwIfAborted();
+  await deps.admit(ctx);
+  input.signal?.throwIfAborted();
   return preparePurchaseRequestTranscript({
     provider: deps.provider(), model: config.model, transcript,
     signal: boundedSignal(input.signal, config.timeoutMs),

@@ -2235,3 +2235,10 @@
 - Acepta íntegramente ADR-025, [contrato](../08-architecture/PURCHASE_ORDER_PARTIAL_CLOSE_CONTRACT.md) y [fórmulas](../04-formulas/PURCHASE_ORDER_CLOSURE_FORMULAS.md). Resuelve la representación pendiente D-128/Q-076/P-AG06-01: cerrar todo el saldo no recibido, conservar originales y obligaciones y reducir compromiso vigente; reapertura completa explícita antes de otra recepción o reversa.
 - OWNER/ADMIN con permisos/módulos vigentes, política de aprobación sobre el importe original, motivo, revisión financiera, huella y clave idempotente. PurchaseOrderClosure/Line con tenant propio, auditoría, snapshots inmutables y migración aditiva. Sin nuevo estado de OC, comunicación externa automática ni cambios a adjudicaciones SC.
 - Incluye implementación integral de consumidores financieros/operativos, interfaces responsive, PDF, Guía/Help/AI y pruebas. Publicar únicamente tras validar ese alcance con las autorizaciones de desarrollo/publicación ya vigentes.
+
+
+## D-156 — Cuotas de IA compartidas con admisión atómica
+
+**Fecha:** 01/12/2026. **Estado:** APROBADO. El Owner aprobó íntegramente el contrato de PR #56 («apruebo el contrato. procede con los proximos pasos sugeridos»).
+
+Fuente única: [AI_SHARED_QUOTA_CONTRACT.md](../08-architecture/AI_SHARED_QUOTA_CONTRACT.md), ADR-026 aceptado / Q-101 resuelta. PostgreSQL existente; AiTenantQuotaBucket y AiUserQuotaBucket con tenant obligatorio; límites actuales 20/minuto por usuario y 200/hora por tenant. Validación y permisos antes de admitir; incremento de ambos contadores en una transacción corta; no liberar tras admitir. Contador incierto o indisponible: no iniciar IA, informar y conservar alternativa manual. Sin presupuesto monetario, Redis/KV, dependencia nueva ni activación de banderas. UX con espera del servidor, conservación de entradas y reintento explícito.

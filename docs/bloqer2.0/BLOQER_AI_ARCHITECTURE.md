@@ -731,3 +731,8 @@ El refinamiento UX autorizado en la misma fecha incorpora **Carga manual / Desde
 | 2026-09-04 | FASE 0 audit + arquitectura propuesta; STOP en D-AI-01…04 |
 | 2026-09-04 | D-AI-01…04 APROBADOS; D-AI-05 provider-agnostic; rewrite OpenAI-centric → `AiProvider`; secrets/Admin tradeoffs; ADR-017 ACEPTADO |
 | 2026-09-06 | Header + §16 apuntan a [`BLOQER_AI_ROADMAP.md`](./BLOQER_AI_ROADMAP.md) como roadmap canónico de producto |
+
+
+## Cuota compartida de solicitudes — D-156 / ADR-026
+
+[Contrato aprobado](./08-architecture/AI_SHARED_QUOTA_CONTRACT.md). Los servicios de extracción/transcripción/preparación admiten después de permisos y validaciones, antes del proveedor; el chat lo hace después de validar su contexto. Repositorio SQL con bloqueo tenant→usuario, reloj de DB y commit corto antes de IA. Se reemplaza el mapa global de web; las rutas sólo traducen errores 429/503. No cambia tools READ, prompt del modelo, proveedor ni activación de flags. Guía/Help e índice describen espera, conservación local y reintento explícito.

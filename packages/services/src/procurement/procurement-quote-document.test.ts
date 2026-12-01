@@ -1,3 +1,4 @@
+import { AiQuotaError } from "../ai/ai-quota-policy";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createFakeAiProvider, type ProcurementQuoteDocumentExtraction } from "@bloqer/ai";
@@ -15,7 +16,7 @@ function fixture() {
   provider.generateResponse = async request => { calls++; assert.equal(request.tools, undefined); return { message: { role: "assistant", content: JSON.stringify(fields) }, finishReason: "stop", usage: {} }; };
   type Deps = NonNullable<Parameters<typeof previewProcurementQuoteDocument>[2]>;
   const request = { projectId, status: "SUBMITTED" } as Awaited<ReturnType<Deps["request"]>>;
-  const deps: Deps = { enabled: () => true, module: async () => {}, request: async (id, scope) => { assert.equal(id, purchaseRequestId); assert.equal(scope, ctx); return request; },
+  const deps: Deps = { admit: async () => {}, enabled: () => true, module: async () => {}, request: async (id, scope) => { assert.equal(id, purchaseRequestId); assert.equal(scope, ctx); return request; },
     project: async () => ({ id: projectId, tenantId: ctx.tenantId, companyId: ctx.companyId, status: "ACTIVE", country: "AR" }),
     sniff: async () => {}, provider: () => provider, config: () => ({ enabled: true, providerId: "fake", model: "test", timeoutMs: 5000, maxToolCalls: 0, maxAgentTurns: 1, maxOutputTokens: 8000 }) };
   return { deps, request, calls: () => calls };
@@ -45,4 +46,13 @@ test("quote preview refuses MIME, size, byte mismatch and cancellation before pr
   const f = fixture();
   for (const overrides of [{ mimeType: "text/html" }, { bytes: new Uint8Array() }, { bytes: new Uint8Array(3 * 1024 * 1024 + 1) }, { signal: AbortSignal.abort() }]) await assert.rejects(previewProcurementQuoteDocument({ ...input, ...overrides }, ctx, f.deps));
   await assert.rejects(previewProcurementQuoteDocument(input, ctx, { ...f.deps, sniff: async () => { throw new ServiceError("VALIDATION", "Mismatch"); } })); assert.equal(f.calls(), 0);
+});
+
+test("invalid inputs do not consume quota and shared denial prevents provider work", async () => {
+  const f = fixture(); let admissions = 0;
+  f.deps.admit = async () => { admissions++; throw new AiQuotaError(); };
+  await assert.rejects(previewProcurementQuoteDocument({ ...input, bytes: new Uint8Array() }, ctx, f.deps), { code: "VALIDATION" });
+  assert.equal(admissions, 0);
+  await assert.rejects(previewProcurementQuoteDocument(input, ctx, f.deps), { code: "AI_QUOTA_UNAVAILABLE" });
+  assert.equal(admissions, 1); assert.equal(f.calls(), 0);
 });

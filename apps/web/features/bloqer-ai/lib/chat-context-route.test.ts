@@ -1,3 +1,4 @@
+import { aiQuotaErrorResponse } from "../../../lib/ai-rate-limit";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -8,7 +9,7 @@ import { z } from "zod";
 const projectId = "a0000010-0000-4000-8000-000000000010";
 function fixture() {
   const service = { actorUserId: "session-user", tenantId: "session-tenant", companyId: "session-company", roles: ["PROJECT_MANAGER"] };
-  const state = { authenticated: true, denied: false, providerCalls: 0, checked: [] as string[], context: null as null | Record<string, unknown> };
+  const state = { authenticated: true, denied: false, admissions: 0, executions: 0, quotaError: null as null | { code: string; retryAfterSec?: number }, providerCalls: 0, checked: [] as string[], context: null as null | Record<string, unknown> };
   const dependencies: Record<string, unknown> = {
     "zod": { z }, "node:fs": {}, "node:path": {},
     "@/features/help/lib/search": { searchHelpArticles: () => [] },
@@ -17,9 +18,10 @@ function fixture() {
     "@/features/bloqer-ai/lib/chat-history": { AI_CHAT_MAX_MESSAGE_CHARS: 8000, AI_CHAT_MAX_MESSAGES: 40 },
     "@/lib/auth": { getCurrentUser: async () => state.authenticated ? { tenantCtx: { tenantName: "Fixture" }, session: { user: { id: service.actorUserId, name: "Test" } } } : null },
     "@/lib/tenant-service-context": { buildTenantServiceContext: async () => service },
-    "@/lib/ai-rate-limit": { checkAiChatRateLimit: () => ({ ok: true }) },
+    "@/lib/ai-rate-limit": { aiQuotaErrorResponse },
     "@bloqer/domain": { OVERVIEW_MODULES: ["PROJECTS"] },
     "@bloqer/services": {
+      admitAiRequest: async (ctx: unknown) => { assert.equal(ctx, service); state.admissions++; if (state.quotaError) throw state.quotaError; },
       requireProjectAccess: async (id: string, ctx: unknown) => { assert.equal(ctx, service); state.checked.push(id); if (state.denied) throw new Error("PRIVATE_OTHER_COMPANY"); },
       buildAiExecutionContext: (input: Record<string, unknown>) => { state.context = input; return input; },
       getTenantModuleGate: async () => ({ isEnabled: () => true }),
@@ -31,14 +33,14 @@ function fixture() {
       getBloqerAiEnv: () => ({ timeoutMs: 1000 }),
       createAiProviderFromEnv: () => { state.providerCalls++; return {}; },
       buildBloqerAiSystemPrompt: () => "system",
-      runAgent: async function* () { yield { type: "done", assistantText: "Fixture" }; },
+      runAgent: async function* () { state.executions++; yield { type: "done", assistantText: "Fixture" }; },
     },
   };
   const code = ts.transpileModule(readFileSync(new URL("../../../app/api/ai/chat/route.ts", import.meta.url), "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
   const exports = {};
-  runInNewContext(code, { exports, Response, TextEncoder, ReadableStream, AbortController, AbortSignal, require(name: string) {
+  runInNewContext(code, { exports, Response, URL, TextEncoder, ReadableStream, AbortController, AbortSignal, require(name: string) {
     assert.ok(Object.hasOwn(dependencies, name), name); return dependencies[name];
   } });
   return { service, state, ...exports as { POST(req: Request): Promise<Response> } };
@@ -54,7 +56,7 @@ test("chat denies an inaccessible explicit project without calling AI or falling
   assert.equal(response.headers.get("cache-control"), "no-store");
   assert.doesNotMatch(await response.text(), /PRIVATE_OTHER_COMPANY/);
   assert.deepEqual(route.state.checked, [projectId]);
-  assert.equal(route.state.providerCalls, 0); assert.equal(route.state.context, null);
+  assert.equal(route.state.providerCalls, 0); assert.equal(route.state.context, null); assert.equal(route.state.admissions, 0);
 });
 
 test("chat uses server identity and revalidated project despite forged authorization fields", async () => {
@@ -73,4 +75,13 @@ test("chat permits an intentional company context but requires an authenticated 
   route.state.authenticated = false;
   assert.equal((await route.POST(request({ currentProjectId: projectId }))).status, 401);
   assert.equal(route.state.providerCalls, 1);
+});
+
+test("chat maps shared quota denial and unavailable storage before running the agent", async () => {
+  for (const quotaError of [{ code: "AI_QUOTA_EXCEEDED", retryAfterSec: 12 }, { code: "AI_QUOTA_UNAVAILABLE" }]) {
+    const route = fixture(); route.state.quotaError = quotaError;
+    const response = await route.POST(request());
+    assert.equal(response.status, quotaError.retryAfterSec ? 429 : 503);
+    assert.equal(route.state.admissions, 1); assert.equal(route.state.executions, 0);
+  }
 });

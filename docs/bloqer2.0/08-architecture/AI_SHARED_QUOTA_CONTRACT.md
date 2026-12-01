@@ -1,9 +1,9 @@
-# Cuotas compartidas de IA — contrato propuesto
+# Cuotas compartidas de IA — contrato aprobado D-156
 
-**Estado: PROPUESTO, pendiente de aprobación del Owner.** Fecha: 01/12/2026.
-Referencias: P-AI-QUOTA-01, Q-101 y ADR-026. Este documento no habilita una migración ni afirma que el contador distribuido esté implementado.
+**Estado: APROBADO por el Owner el 01/12/2026: «apruebo el contrato. procede con los proximos pasos sugeridos».**
+Referencias: D-156, P-AI-QUOTA-01, Q-101 y ADR-026 aceptado. Quedan aprobadas persistencia, política de fallos, UX y pruebas. La implementación y publicación se acreditan en PR #56.
 
-## 1. Decisión concreta recomendada
+## 1. Decisión aprobada
 
 Usar el PostgreSQL/Neon existente para un contador atómico compartido. Conservar los límites actuales por defecto: **20 solicitudes por minuto por usuario dentro de un tenant y 200 por hora por tenant**, configurables mediante las dos variables existentes. El límite del tenant incluye sus empresas y todos los canales de IA.
 
@@ -28,7 +28,7 @@ Autenticación, origen, banderas, formato/tamaño del archivo, pertenencia de em
 
 Una transcripción y la preparación posterior son dos solicitudes explícitas y consumen dos unidades, como actualmente. Los pasos internos de una consulta admitida conservan los límites del orquestador. No se habilitan banderas apagadas ni operaciones WRITE del asistente.
 
-## 3. Persistencia propuesta, sin modificar el schema todavía
+## 3. Persistencia aprobada
 
 Dos tablas técnicas de cardinalidad limitada, sin historial de mensajes:
 
@@ -106,7 +106,7 @@ Verificar migración en la rama Neon **production** del portal mediante el build
 
 Estas pruebas están previstas, no ejecutadas por existir este documento.
 
-## 9. Alternativas y decisión pendiente
+## 9. Decisión y alternativas consideradas
 
 **Recomendada:** Neon existente, 20/minuto por usuario y 200/hora por tenant, admisión sin devolución y bloqueo exclusivo de IA cuando no se puede verificar. Conserva las capacidades manuales y evita un nuevo servicio.
 
@@ -114,4 +114,4 @@ Estas pruebas están previstas, no ejecutadas por existir este documento.
 
 Redis/KV o presupuesto monetario serían ampliaciones separadas con infraestructura o reglas de consumo propias. No se necesita decidirlas para este alcance.
 
-El Owner debe aprobar el contrato propuesto y sus dos modelos antes de implementar. La autorización vigente de Node, desarrollo y GitHub no se vuelve a solicitar.
+El Owner aprobó íntegramente la opción recomendada y ambos modelos. No se reabre esa decisión al continuar el desarrollo. La autorización vigente de Node, desarrollo y GitHub no se vuelve a solicitar.

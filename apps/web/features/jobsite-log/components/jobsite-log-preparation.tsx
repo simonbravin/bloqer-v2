@@ -1,5 +1,7 @@
 "use client";
 
+import { useAiQuotaCooldown } from "@/lib/use-ai-quota-cooldown";
+
 import { useEffect, useId, useRef, useState } from "react";
 import type { JobsiteLogProposal } from "@bloqer/ai";
 import { Button } from "@/components/ui/button";
@@ -17,6 +19,7 @@ type Props = {
 
 export function JobsiteLogPreparation({ projectId, onApply, onManual, onPendingChange }: Props) {
   const id = useId();
+  const quota = useAiQuotaCooldown();
   const [file, setFile] = useState<File | null>(null);
   const [fileUrl, setFileUrl] = useState<string | null>(null);
   const [text, setText] = useState("");
@@ -61,7 +64,7 @@ export function JobsiteLogPreparation({ projectId, onApply, onManual, onPendingC
   }
 
   async function run(kind: "text" | "audio" | "photo") {
-    if (busyRef.current) return;
+    if (busyRef.current || quota.isBlocked()) return;
     const current = ++generation.current;
     const controller = new AbortController(); request.current = controller;
     markBusy(true); setError(null); setProposal(null); setReviewed(false);
@@ -77,7 +80,7 @@ export function JobsiteLogPreparation({ projectId, onApply, onManual, onPendingC
       const response = await fetch("/api/ai/jobsite-log-preview", { method: "POST", credentials: "same-origin", body, headers, signal: controller.signal });
       const data = await response.json() as { error?: string; transcript?: string; proposal?: JobsiteLogProposal };
       if (current !== generation.current || controller.signal.aborted) return;
-      if (!response.ok) throw new Error(data.error ?? "No se pudo preparar el parte.");
+      if (!response.ok) throw new Error(quota.onResponse(response, data.error ?? "No se pudo preparar el parte."));
       if (kind === "audio" && typeof data.transcript === "string") setText(data.transcript);
       else if (kind !== "audio" && data.proposal) setProposal(data.proposal);
       else throw new Error("La respuesta quedó incompleta. Podés continuar manualmente.");
@@ -111,7 +114,7 @@ export function JobsiteLogPreparation({ projectId, onApply, onManual, onPendingC
           <img src={fileUrl} alt="Foto original para revisar las anotaciones" className="max-h-80 w-full rounded-md object-contain" />
         ) : <audio controls src={fileUrl} className="w-full" aria-label="Escuchar relato" />)}
         {file && <div className="flex flex-wrap gap-2">
-          <Button type="button" disabled={busy} onClick={() => void run(isPhoto ? "photo" : "audio")}>{isPhoto ? "Leer foto" : "Transcribir audio"}</Button>
+          <Button type="button" disabled={quota.blocked || busy} onClick={() => void run(isPhoto ? "photo" : "audio")}>{isPhoto ? "Leer foto" : "Transcribir audio"}</Button>
           <Button type="button" variant="ghost" disabled={busy} onClick={() => chooseFile(null)}>Quitar archivo</Button>
         </div>}
       </div>
@@ -120,7 +123,7 @@ export function JobsiteLogPreparation({ projectId, onApply, onManual, onPendingC
         <AutoGrowTextarea id={`${id}-text`} maxLength={8000} value={text} disabled={busy} onChange={(event) => {
           cancelRequest(); setText(event.target.value); setProposal(null); setReviewed(false);
         }} />
-        <Button type="button" disabled={busy || !text.trim()} onClick={() => void run("text")}>Preparar propuesta</Button>
+        <Button type="button" disabled={quota.blocked || busy || !text.trim()} onClick={() => void run("text")}>Preparar propuesta</Button>
       </div>
       {busy && <div className="flex flex-wrap items-center gap-3"><p role="status" className="text-sm">{recording ? "Grabando relato…" : "Preparando…"}</p><Button type="button" variant="outline" onClick={cancelRequest}>Cancelar preparación</Button></div>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}

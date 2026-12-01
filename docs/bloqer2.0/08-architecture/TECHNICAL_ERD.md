@@ -241,3 +241,15 @@ D-152 añade `whatsapp_inbound_messages`. Company `(tenantId,id)` y Connection `
 Contrato de campos, relaciones, permisos, límites y concurrencia: [ingreso documental AP](./DOCUMENT_INTAKE_RECOVERY_CONTRACT.md). DocumentIntakeItem conserva tenantId/companyId obligatorios, projectId opcional, idempotencyKey único por tenant, batchKey opcional, sourceDocumentId único, declaredSourceSha256, reviewPayload v1, reviewVersion, submittedPayloadHash, resultInvoiceId único, finalizedAt/discardedAt y auditoría. SupplierInvoice agrega referencia literal/CUIT/punto/número y fecha/actor de revisión, opcionales sin backfill. DOCUMENT_INTAKE_ITEM se incorpora a LinkedEntityType con permisos AP del padre.
 
 No crea estados de factura nuevos. Etiquetas derivadas: Original pendiente, Pendiente de revisión, Revisión guardada, Borrador creado y Descartado. Descartar/reabrir solo antes de finalizar; crear DRAFT exige revisión vigente y original verificado si existe. Eventos: document_intake.created, document_intake.review_saved, document_intake.discarded, document_intake.reopened, document_intake.finalized, document.intake_original_linked; reanudar original usa document.upload_initiated con motivo de reanudación y autor vigente. Ningún evento emite, paga ni envía mensajes. La implementación/publicación se registra en el plan.
+
+
+## Contadores técnicos de IA — D-156 / ADR-026
+
+Persistencia aprobada en [AI_SHARED_QUOTA_CONTRACT.md](../08-architecture/AI_SHARED_QUOTA_CONTRACT.md): dos raíces con tenant propio, sin estados operativos ni datos de documentos.
+
+| Modelo | Identidad y relaciones | Datos |
+|---|---|---|
+| AiTenantQuotaBucket | PK tenantId; FK obligatoria Tenant | count Int no negativo, resetAt timestamptz(3) |
+| AiUserQuotaBucket | PK tenantId+userId; FK Tenant y FK userId+tenantId a UserMembership | count Int no negativo, resetAt timestamptz(3) |
+
+La unicidad inversa userId+tenantId representa la relación 1:1 de Prisma; equivale a la unicidad de la PK y no admite otra fila por membresía. Cascada sólo en borrado físico del propietario. No aumenta el catálogo de 22 hijos sin tenant, no guarda un historial por solicitud y reutiliza filas expiradas. La autorización de cada canal precede la admisión, que además verifica tenant/cuenta/membresía activos.

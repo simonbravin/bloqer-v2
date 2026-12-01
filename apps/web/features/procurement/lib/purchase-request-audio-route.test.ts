@@ -1,3 +1,4 @@
+import { aiQuotaErrorResponse } from "../../../lib/ai-rate-limit";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -14,14 +15,11 @@ function fixture() {
     "@bloqer/ai": { AiProviderError: ProviderError, PURCHASE_REQUEST_AUDIO_MAX_BYTES: 3 * 1024 * 1024, userFacingAiProviderErrorMessage: () => "Error seguro" },
     "@bloqer/services": {
       ServiceError, purchaseRequestAudioAvailable: () => state.enabled,
-      transcribePurchaseRequestAudio: async (input: Record<string, unknown>, scope: unknown) => { state.calls.push({ input, ctx: scope }); if (state.error) throw state.error; return "Pedido"; },
-      previewPurchaseRequestTranscript: async (input: Record<string, unknown>, scope: unknown) => { state.calls.push({ input, ctx: scope }); if (state.error) throw state.error; return { lines: [] }; },
+      transcribePurchaseRequestAudio: async (input: Record<string, unknown>, scope: unknown) => { if (!state.quota) throw { code: "AI_QUOTA_EXCEEDED", retryAfterSec: 10 }; state.calls.push({ input, ctx: scope }); if (state.error) throw state.error; return "Pedido"; },
+      previewPurchaseRequestTranscript: async (input: Record<string, unknown>, scope: unknown) => { if (!state.quota) throw { code: "AI_QUOTA_EXCEEDED", retryAfterSec: 10 }; state.calls.push({ input, ctx: scope }); if (state.error) throw state.error; return { lines: [] }; },
     },
     "@/lib/tenant-service-context": { buildTenantServiceContext: async () => state.signedIn ? ctx : null },
-    "@/lib/ai-rate-limit": { AI_RATE_LIMIT_USER_MESSAGE: "Límite", checkAiChatRateLimit: (input: { tenantId: string; userId: string }) => {
-      assert.equal(input.tenantId, ctx.tenantId); assert.equal(input.userId, ctx.actorUserId);
-      return state.quota ? { ok: true } : { ok: false, retryAfterSec: 10 };
-    } },
+    "@/lib/ai-rate-limit": { aiQuotaErrorResponse },
   };
   const exports = {};
   const code = ts.transpileModule(readFileSync(new URL("../../../app/api/ai/purchase-request-audio/route.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;

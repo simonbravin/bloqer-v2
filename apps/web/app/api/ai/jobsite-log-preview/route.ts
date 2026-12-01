@@ -1,6 +1,6 @@
 import { AiProviderError, JOBSITE_LOG_PREVIEW_MAX_BYTES, userFacingAiProviderErrorMessage } from "@bloqer/ai";
 import { jobsiteLogPreviewAvailable, previewJobsiteLogPhoto, previewJobsiteLogText, transcribeJobsiteLogAudio, ServiceError } from "@bloqer/services";
-import { AI_RATE_LIMIT_USER_MESSAGE, checkAiChatRateLimit } from "@/lib/ai-rate-limit";
+import { aiQuotaErrorResponse } from "@/lib/ai-rate-limit";
 import { buildTenantServiceContext } from "@/lib/tenant-service-context";
 
 export const runtime = "nodejs";
@@ -38,8 +38,6 @@ export async function POST(req: Request) {
     return Response.json({ error: "Origen no permitido." }, { status: 403, headers });
   }
   if (!jobsiteLogPreviewAvailable()) return Response.json({ error: "La preparación asistida de partes no está disponible." }, { status: 503, headers });
-  const limit = checkAiChatRateLimit({ tenantId: ctx.tenantId, userId: ctx.actorUserId });
-  if (!limit.ok) return Response.json({ error: AI_RATE_LIMIT_USER_MESSAGE }, { status: 429, headers: { ...headers, "Retry-After": String(limit.retryAfterSec) } });
   try {
     const contentType = req.headers.get("content-type") ?? "";
     if (contentType.toLowerCase().startsWith("multipart/form-data;")) {
@@ -70,6 +68,8 @@ export async function POST(req: Request) {
     }
     return Response.json({ proposal: await previewJobsiteLogText({ projectId: body.projectId, text: body.text, signal: req.signal }, ctx) }, { headers });
   } catch (error) {
+    const quotaResponse = aiQuotaErrorResponse(error);
+    if (quotaResponse) return quotaResponse;
     if (error instanceof ServiceError) return Response.json({ error: error.message }, { status: error.code === "UNAUTHORIZED" ? 401 : error.code === "FORBIDDEN" ? 403 : error.code === "NOT_FOUND" ? 404 : 400, headers });
     if (error instanceof AiProviderError) return Response.json({ error: userFacingAiProviderErrorMessage(error.code) }, { status: 502, headers });
     // Content, raw provider failures and personal identifiers never enter shared telemetry.

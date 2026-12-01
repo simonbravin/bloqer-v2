@@ -1,3 +1,4 @@
+import { admitAiRequest } from "../ai/ai-quota.service";
 import { z } from "zod";
 import {
   createAiProviderFromEnv, getBloqerAiEnv, getPurchaseRequestTranscriptionModel, isJobsiteLogPreviewEnabled,
@@ -14,6 +15,7 @@ import { ServiceError, type ServiceContext } from "../types";
 import { canMutateJobsiteLogAsContributor } from "./jobsite-log-access";
 
 type Dependencies = {
+  admit: (ctx: ServiceContext) => Promise<void>;
   enabled: typeof isJobsiteLogPreviewEnabled;
   assertModule: typeof assertJobsiteLogTenantModule;
   assertProject: typeof assertProjectAllowsOperationalMutation;
@@ -24,6 +26,7 @@ type Dependencies = {
   sniff: typeof assertUploadContentMatchesDeclaredMime;
 };
 const defaults: Dependencies = {
+  admit: admitAiRequest,
   enabled: isJobsiteLogPreviewEnabled, assertModule: assertJobsiteLogTenantModule,
   assertProject: assertProjectAllowsOperationalMutation, resolveCompany: resolveActiveCompanyId,
   provider: createAiProviderFromEnv, config: getBloqerAiEnv,
@@ -64,6 +67,8 @@ export async function transcribeJobsiteLogAudio(input: {
   if (!provider.transcribeAudio) throw new ServiceError("VALIDATION", "El proveedor no admite audio. Podés escribir el relato.");
   const signal = boundedSignal(input.signal, deps.config().timeoutMs);
   signal.throwIfAborted();
+  await deps.admit(ctx);
+  signal.throwIfAborted();
   const transcript = await provider.transcribeAudio({ model: deps.transcriptionModel(), bytes: input.bytes, mimeType, signal });
   signal.throwIfAborted();
   return validateJobsiteLogNarrative(transcript);
@@ -75,6 +80,9 @@ export async function previewJobsiteLogText(input: {
   await authorize(input.projectId, ctx, deps);
   const text = validateJobsiteLogNarrative(input.text);
   const config = deps.config();
+  input.signal?.throwIfAborted();
+  await deps.admit(ctx);
+  input.signal?.throwIfAborted();
   return prepareJobsiteLogProposal({ provider: deps.provider(), model: config.model,
     source: { kind: "text", text }, signal: boundedSignal(input.signal, config.timeoutMs) });
 }
@@ -88,6 +96,9 @@ export async function previewJobsiteLogPhoto(input: {
   if (!["image/jpeg", "image/png", "image/webp"].includes(mimeType)) throw new ServiceError("VALIDATION", "Elegí una foto JPEG, PNG o WebP.");
   await deps.sniff(Buffer.from(input.bytes), mimeType);
   const config = deps.config();
+  input.signal?.throwIfAborted();
+  await deps.admit(ctx);
+  input.signal?.throwIfAborted();
   return prepareJobsiteLogProposal({ provider: deps.provider(), model: config.model,
     source: { kind: "photo", bytes: input.bytes, mimeType: mimeType as JobsiteLogPhotoMime },
     signal: boundedSignal(input.signal, config.timeoutMs) });

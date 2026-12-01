@@ -1,3 +1,4 @@
+import { AiQuotaError } from "../ai/ai-quota-policy";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createFakeAiProvider, type PurchaseReceiptDocumentExtraction } from "@bloqer/ai";
@@ -15,7 +16,7 @@ function fixture() {
   provider.generateResponse = async request => { calls++; assert.equal(request.tools, undefined); return { message: { role: "assistant", content: JSON.stringify(fields) }, finishReason: "stop", usage: {} }; };
   type Deps = NonNullable<Parameters<typeof previewPurchaseReceiptDocument>[2]>;
   const order = { tenantId: ctx.tenantId, companyId: ctx.companyId, projectId, status: "CONFIRMED" } as Awaited<ReturnType<Deps["order"]>>;
-  const deps: Deps = { enabled: () => true, module: async () => {},
+  const deps: Deps = { admit: async () => {}, enabled: () => true, module: async () => {},
     order: async (id, scope) => { assert.equal(id, purchaseOrderId); assert.equal(scope, ctx); return order; },
     company: async (id, tenantId) => { assert.equal(id, order.companyId); assert.equal(tenantId, ctx.tenantId); return id; },
     project: async (id, scope) => { assert.equal(id, projectId); assert.equal(scope.companyId, order.companyId); return { id, tenantId: ctx.tenantId, companyId: ctx.companyId!, status: "ACTIVE", country: "AR" }; },
@@ -61,4 +62,13 @@ test("receipt preview rejects unsupported MIME, oversize, sniff mismatch and abo
   for (const override of [{ mimeType: "text/html" }, { bytes: new Uint8Array() }, { bytes: new Uint8Array(3 * 1024 * 1024 + 1) }, { signal: AbortSignal.abort() }]) await assert.rejects(previewPurchaseReceiptDocument({ ...input, ...override }, ctx, f.deps));
   await assert.rejects(previewPurchaseReceiptDocument(input, ctx, { ...f.deps, sniff: async () => { throw new ServiceError("VALIDATION", "Mismatch"); } }));
   assert.equal(f.calls(), 0);
+});
+
+test("invalid inputs do not consume quota and shared denial prevents provider work", async () => {
+  const f = fixture(); let admissions = 0;
+  f.deps.admit = async () => { admissions++; throw new AiQuotaError(10); };
+  await assert.rejects(previewPurchaseReceiptDocument({ ...input, bytes: new Uint8Array() }, ctx, f.deps), { code: "VALIDATION" });
+  assert.equal(admissions, 0);
+  await assert.rejects(previewPurchaseReceiptDocument(input, ctx, f.deps), { code: "AI_QUOTA_EXCEEDED" });
+  assert.equal(admissions, 1); assert.equal(f.calls(), 0);
 });

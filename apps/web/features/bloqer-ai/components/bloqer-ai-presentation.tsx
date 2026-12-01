@@ -85,10 +85,12 @@ function SafeLinks({
 export function BloqerAiPresentationView({
   presentation,
   onFollowUp,
+  followUpDisabled = false,
   onNavigate,
 }: {
   presentation: AiPresentation;
   onFollowUp?: (question: string) => void;
+  followUpDisabled?: boolean;
   onNavigate?: () => void;
 }) {
   const [showSecondary, setShowSecondary] = useState(false);
@@ -198,6 +200,7 @@ export function BloqerAiPresentationView({
               key={q}
               type="button"
               data-testid="bloqer-ai-followup"
+              disabled={followUpDisabled}
               className="rounded-full border px-3 py-1.5 text-left text-xs hover:bg-muted"
               onClick={() => onFollowUp(q)}
             >

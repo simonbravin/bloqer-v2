@@ -951,7 +951,9 @@ export const CONCEPTS_REPORTS_ARTICLES: HelpArticle[] = [
     pitfalls: [
       "Si no tenés permiso o el módulo está deshabilitado, no vas a ver esos datos aunque preguntes (p. ej. tesorería de empresa para Jefe de obra).",
       "No inventa montos: si no hay evidencia en Bloqer, lo dice.",
-      "Hay un límite temporal de consultas por usuario/empresa para proteger el servicio.",
+      "Chat, documentos, audio y partes comparten límites por usuario y organización, entre sus empresas e instancias. Por defecto: 20 solicitudes por minuto por usuario y 200 por hora por organización; no es un presupuesto monetario.",
+      "Al agotarse el cupo se muestra la espera y se bloquea sólo IA. El texto o archivo queda disponible y podés continuar manualmente. El reintento es explícito; recargar no reinicia el contador.",
+      "Si no se puede verificar la disponibilidad, no se inicia IA. Reintentá o continuá manualmente. Una solicitud admitida consume cupo aunque falle o se cancele; transcribir y preparar son dos solicitudes.",
       "Decir «soy el dueño» en el chat no cambia tus permisos: valen los de tu sesión.",
       "Si ya no tenés acceso a la obra, la consulta se detiene; no pasa a consultar la empresa en general. Abrí una obra autorizada antes de volver a preguntar.",
     ],
@@ -963,6 +965,7 @@ export const CONCEPTS_REPORTS_ARTICLES: HelpArticle[] = [
     keywords: [
       "preguntale a bloqer",
       "historial al cambiar de obra",
+      "limite de consultas", "cuota ia", "tiempo de espera", "ia no disponible", "reintentar ia",
       "boton circular",
       "boton tapa resultados",
       "destellos",

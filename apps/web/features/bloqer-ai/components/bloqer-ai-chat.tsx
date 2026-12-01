@@ -1,5 +1,7 @@
 "use client";
 
+import { useAiQuotaCooldown } from "@/lib/use-ai-quota-cooldown";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
@@ -93,6 +95,7 @@ export function BloqerAiChat({ enabled, currentProjectId }: BloqerAiChatProps) {
 function BloqerAiChatSession({ enabled, currentProjectId }: BloqerAiChatProps) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const quota = useAiQuotaCooldown();
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -130,7 +133,7 @@ function BloqerAiChatSession({ enabled, currentProjectId }: BloqerAiChatProps) {
 
   async function send(text: string) {
     const trimmed = text.trim();
-    if (!trimmed || trimmed.length > AI_CHAT_MAX_MESSAGE_CHARS || abortRef.current) return;
+    if (quota.isBlocked() || !trimmed || trimmed.length > AI_CHAT_MAX_MESSAGE_CHARS || abortRef.current) return;
     const ac = new AbortController();
     abortRef.current = ac;
     setBusy(true);
@@ -163,11 +166,8 @@ function BloqerAiChatSession({ enabled, currentProjectId }: BloqerAiChatProps) {
       });
       if (!res.ok || !res.body || !res.headers.get("Content-Type")?.startsWith("text/event-stream")) {
         const err = await res.json().catch(() => ({ error: "No se pudo consultar a Bloqer AI." }));
-        const msg =
-          res.status === 429
-            ? (typeof err.error === "string" && err.error) ||
-              "Alcanzaste temporalmente el límite de consultas de Bloqer AI. Intentá nuevamente en unos minutos."
-            : (typeof err.error === "string" && err.error) || "Error al consultar el asistente.";
+        const msg = quota.onResponse(res, typeof err.error === "string" ? err.error : "Error al consultar el asistente.");
+        if (res.status === 429 || res.status === 503) setInput(trimmed);
         setMessages((prev) =>
           prev.map((m) => (m.id === assistantId ? { ...m, content: msg } : m)),
         );
@@ -336,7 +336,7 @@ function BloqerAiChatSession({ enabled, currentProjectId }: BloqerAiChatProps) {
           </SheetHeader>
 
           <div className="flex min-h-0 flex-1 flex-col">
-            <div className="flex-1 space-y-3 overflow-y-auto px-4 py-3">
+            <div role="log" aria-live="polite" aria-relevant="additions text" className="flex-1 space-y-3 overflow-y-auto px-4 py-3">
               {messages.length === 0 ? (
                 <div className="space-y-2">
                   <p className="text-sm text-muted-foreground">Sugerencias:</p>
@@ -346,6 +346,7 @@ function BloqerAiChatSession({ enabled, currentProjectId }: BloqerAiChatProps) {
                         key={s}
                         type="button"
                         className="rounded-md border px-3 py-2 text-left text-sm hover:bg-muted"
+                        disabled={busy || quota.blocked}
                         onClick={() => void send(s)}
                       >
                         {s}
@@ -370,6 +371,7 @@ function BloqerAiChatSession({ enabled, currentProjectId }: BloqerAiChatProps) {
                       presentation={m.presentation}
                       onNavigate={() => setOpen(false)}
                       onFollowUp={(q) => void send(q)}
+                      followUpDisabled={busy || quota.blocked}
                     />
                   ) : (
                     <div className="whitespace-pre-wrap">
@@ -430,7 +432,7 @@ function BloqerAiChatSession({ enabled, currentProjectId }: BloqerAiChatProps) {
                     className="flex-1 rounded-md border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     disabled={busy}
                   />
-                  <Button type="submit" data-testid="bloqer-ai-send" disabled={busy || !input.trim()}>
+                  <Button type="submit" data-testid="bloqer-ai-send" disabled={quota.blocked || busy || !input.trim()}>
                     Enviar
                   </Button>
                 </div>

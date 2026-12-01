@@ -1,7 +1,7 @@
 import { AiProviderError, PURCHASE_REQUEST_AUDIO_MAX_BYTES, userFacingAiProviderErrorMessage } from "@bloqer/ai";
 import { purchaseRequestAudioAvailable, transcribePurchaseRequestAudio, previewPurchaseRequestTranscript, ServiceError } from "@bloqer/services";
 import { buildTenantServiceContext } from "@/lib/tenant-service-context";
-import { AI_RATE_LIMIT_USER_MESSAGE, checkAiChatRateLimit } from "@/lib/ai-rate-limit";
+import { aiQuotaErrorResponse } from "@/lib/ai-rate-limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -38,8 +38,6 @@ export async function POST(req: Request) {
     return Response.json({ error: "Origen no permitido." }, { status: 403, headers });
   }
   if (!purchaseRequestAudioAvailable()) return Response.json({ error: "La preparación por audio no está disponible." }, { status: 503, headers });
-  const limit = checkAiChatRateLimit({ tenantId: ctx.tenantId, userId: ctx.actorUserId });
-  if (!limit.ok) return Response.json({ error: AI_RATE_LIMIT_USER_MESSAGE }, { status: 429, headers: { ...headers, "Retry-After": String(limit.retryAfterSec) } });
   try {
     const contentType = req.headers.get("content-type") ?? "";
     if (contentType.toLowerCase().startsWith("multipart/form-data;")) {
@@ -62,6 +60,8 @@ export async function POST(req: Request) {
     const proposal = await previewPurchaseRequestTranscript({ projectId: body.projectId, transcript: body.transcript, signal: req.signal }, ctx);
     return Response.json({ proposal }, { headers });
   } catch (error) {
+    const quotaResponse = aiQuotaErrorResponse(error);
+    if (quotaResponse) return quotaResponse;
     if (error instanceof ServiceError) return Response.json({ error: error.message }, { status: error.code === "UNAUTHORIZED" ? 401 : error.code === "FORBIDDEN" ? 403 : error.code === "NOT_FOUND" ? 404 : 400, headers });
     if (error instanceof AiProviderError) return Response.json({ error: userFacingAiProviderErrorMessage(error.code) }, { status: 502, headers });
     return Response.json({ error: "No se pudo preparar la solicitud. Podés continuar manualmente." }, { status: 500, headers });

@@ -1,3 +1,4 @@
+import { AiQuotaError } from "../ai/ai-quota-policy";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { createFakeAiProvider, type SupplierInvoiceDocumentExtraction } from "@bloqer/ai";
@@ -28,7 +29,7 @@ function fakeDependencies() {
   provider.generateResponse = async (request) => { calls.push("generate"); return generate(request); };
   return {
     calls,
-    enabled: () => true,
+    admit: async () => {}, enabled: () => true,
     assertModule: async (context: ServiceContext) => { assert.equal(context, ctx); calls.push("module"); },
     assertProject: async (id: string, context: ServiceContext) => {
       assert.equal(id, projectId); assert.equal(context, ctx); calls.push("project");
@@ -182,4 +183,13 @@ describe("invoice preview authorization and file boundary (fake only)", () => {
       assert.equal(dependencies.calls.includes("provider"), false);
     }
   });
+});
+
+it("invalid inputs do not consume quota and shared denial prevents provider work", async () => {
+  const d = fakeDependencies(); let admissions = 0;
+  d.admit = async () => { admissions++; throw new AiQuotaError(8); };
+  await assert.rejects(previewSupplierInvoiceDocument({ ...input, bytes: Buffer.alloc(0) }, ctx, d), { code: "VALIDATION" });
+  assert.equal(admissions, 0);
+  await assert.rejects(previewSupplierInvoiceDocument(input, ctx, d), { code: "AI_QUOTA_EXCEEDED" });
+  assert.equal(admissions, 1); assert.equal(d.calls.includes("generate"), false);
 });

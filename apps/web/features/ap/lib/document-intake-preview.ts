@@ -12,7 +12,7 @@ export function takeIntakeProposal(id: string, version: number) {
   return proposal?.version === version ? proposal.preview : null;
 }
 
-export async function readIntakeOriginal(id: string, version: number, projectId: string | null, signal?: AbortSignal) {
+export async function readIntakeOriginal(id: string, version: number, projectId: string | null, signal?: AbortSignal, onResponse?: (response: Response, message: string) => string) {
   if (reading) throw new Error("Esperá a que termine la lectura en curso");
   reading = true;
   try {
@@ -26,7 +26,7 @@ export async function readIntakeOriginal(id: string, version: number, projectId:
     if (projectId) form.set("projectId", projectId);
     const response = await fetch("/api/ai/supplier-invoice-preview", { method: "POST", body: form, signal });
     const result = await response.json() as { preview?: SupplierInvoiceDocumentPreview; error?: string };
-    if (!response.ok || !result.preview) throw new Error(result.error ?? "No se pudo leer el documento");
+    if (!response.ok || !result.preview) throw Object.assign(new Error(onResponse?.(response, result.error ?? "No se pudo leer el documento") ?? result.error ?? "No se pudo leer el documento"), { status: response.status });
     proposals.set(id, { version, preview: result.preview });
     return result.preview;
   } finally { reading = false; }

@@ -74,7 +74,7 @@ Leyenda de estados en este roadmap:
 - Tool layer READ en `@bloqer/services` (~17 tools auditadas) — [`BLOQER_AI_TOOL_AUDIT.md`](./BLOQER_AI_TOOL_AUDIT.md).
 - UI Sheet/FAB, `POST /api/ai/chat`, knowledge BM25 + help, presentation (executive/direct/help), personalización de nombre desde sesión.
 - Zero-trust: policy/advertise/execute, minimización DTO, deny messages, Luna/`reasoning_effort` hardening.
-- Rate limit **in-memory** por user/tenant (AI-only).
+- Cuota compartida PostgreSQL por usuario/tenant para seis canales (D-156 / ADR-026); resultados de validación/publicación en PR #56.
 - Evals harness (structural + live; filtros `--ids` / `--id-prefix`), isolation + D-111 live tests (DEV), Playwright Fake.
 - D-111 schema/ACL/UI (default **TENANT_WIDE**; SCOPED no activado en production tenants).
 - Documentación operativa AI en Guía + help donde aplica; Change Impact Policy vigente.
@@ -82,7 +82,7 @@ Leyenda de estados en este roadmap:
 ### PARCIAL
 
 - **Calidad live modelo:** smoke Luna acotado verde en DEV; scorecards históricos aún marcan live broad / staging incompleto — actualizar evidencia tras smoke production.
-- **Rate limit:** no distribuido (multi-instance aproximado).
+- **Cuota compartida:** contador persistido y atómico D-156; no es presupuesto monetario.
 - **Observabilidad / costos:** logs estructurados básicos; sin cuotas/billing ni dashboards de consumo.
 - **MVP scorecard:** documento desactualizado vs release controlado — tratar como checklist, no como veredicto único.
 - **Arquitectura.md header:** texto “implementación pendiente” es histórico; la verdad de producto es este roadmap + scorecards.
@@ -117,8 +117,8 @@ Leyenda de estados en este roadmap:
 | Presentation + links seguros + preferredName | IMPLEMENTADO |
 | Zero-trust + D-111 inheritance (cuando SCOPED) | IMPLEMENTADO (SCOPED off en prod) |
 | Evals + E2E Fake + smoke harness | IMPLEMENTADO / PARCIAL evidencia prod |
-| Rate limit in-memory | IMPLEMENTADO |
-| Rate limit distribuido / cuotas / costos | PENDIENTE |
+| Contador compartido de solicitudes D-156 | Implementado; validación/publicación en PR #56 |
+| Presupuesto monetario / alertas de costos | PENDIENTE, separado de D-156 |
 | Observabilidad AI de producto | PENDIENTE |
 | Historial cross-device | FUTURO → V1.5 |
 
@@ -131,7 +131,7 @@ Leyenda de estados en este roadmap:
 ### Riesgos
 
 - Alucinación / tool mal elegido bajo prompts edge.
-- Rate limit in-memory insuficiente bajo multi-instance.
+- D-156 reemplaza el contador en memoria por admisión atómica; una indisponibilidad del contador pausa sólo IA, conservando carga manual.
 - Scorecards desalineados confunden “listo / no listo”.
 - Activar `MEMBERSHIP_SCOPED` en prod sin memberships → empty views (fuera de AI, pero afecta tools).
 

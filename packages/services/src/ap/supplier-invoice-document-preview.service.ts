@@ -1,3 +1,4 @@
+import { admitAiRequest } from "../ai/ai-quota.service";
 import {
   createAiProviderFromEnv,
   extractSupplierInvoiceDocument,
@@ -30,6 +31,7 @@ export type SupplierInvoiceDocumentPreviewInput = {
 };
 
 type PreviewDependencies = {
+  admit: (ctx: ServiceContext) => Promise<void>;
   enabled: () => boolean;
   assertModule: typeof assertApTenantModule;
   assertProject: typeof assertProjectAllowsOperationalMutation;
@@ -39,6 +41,7 @@ type PreviewDependencies = {
 };
 
 const defaults: PreviewDependencies = {
+  admit: admitAiRequest,
   enabled: isSupplierInvoicePreviewEnabled,
   assertModule: assertApTenantModule,
   assertProject: assertProjectAllowsOperationalMutation,
@@ -192,6 +195,9 @@ export async function previewSupplierInvoiceDocument(
   // AbortSignal timeout bounds the single provider call; cancellation never creates a draft.
   const timeout = AbortSignal.timeout(Math.min(config.timeoutMs, 60_000));
   const signal = input.signal ? AbortSignal.any([input.signal, timeout]) : timeout;
+  signal.throwIfAborted();
+  await dependencies.admit(ctx);
+  signal.throwIfAborted();
   const extraction = await extractSupplierInvoiceDocument({
     provider: dependencies.provider(), model: config.model,
     mimeType: input.mimeType as SupplierInvoicePreviewMime,

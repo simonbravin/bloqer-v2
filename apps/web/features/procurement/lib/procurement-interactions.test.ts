@@ -33,6 +33,7 @@ function load<T>(file: string, dependencies: Record<string, unknown>, globals: R
   const code = ts.transpileModule(readFileSync(new URL(file, import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
   const exports = {};
   runInNewContext(code, { exports, URLSearchParams, ...globals, require(name: string) {
+      if (name === "@/lib/use-ai-quota-cooldown") return { useAiQuotaCooldown: () => ({ blocked: false, isBlocked: () => false, onResponse: (_response: unknown, message: string) => message }) };
     if (name === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "fragment" };
     if (Object.hasOwn(dependencies, name)) return dependencies[name];
     if (name === "@/lib/use-local-audio-recorder") return load("../../../lib/use-local-audio-recorder.ts", dependencies, globals);

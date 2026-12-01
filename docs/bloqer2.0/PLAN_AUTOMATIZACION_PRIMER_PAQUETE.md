@@ -1,7 +1,7 @@
 # Plan de automatización — primer paquete
 
 > **Fecha de apertura:** 19/11/2026.  
-> **Estado vigente al 01/12/2026:** cierre/reapertura de OC publicado en PR #55, `main c675d4e`; CI #705/#706 y Vercel aprobados. Resultado y restante actualizado en [§42](#42-cierre-publicado-y-siguiente-contrato--01122026). Cuota compartida IA: contrato concreto propuesto, pendiente de aprobación e implementación. Las secciones anteriores conservan el historial.
+> **Estado vigente al 01/12/2026:** cierre/reapertura de OC publicado en PR #55, `main c675d4e`; CI #705/#706 y Vercel aprobados. Resultado y restante actualizado en [§42](#42-cierre-publicado-y-siguiente-contrato--01122026). Cuota compartida IA: contrato aprobado D-156, implementación y validación en PR #56 / §43. Las secciones anteriores conservan el historial.
 > **Origen:** relevamiento «Bloqer: competencia, IA y automatización operativa», 19/11/2026: 40 oportunidades en 10 categorías.  
 > **Relación con otros planes:** complementa el [roadmap técnico](./08-architecture/IMPLEMENTATION_ROADMAP.md) y el [roadmap de Bloqer AI](./BLOQER_AI_ROADMAP.md). Sus etapas P0/P1a son lotes de esta iniciativa; no reemplazan las fases generales 0–5 ni las versiones V1–V4 de AI.
 
@@ -979,3 +979,10 @@ CI #704 confirmó instalación, SQL/restauración, lint, tipos, suites e índice
 | Calidad y adopción | Cuota IA de este contrato, calidad avanzada de datos y pilotos por rol; backup externo postergado |
 
 WhatsApp sigue preparado y desactivado hasta contar con número, activos Meta y piloto autorizado. No se declara terminado el programa completo por cerrar D-155.
+
+
+## 43. Cuotas IA aprobadas e implementación — 01/12/2026
+
+El Owner aprobó íntegramente PR #56. D-156 / ADR-026 / Q-101 resuelta. Se agregan dos contadores técnicos con tenant obligatorio y FK de membresía; ventanas de 60/3.600 segundos con reloj SQL, admisión atómica y sin devolución posterior. Las seis rutas usan la misma cuota desde services, después de permisos/validación; contador incierto o caído devuelve 503 sin iniciar proveedor. Web traduce errores, conserva las entradas y bloquea sólo IA durante Retry-After; chat, formularios e ingreso documental mantienen reintento explícito y alternativa manual. Guía, Help, ERD e índice alineados.
+
+Validación local y suite SQL descartable/navegador mantenidas en el mismo PR. Los resultados ejecutados de CI, integración y despliegue se acreditan en [PR #56](https://github.com/simonbravin/bloqer-v2/pull/56); la existencia del código o tests no los anticipa. Para cerrar este bloque resta validar/publicar la revisión completa. §42 conserva los restantes frentes A–J; WhatsApp sigue apagado y el presupuesto monetario IA no forma parte de D-156.

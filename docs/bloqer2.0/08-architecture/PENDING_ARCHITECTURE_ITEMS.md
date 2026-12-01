@@ -247,3 +247,8 @@ D-155 acepta íntegramente ADR-025 y el contrato de cierre/reapertura de OC, inc
 ### Cierre D-155 publicado — 01/12/2026
 
 PR #55 integrado en main c675d4e; CI #705/#706 y Vercel exitosos. La implementación y publicación del cierre/reapertura ya no están pendientes. Evidencia y límites en §42 del plan de automatización; pilotos reales por rol permanecen separados.
+
+
+### P-AI-QUOTA-01 aprobado — 01/12/2026, D-156
+
+Q-101 resuelta y ADR-026 aceptado por aprobación expresa del contrato de PR #56. Se implementa contador compartido en Neon existente, seis canales, UX/Help y pruebas. No queda pendiente la decisión de persistencia o indisponibilidad. Resultados de CI/migración/publicación se registran en el PR; presupuesto monetario, nuevos servicios y pilotos reales conservan alcance separado. El planteo inicial de este archivo es histórico.

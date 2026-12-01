@@ -91,6 +91,7 @@ function environment() {
     const exports = {};
     const jsx = (type: string, props: Record<string, unknown>) => ({ type, props });
     runInNewContext(compiled, { exports, ...globals, require(name: string) {
+      if (name === "@/lib/use-ai-quota-cooldown") return { useAiQuotaCooldown: () => ({ blocked: false, isBlocked: () => false, onResponse: (_response: unknown, message: string) => message }) };
       if (name === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "fragment" };
       if (Object.hasOwn(dependencies, name)) return dependencies[name];
       if (name.startsWith("@/components/") || name.startsWith("@/features/") || name.startsWith("./") || name === "lucide-react") return components;
