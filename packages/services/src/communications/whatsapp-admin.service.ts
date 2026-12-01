@@ -7,7 +7,7 @@ import { ServiceError, type ServiceContext } from "../types";
 import { assertWhatsAppActor, whatsappScope } from "./whatsapp-access";
 import { verifyWhatsAppAccount } from "./whatsapp-account-api";
 import { encryptWhatsAppCredential } from "./whatsapp-credentials";
-import { summarizeWhatsAppEvents } from "./whatsapp-delivery-policy";
+import { whatsappAttemptEvidence } from "./whatsapp-delivery-policy";
 
 const connectionSchema = z.object({ wabaId: z.string().regex(/^\d{1,40}$/), phoneNumberId: z.string().regex(/^\d{1,40}$/), accessToken: z.string().min(1).max(8192).regex(/^[^\s\u0000-\u001f\u007f]+$/) }).strict();
 const consentSchema = z.object({ connectionId: z.string().uuid(), contactId: z.string().uuid().nullable(), recipientUserId: z.string().uuid().nullable(), phoneNumber: z.string().regex(/^[1-9]\d{6,14}$/), consentEvidence: z.string().trim().min(10).max(1000) }).strict().refine(v => Boolean(v.contactId) !== Boolean(v.recipientUserId));
@@ -90,17 +90,21 @@ export async function optOutWhatsAppRecipient(id: string, ctx: ServiceContext) {
     await log({ ...scope, actorUserId: ctx.actorUserId, action: "whatsapp.recipient_opted_out", entityType: "WhatsAppRecipient", entityId: id }, db);
   });
 }
-export async function getWhatsAppAdministration(ctx: ServiceContext, page = 1, recipientPage = 1) {
+export async function getWhatsAppAdministration(ctx: ServiceContext, page = 1, recipientPage = 1, evidence?: string) {
   const scope = await whatsappScope(ctx); await assertWhatsAppActor(ctx, scope, undefined, true);
   const safePage = Number.isSafeInteger(page) && page > 0 && page <= 10000 ? page : 1;
+  const receiptFilter = evidence === "accepted-only" || evidence === "received" ? evidence : undefined;
   const recipientTotal = await repo.recipientCount(scope);
   const safeRecipientPage = Number.isSafeInteger(recipientPage) && recipientPage > 0 ? Math.min(recipientPage, Math.max(1, Math.ceil(recipientTotal / 50))) : 1;
-  const [connections, recipients, choices, history, unassignedEvents] = await Promise.all([repo.connections(scope), repo.recipients(scope, (safeRecipientPage - 1) * 50), repo.choices(scope), repo.history(scope, (safePage - 1) * 20), repo.unassignedCount(scope)]);
+  const [connections, recipients, choices, history, unassignedEvents] = await Promise.all([
+    repo.connections(scope), repo.recipients(scope, (safeRecipientPage - 1) * 50), repo.choices(scope),
+    repo.history(scope, (safePage - 1) * 20, receiptFilter), repo.unassignedCount(scope),
+  ]);
   const env = getWhatsAppEnv();
-  return { configured: Boolean(env), enabled: Boolean(env?.enabled), page: safePage, hasMore: history.length > 20, unassignedEvents, recipientPage: safeRecipientPage, recipientTotal, recipientHasMore: recipients.length > 50,
+  return { configured: Boolean(env), enabled: Boolean(env?.enabled), receiptFilter, page: safePage, hasMore: history.length > 20, unassignedEvents, recipientPage: safeRecipientPage, recipientTotal, recipientHasMore: recipients.length > 50,
     connections: connections.map(c => ({ id: c.id, wabaId: c.wabaId, phoneNumberId: c.phoneNumberId, displayPhoneNumber: c.displayPhoneNumber, status: c.status, verifiedAt: c.verifiedAt.toISOString() })),
     recipients: recipients.slice(0, 50).map(r => ({ id: r.id, connectionId: r.connectionId, name: r.contact?.legalName ?? r.recipientUser?.name ?? r.recipientUser?.email ?? "Destinatario", phoneNumber: r.phoneNumber, optedOut: Boolean(r.optedOutAt), consentGrantedAt: r.consentGrantedAt.toISOString() })),
     choices: { contacts: choices.contacts, members: choices.members.map(m => ({ id: m.userId, name: m.user.name ?? m.user.email })) },
-    history: history.slice(0, 20).map(d => ({ id: d.id, createdAt: d.createdAt.toISOString(), cancelled: Boolean(d.cancelledAt), phoneNumber: d.recipient.phoneNumber, templateName: d.templateName, attempts: d.attempts.map(a => ({ id: a.id, number: a.number, status: a.status, errorCode: a.errorCode, ...summarizeWhatsAppEvents(a.events) })) })),
+    history: history.slice(0, 20).map(d => ({ id: d.id, createdAt: d.createdAt.toISOString(), cancelled: Boolean(d.cancelledAt), phoneNumber: d.recipient.phoneNumber, templateName: d.templateName, attempts: d.attempts.map(whatsappAttemptEvidence) })),
   };
 }

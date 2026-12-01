@@ -2129,7 +2129,11 @@ En **Consentimiento y bajas**, elegí proveedor o miembro, cargá el teléfono i
 
 Los consentimientos se muestran de a 50, con total y navegación **Más consentimientos / Consentimientos anteriores**. Los registros antiguos siguen disponibles para registrar su baja, aunque haya más de 100 registros o muchas renovaciones. Al registrar una baja se conserva la empresa y la página consultada.
 
-**Historial de entregas** distingue preparado, en proceso, aceptado por Meta, rechazado y resultado incierto. Los estados externos enviado/entregado/leído y los fallos se conservan; leído no implica aprobación ni confirmación de compra. **Revisar estados pendientes** marca los intentos vencidos como inciertos y asocia evidencia recibida; no reenvía mensajes. Un timeout no demuestra que no se envió. La conexión real, las plantillas y el piloto externo siguen pendientes; disponer del código no acredita recepción por WhatsApp.
+En **Historial de entregas**, elegí **Aceptados sin entrega ni lectura** en **Evidencia de recepción** y pulsá **Filtrar historial**. Anotá la **Referencia del envío** y el número de intento. **Aceptación registrada** indica cuándo Bloqer registró que Meta aceptó ese intento. El filtro sigue disponible si el canal está apagado o si el número fue desconectado.
+
+Para comprobar la recepción, elegí **Con entrega o lectura** y buscá la misma referencia. **Entregado** y **Leído** muestran la fecha que informó Meta para cada evento, en hora argentina. Si llegó sólo la lectura, aparece sólo esa fecha. **Enviado** por sí solo deja el envío pendiente de constancia de recepción. Si para el mismo intento también se informó un fallo, revisá ambos registros. La compra se aprueba o confirma desde la OC.
+
+**Todos los envíos** incluye también las preparaciones, los rechazos y los resultados inciertos. **Revisar estados pendientes** marca los intentos vencidos como inciertos y asocia la evidencia recibida. Un resultado incierto requiere revisar el intento antes de decidir cómo proceder.
 
 La revisión procesa hasta 100 eventos por lote de la empresa, incluidas conexiones desconectadas. Si quedan eventos por recorrer, usá **Continuar revisión de estados** hasta ver **Recorrido completo**. Los eventos que no se pueden asociar se conservan sin impedir revisar los siguientes. **Reiniciar revisión** vuelve al inicio para intentar asociar evidencia nueva; el total pendiente distingue ese saldo del lote recién revisado. Nunca se reenvían mensajes como consecuencia de esta revisión.
 

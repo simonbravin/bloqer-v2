@@ -1,12 +1,12 @@
 {
   "version": "2",
-  "generatedAt": "2026-12-01T19:30:27.142Z",
-  "sourceHash": "2d4f98f6d8a90e9cdbdba792b733c70333727ed2a3bd30b1eabd058e43d57301",
+  "generatedAt": "2026-12-01T20:26:04.288Z",
+  "sourceHash": "c7504115bcc2445746f2cc98daca7a3d7143a51de7e2f3f8d8b3c6f7669b5686",
   "sources": [
     {
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
-      "sha256": "5e958958d2f16ae994580d18b1b8cc682c2c8945b4eb68d92c0ce9b127fa57dc",
-      "bytes": 268834
+      "sha256": "ddda50e06826a04cdb3668276277bd9ce9f6f406db690a224c480dbf32233dc6",
+      "bytes": 269410
     },
     {
       "path": "docs/bloqer2.0/00-product/GLOSSARY.md",
@@ -2775,7 +2775,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "22. WhatsApp de la empresa",
-      "text": "En **Consentimiento y bajas**, elegí proveedor o miembro, cargá el teléfono internacional completo en dígitos y describí cuándo/cómo autorizó las comunicaciones de esta empresa. **Registrar consentimiento** no envía un mensaje. No se toma el teléfono del Directorio como autorización. Cambiar de teléfono requiere consentimiento nuevo; el anterior queda con baja. **Registrar baja** bloquea futuros intentos para ese destinatario. Con la recepción conectada, un mensaje completo **BAJA** o **STOP** registra la baja del remitente conocido; otras solicitudes se atienden manualmente desde la bandeja.\n\nLos consentimientos se muestran de a 50, con total y navegación **Más consentimientos / Consentimientos anteriores**. Los registros antiguos siguen disponibles para registrar su baja, aunque haya más de 100 registros o muchas renovaciones. Al registrar una baja se conserva la empresa y la página consultada.\n\n**Historial de entregas** distingue preparado, en proceso, aceptado por Meta, rechazado y resultado incierto. Los estados externos enviado/entregado/leído y los fallos se conservan; leído no implica aprobación ni confirmación de compra. **Revisar estados pendientes** marca los intentos ve"
+      "text": "En **Consentimiento y bajas**, elegí proveedor o miembro, cargá el teléfono internacional completo en dígitos y describí cuándo/cómo autorizó las comunicaciones de esta empresa. **Registrar consentimiento** no envía un mensaje. No se toma el teléfono del Directorio como autorización. Cambiar de teléfono requiere consentimiento nuevo; el anterior queda con baja. **Registrar baja** bloquea futuros intentos para ese destinatario. Con la recepción conectada, un mensaje completo **BAJA** o **STOP** registra la baja del remitente conocido; otras solicitudes se atienden manualmente desde la bandeja.\n\nLos consentimientos se muestran de a 50, con total y navegación **Más consentimientos / Consentimientos anteriores**. Los registros antiguos siguen disponibles para registrar su baja, aunque haya más de 100 registros o muchas renovaciones. Al registrar una baja se conserva la empresa y la página consultada.\n\nEn **Historial de entregas**, elegí **Aceptados sin entrega ni lectura** en **Evidencia de recepción** y pulsá **Filtrar historial**. Anotá la **Referencia del envío** y el número de intento. **Aceptación registrada** indica cuándo Bloqer registró que Meta aceptó ese intento. El filtro si"
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#336",
@@ -2783,7 +2783,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "22. WhatsApp de la empresa",
-      "text": "ncidos como inciertos y asocia evidencia recibida; no reenvía mensajes. Un timeout no demuestra que no se envió. La conexión real, las plantillas y el piloto externo siguen pendientes; disponer del código no acredita recepción por WhatsApp."
+      "text": "gue disponible si el canal está apagado o si el número fue desconectado.\n\nPara comprobar la recepción, elegí **Con entrega o lectura** y buscá la misma referencia. **Entregado** y **Leído** muestran la fecha que informó Meta para cada evento, en hora argentina. Si llegó sólo la lectura, aparece sólo esa fecha. **Enviado** por sí solo deja el envío pendiente de constancia de recepción. Si para el mismo intento también se informó un fallo, revisá ambos registros. La compra se aprueba o confirma desde la OC."
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#337",
@@ -2791,7 +2791,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "22. WhatsApp de la empresa",
-      "text": "La revisión procesa hasta 100 eventos por lote de la empresa, incluidas conexiones desconectadas. Si quedan eventos por recorrer, usá **Continuar revisión de estados** hasta ver **Recorrido completo**. Los eventos que no se pueden asociar se conservan sin impedir revisar los siguientes. **Reiniciar revisión** vuelve al inicio para intentar asociar evidencia nueva; el total pendiente distingue ese saldo del lote recién revisado. Nunca se reenvían mensajes como consecuencia de esta revisión.\n\n### 22.1 Respuestas y bajas\n\n**Respuestas de WhatsApp** abre la bandeja de la empresa desde Configuración → WhatsApp (`/configuracion/whatsapp/respuestas`). Propietario/Administrador consulta todas las respuestas de la empresa seleccionada. Desde **WhatsApp y seguimiento** de una OC, el mismo acceso (`/proyectos/[id]/ordenes-compra/[poId]/whatsapp/respuestas`) muestra únicamente respuestas vinculadas a esa orden y exige permisos vigentes para operarla.\n\nEl filtro **Revisión** distingue **Todas**, **Por revisar**, **Revisadas** y **Descartadas**. La bandeja es paginada y presenta remitente, fecha del mensaje, fecha de recepción y envío asociado. El texto se conserva tal como se recibió; audio, do"
+      "text": "**Todos los envíos** incluye también las preparaciones, los rechazos y los resultados inciertos. **Revisar estados pendientes** marca los intentos vencidos como inciertos y asocia la evidencia recibida. Un resultado incierto requiere revisar el intento antes de decidir cómo proceder.\n\nLa revisión procesa hasta 100 eventos por lote de la empresa, incluidas conexiones desconectadas. Si quedan eventos por recorrer, usá **Continuar revisión de estados** hasta ver **Recorrido completo**. Los eventos que no se pueden asociar se conservan sin impedir revisar los siguientes. **Reiniciar revisión** vuelve al inicio para intentar asociar evidencia nueva; el total pendiente distingue ese saldo del lote recién revisado. Nunca se reenvían mensajes como consecuencia de esta revisión.\n\n### 22.1 Respuestas y bajas\n\n**Respuestas de WhatsApp** abre la bandeja de la empresa desde Configuración → WhatsApp (`/configuracion/whatsapp/respuestas`). Propietario/Administrador consulta todas las respuestas de la empresa seleccionada. Desde **WhatsApp y seguimiento** de una OC, el mismo acceso (`/proyectos/[id]/ordenes-compra/[poId]/whatsapp/respuestas`) muestra únicamente respuestas vinculadas a esa orden y "
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#338",
@@ -2799,7 +2799,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "22. WhatsApp de la empresa",
-      "text": "cumentos e imágenes muestran su tipo y fecha con **Contenido no disponible en Bloqer. Revisalo en WhatsApp.** No se descargan adjuntos ni se ejecutan instrucciones recibidas.\n\nUna respuesta que cita un envío conocido se asocia sólo si el destinatario y la conexión coinciden. Sin cita o ante dudas queda pendiente de asociación administrativa: **Elegir envío → Vincular respuesta** permite seleccionar una entrega compatible. No se deduce la OC por un número escrito en el texto ni por la última compra. Cambiar el vínculo vuelve la respuesta a **Por revisar**."
+      "text": "exige permisos vigentes para operarla.\n\nEl filtro **Revisión** distingue **Todas**, **Por revisar**, **Revisadas** y **Descartadas**. La bandeja es paginada y presenta remitente, fecha del mensaje, fecha de recepción y envío asociado. El texto se conserva tal como se recibió; audio, documentos e imágenes muestran su tipo y fecha con **Contenido no disponible en Bloqer. Revisalo en WhatsApp.** No se descargan adjuntos ni se ejecutan instrucciones recibidas."
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#339",
@@ -2807,7 +2807,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "22. WhatsApp de la empresa",
-      "text": "Usá **Marcar revisada**, **Descartar** o **Volver a por revisar** para registrar la atención interna. Si otra persona cambió la revisión o el vínculo, actualizá antes de decidir nuevamente. Las acciones conservan auditoría y no modifican texto, compras, aprobaciones, recepciones ni finanzas.\n\n**Asociar respuestas pendientes** recorre citas pendientes en lotes de 100; **Continuar asociación** procesa los siguientes aunque haya respuestas sin correspondencia. Puede repetirse el recorrido cuando aparezca evidencia nueva. No vuelve a aplicar bajas ni reenvía mensajes.\n\n**Baja registrada** indica que el mensaje completo **BAJA** o **STOP** dio de baja consentimientos coincidentes anteriores o iguales a su fecha. Se ignoran mayúsculas y espacios exteriores; «baja el precio» no es una baja. Un mensaje antiguo no revoca un consentimiento posterior. Revisar o descartar no revierte la baja; renovar consentimiento requiere evidencia nueva desde administración. No hay respuesta automática ni rehabilitación por mensajes **ALTA**/**START**.\n\nSin número, cuenta y recepción conectados podés abrir la bandeja y preparar la configuración; no habrá respuestas reales. La activación y el piloto con Meta"
+      "text": "Una respuesta que cita un envío conocido se asocia sólo si el destinatario y la conexión coinciden. Sin cita o ante dudas queda pendiente de asociación administrativa: **Elegir envío → Vincular respuesta** permite seleccionar una entrega compatible. No se deduce la OC por un número escrito en el texto ni por la última compra. Cambiar el vínculo vuelve la respuesta a **Por revisar**.\n\nUsá **Marcar revisada**, **Descartar** o **Volver a por revisar** para registrar la atención interna. Si otra persona cambió la revisión o el vínculo, actualizá antes de decidir nuevamente. Las acciones conservan auditoría y no modifican texto, compras, aprobaciones, recepciones ni finanzas.\n\n**Asociar respuestas pendientes** recorre citas pendientes en lotes de 100; **Continuar asociación** procesa los siguientes aunque haya respuestas sin correspondencia. Puede repetirse el recorrido cuando aparezca evidencia nueva. No vuelve a aplicar bajas ni reenvía mensajes.\n\n**Baja registrada** indica que el mensaje completo **BAJA** o **STOP** dio de baja consentimientos coincidentes anteriores o iguales a su fecha. Se ignoran mayúsculas y espacios exteriores; «baja el precio» no es una baja. Un mensaje antiguo"
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#340",
@@ -2815,7 +2815,15 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "22. WhatsApp de la empresa",
-      "text": " son una comprobación posterior a la publicación."
+      "text": " no revoca un consentimiento posterior. Revisar o descartar no revierte la baja; renovar consentimiento requiere evidencia nueva desde administración. No hay respuesta automática ni rehabilitación por mensajes **ALTA**/**START**."
+    },
+    {
+      "id": "GUIA_OPERATIVA_BLOQER_V2.md#341",
+      "sourceType": "bloqer_docs",
+      "title": "Guía operativa — Bloqer v2",
+      "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
+      "section": "22. WhatsApp de la empresa",
+      "text": "Sin número, cuenta y recepción conectados podés abrir la bandeja y preparar la configuración; no habrá respuestas reales. La activación y el piloto con Meta son una comprobación posterior a la publicación."
     },
     {
       "id": "00-product/GLOSSARY.md#1",

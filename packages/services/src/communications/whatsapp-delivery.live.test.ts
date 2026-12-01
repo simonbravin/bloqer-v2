@@ -743,4 +743,60 @@ describe("D-151 durable WhatsApp on disposable SQL (no external network)", { ski
     const next = await fixture();
     await assert.rejects(() => prisma.whatsAppInboundMessage.update({ where: { id: stored.id }, data: { deliveryId: next.delivery.id } }));
   });
+
+  it("filters company history before paging and retains the exact acceptance and receipt evidence while sending is off", async () => {
+    const company = await prisma.company.create({ data: { tenantId, name: "Receipt evidence pilot" } });
+    const context = { ...ctx, companyId: company.id };
+    const f = await fixture(context);
+    const rejected = await start(f);
+    await completeWhatsAppDispatch(f.delivery.id, context, rejected, { kind: "rejected", httpStatus: 400, errorCode: 132001 });
+    await retryRejectedWhatsAppDelivery(f.delivery.id, rejected.attemptId, context);
+    const lease = await start(f);
+    const messageId = `wamid.${randomUUID()}`;
+    await completeWhatsAppDispatch(f.delivery.id, context, lease, { kind: "accepted", messageId });
+    const accepted = await prisma.whatsAppDeliveryAttempt.findUniqueOrThrow({ where: { id: lease.attemptId } });
+    assert.ok(accepted.completedAt);
+    await callback(f, lease.callbackToken, messageId, "sent");
+    await callback(f, null, `wamid.${randomUUID()}`, "delivered");
+
+    for (let index = 0; index < 21; index++) {
+      await prepareWhatsAppDelivery({ ...f.input, requestKey: randomUUID() }, context);
+    }
+    const peer = await fixture({ ...ctx, companyId: otherCompanyId });
+    const peerLease = await start(peer);
+    await callback(peer, peerLease.callbackToken, `wamid.${randomUUID()}`, "delivered");
+    await disableWhatsAppConnection(f.connection.id, context);
+    process.env.BLOQER_WHATSAPP_ENABLED = "false";
+    try {
+      const all = await getWhatsAppAdministration(context);
+      assert.equal(all.enabled, false);
+      assert.equal(all.hasMore, true);
+      assert.equal(all.history.some(row => row.id === f.delivery.id), false);
+      const waiting = await getWhatsAppAdministration(context, 1, 1, "accepted-only");
+      assert.deepEqual(waiting.history.map(row => row.id), [f.delivery.id]);
+      assert.deepEqual(waiting.history[0]!.attempts.map(a => [a.number, a.acceptanceRecordedAt]), [
+        [2, accepted.completedAt.toISOString()], [1, null],
+      ]);
+      assert.equal(waiting.history[0]!.attempts[0]!.progress, "sent");
+      assert.equal(waiting.unassignedEvents, 1);
+      assert.deepEqual((await getWhatsAppAdministration(context, 1, 1, "received")).history, []);
+
+      const reading = "1790000120";
+      await callback(f, lease.callbackToken, messageId, "read", { timestamp: reading });
+      await callback(f, lease.callbackToken, messageId, "read", { timestamp: reading });
+      const received = await getWhatsAppAdministration(context, 1, 1, "received");
+      assert.deepEqual(received.history.map(row => row.id), [f.delivery.id]);
+      assert.equal(received.history[0]!.attempts[0]!.readAt, new Date(Number(reading) * 1000).toISOString());
+      assert.equal(received.history[0]!.attempts[0]!.deliveredAt, null);
+      assert.equal(received.history[0]!.attempts[1]!.readAt, null);
+      assert.deepEqual((await getWhatsAppAdministration(context, 1, 1, "accepted-only")).history, []);
+      await callback(f, lease.callbackToken, messageId, "delivered");
+      await callback(f, lease.callbackToken, messageId, "failed");
+      const final = await getWhatsAppAdministration(context, 1, 1, "received");
+      assert.ok(final.history[0]!.attempts[0]!.deliveredAt);
+      assert.ok(final.history[0]!.attempts[0]!.requiresReview);
+      assert.equal(await prisma.whatsAppDeliveryAttempt.count({ where: { deliveryId: f.delivery.id } }), 2);
+      assert.equal((await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: f.order.id } })).status, "APPROVED");
+    } finally { process.env.BLOQER_WHATSAPP_ENABLED = env.BLOQER_WHATSAPP_ENABLED; }
+  });
 });

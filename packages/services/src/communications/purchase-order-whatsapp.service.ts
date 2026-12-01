@@ -9,7 +9,7 @@ import { assertWhatsAppProject } from "./whatsapp-access";
 import { sendWhatsAppTemplate } from "./whatsapp-cloud-api";
 import { decryptWhatsAppCredential } from "./whatsapp-credentials";
 import { beginWhatsAppDispatch, claimWhatsAppDelivery, completeWhatsAppDispatch, getWhatsAppSourceFingerprint, prepareWhatsAppDelivery, retryRejectedWhatsAppDelivery, whatsappSnapshotSchema } from "./whatsapp-delivery.service";
-import { summarizeWhatsAppEvents, whatsappPayloadHash } from "./whatsapp-delivery-policy";
+import { whatsappAttemptEvidence, whatsappPayloadHash } from "./whatsapp-delivery-policy";
 import { fetchWhatsAppDocumentTemplate, renderWhatsAppTemplateText, uploadWhatsAppPdf } from "./whatsapp-purchase-order-api";
 
 const allowed = ["APPROVED", "CONFIRMED", "PARTIALLY_RECEIVED", "RECEIVED"];
@@ -53,8 +53,7 @@ async function readySource(purchaseOrderId: string, projectId: string, ctx: Serv
 }
 
 export function whatsappAttemptView(attempt: NonNullable<Awaited<ReturnType<typeof repo.delivery>>>["attempts"][number]) {
-  return { id: attempt.id, number: attempt.number, status: attempt.status, errorCode: attempt.errorCode,
-    createdAt: attempt.createdAt.toISOString(), ...summarizeWhatsAppEvents(attempt.events),
+  return { ...whatsappAttemptEvidence(attempt), createdAt: attempt.createdAt.toISOString(),
     busy: attempt.status === "PREPARED" && Boolean(attempt.leaseUntil && attempt.leaseUntil > new Date()) };
 }
 

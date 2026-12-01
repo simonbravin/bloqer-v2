@@ -4,6 +4,18 @@ import { prisma } from "../client";
 export type WhatsAppDb = Prisma.TransactionClient;
 export type WhatsAppScope = { tenantId: string; companyId: string };
 const scoped = (scope: WhatsAppScope) => ({ tenantId: scope.tenantId, companyId: scope.companyId });
+
+type ReceiptEvidenceFilter = "accepted-only" | "received";
+
+function receiptEvidenceWhere(filter?: ReceiptEvidenceFilter): Prisma.WhatsAppDeliveryWhereInput {
+  const receipt: Prisma.WhatsAppDeliveryAttemptWhereInput = {
+    events: { some: { providerStatus: { in: ["delivered", "read"] } } },
+  };
+  if (filter === "received") return { attempts: { some: receipt } };
+  if (filter === "accepted-only") return { attempts: { some: { status: "ACCEPTED" }, none: receipt } };
+  return {};
+}
+
 export const whatsappRepository = {
   transaction: <T>(work: (db: WhatsAppDb) => Promise<T>) => prisma.$transaction(work, { maxWait: 10_000, timeout: 30_000 }),
   async lockCompany(scope: WhatsAppScope, db: WhatsAppDb) {
@@ -69,5 +81,14 @@ export const whatsappRepository = {
   orphans: (scope: WhatsAppScope, afterId: string | null, db: WhatsAppDb) => db.whatsAppDeliveryEvent.findMany({ where: { ...scoped(scope), attemptId: null, ...(afterId ? { id: { gt: afterId } } : {}) }, orderBy: { id: "asc" }, take: 101 }),
   unassignedCount: (scope: WhatsAppScope) => prisma.whatsAppDeliveryEvent.count({ where: { ...scoped(scope), attemptId: null } }),
   expired: (scope: WhatsAppScope, now: Date, db: WhatsAppDb) => db.whatsAppDeliveryAttempt.findMany({ where: { ...scoped(scope), status: "DISPATCHING", leaseUntil: { lt: now } }, take: 100 }),
-  history: (scope: WhatsAppScope, skip = 0) => prisma.whatsAppDelivery.findMany({ where: scoped(scope), orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip, take: 21, include: { recipient: { select: { phoneNumber: true } }, attempts: { orderBy: { number: "desc" }, include: { events: { distinct: ["providerStatus"], orderBy: { occurredAt: "asc" } } } } } }),
+  history: (scope: WhatsAppScope, skip = 0, filter?: ReceiptEvidenceFilter) => prisma.whatsAppDelivery.findMany({
+    where: { ...scoped(scope), ...receiptEvidenceWhere(filter) },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    skip,
+    take: 21,
+    include: {
+      recipient: { select: { phoneNumber: true } },
+      attempts: { orderBy: { number: "desc" }, include: { events: { distinct: ["providerStatus"], orderBy: { occurredAt: "asc" } } } },
+    },
+  }),
 };

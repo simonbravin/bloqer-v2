@@ -8,13 +8,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { WhatsAppAttemptStatus } from "@/features/communications/whatsapp-attempt-status";
 import { WhatsAppForm, WhatsAppSubmit } from "@/features/communications/whatsapp-submit";
 import { whatsappAdminAction } from "./actions";
 
-const attemptLabels: Record<string, string> = { PREPARED: "Preparado", DISPATCHING: "En proceso", ACCEPTED: "Aceptado por Meta", REJECTED: "Rechazado", UNKNOWN: "Resultado incierto" };
-const progressLabels: Record<string, string> = { sent: "Enviado", delivered: "Entregado", read: "Leído" };
-
-export default async function WhatsAppSettingsPage({ searchParams }: { searchParams: Promise<{ empresa?: string; page?: string; recipientPage?: string; reconcileAfter?: string; notice?: string; actionError?: string }> }) {
+export default async function WhatsAppSettingsPage({ searchParams }: { searchParams: Promise<{ empresa?: string; evidencia?: string; page?: string; recipientPage?: string; reconcileAfter?: string; notice?: string; actionError?: string }> }) {
   const ctx = await buildTenantServiceContext(); if (!ctx) redirect("/login");
   if (!ctx.roles.some(role => role === "OWNER" || role === "ADMIN")) notFound();
   const query = await searchParams;
@@ -25,10 +23,10 @@ export default async function WhatsAppSettingsPage({ searchParams }: { searchPar
   </form>;
   if (!selection.company) return <PageShell variant="default" className="space-y-6"><PageListHeader title="WhatsApp" />{companyFilter}<p className="text-sm">{selection.companies.length ? "Elegí una empresa para administrar su conexión, consentimientos e historial." : "No hay empresas activas disponibles."}</p>{query.actionError && <p role="alert" className="text-sm text-destructive">{query.actionError}</p>}</PageShell>;
   const companyId = selection.company.id;
-  const data = await getWhatsAppAdministration({ ...ctx, companyId }, Number(query.page ?? "1"), Number(query.recipientPage ?? "1")).catch(error => { if (error instanceof ServiceError && error.code === "FORBIDDEN") notFound(); throw error; });
+  const data = await getWhatsAppAdministration({ ...ctx, companyId }, Number(query.page ?? "1"), Number(query.recipientPage ?? "1"), query.evidencia).catch(error => { if (error instanceof ServiceError && error.code === "FORBIDDEN") notFound(); throw error; });
   const active = data.connections.find(c => c.status === "ACTIVE");
-  const href = (changes: Record<string, string> = {}) => `?${new URLSearchParams({ empresa: companyId, page: String(data.page), recipientPage: String(data.recipientPage), ...(query.reconcileAfter ? { reconcileAfter: query.reconcileAfter } : {}), ...changes })}`;
-  const formScope = <><input type="hidden" name="empresa" value={companyId} /><input type="hidden" name="page" value={data.page} /><input type="hidden" name="recipientPage" value={data.recipientPage} /><input type="hidden" name="reconcileAfter" value={query.reconcileAfter ?? ""} /></>;
+  const href = (changes: Record<string, string> = {}) => `?${new URLSearchParams({ empresa: companyId, page: String(data.page), recipientPage: String(data.recipientPage), ...(data.receiptFilter ? { evidencia: data.receiptFilter } : {}), ...(query.reconcileAfter ? { reconcileAfter: query.reconcileAfter } : {}), ...changes })}`;
+  const formScope = <><input type="hidden" name="empresa" value={companyId} /><input type="hidden" name="page" value={data.page} /><input type="hidden" name="recipientPage" value={data.recipientPage} /><input type="hidden" name="reconcileAfter" value={query.reconcileAfter ?? ""} /><input type="hidden" name="evidencia" value={data.receiptFilter ?? ""} /></>;
   return <PageShell variant="default" className="space-y-6">
     <PageListHeader title="WhatsApp" actions={<Button asChild variant="outline"><a href={`/configuracion/whatsapp/respuestas?${new URLSearchParams({ empresa: companyId })}`}>Respuestas recibidas</a></Button>} />
     {companyFilter}
@@ -65,13 +63,33 @@ export default async function WhatsAppSettingsPage({ searchParams }: { searchPar
       <ul className="divide-y">{data.recipients.map(r => <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div><p className="font-medium">{r.name}</p><p className="text-sm text-muted-foreground">+{r.phoneNumber} · {r.optedOut ? "Dado de baja" : "Consentimiento registrado"}</p></div>{!r.optedOut && <WhatsAppForm action={whatsappAdminAction}>{formScope}<input type="hidden" name="action" value="optout" /><input type="hidden" name="id" value={r.id} /><WhatsAppSubmit>Registrar baja</WhatsAppSubmit></WhatsAppForm>}</li>)}</ul>
       <nav aria-label="Páginas de consentimientos de WhatsApp" className="flex flex-wrap items-center gap-4 text-sm">{data.recipientPage > 1 && <a href={href({ recipientPage: String(data.recipientPage - 1) })}>Consentimientos anteriores</a>}<span>Página {data.recipientPage} · {data.recipientTotal} consentimientos</span>{data.recipientHasMore && <a href={href({ recipientPage: String(data.recipientPage + 1) })}>Más consentimientos</a>}</nav>
     </section>
-    <section className="rounded-lg border bg-card p-4 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="font-semibold">Historial de entregas</h2><WhatsAppForm action={whatsappAdminAction}>{formScope}<input type="hidden" name="action" value="recover" /><WhatsAppSubmit>{query.reconcileAfter ? "Continuar revisión de estados" : "Revisar estados pendientes"}</WhatsAppSubmit></WhatsAppForm></div>
+    <section aria-labelledby="historial-entregas" className="rounded-lg border bg-card p-4 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3"><h2 id="historial-entregas" className="font-semibold">Historial de entregas</h2><WhatsAppForm action={whatsappAdminAction}>{formScope}<input type="hidden" name="action" value="recover" /><WhatsAppSubmit>{query.reconcileAfter ? "Continuar revisión de estados" : "Revisar estados pendientes"}</WhatsAppSubmit></WhatsAppForm></div>
       {query.reconcileAfter && <p className="text-sm">La revisión sigue en el próximo lote. <a className="underline" href={href({ reconcileAfter: "" })}>Reiniciar revisión</a></p>}
-      <p className="text-sm text-muted-foreground">La revisión recupera resultados y asocia estados recibidos; no reenvía mensajes. “Aceptado por Meta” todavía no acredita entrega. Entrega o lectura no confirma una OC ni aprueba una compra.</p>
+      <p className="text-sm text-muted-foreground">Las fechas se muestran en hora argentina. La revisión recupera intentos vencidos y asocia los estados recibidos sin reenviar mensajes. La aprobación y la confirmación se registran desde la OC.</p>
       {data.unassignedEvents > 0 && <p role="alert" className="text-sm">Hay {data.unassignedEvents} estados recibidos sin asociar a un intento. Usá Revisar estados pendientes; si persisten, requieren revisión de la conexión y su evidencia.</p>}
-      {data.history.length === 0 ? <p className="text-sm">Todavía no hay entregas registradas.</p> : <ul className="divide-y">{data.history.map(d => <li key={d.id} className="py-3 space-y-1"><p className="font-medium">+{d.phoneNumber} · {d.templateName}{d.cancelled ? " · Cancelado" : ""}</p><time className="text-xs text-muted-foreground" dateTime={d.createdAt}>{new Date(d.createdAt).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires" })}</time>{d.attempts.map(a => <p key={a.id} className="text-sm">Intento {a.number}: {attemptLabels[a.status] ?? a.status}{a.progress ? ` · ${progressLabels[a.progress]}` : ""}{a.failedAt ? " · Fallo informado por Meta" : ""}{a.requiresReview || a.status === "UNKNOWN" ? " · Requiere revisión, sin reenvío" : ""}{a.errorCode ? ` (código: ${a.errorCode})` : ""}</p>)}</li>)}</ul>}
-      <nav aria-label="Páginas del historial de WhatsApp" className="flex items-center gap-4 text-sm">{data.page > 1 && <a href={href({ page: String(data.page - 1) })}>Anterior</a>}<span>Página {data.page}</span>{data.hasMore && <a href={href({ page: String(data.page + 1) })}>Siguiente</a>}</nav>
+      <form method="get" action="/configuracion/whatsapp#historial-entregas" className="flex flex-wrap items-end gap-3">
+        <input type="hidden" name="empresa" value={companyId} />
+        <input type="hidden" name="recipientPage" value={data.recipientPage} />
+        {query.reconcileAfter && <input type="hidden" name="reconcileAfter" value={query.reconcileAfter} />}
+        <div className="min-w-0 space-y-1">
+          <Label htmlFor="whatsapp-receipt-filter">Evidencia de recepción</Label>
+          <select id="whatsapp-receipt-filter" name="evidencia" defaultValue={data.receiptFilter ?? ""} className="flex h-10 w-full max-w-full rounded-md border bg-background px-3 text-sm">
+            <option value="">Todos los envíos</option>
+            <option value="accepted-only">Aceptados sin entrega ni lectura</option>
+            <option value="received">Con entrega o lectura</option>
+          </select>
+        </div>
+        <Button type="submit" variant="outline">Filtrar historial</Button>
+      </form>
+      {data.history.length === 0 ? <p className="text-sm">{data.receiptFilter ? "No hay envíos para esta evidencia en la página consultada." : "Todavía no hay entregas registradas."}</p> :
+        <ul className="divide-y">{data.history.map(d => <li key={d.id} className="space-y-2 py-3">
+          <p className="break-words font-medium">+{d.phoneNumber} · {d.templateName}{d.cancelled ? " · Cancelado" : ""}</p>
+          <p className="break-all text-xs text-muted-foreground">Referencia del envío <code>{d.id}</code></p>
+          <p className="text-xs text-muted-foreground">Creado el <time dateTime={d.createdAt}>{new Date(d.createdAt).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires" })}</time></p>
+          {d.attempts.map(attempt => <WhatsAppAttemptStatus key={attempt.id} attempt={attempt} />)}
+        </li>)}</ul>}
+      <nav aria-label="Páginas del historial de WhatsApp" className="flex items-center gap-4 text-sm">{data.page > 1 && <a href={href({ page: String(data.page - 1) }) + "#historial-entregas"}>Anterior</a>}<span>Página {data.page}</span>{data.hasMore && <a href={href({ page: String(data.page + 1) }) + "#historial-entregas"}>Siguiente</a>}</nav>
     </section>
   </PageShell>;
 }

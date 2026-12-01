@@ -98,6 +98,12 @@ Configuración → WhatsApp incorpora la bandeja de respuestas de la empresa par
 
 El texto completo **BAJA** o **STOP**, ignorando mayúsculas y espacios exteriores, aplica inmediatamente la baja a los consentimientos coincidentes de esa conexión cuya fecha no sea posterior al mensaje. Una respuesta antigua no revoca un consentimiento nuevo; revisar o descartar no deshace la baja. No hay respuesta automática, interpretación por IA ni aprobación, recepción, facturación o pago desde el mensaje. Los medios conservan únicamente su referencia para revisión externa. El canal queda preparado y apagado: número, conexión, plantillas y piloto real siguen pendientes. Contrato: [WHATSAPP_INBOUND_CONTRACT.md](../08-architecture/WHATSAPP_INBOUND_CONTRACT.md).
 
+### Evidencia de recepción por empresa
+
+Propietario y Administrador pueden filtrar el historial de la empresa antes de paginar. **Aceptados sin entrega ni lectura** incluye los envíos con algún intento aceptado que todavía carecen de entrega o lectura en todos sus intentos. **Con entrega o lectura** reúne los envíos con al menos uno de esos dos eventos asociado a un intento. Los estados enviados por Meta que aún no se asociaron quedan disponibles en la revisión de pendientes.
+
+Cada envío conserva su referencia y muestra sus intentos por separado, incluso después de desconectar el número. La aceptación se fecha con el registro de finalización del intento aceptado. Para enviado, entregado, leído y fallo se muestra la primera fecha informada de cada tipo. Una lectura por sí sola acredita lectura y deja sin informar la fecha de entrega. Si un intento tiene evidencia de avance y fallo, ambas quedan visibles para revisión.
+
 ## Vigencia de avisos de aprobación de OC — C1/C3, 30/11/2026
 
 La campana y el inbox muestran **Estado actual** para los avisos `PURCHASE_ORDER_PENDING_APPROVAL`. Es una proyección calculada al leer, desde la OC y los permisos, empresa, obra, membresía y política de aprobación vigentes. Reutiliza la misma política de aprobación que la OC y B3; no crea campos, estados ni eventos persistidos.
