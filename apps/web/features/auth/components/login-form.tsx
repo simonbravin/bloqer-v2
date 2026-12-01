@@ -1,5 +1,6 @@
 "use client";
 
+import { useIsClient } from "@uidotdev/usehooks";
 import { signIn } from "next-auth/react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -23,6 +24,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 export function LoginForm() {
+  const isInteractive = useIsClient();
   const searchParams = useSearchParams();
   const [pending, setPending] = useState<"google" | "credentials" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -104,7 +106,7 @@ export function LoginForm() {
       ) : null}
       {shownError ? <AuthAlert variant="error">{shownError}</AuthAlert> : null}
 
-      <form className="space-y-3" onSubmit={(e) => void handleCredentialsSignIn(e)}>
+      <form method="post" className="space-y-3" onSubmit={(e) => void handleCredentialsSignIn(e)}>
         <div className="space-y-1.5">
           <Label htmlFor="login-email">Email</Label>
           <Input
@@ -115,7 +117,7 @@ export function LoginForm() {
             required
             value={emailValue}
             onChange={(ev) => setEmail(ev.target.value)}
-            disabled={pending !== null || Boolean(invitedEmail)}
+            disabled={!isInteractive || pending !== null || Boolean(invitedEmail)}
             placeholder="nombre@empresa.com"
           />
         </div>
@@ -134,12 +136,12 @@ export function LoginForm() {
             name="password"
             autoComplete="current-password"
             required
-            disabled={pending !== null}
+            disabled={!isInteractive || pending !== null}
             value={password}
             onChange={setPassword}
           />
         </div>
-        <Button className="w-full" type="submit" disabled={pending !== null}>
+        <Button className="w-full" type="submit" disabled={!isInteractive || pending !== null}>
           {pending === "credentials" ? "Ingresando…" : "Iniciar sesión"}
         </Button>
       </form>
