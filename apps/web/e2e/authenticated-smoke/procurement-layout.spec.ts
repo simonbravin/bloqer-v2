@@ -119,12 +119,13 @@ test("finance brief separates due windows and opens the source obligation at eve
 
 test("a purchase line keeps the catalog unit and offers it when correcting an explicit unit", async ({ page }) => {
   await page.goto(`${project}/ordenes-compra/nueva`);
-  const product = page.getByLabel("Producto", { exact: true });
-  const unit = page.getByLabel("Unidad", { exact: true });
+  const product = page.getByRole("combobox", { name: "Producto", exact: true });
+  const unit = page.getByRole("combobox", { name: "Unidad", exact: true });
+  await expect(product).toHaveCount(1);
   await product.click();
   await page.getByRole("option", { name: /Cemento Portland demo/ }).click();
   await expect(unit).toContainText("bolsa");
-  await page.getByLabel("Descripción", { exact: true }).fill("Cemento por bolsa");
+  await page.getByRole("textbox", { name: "Descripción", exact: true }).fill("Cemento por bolsa");
   await expect(unit).toContainText("bolsa");
 
   await unit.click();
