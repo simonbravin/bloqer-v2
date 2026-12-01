@@ -45,7 +45,8 @@ test("foreman reviews the audio proposal and the project manager opens the same 
   await page.getByRole("button", { name: "Usar propuesta y completar", exact: true }).click();
   const save = page.getByRole("button", { name: "Guardar borrador", exact: true });
   await expect(save).toBeDisabled();
-  await page.locator("#pr-wbs").click();
+  const wbsSelector = page.getByRole("combobox", { name: "Ítem EDT (obligatorio)", exact: true });
+  await wbsSelector.click();
   await page.getByRole("option", { name: /01\.02 — Hormigón de fundación/ }).click();
   await expect(page.getByLabel("Descripción / material", { exact: true })).toHaveValue(description);
   await page.getByLabel("Unidad", { exact: true }).click();
@@ -82,8 +83,11 @@ test("foreman reviews the audio proposal and the project manager opens the same 
   const layout = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth }));
   expect(layout.scroll).toBeLessThanOrEqual(layout.width + 1);
   await testInfo.attach("reviewed-purchase-request-draft", { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
-  await page.getByTestId("purchase-request-edit-link").click();
-  await expect(page.locator("#pr-wbs")).toContainText(wbs);
+  const edit = page.getByRole("link", { name: "Editar", exact: true });
+  await expect(edit).toHaveAttribute("href", `${new URL(draftUrl).pathname}/editar`);
+  await edit.click();
+  await expect(page).toHaveURL(`${draftUrl}/editar`);
+  await expect(wbsSelector).toContainText(wbs);
 
   const managerContext = await browser.newContext({
     baseURL, viewport: page.viewportSize(), isMobile: testInfo.project.use.isMobile, hasTouch: testInfo.project.use.hasTouch,
@@ -92,9 +96,13 @@ test("foreman reviews the audio proposal and the project manager opens the same 
     const manager = await managerContext.newPage();
     await signIn(manager, "docs-pm@bloqer.demo");
     await manager.goto(`/proyectos/${projectId}/solicitudes-compra?status=DRAFT`);
-    await manager.getByTestId("purchase-request-search").fill(code);
-    const detail = manager.getByRole("link", { name: /^(Detalle|Ver solicitud)$/ }).and(manager.locator(`a[href="${new URL(draftUrl).pathname}"]`));
+    const search = manager.getByRole("textbox", { name: "Buscar solicitudes de compra", exact: true });
+    await expect(search).toHaveCount(1);
+    await search.fill(code);
+    await expect(search).toHaveValue(code);
+    const detail = manager.getByRole("link", { name: /^(Detalle|Ver solicitud)$/ });
     await expect(detail).toHaveCount(1);
+    await expect(detail).toHaveAttribute("href", new URL(draftUrl).pathname);
     await detail.click();
     await expect(manager).toHaveURL(draftUrl);
     const title = manager.getByRole("heading", { level: 1, name: code, exact: true });
@@ -108,6 +116,7 @@ test("foreman reviews the audio proposal and the project manager opens the same 
     await expect(line).toContainText(/3,00\s*un/);
     await expect(manager.getByRole("button", { name: "Enviar solicitud", exact: true })).toBeVisible();
     await testInfo.attach("jefe-de-obra-borrador", { body: await manager.screenshot({ fullPage: true }), contentType: "image/png" });
+    await testInfo.attach("renglon-verificado", { body: await line.screenshot(), contentType: "image/png" });
     const evidence = { code, id: new URL(draftUrl).pathname.split("/").pop(), status: "DRAFT", wbs, quantity: 3, unit: "un" };
     await testInfo.attach("solicitud-verificada", { body: JSON.stringify(evidence), contentType: "application/json" });
     console.info(`Piloto Obra e IA · ${testInfo.project.name} · ${code} · ${evidence.id}`);
