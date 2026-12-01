@@ -117,6 +117,28 @@ test("finance brief separates due windows and opens the source obligation at eve
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 });
 
+test("a purchase line keeps the catalog unit and offers it when correcting an explicit unit", async ({ page }) => {
+  await page.goto(`${project}/ordenes-compra/nueva`);
+  const product = page.getByLabel("Producto", { exact: true });
+  const unit = page.getByLabel("Unidad", { exact: true });
+  await product.click();
+  await page.getByRole("option", { name: /Cemento Portland demo/ }).click();
+  await expect(unit).toContainText("bolsa");
+  await page.getByLabel("Descripción", { exact: true }).fill("Cemento por bolsa");
+  await expect(unit).toContainText("bolsa");
+
+  await unit.click();
+  await page.getByRole("option", { name: "kg", exact: true }).click();
+  await product.click();
+  await page.getByRole("option", { name: "Sin producto", exact: true }).click();
+  await product.click();
+  await page.getByRole("option", { name: /Cemento Portland demo/ }).click();
+  await expect(unit).toHaveText("kg");
+  await unit.click();
+  await page.getByRole("option", { name: "bolsa", exact: true }).click();
+  await expect(unit).toContainText("bolsa");
+});
+
 test("purchase forms align controls and preserve long values in light and dark themes", async ({ page }, testInfo) => {
   for (const kind of ["solicitudes-compra", "ordenes-compra"] as const) {
     await page.goto(`${project}/${kind}/nueva`);

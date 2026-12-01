@@ -1201,6 +1201,8 @@ Compras vuelve a la SC y pulsa **Revisar respuesta**. Puede ajustar los datos pa
 
 ### 9.2 Procedimiento — Orden de compra (OC)
 
+Al elegir **Producto** en una línea nueva, **Unidad** toma la del catálogo, por ejemplo «bolsa». Si ya habías indicado otra unidad, elegí la del producto en la lista y revisá la cantidad y el precio por unidad antes de guardar.
+
 Desde el listado, **Exportar → Excel / PDF** conserva la búsqueda y el estado elegidos. **Activas** excluye las anuladas. Los importes identifican su moneda original; ver §13.2 para los límites de descarga.
 
 **Próximo paso**, visible en escritorio y celular, explica qué revisar y qué área interviene según el estado de la OC. Un borrador todavía no fue enviado; una orden pendiente de aprobación requiere revisión de un aprobador habilitado; una aprobada requiere confirmar al proveedor. En recepción parcial se revisa el saldo físico y, en recibida, facturas y pagos: **Recibida no significa pagada**. Es orientación de lectura; no agrega acciones, permisos ni cambia las políticas.

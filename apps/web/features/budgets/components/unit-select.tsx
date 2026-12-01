@@ -12,6 +12,7 @@ import { BUDGET_UNIT_OPTIONS, isKnownBudgetUnit } from "@/lib/budget-units";
 interface UnitSelectProps {
   id?: string;
   value: string;
+  suggestedUnit?: string;
   onChange: (value: string) => void;
   disabled?: boolean;
   placeholder?: string;
@@ -21,22 +22,18 @@ interface UnitSelectProps {
 export function UnitSelect({
   id,
   value,
+  suggestedUnit,
   onChange,
   disabled,
   placeholder = "Unidad",
   className,
 }: UnitSelectProps) {
-  const selectValue = !value
-    ? undefined
-    : isKnownBudgetUnit(value)
-      ? value
-      : "__custom__";
-
   return (
     <Select
-      value={selectValue}
+      value={value}
       onValueChange={(v) => {
-        if (v !== "__custom__") onChange(v);
+        // The native form select can emit an empty change as options mount.
+        if (v) onChange(v);
       }}
       disabled={disabled}
     >
@@ -50,7 +47,10 @@ export function UnitSelect({
           </SelectItem>
         ))}
         {value && !isKnownBudgetUnit(value) ? (
-          <SelectItem value="__custom__">{value} (actual)</SelectItem>
+          <SelectItem value={value}>{value} (actual)</SelectItem>
+        ) : null}
+        {suggestedUnit && suggestedUnit !== value && !isKnownBudgetUnit(suggestedUnit) ? (
+          <SelectItem value={suggestedUnit}>{suggestedUnit}</SelectItem>
         ) : null}
       </SelectContent>
     </Select>
