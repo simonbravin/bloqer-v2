@@ -218,7 +218,7 @@ export function SupplierInvoiceEditForm({
   }, [poOptions, supplierContactId, purchaseOrderId, lockedFromPurchaseOrder]);
 
   const poComboboxOptions = useMemo(
-    () => toSearchableOptions(filteredPOs.map((po) => ({ id: po.id, label: po.code }))),
+    () => toSearchableOptions(filteredPOs.map((po) => ({ id: po.id, label: po.balanceClosed ? `${po.code} · Saldo cerrado; obligaciones vigentes` : po.code }))),
     [filteredPOs],
   );
 

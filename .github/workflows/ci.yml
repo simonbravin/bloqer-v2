@@ -2,6 +2,7 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
 
 concurrency:
@@ -86,6 +87,7 @@ jobs:
           pnpm --filter @bloqer/services exec node --import tsx --test src/contact/contact.audit.live.test.ts
           pnpm --filter @bloqer/services exec node --import tsx --test src/notifications/notification-digest-recovery.live.test.ts
           pnpm --filter @bloqer/services exec node --import tsx --test src/ap/document-intake.live.test.ts
+          pnpm --filter @bloqer/services exec node --import tsx --test src/procurement/purchase-order-closure.live.test.ts
 
       - name: Restore rehearsal on disposable SQL and synthetic files
         env:
@@ -113,6 +115,7 @@ jobs:
         run: pnpm ai:check-docs-index
 
       - name: Production build with isolated services
+        id: build
         working-directory: apps/web
         env:
           APP_ENV: test
@@ -129,6 +132,7 @@ jobs:
         run: pnpm build
 
       - name: Install Chromium for public smoke
+        id: browser
         working-directory: apps/web
         run: pnpm exec playwright install --with-deps chromium
 
@@ -147,11 +151,19 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-      - name: Authenticated smoke with disposable Postgres
+      - name: Purchase order closure smoke with disposable Postgres
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.browser.outcome == 'success' }}
         working-directory: apps/web
         env:
           E2E_USER_EMAIL: pilot-ci@example.invalid
-        run: pnpm test:e2e:authenticated
+        run: pnpm test:e2e:authenticated purchase-order-closure.spec.ts --output test-results/closure-smoke
+
+      - name: Remaining authenticated smoke with disposable Postgres
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.browser.outcome == 'success' }}
+        working-directory: apps/web
+        env:
+          E2E_USER_EMAIL: pilot-ci@example.invalid
+        run: pnpm test:e2e:authenticated --grep-invert "closes and reopens the complete remainder"
 
       - name: Upload authenticated smoke evidence
         if: always()
@@ -161,6 +173,7 @@ jobs:
           path: |
             apps/web/playwright-report-authenticated/
             apps/web/test-results/authenticated-smoke/
+            apps/web/test-results/closure-smoke/
           if-no-files-found: ignore
           retention-days: 7
 

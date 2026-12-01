@@ -46,7 +46,7 @@ export type SupplierOption = {
   ivaCondition?: string | null;
   searchValue?: string;
 };
-export type POOption = { id: string; code: string; supplierContactId: string; currency: string };
+export type POOption = { balanceClosed?: boolean; id: string; code: string; supplierContactId: string; currency: string };
 export type TreasuryAccountOption = { id: string; label: string; currency: string };
 
 interface Props {
@@ -360,7 +360,7 @@ export function SupplierInvoiceForm({
     companyFinanzas || !projectId ? "Gasto de estructura (sin obra)." : null;
 
   const poComboboxOptions = useMemo(
-    () => toSearchableOptions(filteredPOs.map((po) => ({ id: po.id, label: po.code }))),
+    () => toSearchableOptions(filteredPOs.map((po) => ({ id: po.id, label: po.balanceClosed ? `${po.code} · Saldo cerrado; obligaciones vigentes` : po.code }))),
     [filteredPOs],
   );
 

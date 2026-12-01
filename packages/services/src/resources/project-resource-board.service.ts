@@ -1,3 +1,4 @@
+import { loadPurchaseOrderClosureProjection } from "../procurement/purchase-order-closure-read";
 import { Prisma, prisma } from "@bloqer/database";
 import { can } from "@bloqer/domain";
 import {
@@ -531,7 +532,9 @@ export async function getProjectResourceBoard(
     }
   }
 
-  for (const line of poLines) {
+  const closures = await loadPurchaseOrderClosureProjection(ctx.tenantId, poLines.map(l => l.purchaseOrder.id));
+  for (const originalLine of poLines) {
+    const line = { ...originalLine, quantity: closures.lines.get(originalLine.id)?.retainedQuantity ?? originalLine.quantity };
     if (!line.wbsNodeId) continue;
     const prLine = line.purchaseRequestLine;
     if (

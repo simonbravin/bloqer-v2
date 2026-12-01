@@ -38,3 +38,5 @@ export * from "./credentials-auth";
 export * from "./supplier-quote-invitation";
 
 export * from "./document-intake";
+
+export * from "./purchase-order-closure";

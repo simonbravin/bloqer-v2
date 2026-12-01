@@ -26,7 +26,7 @@ export default async function DocumentIntakeDetailPage({ params }: { params: Pro
       <Button asChild variant="ghost"><Link href={item.projectId ? `/ingreso-documental?projectId=${item.projectId}` : "/ingreso-documental"}>Volver a la bandeja</Link></Button>
     </div>
     <DocumentIntakeReviewForm initial={item} suppliers={contacts.map(toApPayeeOption)}
-      poOptions={orders.map(po => ({ id: po.id, code: po.code, supplierContactId: po.supplierContactId, currency: po.currency }))}
+      poOptions={orders.map(po => ({ id: po.id, code: po.code, balanceClosed: po.balanceClosed, supplierContactId: po.supplierContactId, currency: po.currency }))}
       wbsOptions={wbs.map(node => ({ id: node.id, code: node.code, name: node.name, budgetName: node.budgetName, dominantCostType: node.dominantCostType }))}
       aiEnabled={supplierInvoiceDocumentPreviewAvailable()} />
   </PageShell>;

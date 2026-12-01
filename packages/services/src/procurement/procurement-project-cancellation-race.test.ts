@@ -337,6 +337,8 @@ function setup(
     },
     "./subcontract-values": subcontractValues,
     // These imports are unused before the Project guard/first document operation.
+    "./purchase-order-closure-read": {},
+    "./purchase-order-closure-calc": {},
     "./procurement-audit": {},
     "../budget/wbs-code-rules": {},
     "../user/resolve-user-display-names": {},

@@ -342,3 +342,5 @@ export type { WhatsAppInboundMessageDto, WhatsAppInboundListInput, WhatsAppInbou
 export { jobsiteLogPreviewAvailable, transcribeJobsiteLogAudio, previewJobsiteLogText, previewJobsiteLogPhoto } from "./jobsite-log/jobsite-log-preview.service";
 
 export * from "./ap/document-intake.service";
+
+export * from "./procurement/purchase-order-closure.service";

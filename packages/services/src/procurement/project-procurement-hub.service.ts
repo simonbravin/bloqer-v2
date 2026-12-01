@@ -87,10 +87,10 @@ export async function getProjectProcurementHub(
       where: { ...sourceWhere, status: "APPROVED" },
     }) : Promise.resolve(0),
     canViewOrders ? prisma.purchaseOrder.count({
-      where: { ...sourceWhere, status: "CONFIRMED" },
+      where: { ...sourceWhere, status: "CONFIRMED", closures: { none: { reopenedAt: null } } },
     }) : Promise.resolve(0),
     canViewOrders ? prisma.purchaseOrder.count({
-      where: { ...sourceWhere, status: "PARTIALLY_RECEIVED" },
+      where: { ...sourceWhere, status: "PARTIALLY_RECEIVED", closures: { none: { reopenedAt: null } } },
     }) : Promise.resolve(0),
     canViewOrders ? prisma.purchaseReceipt.count({
       where: {

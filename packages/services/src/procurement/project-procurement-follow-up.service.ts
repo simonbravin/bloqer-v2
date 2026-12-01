@@ -11,6 +11,8 @@ export type ProcurementFollowUpRow = {
   code: string;
   supplierName: string;
   status: string;
+  balanceClosed?: boolean;
+  closedQuantities?: Record<string, string>;
   lineUnits: Record<string, string | null>;
   billing: PurchaseOrderBillingSummary | null;
   billingNotice: string | null;
@@ -41,6 +43,7 @@ export async function getProjectProcurementFollowUp(projectId: string, ctx: Serv
       orderBy: [{ number: "desc" }, { id: "asc" }],
       include: {
         ...procurementOrderParentScopeInclude,
+        closures: { where: { reopenedAt: null }, include: { lines: true } },
         supplierContact: { select: { tenantId: true, legalName: true, fantasyName: true } },
       },
     }),
@@ -67,6 +70,7 @@ export async function getProjectProcurementFollowUp(projectId: string, ctx: Serv
       return {
         id: order.id, code: `OC-${String(order.number).padStart(3, "0")}`,
         supplierName: order.supplierContact.fantasyName || order.supplierContact.legalName,
+        balanceClosed: order.closures.length > 0, closedQuantities: Object.fromEntries(order.closures.flatMap(c => c.lines.map(l => [l.purchaseOrderLineId, l.closedQuantity.toFixed(4)]))),
         status: order.status, lineUnits: Object.fromEntries(order.lines.map((line) => [line.id, line.unit])), billing, billingNotice,
       };
     })));

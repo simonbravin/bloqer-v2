@@ -146,6 +146,8 @@ Plan de trabajo: [INDARI_CASA_HOGAR_IMPROVEMENT_PLAN.md](./INDARI_CASA_HOGAR_IMP
 
 ### P-AG06-01 — Representación del saldo que no se recibirá
 
+- **Actualización 30/11/2026:** contrato revisable [PURCHASE_ORDER_PARTIAL_CLOSE_CONTRACT.md](./PURCHASE_ORDER_PARTIAL_CLOSE_CONTRACT.md), fórmulas y ADR-025 propuesto preparados sobre main fc24f4e. Incluye modelo durable, cierre/reapertura, consumidores, concurrencia y matriz de aceptación. Aprobación financiera/física pendiente; todavía no hay cambios de runtime ni migración.
+
 - **Estado:** desarrollo separado aprobado por el Owner, D-128/Q-076 (04/11/2026). No implementado; no bloquea el cierre correctivo AG-06 en su alcance aprobado.
 - **Evidencia:** BR-PUR-013 y destino conceptual «cierre» en el diagrama, pero no hay acción, enum ni campo de remanente desistido en el schema. No se simula editando cantidades/importes de una OC confirmada ni anulando documentos reales.
 - **Antes del código:** especificar representación y efecto exacto en compromiso/exposición, recepción tardía/reversa, facturas/NC/ND, permisos, trazabilidad y migración. El Owner debe aprobar el diseño y las reglas/campos nuevos; D-128 solo aprueba la separación de alcance.
@@ -233,3 +235,8 @@ Q-099 resuelta: contrato ADR-022 aprobado íntegramente. Base durable, cifrado, 
 ### Actualización P-EMAIL-06 — 30/11/2026, D-153
 
 El Owner indicó continuar después de recibir el contrato concreto. Se desarrolla recuperación conservadora y conciliación local, sin outbox: ver EMAIL_DIGEST_RECOVERY_CONTRACT.md. El estado de pruebas/publicación se registra en la entrega correspondiente; envío real, evidencia externa, reenvío forzado y outbox conservan su alcance separado.
+
+
+### Aprobación de cierre de saldo — 30/11/2026
+
+D-155 acepta íntegramente ADR-025 y el contrato de cierre/reapertura de OC, incluidas fórmulas y UX/UI. Q-076 y P-AG06-01 tienen su decisión resuelta; la implementación y validación completa siguen pendientes de publicación. No se vuelve a pedir aprobación del alcance.

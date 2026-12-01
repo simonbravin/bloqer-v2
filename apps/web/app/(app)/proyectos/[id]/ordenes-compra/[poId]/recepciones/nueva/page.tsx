@@ -48,7 +48,7 @@ export default async function NuevaRecepcionPage({ params }: PageProps) {
   if (order.projectId !== id) notFound();
   const orderCtx = { ...ctx, companyId: order.companyId };
 
-  if (!["CONFIRMED", "PARTIALLY_RECEIVED"].includes(order.status)) {
+  if (order.balanceClosure || !["CONFIRMED", "PARTIALLY_RECEIVED"].includes(order.status)) {
     redirect(poHref);
   }
 

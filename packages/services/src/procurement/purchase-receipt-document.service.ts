@@ -59,6 +59,7 @@ export async function previewPurchaseReceiptDocument(input: {
   const order = await deps.order(input.purchaseOrderId, ctx);
   if (order.projectId !== input.projectId || order.tenantId !== ctx.tenantId || (ctx.companyId && order.companyId !== ctx.companyId)) throw new ServiceError("NOT_FOUND", "Orden de compra no encontrada en esta obra y empresa.");
   if (!await deps.company(order.companyId, ctx.tenantId)) throw new ServiceError("NOT_FOUND", "Empresa activa no encontrada.");
+  if (order.balanceClosure) throw new ServiceError("CONFLICT", "El saldo de esta OC está cerrado. Reabrilo antes de aplicar un remito.");
   if (order.status !== "CONFIRMED" && order.status !== "PARTIALLY_RECEIVED") throw new ServiceError("CONFLICT", "La orden no admite una nueva recepción.");
   await deps.project(order.projectId, { ...ctx, companyId: order.companyId });
   if (!input.bytes.length || input.bytes.length > SUPPLIER_INVOICE_PREVIEW_MAX_BYTES || !(SUPPLIER_INVOICE_PREVIEW_MIME_TYPES as readonly string[]).includes(input.mimeType)) throw new ServiceError("VALIDATION", "Elegí un PDF o imagen de hasta 3 MiB.");

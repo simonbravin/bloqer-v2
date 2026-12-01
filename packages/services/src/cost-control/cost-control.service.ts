@@ -1,3 +1,4 @@
+import { loadPurchaseOrderClosureProjection } from "../procurement/purchase-order-closure-read";
 import { z } from "zod";
 import { Prisma, prisma, type CostCategory } from "@bloqer/database";
 import { can } from "@bloqer/domain";
@@ -837,21 +838,25 @@ async function buildProjectCostControl(
   }
 
   // B. Committed + received from PO lines
+  const closures = await loadPurchaseOrderClosureProjection(ctx.tenantId, poLines.map(l => l.purchaseOrderId));
   for (const pol of poLines) {
+    const closed = closures.lines.get(pol.id);
+    const committedNet = closed ? new Prisma.Decimal(closed.amounts.retained.subtotal) : pol.lineSubtotal;
+    const committedQty = closed?.retainedQuantity ?? pol.quantity;
     const wbsId = pol.wbsNodeId;
     const inBudget = wbsId && wbsNodeIds.has(wbsId);
     assertContributingCurrency(wbsId, pol.purchaseOrder.currency);
     const costType = lineCostType(wbsId, pol.costType, pol.costAnalysisLine?.category ?? null);
-    registerCommitment(`po-line:${pol.id}`, wbsId, costType, pol.lineSubtotal);
-    if (!pol.quantity.isZero()) checkQtyUnit(wbsId, pol.unit, "qtyCommitted");
+    registerCommitment(`po-line:${pol.id}`, wbsId, costType, committedNet);
+    if (!committedQty.isZero()) checkQtyUnit(wbsId, pol.unit, "qtyCommitted");
     // Committed
     if (inBudget) {
-      add(accMap, wbsId!, "committedCost", new Prisma.Decimal(pol.lineSubtotal));
-      add(accMap, wbsId!, "poCommittedCost", new Prisma.Decimal(pol.lineSubtotal));
-      add(accMap, wbsId!, "qtyCommitted", new Prisma.Decimal(pol.quantity));
-      addTyped(typeAccMap, wbsId!, costType, "committedCost", new Prisma.Decimal(pol.lineSubtotal));
+      add(accMap, wbsId!, "committedCost", new Prisma.Decimal(committedNet));
+      add(accMap, wbsId!, "poCommittedCost", new Prisma.Decimal(committedNet));
+      add(accMap, wbsId!, "qtyCommitted", new Prisma.Decimal(committedQty));
+      addTyped(typeAccMap, wbsId!, costType, "committedCost", new Prisma.Decimal(committedNet));
     } else if (!wbsId) {
-      addUnallocated("committedCost", pol.lineSubtotal, pol.purchaseOrder.currency);
+      addUnallocated("committedCost", committedNet, pol.purchaseOrder.currency);
     }
     // Received (via CONFIRMED receipts) — same net basis as committed ([D-095]/[D-098])
     const unitCostNet = pol.quantity.isZero()

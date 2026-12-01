@@ -2228,3 +2228,10 @@
 - Contrato íntegro: [DOCUMENT_INTAKE_RECOVERY_CONTRACT.md](../08-architecture/DOCUMENT_INTAKE_RECOVERY_CONTRACT.md), ADR-024. Una raíz tenant/empresa por intento manual INVOICE ARS, original opcional, revisión humana versionada y alta DRAFT atómica recuperable. Hasta 20 archivos por selección, 3 MiB por archivo, PDF/JPEG/PNG/WebP, dos subidas y una lectura IA simultáneas por sesión.
 - Referencia fiscal opcional revisada, CUIT argentino y componentes separados; advertencias no bloqueantes de coincidencias accesibles y archivo idéntico. Sin backfill, fusión, emisión, pago, stock ni contactos automáticos.
 - Permisos actuales AP/empresa/obra en cada operación; originales R2 con hash verificado y adopción única al borrador. Sin nuevos servicios/dependencias ni activación IA por defecto. Desarrollo, migración aditiva y publicación dentro de la autorización vigente; prueba y despliegue se informan por separado.
+
+## D-155 — Cierre completo de saldo de OC y reapertura auditada
+
+- **Fecha:** 30/11/2026. **Estado:** APROBADA por el Owner: «apruebo el criterio. corrobora tambien de implementar los cambios necesarios en ux/ui. procede».
+- Acepta íntegramente ADR-025, [contrato](../08-architecture/PURCHASE_ORDER_PARTIAL_CLOSE_CONTRACT.md) y [fórmulas](../04-formulas/PURCHASE_ORDER_CLOSURE_FORMULAS.md). Resuelve la representación pendiente D-128/Q-076/P-AG06-01: cerrar todo el saldo no recibido, conservar originales y obligaciones y reducir compromiso vigente; reapertura completa explícita antes de otra recepción o reversa.
+- OWNER/ADMIN con permisos/módulos vigentes, política de aprobación sobre el importe original, motivo, revisión financiera, huella y clave idempotente. PurchaseOrderClosure/Line con tenant propio, auditoría, snapshots inmutables y migración aditiva. Sin nuevo estado de OC, comunicación externa automática ni cambios a adjudicaciones SC.
+- Incluye implementación integral de consumidores financieros/operativos, interfaces responsive, PDF, Guía/Help/AI y pruebas. Publicar únicamente tras validar ese alcance con las autorizaciones de desarrollo/publicación ya vigentes.

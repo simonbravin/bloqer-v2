@@ -5,6 +5,8 @@ import type { ServiceContext } from "../types";
 
 export const PROCUREMENT_AUDIT_ACTIONS = [
   "purchase_order.created",
+  "purchase_order.balance_closed",
+  "purchase_order.balance_reopened",
   "purchase_order.updated",
   "purchase_order.issued",
   "purchase_order.submitted",

@@ -291,6 +291,20 @@ async function seedReceiptDocumentBrowserFixture(prisma: PrismaClient, ctx: Seed
       ] },
     } });
   }
+  // Dedicated D-155 browser orders; reuse this fixture's disposable SQL guard.
+  const closureId = (n: number) => `a0000a40-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  for (const [index, viewport] of ["desktop", "tablet", "phone"].entries()) {
+    await prisma.purchaseOrder.upsert({ where: { id: closureId(10 + index) }, update: {}, create: {
+      id: closureId(10 + index), tenantId: ctx.tenantId, companyId: ctx.companyId, projectId: DOCS_GUIDE_IDS.projectId,
+      supplierContactId: ctx.supplierId, number: 951 + index, status: "PARTIALLY_RECEIVED", issueDate: date,
+      confirmedAt: date, currency: "ARS", fxRate: "1", subtotal: "1000", totalAmount: "1000", totalAmountArs: "1000",
+      lines: { create: { id: closureId(20 + index), description: `Material saldo ${viewport}`, unit: "un", quantity: "100", receivedQuantity: "60", unitPrice: "10", lineSubtotal: "1000", lineTotal: "1000", wbsNodeId: DOCS_GUIDE_IDS.wbsItem0101Id } },
+    } });
+    await prisma.purchaseReceipt.upsert({ where: { id: closureId(30 + index) }, update: {}, create: {
+      id: closureId(30 + index), purchaseOrderId: closureId(10 + index), tenantId: ctx.tenantId, companyId: ctx.companyId, projectId: DOCS_GUIDE_IDS.projectId, supplierContactId: ctx.supplierId, number: 951 + index, receiptDate: date, status: "CONFIRMED", lines: { create: { purchaseOrderLineId: closureId(20 + index), quantityReceived: "60" } },
+    } });
+  }
+
 }
 
 async function seedBudgetAndWbs(prisma: PrismaClient, ctx: SeedCtx): Promise<void> {

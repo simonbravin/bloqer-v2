@@ -140,6 +140,8 @@ export default async function OrdenesCompraPage({ params, searchParams }: PagePr
     issueDate: o.issueDate,
     expectedDeliveryDate: o.expectedDeliveryDate,
     totalAmount: o.totalAmount,
+    balanceClosed: !!o.balanceClosure,
+    currentTotalAmount: o.balanceClosure?.amounts.retained.totalAmount,
     currency: o.currency,
     status: o.status,
     approvedByName: o.approvedByName,

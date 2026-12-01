@@ -200,3 +200,8 @@ Ejemplo: presupuesto 1.000 y consumo de 10 un sin valuación → consumo/varianz
 - [`../03-finance/CASHFLOW.md`](../03-finance/CASHFLOW.md) — solo caja ejecutada
 - [`../01-domain/BUSINESS_RULES.md`](../01-domain/BUSINESS_RULES.md) — [BR-COS-001], [BR-COS-002], [BR-PUR-003]
 - [`../00-product/DECISION_LOG.md`](../00-product/DECISION_LOG.md) — [D-021]
+
+
+### Compromiso vigente después de cierre de saldo (D-155)
+
+Para OC con cierre activo, el compromiso usa el neto retenido de [PURCHASE_ORDER_CLOSURE_FORMULAS.md](./PURCHASE_ORDER_CLOSURE_FORMULAS.md). El original se conserva para pesos legacy D-066 y valuación recibida; devengado/NC/ND/pagos conservan sus fuentes. Pisos por origen y grano del reporte sin cambios. Las curvas agregan deltas en la fecha de cierre/reapertura; sin cierre los resultados son idénticos.

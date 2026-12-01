@@ -424,3 +424,17 @@ El Owner autorizó continuar Compras y proveedores después del refuerzo de aisl
 - Orden de locks: proyecto → empresa → ingreso → documento; las operaciones concurrentes observan el resultado después del mismo lock. URLs R2 y llamadas IA fuera de la transacción. Recuperación explícita de subidas por un segundo actor autorizado, conservando uploadedBy.
 - Índice fiscal **no único**: tenant/empresa/CUIT/tipo/letra + coalesce(nullif(ltrim(punto,'0'),''),'0') y equivalente para número; parcial para referencias confirmadas. Conserva valores literales; no convierte a Number ni bloquea coincidencias. Sin cambios en fórmulas financieras.
 - No enum de estado para intake: las etiquetas derivan de documento verificado, revisión, finalizedAt y discardedAt. No nuevas excepciones al catálogo de hijos sin tenant. Cambios observables se reflejan en Guía/Help/AI con la implementación.
+
+## ADR-025 — Cierre de saldo de OC separado del documento original
+
+- **Fecha:** 30/11/2026. **Estado:** ACEPTADO por D-155; resuelve la representación pendiente D-128/Q-076.
+- **Contexto:** cerrar el remanente no puede falsificar recepción, anular obligaciones ni reducir cantidades/importes confirmados.
+- **Decisión:** [contrato completo](./PURCHASE_ORDER_PARTIAL_CLOSE_CONTRACT.md) y [fórmulas aprobadas](../04-formulas/PURCHASE_ORDER_CLOSURE_FORMULAS.md). Raíz PurchaseOrderClosure y líneas, ambas con tenant propio, snapshots cerrados, claves compuestas, idempotencia y un cierre activo por OC. El cierre y su reapertura son condiciones/evidencias adicionales, no un nuevo PurchaseOrderStatus.
+- **Consistencia:** transacción coordinada con proyecto/OC/recepciones/AP, revisión por huella, originales inmutables, actor y motivo. Compromiso vigente compartido por línea y ajuste temporal en curvas; reglas de devengado/stock/caja y granos de reporte preservados. Reapertura auditada antes de recibir o revertir recepción confirmada.
+- **Consecuencias:** permite retirar lo desistido sin perder trazabilidad; exige migración, adaptación completa de consumidores y revisión OWNER/ADMIN. No permite repartir una adjudicación SC existente entre nuevas OC ni cerrar solo parte del remanente en este primer corte. No requiere nuevos servicios/dependencias.
+- **Estado operativo:** implementación autorizada de dominio, fórmulas, permisos, consumidores y guía/ayuda. Pruebas y publicación se registran en el plan; no confundir aprobación con despliegue.
+
+
+### Aprobación de cierre de saldo — 30/11/2026
+
+D-155 acepta íntegramente ADR-025 y el contrato de cierre/reapertura de OC, incluidas fórmulas y UX/UI. Q-076 y P-AG06-01 tienen su decisión resuelta; la implementación y validación completa siguen pendientes de publicación. No se vuelve a pedir aprobación del alcance.

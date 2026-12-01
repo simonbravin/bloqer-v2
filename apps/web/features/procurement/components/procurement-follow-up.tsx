@@ -53,7 +53,7 @@ export function ProcurementFollowUpPanel({ projectId, data }: {
               <div className="grid gap-3 text-sm sm:grid-cols-2">
                 <div className="rounded-md bg-muted/40 p-3">
                   <p className="font-medium">Recepción</p>
-                  <p className="text-muted-foreground">{row.status === "RECEIVED" ? "Recepción completa registrada." : "Queda entrega pendiente. Revisá las recepciones en la OC."}</p>
+                  <p className="text-muted-foreground">{row.balanceClosed ? "Saldo cerrado. No se espera el remanente; lo recibido y las obligaciones se conservan." : row.status === "RECEIVED" ? "Recepción completa registrada." : "Queda entrega pendiente. Revisá las recepciones en la OC."}</p>
                 </div>
                 <div className="rounded-md bg-muted/40 p-3">
                   <p className="font-medium">Facturación</p>
@@ -83,10 +83,10 @@ export function ProcurementFollowUpPanel({ projectId, data }: {
                     </dl>
                     <p className="text-xs text-muted-foreground">Importes neto + IVA, sin percepciones. Reservar en borrador no equivale a emitir. Las cantidades en facturas incluyen borradores y emitidas; se leen por ítem, sin sumar unidades diferentes. Las notas de crédito y débito no agregan cobertura física.</p>
                     <Table aria-label={`Cantidades de ${row.code}`}>
-                      <TableHeader><TableRow><TableHead>Ítem</TableHead><TableHead className="text-right">Pedido</TableHead><TableHead className="text-right">Recibido</TableHead><TableHead className="text-right">En facturas y borradores</TableHead><TableHead>Revisión</TableHead></TableRow></TableHeader>
+                      <TableHeader><TableRow><TableHead>Ítem</TableHead><TableHead className="text-right">Pedido original</TableHead>{row.balanceClosed && <TableHead className="text-right">Desistido</TableHead>}<TableHead className="text-right">Recibido</TableHead><TableHead className="text-right">En facturas y borradores</TableHead><TableHead>Revisión</TableHead></TableRow></TableHeader>
                       <TableBody>{billing.lineMatches.map((line) => <TableRow key={line.poLineId}>
                         <TableCell className="min-w-40 max-w-64 whitespace-normal break-words">{line.description}<span className="block text-xs text-muted-foreground">Unidad: {row.lineUnits[line.poLineId] || "No informada"}</span></TableCell>
-                        <TableCell className="text-right tabular-nums">{formatQtyFromString(line.orderQty)}</TableCell>
+                        <TableCell className="text-right tabular-nums">{formatQtyFromString(line.orderQty)}</TableCell>{row.balanceClosed && <TableCell className="text-right tabular-nums">{formatQtyFromString(row.closedQuantities?.[line.poLineId] ?? "0")}</TableCell>}
                         <TableCell className="text-right tabular-nums">{formatQtyFromString(line.receivedQty)}</TableCell>
                         <TableCell className="text-right tabular-nums">{formatQtyFromString(line.invoicedQty)}</TableCell>
                         <TableCell className="min-w-48 max-w-80 whitespace-normal">{line.message ?? "Sin aviso de exceso de cantidad."}</TableCell>

@@ -80,7 +80,7 @@ export default async function EditarFacturaProveedorPage({ params }: PageProps) 
 
   const poOptions = linkablePOs.map((po) => ({
     id: po.id,
-    code: po.code,
+    code: po.code, balanceClosed: po.balanceClosed,
     supplierContactId: po.supplierContactId,
     currency: po.currency,
   }));
