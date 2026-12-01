@@ -121,6 +121,10 @@ El usuario revisa el texto antes de **Preparar renglones**. Los campos desconoci
 
 Los servicios verifican sesión, tenant, módulo, permisos EDIT y acceso/estado de obra antes del proveedor. No se aceptan IDs de negocio del modelo. Cancelar descarta respuestas tardías y detiene el micrófono; fallos conservan el texto editable y permiten continuar manualmente. Sin tools WRITE, nuevos campos, estados, eventos ni migraciones. Los recorridos con IA interceptada no acreditan calidad de transcripción real.
 
+## Hallazgo — selección y consulta de la partida del borrador
+
+El selector de partidas exigía acceso a órdenes de compra al abrir el listado, el alta o la edición de una SC. Ahora acepta el permiso de edición de solicitudes de §16 y consulta los ítems del presupuesto aprobado o cerrado de la empresa y obra habilitadas. Los saldos de órdenes conservan su permiso propio. La ficha muestra la partida guardada de cada renglón en todos los tamaños de pantalla. El jefe de obra puede cotejarla con el capataz buscando el mismo número de SC en **Borrador**.
+
 ## 19. Preguntas abiertas
 
 ### Bloque 5/E1 — lectura asistida de cotizaciones

@@ -81,6 +81,7 @@ jobs:
           pnpm --filter @bloqer/database exec prisma migrate deploy
           pnpm --filter @bloqer/services exec node --import tsx --test src/documents/document-access-audit.live.test.ts src/jobsite-log/jobsite-operation-audit.live.test.ts
           pnpm --filter @bloqer/services exec node --import tsx --test src/procurement/supplier-quote-invitation.live.test.ts
+          pnpm --filter @bloqer/services exec node --import tsx --test src/procurement/purchase-requests-audit.live.test.ts
           pnpm --filter @bloqer/services exec node --import tsx --test src/communications/whatsapp-delivery.live.test.ts
           pnpm --filter @bloqer/services exec node --import tsx --test src/reports/operational-reports-audit.live.test.ts
           pnpm --filter @bloqer/services exec node --import tsx --test src/schedule/schedule-audit.live.test.ts

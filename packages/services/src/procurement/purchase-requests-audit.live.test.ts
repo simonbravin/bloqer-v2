@@ -9,6 +9,7 @@ import type { CreatePurchaseRequestInput } from "@bloqer/validators";
 import { clearProjectAccessModeCache } from "../security/access";
 import { assertAuditDatabaseIdentity } from "../testing/audit-fixture";
 import { ServiceError, type ServiceContext } from "../types";
+import { listProcurementWbsOptions, listPurchaseRequestWbsOptions } from "./purchase-order.service";
 import {
   createProcurementQuote, listProcurementQuotesDetailedForRequest,
   listProcurementQuotesForRequest, updateProcurementQuote,
@@ -30,6 +31,7 @@ describe("AG-06 request, quotation and award contracts on isolated SQL", { skip:
   const tenantId = randomUUID(), foreignTenantId = randomUUID();
   const companyId = randomUUID(), otherCompanyId = randomUUID(), foreignCompanyId = randomUUID();
   const actorUserId = randomUUID(), memberUserId = randomUUID();
+  const foremanId = randomUUID(), managerId = randomUUID();
   const contactId = randomUUID(), secondContactId = randomUUID(), foreignContactId = randomUUID();
   const otherProductId = randomUUID(), foreignProductId = randomUUID();
   const tenantIds = [tenantId, foreignTenantId];
@@ -49,10 +51,12 @@ describe("AG-06 request, quotation and award contracts on isolated SQL", { skip:
         { id: otherCompanyId, tenantId, name: "Synthetic AG06 other company" },
         { id: foreignCompanyId, tenantId: foreignTenantId, name: "Synthetic AG06 foreign company" },
       ] });
-      await tx.user.createMany({ data: [actorUserId, memberUserId].map((id) => ({ id, email: `audit-ag06-requests-${id}@example.test`, status: "ACTIVE" as const })) });
+      await tx.user.createMany({ data: [actorUserId, memberUserId, foremanId, managerId].map((id) => ({ id, email: `audit-ag06-requests-${id}@example.test`, status: "ACTIVE" as const })) });
       await tx.userMembership.createMany({ data: [
         { tenantId, companyId, userId: actorUserId, roles: ["OWNER"] },
         { tenantId, companyId, userId: memberUserId, roles: ["PROCUREMENT"] },
+        { tenantId, companyId, userId: foremanId, roles: ["SITE_FOREMAN"] },
+        { tenantId, companyId, userId: managerId, roles: ["PROJECT_MANAGER"] },
       ] });
       await tx.contact.createMany({ data: [
         { id: contactId, tenantId, legalName: "Synthetic AG06 supplier A" },
@@ -105,7 +109,7 @@ describe("AG-06 request, quotation and award contracts on isolated SQL", { skip:
         await tx.tenantModuleSetting.deleteMany({ where: { tenantId: tenants } });
         await tx.company.deleteMany({ where: { tenantId: tenants } });
         await tx.tenant.deleteMany({ where: { id: tenants } });
-        await tx.user.deleteMany({ where: { id: { in: [actorUserId, memberUserId] } } });
+        await tx.user.deleteMany({ where: { id: { in: [actorUserId, memberUserId, foremanId, managerId] } } });
       }, { timeout: 60_000 });
     } finally { await prisma.$disconnect(); }
   });
@@ -183,6 +187,34 @@ describe("AG-06 request, quotation and award contracts on isolated SQL", { skip:
     const listed = await listPurchaseRequestsByProject(a.projectId, ctx);
     assert.deepEqual(listed.map((row) => row.id), [own.id]);
     await assert.rejects(() => getPurchaseRequestById(other.id, ctx), serviceError("FORBIDDEN"));
+  });
+
+  it("lets the assigned foreman select a budget item and the assigned manager open that exact draft", async () => {
+    const own = await scope();
+    await scope({ projectId: own.projectId, company: otherCompanyId });
+    const foreman: ServiceContext = { ...ctx, actorUserId: foremanId, roles: ["SITE_FOREMAN"] };
+    const manager: ServiceContext = { ...ctx, actorUserId: managerId, roles: ["PROJECT_MANAGER"] };
+    await assert.rejects(listPurchaseRequestWbsOptions(own.projectId, foreman), serviceError("FORBIDDEN"));
+    await prisma.projectMembership.create({ data: { tenantId, projectId: own.projectId, userId: foremanId } });
+    const options = await listPurchaseRequestWbsOptions(own.projectId, foreman);
+    assert.deepEqual(options.map(option => option.id), [own.wbsNodeId]);
+    assert.ok(options[0]!.apuLines.some(item => item.id === own.apuId));
+    assert.equal(options[0]!.availableSaldo, null);
+    await assert.rejects(listProcurementWbsOptions(own.projectId, foreman), serviceError("FORBIDDEN"));
+
+    const draft = await request(own, { context: foreman });
+    await assert.rejects(getPurchaseRequestById(draft.id, manager), serviceError("FORBIDDEN"));
+    await prisma.projectMembership.create({ data: { tenantId, projectId: own.projectId, userId: managerId } });
+    const listed = await listPurchaseRequestsByProject(own.projectId, manager);
+    assert.deepEqual(listed.map(row => [row.code, row.id]), [[draft.code, draft.id]]);
+    const saved = await getPurchaseRequestById(listed[0]!.id, manager);
+    assert.equal(saved.requestedByUserId, foremanId);
+    assert.equal(saved.status, "DRAFT");
+    assert.equal(saved.submittedAt, null);
+    assert.deepEqual(saved.lines.map(line => [line.wbsNodeId, line.costAnalysisLineId, line.quantity, line.unit]), [
+      [own.wbsNodeId, own.apuId, "2.5000", "kg"],
+    ]);
+    assert.equal((await getPurchaseRequestPoLinks(saved.id, manager)).hasAny, false);
   });
 
   it("scopes every request mutation and child-link read to tenant, company and project membership", async () => {

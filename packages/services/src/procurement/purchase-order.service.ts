@@ -13,6 +13,7 @@ import { headerTotalsWithIibbPerception } from "../finance/document-header-tax";
 import { DEFAULT_IIBB_PERCEPTION_RATE_PCT } from "@bloqer/domain";
 import {
   canEditPurchaseOrders,
+  canEditPurchaseRequests,
   canViewProcurementProjectArea,
 } from "./procurement-access";
 import { PO_INVOICE_LINKABLE_STATUSES } from "./procurement-constants";
@@ -376,10 +377,21 @@ export async function listProcurementWbsOptions(
   projectId: string,
   ctx: ServiceContext,
 ): Promise<ProcurementWbsOption[]> {
-  await assertProcurementTenantModule(ctx);
   if (!canViewProcurementProjectArea(ctx.roles)) {
     throw new ServiceError("FORBIDDEN", "Sin permisos para opciones de compra / EDT");
   }
+  return readProcurementWbsOptions(projectId, ctx, true);
+}
+
+export async function listPurchaseRequestWbsOptions(projectId: string, ctx: ServiceContext) {
+  if (!canEditPurchaseRequests(ctx.roles)) {
+    throw new ServiceError("FORBIDDEN", "Sin permisos para preparar solicitudes de compra");
+  }
+  return readProcurementWbsOptions(projectId, ctx, canViewProcurementProjectArea(ctx.roles));
+}
+
+async function readProcurementWbsOptions(projectId: string, ctx: ServiceContext, includePurchaseBalances: boolean): Promise<ProcurementWbsOption[]> {
+  await assertProcurementTenantModule(ctx);
   await requireProjectAccess(projectId, ctx);
 
   const nodes = await prisma.wbsNode.findMany({
@@ -396,6 +408,7 @@ export async function listProcurementWbsOptions(
       costItem: {
         select: {
           budgetId: true,
+          unit: true,
           // We fetch all analysisLines (all categories) so we can compute the
           // dominant CostCategory for the ITEM ([D-099]). Purchasable natures
           // (MATERIAL / LABOR / EQUIPMENT, non lump-sum) are exposed as `apuLines`
@@ -433,12 +446,14 @@ export async function listProcurementWbsOptions(
     categories: ["MATERIAL", "LABOR", "EQUIPMENT"],
   });
 
-  const refs = await Promise.all(ordered.map((n) => getWbsBudgetReference(n.id, ctx.tenantId, { ctx })));
+  const refs = includePurchaseBalances
+    ? await Promise.all(ordered.map((n) => getWbsBudgetReference(n.id, ctx.tenantId, { ctx })))
+    : [];
 
   const result: ProcurementWbsOption[] = [];
   for (let i = 0; i < ordered.length; i++) {
     const n = ordered[i]!;
-    const ref = refs[i]!;
+    const ref = refs[i];
     const allLines = n.costItem?.analysisLines ?? [];
     // Purchasable APU natures for Pedir / OC tipado ([D-068] + [D-099] LAB/EQP boards).
     const purchasableLines = allLines.filter(
@@ -452,11 +467,11 @@ export async function listProcurementWbsOptions(
       name: n.name,
       budgetName: `${n.budget.name} v${n.budget.versionNumber}`,
       budgetCurrency: n.budget.currency,
-      budgetWarning: ref.currencyWarning,
-      budgetUnitCost: ref.budgetUnitCost,
-      budgetUnit: ref.budgetUnit,
-      availableSaldo: ref.availableSaldo,
-      wouldExceedBudget: ref.wouldExceedBudget,
+      budgetWarning: ref?.currencyWarning ?? null,
+      budgetUnitCost: ref?.budgetUnitCost ?? null,
+      budgetUnit: ref ? ref.budgetUnit : n.costItem?.unit ?? null,
+      availableSaldo: ref?.availableSaldo ?? null,
+      wouldExceedBudget: ref?.wouldExceedBudget ?? false,
       dominantCostType: computeDominantCostTypeFromApuLines(allLines),
       apuLines: purchasableLines.map((l) => {
         const c = commitments.get(l.id);

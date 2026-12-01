@@ -997,7 +997,7 @@ export const PROCUREMENT_ARTICLES: HelpArticle[] = [
     intents: ["solicitud-compra"],
     modules: ["compras"],
     level: "project",
-    typicalRoles: ["PM", "Compras"],
+    typicalRoles: ["Capataz", "Jefe de obra", "Compras"],
     where: { menu: "Compras → Solicitudes de compra" },
     hrefs: [
       { kind: "project", suffix: "/solicitudes-compra", label: "Solicitudes de compra" },
@@ -1006,6 +1006,7 @@ export const PROCUREMENT_ARTICLES: HelpArticle[] = [
     steps: [
       "Si está habilitado, Dictar solicitud permite grabar hasta 60 segundos, elegir audio WebM/MP4/WAV de hasta 3 MiB o escribir el pedido. Transcribir audio lo envía al proveedor IA configurado; Bloqer no guarda el audio ni la transcripción. Revisá y corregí el texto antes de Preparar renglones.",
       "Usar propuesta y completar reemplaza renglones, fecha y observaciones del formulario. Elegí la partida, completá los campos pendientes y confirmá la revisión final. Editar exige revisar de nuevo. Guardar borrador no envía a Compras; el envío es una acción posterior. Cancelar procesamiento descarta respuestas tardías y Continuar manualmente vuelve al formulario previo.",
+      "El capataz anota el número SC después de guardar. El jefe de obra entra con su usuario en Solicitudes de compra de esa obra, filtra Borrador y busca el número. En Detalle o Ver solicitud coteja solicitante, partida EDT, material, cantidad y unidad de cada renglón.",
       "Nueva solicitud desde Compras → Solicitudes de compra o Tablero de compras (Nueva solicitud / Todas las solicitudes). También desde Materiales / Mano de obra / Equipos → Pedir (trae tipo de costo e insumo APU).",
       "En el listado (desktop): Descripción, EDT, Monto est. (Presup., Cotización u Órdenes = Σ OC activas), Proveedor (o Múltiple) y Necesaria para. Código y Monto est. se ordenan con ↑↓. El solicitante y las fechas están en el detalle.",
       "Arriba del listado tenés un buscador (código, descripción, EDT, proveedor, solicitante) y botones de estado (Activas / Borrador / Enviada / Adjudicada / Completada / Anulada) con contador. Activas (por defecto) oculta las anuladas; usá Anulada para verlas. Los deep-links históricos (?status=SUBMITTED) siguen abriendo el filtro pre-seleccionado.",
@@ -1072,6 +1073,8 @@ export const PROCUREMENT_ARTICLES: HelpArticle[] = [
       "transcripcion",
       "preparar renglones",
       "revision borrador",
+      "borrador del capataz",
+      "jefe de obra",
       "exportar solicitudes de compra",
       "excel solicitudes",
       "monto estimado",

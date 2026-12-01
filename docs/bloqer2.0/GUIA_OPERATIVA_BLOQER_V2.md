@@ -1181,6 +1181,8 @@ Revisá la propuesta: las cantidades y unidades desconocidas quedan pendientes; 
 
 Si falta permiso de micrófono o falla el procesamiento, podés elegir un archivo o escribir el pedido. **Cancelar procesamiento** descarta respuestas tardías; **Continuar manualmente** vuelve al formulario previo. Al cerrar el asistente se pierde la transcripción no guardada. La función puede estar deshabilitada; el formulario manual sigue disponible.
 
+**Del capataz al jefe de obra.** Al guardar, el capataz anota el número **SC** que aparece en el título. El jefe de obra abre **Solicitudes de compra** en la misma obra con su usuario, elige **Borrador**, busca ese número y selecciona **Detalle** o **Ver solicitud**. En la ficha compara el número, el solicitante y, por cada renglón, la partida EDT, el material, la cantidad y la unidad. Un renglón histórico sin partida muestra **Sin partida registrada**. Para terminar la revisión alcanza con comprobar que la solicitud sigue en **Borrador**.
+
 ### 9.1.1 Compra realizada o cotización vencida
 
 Desde la SC, desplegá **Si la compra ya se realizó o la oferta venció** y abrí **Ver qué revisar antes de continuar**. La ayuda `/ayuda/revisar-compra-realizada-o-cotizacion-vencida` reúne los antecedentes necesarios para revisar el caso; no ejecuta una regularización.
