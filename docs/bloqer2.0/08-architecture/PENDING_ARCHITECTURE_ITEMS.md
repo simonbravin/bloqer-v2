@@ -194,6 +194,8 @@ Plan de trabajo: [INDARI_CASA_HOGAR_IMPROVEMENT_PLAN.md](./INDARI_CASA_HOGAR_IMP
 
 ## P-AI-QUOTA-01 — Contador distribuido y presupuesto de IA
 
+- **Propuesta concreta al 01/12/2026:** [AI_SHARED_QUOTA_CONTRACT.md](./AI_SHARED_QUOTA_CONTRACT.md), Q-101 / ADR-026 propuestos. Dos contadores en Neon existente, admisión atómica sin devolución, límites actuales y bloqueo exclusivo de IA ante falla del contador; incluye seis canales, UX y aceptación. Pendiente de aprobación antes de persistir; sin presupuesto monetario ni servicio nuevo.
+
 - **Estado:** pendiente de diseño y aprobación de infraestructura/persistencia (19/11/2026). No se incorpora Redis/KV, migración ni dependencia nueva en este paquete.
 - **Evidencia al 28/11/2026:** `apps/web/lib/ai-rate-limit.ts` usa mapas en `globalThis` por usuario+tenant y por tenant. Defaults: 20 solicitudes por minuto por usuario y 200 por hora por tenant, configurables por `BLOQER_AI_RATE_LIMIT_USER_PER_MINUTE` y `BLOQER_AI_RATE_LIMIT_TENANT_PER_HOUR`. `/api/ai/chat`, `/api/ai/supplier-invoice-preview`, `/api/ai/purchase-request-audio` y `/api/ai/procurement-quote-preview` comparten estos contadores dentro de cada instancia; no entre instancias. Los reinicios los pierden y la capacidad efectiva puede multiplicarse al escalar.
 - **Contrato actual:** limitar cantidad de solicitudes no equivale a limitar gasto: tamaños de documentos, tokens, audio y modelos tienen consumos diferentes. No presentar el control en memoria como presupuesto monetario ni cuota global garantizada.
@@ -240,3 +242,8 @@ El Owner indicó continuar después de recibir el contrato concreto. Se desarrol
 ### Aprobación de cierre de saldo — 30/11/2026
 
 D-155 acepta íntegramente ADR-025 y el contrato de cierre/reapertura de OC, incluidas fórmulas y UX/UI. Q-076 y P-AG06-01 tienen su decisión resuelta; la implementación y validación completa siguen pendientes de publicación. No se vuelve a pedir aprobación del alcance.
+
+
+### Cierre D-155 publicado — 01/12/2026
+
+PR #55 integrado en main c675d4e; CI #705/#706 y Vercel exitosos. La implementación y publicación del cierre/reapertura ya no están pendientes. Evidencia y límites en §42 del plan de automatización; pilotos reales por rol permanecen separados.

@@ -438,3 +438,13 @@ El Owner autorizó continuar Compras y proveedores después del refuerzo de aisl
 ### Aprobación de cierre de saldo — 30/11/2026
 
 D-155 acepta íntegramente ADR-025 y el contrato de cierre/reapertura de OC, incluidas fórmulas y UX/UI. Q-076 y P-AG06-01 tienen su decisión resuelta; la implementación y validación completa siguen pendientes de publicación. No se vuelve a pedir aprobación del alcance.
+
+
+## ADR-026 — Cuotas de IA compartidas en PostgreSQL
+
+- **Estado:** Propuesto, pendiente de aprobación del Owner (01/12/2026).
+- **Contexto:** P-AI-QUOTA-01 / Q-101. Los seis canales usan contadores por instancia; reinicios y escalado alteran el límite efectivo.
+- **Propuesta:** [AI_SHARED_QUOTA_CONTRACT.md](./AI_SHARED_QUOTA_CONTRACT.md), fuente única del contrato. Reutilizar Neon con AiTenantQuotaBucket y AiUserQuotaBucket, tenant obligatorio, ventanas actuales y actualización atómica bajo bloqueo por tenant. El servicio confirma admisión antes del proveedor y no libera después.
+- **Consecuencia para el usuario:** contador indisponible suspende sólo IA, con alternativa manual; una falla posterior a la admisión consume la unidad. Sin garantía de presupuesto monetario ni nuevos servicios.
+- **Alternativa:** permitir IA cuando el contador falla mejora disponibilidad pero abandona el límite; no recomendada. Redis/KV queda fuera de esta propuesta.
+- **Implementación:** pendiente. No modifica schema, estados operativos, límites efectivos de producción ni decisiones aprobadas por el solo registro de este ADR.
