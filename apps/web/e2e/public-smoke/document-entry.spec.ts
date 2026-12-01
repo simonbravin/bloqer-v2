@@ -16,6 +16,8 @@ test("login renders without overflow, loads bundled fonts and supports keyboard 
   await expect(page.getByRole("button", { name: "Iniciar sesión", exact: true })).toBeVisible();
   await expect(page.getByLabel("Email", { exact: true })).toBeVisible();
   const password = page.getByLabel("Contraseña", { exact: true });
+  const credentialsForm = page.locator("form").filter({ has: password });
+  await expect(credentialsForm).toHaveAttribute("method", "post");
   await password.fill("fixture-only-not-a-real-password");
   const reveal = page.getByRole("button", { name: "Mostrar contraseña", exact: true });
   await reveal.focus();
