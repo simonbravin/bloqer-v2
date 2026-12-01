@@ -17,14 +17,19 @@ import { getProjectSupplierReport } from "../reports/project-supplier-report.ser
 describe("D-155 closure on disposable SQL", { skip: process.env.BLOQER_AUDIT_LIVE !== "1", concurrency: false }, () => {
   const tenantId = randomUUID(), companyId = randomUUID(), projectId = randomUUID(), supplierId = randomUUID();
   const owner: ServiceContext = { tenantId, companyId, actorUserId: randomUUID(), roles: ["OWNER"] };
+  const admin: ServiceContext = { ...owner, actorUserId: randomUUID(), roles: ["ADMIN"] };
+  const readers: ServiceContext[] = ["PROCUREMENT", "PROJECT_MANAGER", "VIEWER"].map(role => ({
+    ...owner, actorUserId: randomUUID(), roles: [role as ServiceContext["roles"][number]],
+  }));
+  const actors = [owner, admin, ...readers];
   let verified = false, number = 1;
   const scope = { tenantId, companyId, projectId, supplierContactId: supplierId };
   before(async () => {
     await assertAuditDatabaseIdentity(prisma); verified = true; clearProjectAccessModeCache();
     await prisma.tenant.create({ data: { id: tenantId, name: "Synthetic closure", slug: `audit-closure-${tenantId}` } });
     await prisma.company.create({ data: { id: companyId, tenantId, name: "Synthetic closure company", country: "AR" } });
-    await prisma.user.create({ data: { id: owner.actorUserId, name: "Synthetic closure actor", email: `${owner.actorUserId}@example.invalid` } });
-    await prisma.userMembership.create({ data: { userId: owner.actorUserId, tenantId, companyId, roles: owner.roles, status: "ACTIVE" } });
+    await prisma.user.createMany({ data: actors.map(actor => ({ id: actor.actorUserId, name: "Synthetic closure actor", email: `${actor.actorUserId}@example.invalid` })) });
+    await prisma.userMembership.createMany({ data: actors.map(actor => ({ userId: actor.actorUserId, tenantId, companyId, roles: actor.roles, status: "ACTIVE" })) });
     await prisma.contact.create({ data: { id: supplierId, tenantId, legalName: "Synthetic supplier", country: "AR" } });
     await prisma.contactRole.create({ data: { tenantId, contactId: supplierId, role: "SUPPLIER" } });
     await prisma.project.create({ data: { id: projectId, tenantId, companyId, name: "Synthetic closure project", code: "CLOSURE", country: "AR", clientContactId: supplierId, status: "ACTIVE" } });
@@ -42,7 +47,7 @@ describe("D-155 closure on disposable SQL", { skip: process.env.BLOQER_AUDIT_LIV
         await tx.projectMembership.deleteMany({ where: { tenantId } }); await tx.project.deleteMany({ where: { tenantId } });
         await tx.contactRole.deleteMany({ where: { tenantId } }); await tx.contact.deleteMany({ where: { tenantId } });
         await tx.companyProcurementSettings.deleteMany({ where: { companyId } }); await tx.userMembership.deleteMany({ where: { tenantId } });
-        await tx.tenantModuleSetting.deleteMany({ where: { tenantId } }); await tx.company.deleteMany({ where: { tenantId } }); await tx.tenant.delete({ where: { id: tenantId } }); await tx.user.delete({ where: { id: owner.actorUserId } });
+        await tx.tenantModuleSetting.deleteMany({ where: { tenantId } }); await tx.company.deleteMany({ where: { tenantId } }); await tx.tenant.delete({ where: { id: tenantId } }); await tx.user.deleteMany({ where: { id: { in: actors.map(actor => actor.actorUserId) } } });
       }, { timeout: 30000 });
     } finally { clearProjectAccessModeCache(); await prisma.$disconnect(); }
   });
@@ -123,6 +128,26 @@ describe("D-155 closure on disposable SQL", { skip: process.env.BLOQER_AUDIT_LIV
     await assert.rejects(previewPurchaseOrderClosure(po.id, owner), { code: "CONFLICT" });
     await prisma.project.update({ where: { id: projectId }, data: { status: "ACTIVE" } });
   });
+
+  it("ADMIN closes and reopens while restricted roles cannot mutate or replay either operation", async () => {
+    const { po } = await fixture();
+    const preview = await previewPurchaseOrderClosure(po.id, admin);
+    const input = { purchaseOrderId: po.id, requestKey: randomUUID(), reviewFingerprint: preview.reviewFingerprint,
+      reason: "Synthetic role pilot close", acknowledgesObligations: true as const };
+    for (const reader of readers) await assert.rejects(closePurchaseOrderBalance(input, reader), { code: "FORBIDDEN" });
+    assert.equal(await prisma.purchaseOrderClosure.count({ where: { purchaseOrderId: po.id } }), 0);
+    const closed = await closePurchaseOrderBalance(input, admin);
+    for (const reader of readers) await assert.rejects(closePurchaseOrderBalance(input, reader), { code: "FORBIDDEN" });
+    const reopening = await previewPurchaseOrderReopening(po.id, admin);
+    const reopenInput = { ...input, requestKey: randomUUID(), reviewFingerprint: reopening.reviewFingerprint, reason: "Synthetic role pilot reopen" };
+    for (const reader of readers) await assert.rejects(reopenPurchaseOrderBalance(reopenInput, reader), { code: "FORBIDDEN" });
+    assert.equal((await prisma.purchaseOrderClosure.findUniqueOrThrow({ where: { id: closed.operation.id } })).reopenedAt, null);
+    await reopenPurchaseOrderBalance(reopenInput, admin);
+    for (const reader of readers) await assert.rejects(reopenPurchaseOrderBalance(reopenInput, reader), { code: "FORBIDDEN" });
+    assert.equal(await prisma.purchaseOrderClosure.count({ where: { purchaseOrderId: po.id } }), 1);
+    assert.equal(await prisma.auditLog.count({ where: { tenantId, entityId: po.id, actorUserId: { in: readers.map(reader => reader.actorUserId) } } }), 0);
+  });
+
   it("refuses inconsistent physical evidence and rolls back without a closure", async () => {
     const { po } = await fixture(); await prisma.purchaseOrderLine.update({ where: { id: po.lines[0]!.id }, data: { receivedQuantity: "61" } });
     await assert.rejects(previewPurchaseOrderClosure(po.id, owner), { code: "CONFLICT" });

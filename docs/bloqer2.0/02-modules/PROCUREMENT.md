@@ -35,7 +35,7 @@ Desde `SUBMITTED` se puede **devolver a `DRAFT`** con motivo ([BR-PUR-016]).
 - Crear **solicitud de compra** (camino formal con cotizaciones) o **OC directa** (si política/umbral lo permiten).
 - Cargar y comparar cotizaciones (precio + plazo).
 - Enviar / aprobar / rechazar-devolver / confirmar OC.
-- Registrar recepciones parciales; facturar y pagar. Cerrar saldo pendiente ([BR-PUR-013]) es desarrollo separado pendiente (D-128), no una acción disponible.
+- Registrar recepciones parciales; facturar y pagar. OWNER/ADMIN pueden cerrar todo el saldo pendiente y reabrirlo con revisión, motivo y controles de aprobación ([BR-PUR-013], D-155 / ADR-025).
 
 ## 9. Pantallas y vistas necesarias
 - `/proyectos/[id]/solicitudes-compra` — SC y cotizaciones.
@@ -83,7 +83,11 @@ Desde `SUBMITTED` se puede **devolver a `DRAFT`** con motivo ([BR-PUR-016]).
 - Notificaciones in-app + email + SLA ([BR-PUR-015], [D-050]).
 
 ## 18. Fase de implementación
-**Fase 1, núcleo implementado.** Inventario AG-06: WBS obligatorio, plazo de cotización, baseline de OC directa, devolución con motivo, saldo, notificaciones in-app/email y SLA existen en servicios y pantallas. El cierre parcial formal BR-PUR-013 no tiene implementación ni representación física completa; D-128 aprueba su desarrollo separado con diseño previo. Los proveedores externos no se ejecutan en la auditoría aislada. D-125/D-126 corrigen moneda e historial; D-127 completa el correlativo de recepciones nuevas conservando los históricos. La evidencia y límites se registran en el informe AG-06.
+**Fase 1, núcleo implementado.** Inventario AG-06: WBS obligatorio, plazo de cotización, baseline de OC directa, devolución con motivo, saldo, notificaciones in-app/email y SLA existen en servicios y pantallas. El cierre formal BR-PUR-013 solicitado por D-128 fue especificado, aprobado e implementado en D-155 / ADR-025 (PR #55); conserva la OC original y las obligaciones, reduce el compromiso desistido y exige reapertura antes de recibir o anular una recepción confirmada. Los proveedores externos no se ejecutan en la auditoría aislada. D-125/D-126 corrigen moneda e historial; D-127 completa el correlativo de recepciones nuevas conservando los históricos. La evidencia histórica de AG-06 y el estado de publicación del plan se distinguen del piloto operativo pendiente.
+
+## Hallazgo — 01/12/2026: cierre de OC ya publicado
+
+§8 y §18 seguían describiendo BR-PUR-013 como inexistente, en contradicción con D-155 y la sección de cierre de este módulo. Se actualiza su disponibilidad sin cambiar fórmulas, estados ni permisos.
 
 ## Hallazgo — AG-06: pendientes históricos y alcance de períodos
 

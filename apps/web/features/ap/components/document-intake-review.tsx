@@ -21,6 +21,7 @@ import { unwrapIntakeResult, uploadIntakeFile, intakeInvoiceHref } from "../lib/
 import { readIntakeOriginal, takeIntakeProposal } from "../lib/document-intake-preview";
 import { SupplierFiscalReferenceFields } from "./supplier-fiscal-reference-fields";
 import { mapSupplierInvoiceDocumentPrefill } from "../lib/supplier-invoice-document-prefill";
+import { DocumentIntakeSummary } from "./document-intake-summary";
 
 type Matches = NonNullable<Awaited<ReturnType<typeof intakeMatchesAction>>["data"]>;
 function emptyReview(): DocumentIntakeReview {
@@ -178,7 +179,7 @@ export function DocumentIntakeReviewForm({ initial, suppliers, poOptions, wbsOpt
           onChange={e => setConfirmedReview(e.target.checked)} />Revisé los datos guardados y quiero crear el borrador</label>
         <Button type="button" disabled={busy || dirty || !confirmedReview || uncertain || Boolean(item.source && !item.source.verified)} onClick={() => void run(createDraft)}>Crear borrador</Button>
       </div>
-    </form> : null}
+    </form> : <DocumentIntakeSummary item={item} />}
     {matches ? <section className="space-y-2 rounded-lg border p-4 text-sm" aria-label="Coincidencias">
       <p className="text-muted-foreground">{matches.scopeNotice}</p>
       {!matches.referenceChecked ? <p>Referencia incompleta o sin confirmar: no se pudo comprobar coincidencia fiscal.</p> : !matches.matches.length ? <p>No se encontraron coincidencias en las referencias disponibles.</p> : null}
