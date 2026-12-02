@@ -91,6 +91,13 @@ test("purchase follow-up exposes quantities and opens the original order at ever
   const panel = page.getByRole("region", { name: "Recepción y facturación por OC" });
   await expect(panel).toBeVisible();
   const row = panel.getByRole("article").filter({ has: page.locator(`a[href="${order}"]`) });
+  const pages = panel.getByRole("navigation", { name: "Páginas de seguimiento de órdenes" });
+  for (let nextPage = 2; await row.count() === 0; nextPage++) {
+    const next = pages.getByRole("link", { name: "Siguiente", exact: true });
+    await expect(next, "La OC original debe encontrarse en las páginas de seguimiento").toHaveAttribute("href", `${project}/compras?ocPage=${nextPage}#seguimiento-oc`);
+    await next.click();
+    await expect(pages.getByText(`Página ${nextPage}`, { exact: true })).toBeVisible();
+  }
   await expect(row).toHaveCount(1);
   await row.locator("summary").click();
   await expect(row.getByRole("table")).toBeVisible();
