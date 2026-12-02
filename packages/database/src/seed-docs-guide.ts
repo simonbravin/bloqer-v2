@@ -1359,13 +1359,13 @@ async function remapLegacyDemoCompanyId(
   await prisma.company.delete({ where: { id: LEGACY_DEMO_COMPANY_ID } });
 }
 
-async function seedFieldUser(
+async function seedRoleUser(
   prisma: PrismaClient,
   ctx: SeedCtx,
   password: string,
   email: string,
   name: string,
-  role: "PROJECT_MANAGER" | "VIEWER" | "SITE_FOREMAN",
+  role: "PROJECT_MANAGER" | "VIEWER" | "SITE_FOREMAN" | "TREASURER" | "FINANCE",
 ): Promise<string> {
   const account = {
     name,
@@ -2805,8 +2805,8 @@ export async function seedDocsGuideDataset(prisma: PrismaClient): Promise<void> 
     subcontractorId: subcontractor.id,
   };
 
-  const fieldPmId = await seedFieldUser(prisma, seedCtx, password, DOCS_PM_EMAIL, "Jefe de obra Demo", "PROJECT_MANAGER");
-  await seedFieldUser(prisma, seedCtx, password, DOCS_VIEWER_EMAIL, "Consulta Demo", "VIEWER");
+  const fieldPmId = await seedRoleUser(prisma, seedCtx, password, DOCS_PM_EMAIL, "Jefe de obra Demo", "PROJECT_MANAGER");
+  await seedRoleUser(prisma, seedCtx, password, DOCS_VIEWER_EMAIL, "Consulta Demo", "VIEWER");
 
   const projectStart = new Date("2026-01-15T12:00:00.000Z");
   await prisma.project.upsert({
@@ -2978,7 +2978,9 @@ export async function seedDocsGuideDataset(prisma: PrismaClient): Promise<void> 
   // Each viewport owns one request so concurrent smoke runs cannot consume another's link.
   if (process.env.CI === "true") {
     await assertBrowserFixtureDatabase(prisma);
-    const foremanId = await seedFieldUser(prisma, seedCtx, password, "foreman-ci@example.invalid", "Capataz de prueba", "SITE_FOREMAN");
+    const foremanId = await seedRoleUser(prisma, seedCtx, password, "foreman-ci@example.invalid", "Capataz de prueba", "SITE_FOREMAN");
+    await seedRoleUser(prisma, seedCtx, password, "treasurer-ci@example.invalid", "Tesorería de prueba", "TREASURER");
+    await seedRoleUser(prisma, seedCtx, password, "finance-ci@example.invalid", "Finanzas de prueba", "FINANCE");
     await prisma.projectMembership.createMany({
       data: [foremanId, fieldPmId].map((userId) => ({ tenantId: tenant.id, projectId: DOCS_GUIDE_IDS.projectId, userId })),
       skipDuplicates: true,

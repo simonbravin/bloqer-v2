@@ -1,14 +1,19 @@
+import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 
-test("reconciliation reviews ambiguous matches, pages and searches without changing the source scope", async ({ page }, testInfo) => {
-  const offset = { desktop: 0, tablet: 100, phone: 200 }[testInfo.project.name];
-  expect(offset).toBeDefined();
-  const sessionId = `a00002f0-0000-4000-8000-${String(offset! + 2).padStart(12, "0")}`;
+async function signIn(page: Page, email: string) {
   await page.goto("/login");
-  await page.getByLabel("Email", { exact: true }).fill(process.env.E2E_USER_EMAIL!);
+  await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByLabel("Contraseña", { exact: true }).fill(process.env.E2E_USER_PASSWORD!);
   await page.getByRole("button", { name: "Iniciar sesión", exact: true }).click();
   await expect(page).toHaveURL(/\/dashboard(?:\?|$)/, { timeout: 30_000 });
+}
+
+test("treasury reviews ambiguous matches and finance finds the same pair by its settlement reference", async ({ page, browser, baseURL }, testInfo) => {
+  const offset = { desktop: 0, tablet: 100, phone: 200 }[testInfo.project.name];
+  expect(offset).toBeDefined();
+  const sessionId = `a00002f0-0000-4000-8000-${String(offset! + 2).padStart(12, "0")}`;
+  await signIn(page, "treasurer-ci@example.invalid");
   await page.goto(`/tesoreria/conciliacion/${sessionId}`);
   await expect(page.getByLabel("Importar CSV de extracto", { exact: true })).toHaveAccessibleDescription(/Columnas: fecha, descripcion, monto, direccion/);
   await expect(page.getByLabel("Importar OFX / QFX", { exact: true })).toHaveAccessibleDescription(/OFX 1\.x \(SGML\)/);
@@ -53,6 +58,25 @@ test("reconciliation reviews ambiguous matches, pages and searches without chang
   await expect(lines.locator("li")).toHaveCount(1);
   await expect(lines.getByText(/Emparejado: Cobranza revisión Alfa/)).toBeVisible();
   await expect(lines.getByText("Referencia del movimiento · TRF-80317", { exact: true })).toBeVisible();
+  const financeContext = await browser.newContext({
+    baseURL, viewport: page.viewportSize(), isMobile: testInfo.project.use.isMobile, hasTouch: testInfo.project.use.hasTouch,
+  });
+  try {
+    const finance = await financeContext.newPage();
+    await signIn(finance, "finance-ci@example.invalid");
+    await finance.goto(`/tesoreria/conciliacion/${sessionId}`);
+    const statement = finance.getByRole("region", { name: "Líneas del extracto", exact: true });
+    await statement.getByRole("button", { name: "Todas (12)", exact: true }).click();
+    await statement.getByLabel("Buscar en el extracto").fill("80317");
+    const match = statement.locator("li");
+    await expect(match).toHaveCount(1);
+    await expect(match).toContainText("REV-ALFA");
+    await expect(match).toContainText("Emparejado: Cobranza revisión Alfa");
+    await expect(match).toContainText("Referencia del movimiento · TRF-80317");
+    await testInfo.attach("finance-reconciliation-match", { body: await finance.screenshot({ fullPage: true }), contentType: "image/png" });
+  } finally {
+    await financeContext.close();
+  }
   await lines.getByRole("button", { name: "Desconciliar", exact: true }).click();
   await expect(lines.getByRole("button", { name: "Pendientes (12)", exact: true })).toBeVisible();
   await expect(lines.getByText("Sin líneas para este filtro.", { exact: false })).toBeVisible();
