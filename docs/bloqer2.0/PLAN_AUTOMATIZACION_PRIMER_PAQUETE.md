@@ -1135,3 +1135,13 @@ El Owner eligió el reparto manual de la percepción por orden y autorizó una s
 | Contratos y portal | Consultas técnicas con responsables, plazos y cierre, contratos y adendas, portal, dossier y garantías. |
 | Integraciones | Entrada documental por correo y primer caso de API o webhook con credenciales revocables y recuperación. MCP sigue diferido. |
 | Calidad y adopción | Aceptación de operadores, capacitación y controles avanzados de datos maestros. Respaldo externo diferido. |
+
+## 53. Borrador, emisión y pago de una factura para dos OC en demo — 02/12/2026
+
+| Paso | Criterio de cierre |
+|---|---|
+| Guardar y reabrir | Mismo código de factura y reparto de 3,00 y 6,01. Reservas de 121,21 y 221,19. Cero CxP y egresos. |
+| Emitir | Cada OC reconoce su entrega de 3 o 1 unidades. Una sola CxP por 351,41. |
+| Pagar y consultar | Un pago de 150,00, un movimiento de egreso y saldo de 201,41. Cada OC muestra la cobertura de sus ítems. El pago figura una sola vez en Tesorería. |
+
+El piloto usa únicamente órdenes, remitos y una cuenta sintéticos en PostgreSQL local. El circuito histórico de OC-005 conserva su cierre por los cuatro perfiles. La autorización para continuar cubre el piloto. Quedan abiertas las reglas de NC, ND y anulación y la preparación de los canales de alta habituales. Los demás frentes globales están enumerados en §52. [Diseño del piloto](./08-architecture/SUPPLIER_INVOICE_MULTI_PO_PROPOSAL.md)

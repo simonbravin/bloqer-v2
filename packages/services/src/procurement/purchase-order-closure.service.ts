@@ -85,7 +85,9 @@ async function review(id: string, action: "close" | "reopen", ctx: ServiceContex
     if (p && (p.tenantId !== po.tenantId || p.companyId !== po.companyId || p.projectId !== po.projectId || p.supplierContactId !== po.supplierContactId || p.currency !== invoice.currency)) throw new ServiceError("CONFLICT", "La obligación tiene relaciones inconsistentes con la factura");
   }
   const drafts = receipts.filter(r => r.status === "DRAFT");
-  const blockedReason = action === "close"
+  const sharedInvoice = await db.supplierInvoice.findFirst({ where: { tenantId: ctx.tenantId, status: { not: "CANCELLED" },
+    orderAllocations: { some: { tenantId: ctx.tenantId, purchaseOrderId: po.id } } }, select: { id: true } });
+  const blockedReason = sharedInvoice ? "Revisá la factura de varias órdenes antes de cerrar o reabrir el saldo en el piloto." : action === "close"
     ? active ? "El saldo de esta OC ya está cerrado" : !["CONFIRMED", "PARTIALLY_RECEIVED"].includes(po.status) ? "Solo podés cerrar una OC confirmada o parcialmente recibida" : drafts.length ? "Confirmá o anulá las recepciones en borrador antes de cerrar" : !snapshot.lines.some(l => new Prisma.Decimal(l.closedQuantity).gt(0)) ? "Esta OC no tiene cantidades pendientes de entrega" : null
     : !active ? "Esta OC no tiene un cierre vigente" : null;
   const reviewFingerprint = hash({ action, po, active, receipts, invoices, settings, actor: ctx.actorUserId, roles: [...ctx.roles].sort() });

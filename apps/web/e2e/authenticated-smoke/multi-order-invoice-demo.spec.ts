@@ -13,7 +13,7 @@ test("multi-order simulation requires an explicit local development or test envi
   expect(isMultiOrderInvoiceDemoEnabled({ APP_ENV: "development" })).toBe(true);
 });
 
-test("a single demo invoice reconciles two partial deliveries and confirms only an exact allocation", async ({ page }) => {
+test("a single demo invoice reconciles two partial deliveries and confirms only an exact allocation", async ({ page }, testInfo) => {
   await page.goto(route);
   await expect(page).toHaveURL(/\/login(?:[?/]|$)/);
   await page.getByLabel("Email", { exact: true }).fill(process.env.E2E_USER_EMAIL!);
@@ -26,20 +26,22 @@ test("a single demo invoice reconciles two partial deliveries and confirms only 
   await expect(page).toHaveURL(new RegExp(`${route}$`));
   await expect(page.getByRole("heading", { name: "Una factura para dos órdenes" })).toBeVisible();
 
+  const caseRoute = `${route}?caso=${testInfo.project.name}`;
+  await page.goto(caseRoute);
   const deliveries = page.getByRole("region", { name: "Órdenes y recepciones parciales" });
   const a = deliveries.getByRole("group", { name: "OC-DEMO-A" });
   const b = deliveries.getByRole("group", { name: "OC-DEMO-B" });
-  await expect(a.locator("dl").first().locator("dd")).toHaveText(["5,00 un", "3,00 un", "3,00 un"]);
-  await expect(b.locator("dl").first().locator("dd")).toHaveText(["4,00 un", "1,00 un", "1,00 un"]);
+  await expect(a.locator("dl").first().locator("dd")).toHaveText(["5,00 un", "3,00 un", "0,00 un"]);
+  await expect(b.locator("dl").first().locator("dd")).toHaveText(["4,00 un", "1,00 un", "0,00 un"]);
   await expect(a).toContainText("100,17");
   await expect(a).toContainText("21,04");
   await expect(b).toContainText("200,17");
   await expect(b).toContainText("21,02");
   const invoice = page.getByRole("region", { name: "Factura y cuenta por pagar" });
-  for (const value of ["300,34", "42,06", "9,01", "351,41", "150,00", "201,41"]) {
+  for (const value of ["300,34", "42,06", "9,01", "351,41", "0,00"]) {
     await expect(invoice).toContainText(value);
   }
-  await expect(page.getByText("Pago parcial único", { exact: true })).toHaveCount(1);
+  await expect(page.getByText("Pago registrado", { exact: true })).toHaveCount(1);
 
   const form = page.getByRole("region", { name: "Reparto de la percepción" });
   const first = form.getByLabel("Percepción para OC-DEMO-A");
@@ -68,14 +70,37 @@ test("a single demo invoice reconciles two partial deliveries and confirms only 
   await expect(status).toContainText("Reparto confirmado");
   await expect(status).toContainText("124,21");
   await expect(status).toContainText("227,20");
-  await expect(invoice).toContainText("201,41");
-  await first.fill("3,01");
-  await first.fill("3,00");
-  await expect(status).toContainText("pendiente de confirmación");
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
-
+  const ledger = page.getByRole("main").getByTestId("pilot-ledger").filter({ visible: true });
+  const invoiceLabel = invoice.getByTestId("pilot-invoice");
+  await form.getByRole("button", { name: "Guardar borrador" }).click();
+  await expect(invoiceLabel).toContainText("Borrador guardado");
+  const id = await invoiceLabel.getAttribute("data-id");
+  expect(id).toMatch(/^[a-f0-9-]{36}$/);
+  await expect(ledger).toContainText("Cuentas por pagar 0 · Pagos 0 · Egresos 0");
+  await page.goto("/ayuda");
+  await page.goto(caseRoute);
+  await expect(invoiceLabel).toHaveAttribute("data-id", id!);
+  await expect(first).toHaveValue("3,00");
+  await expect(second).toHaveValue("6,01");
+  await expect(a).toContainText(/Reservado en borrador.*121,21/);
+  await expect(b).toContainText(/Reservado en borrador.*221,19/);
+  await form.getByRole("button", { name: "Emitir factura" }).click();
+  await expect(invoiceLabel).toContainText("Emitida");
+  await expect(invoice).toContainText(/Saldo de la cuenta por pagar.*351,41/);
+  await expect(ledger).toContainText("Cuentas por pagar 1 · Pagos 0 · Egresos 0");
+  await expect(a.locator("dl").first().locator("dd")).toHaveText(["5,00 un", "3,00 un", "3,00 un"]);
+  await expect(b.locator("dl").first().locator("dd")).toHaveText(["4,00 un", "1,00 un", "1,00 un"]);
+  await form.getByRole("button", { name: "Registrar pago de $150,00", exact: true }).click();
+  await expect(ledger).toContainText("Cuentas por pagar 1 · Pagos 1 · Egresos 1");
   await page.reload();
-  await expect(first).toHaveValue("");
-  await expect(second).toHaveValue("");
-  await expect(status).toContainText("pendiente de confirmación");
+  await expect(invoiceLabel).toHaveAttribute("data-id", id!);
+  await expect(invoice).toContainText(/Pago registrado.*150,00/);
+  await expect(invoice).toContainText(/Saldo de la cuenta por pagar.*201,41/);
+  await expect(ledger).toContainText(/Total egresado.*150,00/);
+  await expect(a).toContainText(/Facturación emitida con IVA.*121,21/);
+  await expect(b).toContainText(/Facturación emitida con IVA.*221,19/);
+  await expect(first).toHaveValue("3,00");
+  await expect(second).toHaveValue("6,01");
+  await expect(form.getByRole("button", { name: "Registrar pago de $150,00" })).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
 });

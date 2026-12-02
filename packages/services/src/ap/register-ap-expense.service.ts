@@ -1,3 +1,4 @@
+import { assertRemainingSharedCoverage } from "./invoice-order-allocations";
 import { Prisma, prisma } from "@bloqer/database";
 import { DEFAULT_IIBB_PERCEPTION_RATE_PCT } from "@bloqer/domain";
 import { registerApExpenseSchema, type RegisterApExpenseInput } from "@bloqer/validators";
@@ -460,6 +461,7 @@ export async function registerApExpense(
             await assertSupplierInvoiceLinesWbs(projectId, input.lines, ctx.tenantId, tx);
             await assertSupplierInvoiceLinesApu(projectId, input.lines, ctx.tenantId, tx);
             await assertSupplierInvoiceLinesPoLink(projectId, input.purchaseOrderId, input.lines, ctx.tenantId, tx);
+            await assertRemainingSharedCoverage(tx, scope, input.lines);
             // Share the company INVOICE sequence with manual and subcontract drafts.
             const maxNum = await tx.supplierInvoice.aggregate({
               where: { tenantId: ctx.tenantId, companyId, documentKind: "INVOICE" },

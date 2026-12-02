@@ -875,7 +875,14 @@ export async function cancelPurchaseReceipt(id: string, ctx: ServiceContext): Pr
       throw new ServiceError("CONFLICT", "La recepción ya está anulada");
     }
 
-    if (before.status === "CONFIRMED") await assertPurchaseOrderBalanceOpen(ctx.tenantId, before.purchaseOrderId, tx);
+    if (before.status === "CONFIRMED") {
+      await assertPurchaseOrderBalanceOpen(ctx.tenantId, before.purchaseOrderId, tx);
+      const allocated = await tx.supplierInvoice.findFirst({ where: { tenantId: ctx.tenantId, status: { not: "CANCELLED" },
+        orderAllocations: { some: { tenantId: ctx.tenantId, purchaseOrderId: before.purchaseOrderId } },
+        lines: { some: { purchaseOrderLineId: { in: before.lines.map(line => line.purchaseOrderLineId) } } },
+      }, select: { id: true } });
+      if (allocated) throw new ServiceError("CONFLICT", "La recepción respalda una factura consolidada activa del piloto.");
+    }
     const cancelled = await tx.purchaseReceipt.updateMany({
       where: { id, tenantId: ctx.tenantId, status: before.status },
       data: { status: PurchaseReceiptStatus.CANCELLED, updatedBy: ctx.actorUserId },

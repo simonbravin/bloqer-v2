@@ -1,12 +1,12 @@
 {
   "version": "2",
-  "generatedAt": "2026-12-02T14:10:47.363Z",
-  "sourceHash": "52b1b7a1bb79311d1f5b66ddc0dfcb139a126733ada9e886681e94c446dca3c2",
+  "generatedAt": "2026-12-02T15:19:59.934Z",
+  "sourceHash": "ecb700cbc8e86f64f4c8a2b4793ef316339b037260392bfced7cfb757c9e054e",
   "sources": [
     {
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
-      "sha256": "5d8d486ec3c90a2dbe2b7ff35d80de7c7459c9744aeb41405308dd8698880b24",
-      "bytes": 273820
+      "sha256": "01567ee58ba691f82222586fd9776b60f485ae6f49dfed1327b5d545760356c7",
+      "bytes": 273823
     },
     {
       "path": "docs/bloqer2.0/00-product/GLOSSARY.md",
@@ -2151,7 +2151,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "12. Facturar, cobrar y pagar (nivel proyecto y empresa)",
-      "text": "> - Desde OC / recepción con cantidades recibidas: panel Facturación → **Registrar factura**.\n> - Una factura originada por **certificación de subcontrato** no permite cambiar a quién se le paga.\n\n<!-- capture:33 emitir-y-pagar-ahora-obra -->\n![Bloqer — Emitir y pagar ahora (obra)](./guides/assets/screenshots/33-emitir-y-pagar-ahora-obra.png)\n\n*Emitir y pagar ahora (obra).*\n\n<!-- capture:34 cxp-corporativo-con-export -->\n![Bloqer — CxP corporativo con export](./guides/assets/screenshots/34-cxp-corporativo-con-export.png)\n\n*CxP corporativo con export.*\n\n<!-- capture:35 transacciones-pagos-proveedor -->\n![Bloqer — Transacciones / pagos proveedor](./guides/assets/screenshots/35-transacciones-pagos-proveedor.png)\n\n*Transacciones / pagos proveedor.*\n\n---\n\n#### Demostración de una factura para dos órdenes\n\nEn la demo local, iniciá sesión y abrí **Ayuda → Factura desde OC → Probar una factura para dos órdenes**. La pantalla **Una factura para dos órdenes** usa dos entregas de ejemplo. Podés repetir el ejercicio con distintos repartos. La confirmación vale durante la simulación.\n\n1. Cotejá los renglones de cada OC. El total de la factura de ejemplo es **ARS 351,41**, incluida una percepció"
+      "text": "> - Desde OC / recepción con cantidades recibidas: panel Facturación → **Registrar factura**.\n> - Una factura originada por **certificación de subcontrato** no permite cambiar a quién se le paga.\n\n<!-- capture:33 emitir-y-pagar-ahora-obra -->\n![Bloqer — Emitir y pagar ahora (obra)](./guides/assets/screenshots/33-emitir-y-pagar-ahora-obra.png)\n\n*Emitir y pagar ahora (obra).*\n\n<!-- capture:34 cxp-corporativo-con-export -->\n![Bloqer — CxP corporativo con export](./guides/assets/screenshots/34-cxp-corporativo-con-export.png)\n\n*CxP corporativo con export.*\n\n<!-- capture:35 transacciones-pagos-proveedor -->\n![Bloqer — Transacciones / pagos proveedor](./guides/assets/screenshots/35-transacciones-pagos-proveedor.png)\n\n*Transacciones / pagos proveedor.*\n\n---\n\n#### Demostración de una factura para dos órdenes\n\nEn la base local de prueba, iniciá sesión y abrí **Ayuda → Factura desde OC → Probar una factura para dos órdenes**. Las dos OC tienen recepciones confirmadas.\n\n1. Revisá las entregas de **3 de 5** y **1 de 4** unidades. En **Aplicar sugerencia** vas a ver **3,01** y **6,00** de percepción. Podés ingresar **3,00** y **6,01**. Si la suma difiere de **9,01**, la pantalla muestra la difer"
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#258",
@@ -2159,7 +2159,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "12. Facturar, cobrar y pagar (nivel proyecto y empresa)",
-      "text": "n IIBB de **ARS 9,01**. El único pago de **ARS 150,00** deja **ARS 201,41** de saldo en la factura.\n2. Usá **Aplicar sugerencia** para obtener un reparto proporcional al neto. Finanzas puede cambiar ambos importes. Probá **3,01** y **6,01**. La suma excede el comprobante en un centavo. Con **3,01** y **6,00** podés usar **Confirmar reparto**. Si cambiás otra vez los importes, revisá y confirmá el nuevo reparto."
+      "text": "encia.\n2. Pulsá **Confirmar reparto** y **Guardar borrador**. Anotá el código de factura, salí y volvé a abrir el piloto. Vas a encontrar el mismo código y ambos importes. Cada OC muestra su reserva. En ese momento hay cero cuentas por pagar y cero egresos."
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#259",
@@ -2167,7 +2167,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "12. Facturar, cobrar y pagar (nivel proyecto y empresa)",
-      "text": "3. En la carga operativa la factura de proveedor sigue vinculada a una única OC. Si recibís un comprobante consolidado, conservá sus renglones y los remitos para la revisión de Finanzas antes de registrarlo. [Diseño y criterios de aceptación](./08-architecture/SUPPLIER_INVOICE_MULTI_PO_PROPOSAL.md)\n\n### 12.3 Ingreso documental por lotes y revisión recuperable — D-154\n\n**Ruta:** Facturas y gastos (empresa) o Facturas proveedor (obra) → **Ingreso documental**. El alcance se fija al preparar el ingreso: desde la bandeja general las cargas nuevas son sin obra; para imputar a una obra, entrar desde sus facturas. Solo facturas normales INVOICE en ARS en este primer corte. Los demás comprobantes conservan sus circuitos actuales.\n\n1. Seleccionar hasta **20 archivos por lote**, de hasta **3 MiB cada uno**, PDF/JPEG/PNG/WebP. La pantalla sube dos archivos por vez y muestra progreso individual. También admite **Ingreso manual sin archivo**. No se crea todavía ninguna factura.\n2. Abrir **Revisar**. El original subido y verificado queda guardado. Si la lectura IA está habilitada, **Leer comprobante** o **Leer seleccionados** envía esos archivos al proveedor configurado, uno por vez. La propuest"
+      "text": "3. Pulsá **Emitir factura**. Finanzas puede cotejar **121,21** y **221,19** de mercadería con IVA contra cada entrega y una sola cuenta por pagar de **351,41**.\n4. Con permiso de pago, pulsá **Registrar pago de $150,00**. Al reabrir quedan el comprobante, un pago y un egreso. El saldo de la cuenta por pagar es **201,41**. La carga habitual del portal sigue usando el circuito de una OC. [Alcance del piloto](./08-architecture/SUPPLIER_INVOICE_MULTI_PO_PROPOSAL.md)\n\n### 12.3 Ingreso documental por lotes y revisión recuperable — D-154\n\n**Ruta:** Facturas y gastos (empresa) o Facturas proveedor (obra) → **Ingreso documental**. El alcance se fija al preparar el ingreso: desde la bandeja general las cargas nuevas son sin obra; para imputar a una obra, entrar desde sus facturas. Solo facturas normales INVOICE en ARS en este primer corte. Los demás comprobantes conservan sus circuitos actuales.\n\n1. Seleccionar hasta **20 archivos por lote**, de hasta **3 MiB cada uno**, PDF/JPEG/PNG/WebP. La pantalla sube dos archivos por vez y muestra progreso individual. También admite **Ingreso manual sin archivo**. No se crea todavía ninguna factura.\n2. Abrir **Revisar**. El original subido y verificado"
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#260",
@@ -2175,7 +2175,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "12. Facturar, cobrar y pagar (nivel proyecto y empresa)",
-      "text": "a queda en memoria de esa sesión; **Aplicar propuesta para revisar** reemplaza campos locales, sin guardarlos.\n3. Revisar proveedor, letra, fechas, renglones, precios con/sin IVA, IIBB y partidas EDT. La referencia fiscal opcional es distinta del número interno: texto literal, CUIT argentino, punto y número separados. Confirmar los componentes y la letra contra el original habilita la comparación."
+      "text": " queda guardado. Si la lectura IA está habilitada, **Leer comprobante** o **Leer seleccionados** envía esos archivos al proveedor configurado, uno por vez. La propuesta queda en memoria de esa sesión; **Aplicar propuesta para revisar** reemplaza campos locales, sin guardarlos."
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#261",
@@ -2183,7 +2183,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "12. Facturar, cobrar y pagar (nivel proyecto y empresa)",
-      "text": "4. **Comprobar coincidencias** muestra solo documentos accesibles: posibles duplicados, antecedentes anulados y archivo idéntico. No bloquea, fusiona ni reemplaza facturas. El historial sin referencia revisada no participa. Sin coincidencias no certifica unicidad; no es validación fiscal oficial.\n5. **Guardar revisión** conserva también datos incompletos. Se puede cerrar y retomar en otro dispositivo con los permisos vigentes. Los cambios locales que no se guardaron y las propuestas IA pendientes no se recuperan. Si otra sesión guardó, se exige recuperar esa revisión antes de volver a escribir.\n6. Con los datos completos y el original verificado, confirmar la revisión guardada y pulsar **Crear borrador**. Original, resultado y factura se vinculan atómicamente. No emite, paga, aprueba ni modifica stock. Cada ingreso crea una sola factura; una carga nueva explícita es otra intención y puede generar una advertencia.\n7. Ante una respuesta perdida, usar **Recuperar última revisión guardada** en el mismo ingreso. Si ya se creó la factura, **Abrir factura existente** recupera ese resultado. No crear otro ingreso para resolver un timeout. Recuperar reemplaza los cambios locales no guardado"
+      "text": "3. Revisar proveedor, letra, fechas, renglones, precios con/sin IVA, IIBB y partidas EDT. La referencia fiscal opcional es distinta del número interno: texto literal, CUIT argentino, punto y número separados. Confirmar los componentes y la letra contra el original habilita la comparación.\n4. **Comprobar coincidencias** muestra solo documentos accesibles: posibles duplicados, antecedentes anulados y archivo idéntico. No bloquea, fusiona ni reemplaza facturas. El historial sin referencia revisada no participa. Sin coincidencias no certifica unicidad; no es validación fiscal oficial.\n5. **Guardar revisión** conserva también datos incompletos. Se puede cerrar y retomar en otro dispositivo con los permisos vigentes. Los cambios locales que no se guardaron y las propuestas IA pendientes no se recuperan. Si otra sesión guardó, se exige recuperar esa revisión antes de volver a escribir.\n6. Con los datos completos y el original verificado, confirmar la revisión guardada y pulsar **Crear borrador**. Original, resultado y factura se vinculan atómicamente. No emite, paga, aprueba ni modifica stock. Cada ingreso crea una sola factura; una carga nueva explícita es otra intención y puede generar "
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#262",
@@ -2191,7 +2191,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "12. Facturar, cobrar y pagar (nivel proyecto y empresa)",
-      "text": "s.\n8. Si el original no terminó de subir, seleccionar nuevamente el mismo archivo (nombre, tipo, tamaño y contenido). **Reintentar esta carga** conserva la identidad. Un original eliminado por limpieza administrativa requiere una carga nueva explícita; no se resucita la anterior."
+      "text": "una advertencia.\n7. Ante una respuesta perdida, usar **Recuperar última revisión guardada** en el mismo ingreso. Si ya se creó la factura, **Abrir factura existente** recupera ese resultado. No crear otro ingreso para resolver un timeout. Recuperar reemplaza los cambios locales no guardados."
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#263",
@@ -2199,7 +2199,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "12. Facturar, cobrar y pagar (nivel proyecto y empresa)",
-      "text": "9. **Descartar ingreso** y **Reabrir ingreso** conservan el historial antes de finalizar. La bandeja permite pendientes, borradores creados, descartados y lote, con páginas de 20 entradas.\n\n**Consulta sin edición:** con permiso AP de lectura, el detalle muestra **Revisión guardada (solo lectura)**: contacto, letra, fechas, precios con/sin IVA, IIBB, renglones y partidas EDT, notas y referencia del proveedor. Conserva los datos incompletos tal como se guardaron; no es una factura ni presenta un total validado. Una referencia ajena o inexistente se muestra como no disponible. **Recuperar última revisión guardada** actualiza la consulta. No se ofrecen guardar, crear borrador, descartar ni lectura IA. Un ingreso descartado conserva su resumen; si ya finalizó, **Abrir factura existente** lleva a los datos de la factura con autorización vigente.\n\nLa factura muestra la referencia del proveedor por separado. En **Editar** un borrador INVOICE ARS se puede completar/corregir; cambiar componentes o letra invalida la confirmación anterior hasta confirmarlos de nuevo. No habilita edición de emitidas/anuladas. Los permisos de empresa/obra se vuelven a comprobar al recuperar, descargar, guardar y"
+      "text": "8. Si el original no terminó de subir, seleccionar nuevamente el mismo archivo (nombre, tipo, tamaño y contenido). **Reintentar esta carga** conserva la identidad. Un original eliminado por limpieza administrativa requiere una carga nueva explícita; no se resucita la anterior.\n9. **Descartar ingreso** y **Reabrir ingreso** conservan el historial antes de finalizar. La bandeja permite pendientes, borradores creados, descartados y lote, con páginas de 20 entradas.\n\n**Consulta sin edición:** con permiso AP de lectura, el detalle muestra **Revisión guardada (solo lectura)**: contacto, letra, fechas, precios con/sin IVA, IIBB, renglones y partidas EDT, notas y referencia del proveedor. Conserva los datos incompletos tal como se guardaron; no es una factura ni presenta un total validado. Una referencia ajena o inexistente se muestra como no disponible. **Recuperar última revisión guardada** actualiza la consulta. No se ofrecen guardar, crear borrador, descartar ni lectura IA. Un ingreso descartado conserva su resumen; si ya finalizó, **Abrir factura existente** lleva a los datos de la factura con autorización vigente.\n\nLa factura muestra la referencia del proveedor por separado. En **Edi"
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#264",
@@ -2207,7 +2207,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "12. Facturar, cobrar y pagar (nivel proyecto y empresa)",
-      "text": " crear."
+      "text": "tar** un borrador INVOICE ARS se puede completar/corregir; cambiar componentes o letra invalida la confirmación anterior hasta confirmarlos de nuevo. No habilita edición de emitidas/anuladas. Los permisos de empresa/obra se vuelven a comprobar al recuperar, descargar, guardar y crear."
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#265",

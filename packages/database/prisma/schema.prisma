@@ -693,6 +693,7 @@ model Tenant {
   bankReconciliationMatches   BankReconciliationMatch[]
   collections                 Collection[]
   internalTransfers           InternalTransfer[]
+  supplierInvoiceOrderAllocations SupplierInvoiceOrderAllocation[]
   supplierInvoices            SupplierInvoice[]
   payables                    Payable[]
   payableCreditApplications   PayableCreditApplication[]
@@ -2161,6 +2162,7 @@ model SupplierInvoice {
   purchaseOrder               PurchaseOrder?            @relation(fields: [purchaseOrderId], references: [id])
   subcontractCertification    SubcontractCertification? @relation(fields: [subcontractCertificationId], references: [id])
   referencedSupplierInvoice   SupplierInvoice?          @relation("SupplierInvoiceCreditDebitOf", fields: [referencedSupplierInvoiceId], references: [id])
+  orderAllocations            SupplierInvoiceOrderAllocation[]
   creditDebitNotes            SupplierInvoice[]         @relation("SupplierInvoiceCreditDebitOf")
   lines                       SupplierInvoiceLine[]
   payable                     Payable?
@@ -2179,6 +2181,22 @@ model SupplierInvoice {
 }
 
 // Uniqueness of SupplierInvoice.idempotencyKey is a partial unique index in SQL (see migration 20260819200000).
+
+/// Confirmed header perception per origin on a consolidated supplier invoice (Q-062).
+model SupplierInvoiceOrderAllocation {
+  tenantId         String
+  invoiceId        String
+  purchaseOrderId  String
+  perceptionAmount Decimal @db.Decimal(18, 2)
+
+  tenant        Tenant          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  invoice       SupplierInvoice @relation(fields: [tenantId, invoiceId], references: [tenantId, id], onDelete: Restrict)
+  purchaseOrder PurchaseOrder   @relation(fields: [tenantId, purchaseOrderId], references: [tenantId, id], onDelete: Restrict)
+
+  @@id([tenantId, invoiceId, purchaseOrderId])
+  @@index([tenantId, purchaseOrderId])
+  @@map("supplier_invoice_order_allocations")
+}
 
 model SupplierInvoiceLine {
   id                  String   @id @default(uuid())
@@ -2608,8 +2626,10 @@ model PurchaseOrder {
   lines                    PurchaseOrderLine[]
   awardedRequestLines      PurchaseRequestLine[] @relation("PrLineAwardedPo")
   receipts                 PurchaseReceipt[]
+  invoiceAllocations       SupplierInvoiceOrderAllocation[]
   supplierInvoices         SupplierInvoice[]
 
+  @@unique([tenantId, id])
   @@unique([tenantId, companyId, number])
   @@index([tenantId, projectId])
   @@index([tenantId, status])

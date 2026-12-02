@@ -7,16 +7,32 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatMoneyAmount } from "@/lib/format-money";
-import { calculateDemoAllocation } from "./actions";
+import type { MultiOrderPilotCase } from "@bloqer/database/multi-order-pilot-fixture";
+import { calculateDemoAllocation, recordPilot, type readPilot } from "./actions";
 
-export function PerceptionAllocationForm({ orders, perception }: {
+export function PerceptionAllocationForm({ orders, perception, pilot, pilotCase }: {
+  pilot: Awaited<ReturnType<typeof readPilot>>;
+  pilotCase: MultiOrderPilotCase;
   orders: MultiOrderInvoiceDemoPreview["orders"];
   perception: string;
 }) {
-  const [amounts, setAmounts] = useState<Record<string, string>>({});
+  const saved = pilot?.invoice;
+  const [error, setError] = useState("");
+  const [amounts, setAmounts] = useState<Record<string, string>>(() => Object.fromEntries(
+    orders.map((order, i) => [order.orderId, saved?.shares[i]?.replace(".", ",") ?? ""]),
+  ));
+  const submitted = () => ({ allocations: orders.map(({ orderId }) => ({ orderId, perception: (amounts[orderId] ?? "").trim().replace(",", ".") })) });
   const [review, setReview] = useState<MultiOrderInvoiceDemoPreview | null>(null);
   const [pending, startTransition] = useTransition();
   const revision = useRef(0);
+
+  function record(command: Parameters<typeof recordPilot>[1]) {
+    setError("");
+    startTransition(async () => {
+      const result = await recordPilot(pilotCase, command);
+      if (!result.ok) setError(result.error);
+    });
+  }
 
   function replaceAmounts(next: Record<string, string>) {
     revision.current += 1;
@@ -27,16 +43,14 @@ export function PerceptionAllocationForm({ orders, perception }: {
   function confirm(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const submittedRevision = revision.current;
-    const allocations = orders.map(({ orderId }) => ({
-      orderId,
-      perception: (amounts[orderId] ?? "").trim().replace(",", "."),
-    }));
     startTransition(async () => {
-      const result = await calculateDemoAllocation({ allocations });
+      const result = await calculateDemoAllocation(submitted());
       if (submittedRevision === revision.current) setReview(result);
     });
   }
 
+  const issued = saved?.status === "ISSUED";
+  const changed = !saved || orders.some((o, i) => (amounts[o.orderId] ?? "").replace(",", ".") !== saved.shares[i]);
   return (
     <section aria-labelledby="demo-allocation-heading" className="space-y-3">
       <h2 id="demo-allocation-heading" className="text-lg font-semibold">Reparto de la percepción</h2>
@@ -54,13 +68,13 @@ export function PerceptionAllocationForm({ orders, perception }: {
                   id={orderId}
                   className="min-h-11 tabular-nums"
                   type="text" inputMode="decimal" autoComplete="off" placeholder="0,00"
-                  maxLength={18} required value={amounts[orderId] ?? ""}
+                  readOnly={issued || (pilot != null && !pilot.canSave)} disabled={pending} maxLength={18} required value={amounts[orderId] ?? ""}
                   onChange={(event) => replaceAmounts({ ...amounts, [orderId]: event.target.value })}
                 />
               </div>
             ))}
           </div>
-          <div className="flex flex-wrap gap-2">
+          {(!pilot || (pilot.canSave && !issued)) && <div className="flex flex-wrap gap-2">
             <Button type="button" variant="outline" className="min-h-11" onClick={() => {
               replaceAmounts(Object.fromEntries(orders.map((order) => [
                 order.orderId, order.suggestedPerception.replace(".", ","),
@@ -71,7 +85,14 @@ export function PerceptionAllocationForm({ orders, perception }: {
             <Button type="submit" className="min-h-11" disabled={pending || review?.valid}>
               {pending ? "Comprobando…" : "Confirmar reparto"}
             </Button>
-          </div>
+            {pilot && <Button type="button" variant="outline" disabled={pending || !review?.valid || !changed}
+              onClick={() => record({ action: "save", input: submitted(), version: saved?.version ?? null })}>Guardar borrador</Button>}
+            {saved && <Button type="button" disabled={pending || changed}
+              onClick={() => record({ action: "issue", id: saved.id, version: saved.version })}>Emitir factura</Button>}
+          </div>}
+          {issued && pilot?.canPay && saved.paymentCount === 0 && <Button type="button" disabled={pending}
+            onClick={() => record({ action: "pay", id: saved.id, version: saved.version })}>Registrar pago de $150,00</Button>}
+          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <div role="status" aria-live="polite" aria-atomic="true" className="space-y-2 text-sm">
             {review?.valid ? (
               <div className="rounded-lg border bg-muted/40 p-3">
@@ -93,7 +114,7 @@ export function PerceptionAllocationForm({ orders, perception }: {
                 )}
               </div>
             ) : (
-              <p className="text-muted-foreground">Reparto pendiente de confirmación.</p>
+              <p className="text-muted-foreground">{saved && !changed ? "Reparto guardado en la factura." : "Reparto pendiente de confirmación."}</p>
             )}
           </div>
         </form>

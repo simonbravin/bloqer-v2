@@ -448,3 +448,9 @@ D-155 acepta íntegramente ADR-025 y el contrato de cierre/reapertura de OC, inc
 - **Consecuencia para el usuario:** contador indisponible suspende sólo IA, con alternativa manual; una falla posterior a la admisión consume la unidad. Sin garantía de presupuesto monetario ni nuevos servicios.
 - **Alternativa:** permitir IA cuando el contador falla mejora disponibilidad pero abandona el límite; no recomendada. Redis/KV queda fuera de esta propuesta.
 - **Implementación:** autorizada en PR #56; persistencia y política según contrato aprobado. No agregar estados operativos ni presupuesto monetario. Validación/publicación se registran en el PR.
+
+## ADR-027 — Orígenes y percepción de una factura consolidada en el piloto Q-062
+
+**Alcance aprobado el 02/12/2026.** El Owner autorizó continuar el piloto persistente en demo con una factura, una CxP y un reparto editable al centavo. Para este piloto, la cabecera histórica de OC queda vacía y cada ítem fiscal identifica su línea de origen. La relación por factura y OC tiene tenant explícito, claves foráneas compuestas al mismo tenant y percepción decimal con dos posiciones. La migración es aditiva.
+
+Guardar y emitir comprueban obra, empresa, proveedor, moneda, partida y cobertura de las recepciones confirmadas dentro de la transacción. Los borradores reservan cantidades y los importes con IVA se leen por sus líneas. Tesorería registra el pago sobre la CxP común. Las correcciones por nota fiscal, la anulación y la activación en clientes quedan pendientes de decisión. [Caso, alcance y verificación](./SUPPLIER_INVOICE_MULTI_PO_PROPOSAL.md)
