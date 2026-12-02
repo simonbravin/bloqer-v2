@@ -107,6 +107,7 @@ async function loadIssuedParentInvoice(parentId: string, ctx: ServiceContext) {
     where: { id: parentId },
     include: {
       payable: true,
+      _count: { select: { orderAllocations: true } },
       lines: { orderBy: { sortOrder: "asc" } },
       supplierContact: { select: { legalName: true, fantasyName: true, country: true } },
       company: { select: { country: true } },
@@ -131,6 +132,7 @@ async function loadIssuedParentInvoice(parentId: string, ctx: ServiceContext) {
       "La factura de referencia debe estar emitida.",
     );
   }
+  if (parent._count?.orderAllocations) throw new ServiceError("CONFLICT", "Las notas sobre facturas consolidadas requieren definir los renglones y la percepción de cada orden.");
   return parent;
 }
 

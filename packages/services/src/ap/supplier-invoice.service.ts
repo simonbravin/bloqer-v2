@@ -1,3 +1,4 @@
+import { assertConsolidatedCoverage, assertRemainingSharedCoverage, assertPerceptionTotal, type OrderPerception } from "./invoice-order-allocations";
 import { reviewedFiscalReference } from "./intake-fiscal-reference";
 import { Prisma, prisma, SupplierInvoice, type CostCategory } from "@bloqer/database";
 import { DEFAULT_IIBB_PERCEPTION_RATE_PCT } from "@bloqer/domain";
@@ -726,6 +727,8 @@ export async function createSupplierInvoice(
      */
     /** Internal composition: keep PO coverage and draft creation in one transaction. */
     tx?: Prisma.TransactionClient;
+    /** Explicit origins for a consolidated invoice, validated again under lock. */
+    orderAllocations?: OrderPerception[];
     bypassApMutateGate?: boolean;
     trustedSystemPath?: "receipt-auto-draft";
   },
@@ -734,6 +737,8 @@ export async function createSupplierInvoice(
   const db = options?.tx ?? prisma;
 
   const projectId = input.projectId ?? null;
+  const allocations = options?.orderAllocations;
+  const linkedToOrder = Boolean(input.purchaseOrderId || allocations);
   const systemBypass =
     options?.bypassApMutateGate === true && options.trustedSystemPath === "receipt-auto-draft";
   if (!systemBypass && !canMutateApForScope(ctx.roles, projectId)) {
@@ -756,7 +761,7 @@ export async function createSupplierInvoice(
 
   // BR-AP-001: payee is SUPPLIER, or EMPLOYEE when there is no PO ([D-089])
   await assertApInvoicePayee(input.supplierContactId, ctx.tenantId, {
-    linkedToPurchaseOrder: Boolean(input.purchaseOrderId),
+    linkedToPurchaseOrder: linkedToOrder,
   });
 
   // Optional PO link: only when invoice is project-scoped (OC always belongs to a project)
@@ -814,14 +819,14 @@ export async function createSupplierInvoice(
     invoiceTotal,
     input.fxRate ? new Prisma.Decimal(input.fxRate) : null,
   );
-  if (projectId && !input.purchaseOrderId) {
+  if (projectId && !linkedToOrder) {
     const settings = await getCompanyProcurementSettingsForProject(projectId, ctx);
     assertProjectApDirectSpendAllowed(settings, estimatedFx.amountArs, ctx);
   }
 
   assertAutomaticInvoiceLineLinks({ internalNotes: input.internalNotes ?? null, notes: input.notes ?? null }, input.lines);
   await assertSupplierInvoiceLinesWbs(projectId, input.lines, ctx.tenantId);
-  await assertSupplierInvoiceLinesPoLink(
+  if (!allocations) await assertSupplierInvoiceLinesPoLink(
     projectId,
     input.purchaseOrderId,
     input.lines,
@@ -835,11 +840,15 @@ export async function createSupplierInvoice(
     await tx.$queryRaw`SELECT id FROM companies WHERE id = ${companyId} AND "tenantId" = ${ctx.tenantId} FOR NO KEY UPDATE`;
     await assertApTransactionModules(tx, ctx);
     await assertApInvoiceParents(invoiceOrderScope, tx);
-    await assertApPayeeInTransaction(tx, input.supplierContactId, ctx.tenantId, Boolean(input.purchaseOrderId));
+    await assertApPayeeInTransaction(tx, input.supplierContactId, ctx.tenantId, linkedToOrder);
     await assertInvoicePurchaseOrderScope(invoiceOrderScope, tx);
     await assertSupplierInvoiceLinesWbs(projectId, input.lines, ctx.tenantId, tx);
     await assertSupplierInvoiceLinesApu(projectId, input.lines, ctx.tenantId, tx);
-    await assertSupplierInvoiceLinesPoLink(projectId, input.purchaseOrderId, input.lines, ctx.tenantId, tx);
+    if (allocations) await assertConsolidatedCoverage(tx, invoiceOrderScope, allocations, input.lines);
+    else {
+      await assertSupplierInvoiceLinesPoLink(projectId, input.purchaseOrderId, input.lines, ctx.tenantId, tx);
+      await assertRemainingSharedCoverage(tx, invoiceOrderScope, input.lines);
+    }
     // INVOICE numbering is company-wide, shared with automatic subcontract drafts.
     const maxNum = await tx.supplierInvoice.aggregate({
       where: { tenantId: ctx.tenantId, companyId, documentKind: "INVOICE" },
@@ -909,6 +918,12 @@ export async function createSupplierInvoice(
       },
     });
 
+    if (allocations) {
+      assertPerceptionTotal(allocations, inv.iibbPerceptionAmount);
+      await tx.supplierInvoiceOrderAllocation.createMany({ data: allocations.map(row => ({
+        tenantId: ctx.tenantId, invoiceId: inv.id, purchaseOrderId: row.purchaseOrderId, perceptionAmount: row.perceptionAmount,
+      })) });
+    }
     await auditAp(
       ctx,
       "supplier_invoice.created",
@@ -936,7 +951,7 @@ export async function updateSupplierInvoice(
 ): Promise<SupplierInvoiceView> {
   await assertApTenantModule(ctx);
 
-  const existing = await prisma.supplierInvoice.findUnique({ where: { id } });
+  const existing = await prisma.supplierInvoice.findUnique({ where: { id }, include: { _count: { select: { orderAllocations: true } } } });
   if (!existing) throw new ServiceError("NOT_FOUND", "Factura no encontrada");
   if (existing.tenantId !== ctx.tenantId) throw new ServiceError("FORBIDDEN", "Cross-tenant access denied");
   if (isCrossCompany(existing.companyId, ctx)) {
@@ -975,6 +990,7 @@ export async function updateSupplierInvoice(
     }
   }
   assertSupplierInvoiceEditable(existing);
+  if (existing._count?.orderAllocations) throw new ServiceError("CONFLICT", "Editá el reparto desde la factura de dos órdenes del piloto.");
   input = parseApInput(updateSupplierInvoiceSchema, input);
   if (input.fiscalReference && (existing.documentKind !== "INVOICE" || existing.currency !== "ARS")) {
     throw new ServiceError("VALIDATION", "La referencia revisada se admite para facturas normales en ARS");
@@ -1122,6 +1138,11 @@ export async function updateSupplierInvoice(
       await assertSupplierInvoiceLinesWbs(existing.projectId, input.lines, ctx.tenantId, tx);
       await assertSupplierInvoiceLinesApu(existing.projectId, input.lines, ctx.tenantId, tx);
       await assertSupplierInvoiceLinesPoLink(existing.projectId, nextScope.purchaseOrderId, input.lines, ctx.tenantId, tx);
+    }
+    if (nextScope.purchaseOrderId) {
+      const lines = input.lines ?? await tx.supplierInvoiceLine.findMany({ where: { invoiceId: id },
+        select: { purchaseOrderLineId: true, quantity: true, wbsNodeId: true } });
+      await assertRemainingSharedCoverage(tx, nextScope, lines, id);
     }
     await assertInvoicePurchaseOrderScope({ ...existing,
       supplierContactId: input.supplierContactId ?? existing.supplierContactId,
@@ -1298,6 +1319,7 @@ export async function issueSupplierInvoice(
   ctx: ServiceContext,
   /** null = corporate; string = that project; omitted = entity scope with normal access checks. */
   projectScopeId?: string | null,
+  expectedUpdatedAt?: string,
 ): Promise<SupplierInvoiceView> {
   await assertApTenantModule(ctx);
 
@@ -1308,6 +1330,7 @@ export async function issueSupplierInvoice(
       projectId: true,
       companyId: true,
       purchaseOrderId: true,
+      _count: { select: { orderAllocations: true } },
       supplierContactId: true,
       internalNotes: true,
       notes: true,
@@ -1354,7 +1377,7 @@ export async function issueSupplierInvoice(
   }
 
   const directSpendSettings =
-    invPreview.projectId && !invPreview.purchaseOrderId
+    invPreview.projectId && !invPreview.purchaseOrderId && !invPreview._count?.orderAllocations
       ? await getCompanyProcurementSettingsForProject(invPreview.projectId, ctx)
       : null;
 
@@ -1367,6 +1390,7 @@ export async function issueSupplierInvoice(
       include: {
         supplierContact: { select: { country: true } },
         company: { select: { country: true } },
+        orderAllocations: { select: { purchaseOrderId: true, perceptionAmount: true } },
       },
     });
     if (!inv) throw new ServiceError("NOT_FOUND", "Factura no encontrada");
@@ -1377,6 +1401,7 @@ export async function issueSupplierInvoice(
     if (inv.status !== "DRAFT") {
       throw new ServiceError("CONFLICT", "Solo se pueden emitir facturas en estado Borrador");
     }
+    if (expectedUpdatedAt && inv.updatedAt.toISOString() !== expectedUpdatedAt) throw new ServiceError("CONFLICT", "El reparto cambió. Volvé a abrir la factura antes de emitir.");
     if (inv.documentKind !== "INVOICE") {
       throw new ServiceError(
         "VALIDATION",
@@ -1388,7 +1413,7 @@ export async function issueSupplierInvoice(
 
     await assertInvoicePurchaseOrderScope(inv, tx);
     await assertApInvoiceParents(inv, tx);
-    await assertApPayeeInTransaction(tx, inv.supplierContactId, ctx.tenantId, Boolean(inv.purchaseOrderId));
+    await assertApPayeeInTransaction(tx, inv.supplierContactId, ctx.tenantId, Boolean(inv.purchaseOrderId || inv.orderAllocations?.length));
 
     assertInvoiceLetterOnIssue({
       invoiceLetter: inv.invoiceLetter,
@@ -1399,7 +1424,7 @@ export async function issueSupplierInvoice(
 
     const lines = await tx.supplierInvoiceLine.findMany({
       where: { invoiceId: id },
-      select: { wbsNodeId: true, purchaseOrderLineId: true, costAnalysisLineId: true, taxRate: true, lineTax: true },
+      select: { wbsNodeId: true, purchaseOrderLineId: true, costAnalysisLineId: true, quantity: true, taxRate: true, lineTax: true },
     });
     if (lines.length === 0) {
       throw new ServiceError("CONFLICT", "La factura debe tener al menos una línea");
@@ -1407,7 +1432,8 @@ export async function issueSupplierInvoice(
     assertAutomaticInvoiceLineLinks(inv, lines);
     await assertSupplierInvoiceLinesWbs(inv.projectId, lines, ctx.tenantId, tx);
     await assertSupplierInvoiceLinesApu(inv.projectId, lines, ctx.tenantId, tx);
-    await assertSupplierInvoiceLinesPoLink(
+    if (inv.orderAllocations?.length) await assertConsolidatedCoverage(tx, inv, inv.orderAllocations, lines, id);
+    else await assertSupplierInvoiceLinesPoLink(
       inv.projectId,
       inv.purchaseOrderId,
       lines,
@@ -1415,12 +1441,15 @@ export async function issueSupplierInvoice(
       tx,
     );
 
+    if (inv.purchaseOrderId) await assertRemainingSharedCoverage(tx, inv, lines, id);
+
     // D-133 requires explicit draft correction before recalculation can replace stored components.
     assertNonnegativeInvoiceTaxes({ ...inv, lines });
     // Re-fetch totals
     await recalcSupplierInvoiceTotals(tx, id);
     const refreshed = await tx.supplierInvoice.findUniqueOrThrow({ where: { id } });
     assertNonnegativeInvoiceTaxes({ ...refreshed, lines });
+    if (inv.orderAllocations?.length) assertPerceptionTotal(inv.orderAllocations, refreshed.iibbPerceptionAmount);
     if (refreshed.totalAmount.lessThanOrEqualTo(0)) {
       throw new ServiceError("CONFLICT", "El total de la factura debe ser mayor a 0");
     }
@@ -1433,7 +1462,7 @@ export async function issueSupplierInvoice(
     const fx = computeDocumentFxAmounts(refreshed.currency, refreshed.totalAmount, refreshed.fxRate);
 
     // Re-gate direct AP spend on issue ([BR-APR-005]) — create alone is not enough if lines were edited.
-    if (refreshed.projectId && !refreshed.purchaseOrderId) {
+    if (refreshed.projectId && !refreshed.purchaseOrderId && !inv.orderAllocations?.length) {
       const settings =
         directSpendSettings ??
         (await getCompanyProcurementSettingsForProject(refreshed.projectId, ctx));
@@ -1583,7 +1612,7 @@ export async function cancelSupplierInvoice(
     if (invPreview.projectId) await lockProjectForMutation(tx, invPreview.projectId, ctx.tenantId);
     await tx.$queryRaw`SELECT id FROM companies WHERE id = ${invPreview.companyId} AND "tenantId" = ${ctx.tenantId} FOR NO KEY UPDATE`;
     await assertApTransactionModules(tx, ctx);
-    const inv = await tx.supplierInvoice.findUnique({ where: { id } });
+    const inv = await tx.supplierInvoice.findUnique({ where: { id }, include: { _count: { select: { orderAllocations: true } } } });
     if (!inv) throw new ServiceError("NOT_FOUND", "Factura no encontrada");
     if (inv.tenantId !== ctx.tenantId) throw new ServiceError("FORBIDDEN", "Cross-tenant access denied");
     if (projectScopeId !== undefined && inv.projectId !== projectScopeId) {
@@ -1594,6 +1623,7 @@ export async function cancelSupplierInvoice(
         lines: { orderBy: { sortOrder: "asc" } }, supplierContact: { select: { legalName: true, fantasyName: true } },
       } });
     }
+    if (inv._count?.orderAllocations) throw new ServiceError("CONFLICT", "La anulación de facturas consolidadas queda pendiente de definición en el piloto.");
     requireApCancellationReason(inv.status, reason);
 
     // BR-AP-003 / [D-115]: if ISSUED, cancel linked Payable only if no payments/credits/child notes

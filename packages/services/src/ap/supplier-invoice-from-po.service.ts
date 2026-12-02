@@ -1,3 +1,4 @@
+import { assertAllocatedLines, assertAllocationOrigins, invoicesForPurchaseOrder, orderAllocationInclude, orderAllocationScopeSelect } from "./invoice-order-allocations";
 import { Prisma, prisma } from "@bloqer/database";
 import { can } from "@bloqer/domain";
 import { toIsoDateInTimeZone, addCalendarDays, calendarPartsInTimeZone, formatCalendarDate } from "@bloqer/utils";
@@ -116,18 +117,22 @@ async function loadPoForBilling(purchaseOrderId: string, ctx: ServiceContext, db
 
 type BillingOrderScope = Awaited<ReturnType<typeof loadPoForBilling>>;
 type BillingInvoiceScope = {
-  tenantId: string;
-  companyId: string;
-  projectId: string | null;
-  supplierContactId: string;
-  lines: Array<{ purchaseOrderLineId: string | null }>;
+  tenantId: string; companyId: string; projectId: string | null; supplierContactId: string;
+  currency: string; purchaseOrderId?: string | null;
+  orderAllocations?: Parameters<typeof assertAllocationOrigins>[1];
+  lines: { purchaseOrderLineId: string | null; purchaseOrderLine?: { purchaseOrderId: string } | null }[];
 };
 
 function assertBillingInvoiceScope(invoice: BillingInvoiceScope, po: BillingOrderScope): void {
-  const lineIds = new Set(po.lines.map((line) => line.id));
+  const shares = invoice.orderAllocations ?? [];
+  assertAllocationOrigins(invoice, shares);
+  assertAllocatedLines(shares, invoice.lines);
+  const lineIds = new Set(po.lines.map(line => line.id));
   if (invoice.tenantId !== po.tenantId || invoice.companyId !== po.companyId ||
       invoice.projectId !== po.projectId || invoice.supplierContactId !== po.supplierContactId ||
-      invoice.lines.some((line) => line.purchaseOrderLineId && !lineIds.has(line.purchaseOrderLineId))) {
+      (shares.length && !shares.some(row => row.purchaseOrderId === po.id)) ||
+      invoice.lines.some(line => (!shares.length || line.purchaseOrderLine?.purchaseOrderId === po.id) &&
+        line.purchaseOrderLineId && !lineIds.has(line.purchaseOrderLineId))) {
     throw new ServiceError("CONFLICT", "La factura y la orden de compra tienen relaciones inconsistentes. Revisá sus comprobantes antes de calcular la facturación.");
   }
 }
@@ -135,6 +140,20 @@ function assertBillingInvoiceScope(invoice: BillingInvoiceScope, po: BillingOrde
 const billingInvoiceScopeSelect = {
   tenantId: true, companyId: true, projectId: true, supplierContactId: true,
 } as const;
+
+const billingCoverageSelect = {
+  ...orderAllocationScopeSelect, orderAllocations: orderAllocationInclude,
+  lines: { select: { purchaseOrderLineId: true, purchaseOrderLine: { select: { purchaseOrderId: true } },
+    lineTotal: true, quantity: true } },
+} as const;
+
+function coverageForOrder<T extends { lineTotal: Prisma.Decimal; purchaseOrderLine?: { purchaseOrderId: string } | null }>(
+  inv: { orderAllocations?: { purchaseOrderId: string }[]; lines: T[]; subtotal: Prisma.Decimal; taxAmount: Prisma.Decimal }, orderId: string,
+) {
+  if (!inv.orderAllocations?.length) return { lines: inv.lines, amount: inv.subtotal.plus(inv.taxAmount) };
+  const lines = inv.lines.filter(line => line.purchaseOrderLine?.purchaseOrderId === orderId);
+  return { lines, amount: lines.reduce((sum, line) => sum.plus(line.lineTotal), new Prisma.Decimal(0)) };
+}
 
 function assertComparableBillingCurrency(invoiceCurrency: string, orderCurrency: string): void {
   if (invoiceCurrency !== orderCurrency) {
@@ -207,21 +226,20 @@ async function summarizePurchaseOrderBilling(
 
   const invoices = await prisma.supplierInvoice.findMany({
     where: {
-      purchaseOrderId,
+      ...invoicesForPurchaseOrder(ctx.tenantId, purchaseOrderId),
       documentKind: "INVOICE",
       status: { in: ["DRAFT", "ISSUED"] },
     },
     select: {
       ...billingInvoiceScopeSelect,
       id: true,
-      currency: true,
       subtotal: true,
       taxAmount: true,
       totalAmount: true,
       status: true,
       createdAt: true,
       payable: { select: { ...billingInvoiceScopeSelect, supplierInvoiceId: true, currency: true, originalAmount: true, paidAmount: true, creditedAmount: true, status: true } },
-      lines: { select: { purchaseOrderLineId: true, quantity: true } },
+      ...billingCoverageSelect,
     },
     orderBy: { createdAt: "asc" },
   });
@@ -246,16 +264,16 @@ async function summarizePurchaseOrderBilling(
         inv.payable.supplierInvoiceId !== inv.id || inv.payable.currency !== inv.currency)) {
       throw new ServiceError("CONFLICT", "La factura y su cuenta por pagar tienen relaciones inconsistentes.");
     }
-    const hasUnlinkedLines = inv.lines.some((line) => !line.purchaseOrderLineId);
+    const { amount: goodsTaxAmount, lines } = coverageForOrder(inv, purchaseOrderId);
+    const hasUnlinkedLines = lines.some((line) => !line.purchaseOrderLineId);
     if (hasUnlinkedLines) unlinkedInvoiceCount += 1;
     // Coverage vs recibido uses neto+IVA only — IIBB is crédito fiscal, not goods coverage ([D-112]).
-    const goodsTaxAmount = inv.subtotal.plus(inv.taxAmount);
     if (inv.status === "DRAFT") {
       draftInvoiceCount += 1;
       if (!openDraftInvoiceId) openDraftInvoiceId = inv.id;
       draftReservedAmount = draftReservedAmount.add(goodsTaxAmount);
       // Reserve draft qty so clamp / pending cannot double-create ([D-108] vs panel).
-      for (const line of inv.lines) {
+      for (const line of lines) {
         if (!line.purchaseOrderLineId) continue;
         const prev = invoicedQtyByPoLine.get(line.purchaseOrderLineId) ?? new Prisma.Decimal(0);
         invoicedQtyByPoLine.set(line.purchaseOrderLineId, prev.add(line.quantity));
@@ -266,10 +284,10 @@ async function summarizePurchaseOrderBilling(
     issuedInvoiceCount += 1;
     hasUnlinkedIssuedInvoice ||= hasUnlinkedLines;
     if (!isBillingPayableSettled(inv.payable)) allIssuedInvoicesSettled = false;
-    if (inv.payable && inv.payable.status !== "CANCELLED") {
+    if (!inv.orderAllocations?.length && inv.payable && inv.payable.status !== "CANCELLED") {
       paidAmount = paidAmount.add(inv.payable.paidAmount);
     }
-    for (const line of inv.lines) {
+    for (const line of lines) {
       if (!line.purchaseOrderLineId) continue;
       const prev = invoicedQtyByPoLine.get(line.purchaseOrderLineId) ?? new Prisma.Decimal(0);
       invoicedQtyByPoLine.set(line.purchaseOrderLineId, prev.add(line.quantity));
@@ -437,19 +455,20 @@ export async function listSupplierInvoicesByPurchaseOrder(
 
   const invoices = await prisma.supplierInvoice.findMany({
     where: {
-      purchaseOrderId,
+      ...invoicesForPurchaseOrder(ctx.tenantId, purchaseOrderId),
       status: { not: "CANCELLED" },
     },
     include: {
       supplierContact: { select: { legalName: true, fantasyName: true } },
       payable: { select: { id: true, status: true, originalAmount: true, paidAmount: true, creditedAmount: true } },
-      lines: { select: { purchaseOrderLineId: true } },
+      orderAllocations: orderAllocationInclude,
+      lines: { select: { purchaseOrderLineId: true, purchaseOrderLine: { select: { purchaseOrderId: true } } } },
     },
     orderBy: [{ number: "asc" }, { id: "asc" }],
   });
 
   for (const invoice of invoices) assertBillingInvoiceScope(invoice, po);
-  return invoices.map((inv) => ({
+  return invoices.map(({ orderAllocations, ...inv }) => ({
     ...inv,
     fxRate: serializeFxRateDecimal(inv.fxRate),
     amountArs: serializeMoneyDecimal(inv.amountArs),
@@ -472,7 +491,7 @@ export async function listSupplierInvoicesByPurchaseOrder(
     ...classFieldsForSupplierInvoice({
       projectId: inv.projectId,
       purchaseOrderId: inv.purchaseOrderId,
-      hasPoLineLink: inv.lines.some((l) => Boolean(l.purchaseOrderLineId)),
+      hasPoLineLink: Boolean(orderAllocations?.length) || inv.lines.some((l) => Boolean(l.purchaseOrderLineId)),
       subcontractCertificationId: inv.subcontractCertificationId,
     }),
   }));
@@ -541,17 +560,17 @@ export async function getSupplierInvoicePurchaseOrderWarnings(
   // Per-line qty using this invoice's lines + other ISSUED invoices on same PO
   const otherIssued = await prisma.supplierInvoice.findMany({
     where: {
-      purchaseOrderId: inv.purchaseOrderId,
+      ...invoicesForPurchaseOrder(ctx.tenantId, po.id),
       status: "ISSUED",
       documentKind: "INVOICE",
       id: { not: supplierInvoiceId },
     },
-    select: { ...billingInvoiceScopeSelect, lines: { select: { purchaseOrderLineId: true, quantity: true } } },
+    select: { ...billingCoverageSelect, subtotal: true, taxAmount: true },
   });
   const invoicedQtyByPoLine = new Map<string, Prisma.Decimal>();
   for (const other of otherIssued) {
     assertBillingInvoiceScope(other, po);
-    for (const line of other.lines) {
+    for (const line of coverageForOrder(other, po.id).lines) {
       if (!line.purchaseOrderLineId) continue;
       const prev = invoicedQtyByPoLine.get(line.purchaseOrderLineId) ?? new Prisma.Decimal(0);
       invoicedQtyByPoLine.set(line.purchaseOrderLineId, prev.add(line.quantity));
@@ -841,15 +860,14 @@ async function loadInvoiceDraftCoverage(
 ) {
   const invoices = await db.supplierInvoice.findMany({
     where: {
-      purchaseOrderId: po.id,
+      ...invoicesForPurchaseOrder(po.tenantId, po.id),
       documentKind: "INVOICE",
       status: { in: ["DRAFT", "ISSUED"] },
       ...(excludeDraftId ? { id: { not: excludeDraftId } } : {}),
     },
     select: {
       ...billingInvoiceScopeSelect,
-      currency: true, subtotal: true, taxAmount: true,
-      lines: { select: { purchaseOrderLineId: true, quantity: true } },
+      ...billingCoverageSelect, subtotal: true, taxAmount: true,
     },
   });
   const coveredQtyByPoLine = new Map<string, Prisma.Decimal>();
@@ -858,8 +876,9 @@ async function loadInvoiceDraftCoverage(
   for (const inv of invoices) {
     assertBillingInvoiceScope(inv, po);
     assertComparableBillingCurrency(inv.currency, po.currency);
-    amount = amount.add(inv.subtotal).add(inv.taxAmount);
-    for (const line of inv.lines) {
+    const coverage = coverageForOrder(inv, po.id);
+    amount = amount.add(coverage.amount);
+    for (const line of coverage.lines) {
       if (!line.purchaseOrderLineId) {
         hasUnlinkedInvoice = true;
         continue;

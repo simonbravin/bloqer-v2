@@ -1,3 +1,4 @@
+import { isPilotDatabase, multiOrderPilotCases, multiOrderPilotFixture } from "./multi-order-pilot-fixture";
 import { createHash } from "crypto";
 import { hash } from "bcryptjs";
 import type { PrismaClient } from "@prisma/client";
@@ -191,14 +192,7 @@ type SeedCtx = {
 };
 
 async function assertBrowserFixtureDatabase(prisma: PrismaClient): Promise<void> {
-  for (const raw of [process.env.DATABASE_URL, process.env.DIRECT_URL]) {
-    if (!raw) throw new Error("Browser fixtures require explicit database URLs");
-    const url = new URL(raw);
-    if (!["postgresql:", "postgres:"].includes(url.protocol) || url.hostname !== "127.0.0.1" || url.port !== "5432"
-      || url.username !== "bloqer_ci" || url.pathname !== "/bloqer_ci_pilot" || url.search !== "") {
-      throw new Error("Browser fixtures require the disposable CI pilot database");
-    }
-  }
+  if (!isPilotDatabase(process.env)) throw new Error("Browser fixtures require the disposable CI pilot database");
   const identity = await prisma.$queryRaw<Array<{ database: string }>>`SELECT current_database() AS database`;
   if (identity[0]?.database !== "bloqer_ci_pilot") throw new Error("Unexpected browser fixture database");
 }
@@ -275,6 +269,37 @@ async function seedWhatsAppInboundBrowserFixture(prisma: PrismaClient, ctx: Seed
       payloadHash: createHash("sha256").update(`b4-browser-page-${index}`).digest("hex"), senderPhoneNumber: phoneNumber,
       messageType: "text", textBody: `Respuesta histórica de prueba ${index + 1}`, occurredAt: oldDate, receivedAt: oldDate, reviewStatus: "PENDING_REVIEW",
     } });
+  }
+}
+
+/** Partially received orders and a dedicated treasury account. Re-seeding preserves pilot invoices and payments. */
+async function seedMultiOrderInvoicePilot(prisma: PrismaClient, ctx: SeedCtx) {
+  if (process.env.CI !== "true") return;
+  await assertBrowserFixtureDatabase(prisma);
+  const date = new Date("2026-12-02T00:00:00Z");
+  const scope = { tenantId: ctx.tenantId, companyId: ctx.companyId, projectId: DOCS_GUIDE_IDS.projectId, supplierContactId: ctx.supplierId };
+  const items = [
+    { description: "Material OC-DEMO-A", quantity: "5", receivedQuantity: "3", unitPrice: "33.39", taxRate: "21", lineSubtotal: "166.95", lineTax: "35.06", lineTotal: "202.01" },
+    { description: "Material OC-DEMO-B", quantity: "4", receivedQuantity: "1", unitPrice: "200.17", taxRate: "10.5", lineSubtotal: "800.68", lineTax: "84.07", lineTotal: "884.75" },
+  ];
+  for (const key of multiOrderPilotCases) {
+    const fixture = multiOrderPilotFixture(key);
+    await prisma.treasuryAccount.upsert({ where: { id: fixture.accountId }, update: {}, create: {
+      id: fixture.accountId, tenantId: ctx.tenantId, companyId: ctx.companyId, name: `Caja de prueba dos OC · ${key}`,
+      type: "BANK", currency: "ARS", openingBalance: "1000.00", status: "ACTIVE", createdBy: ctx.docsUserId,
+    } });
+    for (const [i, item] of items.entries()) {
+      const number = fixture.firstNumber + i, purchaseOrderId = fixture.orderIds[i]!, purchaseOrderLineId = fixture.lineIds[i]!;
+      await prisma.purchaseOrder.upsert({ where: { id: purchaseOrderId }, update: {}, create: {
+        id: purchaseOrderId, ...scope, number, status: "PARTIALLY_RECEIVED", issueDate: date, confirmedAt: date,
+        currency: "ARS", fxRate: "1", subtotal: item.lineSubtotal, taxAmount: item.lineTax, totalAmount: item.lineTotal, totalAmountArs: item.lineTotal,
+        lines: { create: { ...item, id: purchaseOrderLineId, unit: "un", wbsNodeId: DOCS_GUIDE_IDS.wbsItem0101Id } },
+      } });
+      await prisma.purchaseReceipt.upsert({ where: { id: fixture.receiptIds[i]! }, update: {}, create: {
+        id: fixture.receiptIds[i]!, ...scope, purchaseOrderId, number, receiptDate: date, status: "CONFIRMED",
+        lines: { create: { purchaseOrderLineId, quantityReceived: item.receivedQuantity } },
+      } });
+    }
   }
 }
 
@@ -3035,6 +3060,7 @@ export async function seedDocsGuideDataset(prisma: PrismaClient): Promise<void> 
   await seedTenantInvitation(prisma, seedCtx);
   await seedWhatsAppInboundBrowserFixture(prisma, seedCtx);
   await seedReceiptDocumentBrowserFixture(prisma, seedCtx);
+  await seedMultiOrderInvoicePilot(prisma, seedCtx);
 
   const idsPath = path.resolve(__dirname, "../../../docs/bloqer2.0/guides/docs-demo-ids.json");
   fs.mkdirSync(path.dirname(idsPath), { recursive: true });

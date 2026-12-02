@@ -1,3 +1,4 @@
+import { assertAllocationOrigins, orderAllocationInclude } from "./invoice-order-allocations";
 import { Prisma, prisma, Payment } from "@bloqer/database";
 import { createPaymentSchema, type CreatePaymentInput } from "@bloqer/validators";
 import { parseApInput, requireApCancellationReason } from "./ap-input";
@@ -314,7 +315,7 @@ export async function createPayment(
 
         const supplierInvoice = await tx.supplierInvoice.findUnique({
           where: { id: payable.supplierInvoiceId },
-          include: { lines: { include: apInvoiceLineParents } },
+          include: { lines: { include: apInvoiceLineParents }, orderAllocations: orderAllocationInclude },
         });
         if (!supplierInvoice) {
           throw new ServiceError("CONFLICT", "La factura de proveedor asociada no existe");
@@ -324,6 +325,7 @@ export async function createPayment(
         }
         assertApPayableMatchesInvoice(payable, supplierInvoice);
         await assertApInvoiceParents(supplierInvoice, tx);
+        assertAllocationOrigins(supplierInvoice, supplierInvoice.orderAllocations ?? []);
         assertApInvoiceLineParents(supplierInvoice, supplierInvoice.lines);
 
         const applied = await applyPaymentToPayable(

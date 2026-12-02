@@ -1453,6 +1453,8 @@ export const PROCUREMENT_ARTICLES: HelpArticle[] = [
       "Si la factura nació desde la OC (**Completar factura**), no pases a **Costo directo** ni cambies el proveedor: el vínculo a la OC queda fijo.",
       "Las líneas de una factura automática deben conservar su vínculo con los ítems de origen. Si falta, guardar o emitir pide revisar el comprobante; no se reconstruye el vínculo por texto o importe.",
       "El aviso de líneas sin vínculo en Facturación de la OC indica que los importes están incluidos, pero esas cantidades no se concilian por ítem. La carga manual sin ese vínculo sigue permitida: revisá los comprobantes antes de registrar o actualizar otra factura.",
+      "En la base de prueba, abrí Probar una factura para dos órdenes. Confirmá 3,00 y 6,01, guardá el borrador y volvé a abrirlo. Emitir factura crea una única CxP de 351,41. Registrar pago de $150,00 deja un saldo de 201,41 y un egreso.",
+      "Si un comprobante cubre dos órdenes, conservá la factura y los remitos juntos para su revisión. La carga operativa vincula una sola OC. Copiar el total en ambas duplicaría el gasto y la deuda.",
     ],
     relatedSlugs: [
       "pagar-una-cuenta-por-pagar",
@@ -1466,6 +1468,9 @@ export const PROCUREMENT_ARTICLES: HelpArticle[] = [
     ],
     keywords: [
       "factura desde oc",
+      "una factura para dos ordenes",
+      "factura multi oc",
+      "prorrateo percepcion",
       "lineas sin vinculo",
       "factura duplicada",
       "traer lineas",

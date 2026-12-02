@@ -253,3 +253,7 @@ Persistencia aprobada en [AI_SHARED_QUOTA_CONTRACT.md](../08-architecture/AI_SHA
 | AiUserQuotaBucket | PK tenantId+userId; FK Tenant y FK userId+tenantId a UserMembership | count Int no negativo, resetAt timestamptz(3) |
 
 La unicidad inversa userId+tenantId representa la relación 1:1 de Prisma; equivale a la unicidad de la PK y no admite otra fila por membresía. Cascada sólo en borrado físico del propietario. No aumenta el catálogo de 22 hijos sin tenant, no guarda un historial por solicitud y reutiliza filas expiradas. La autorización de cada canal precede la admisión, que además verifica tenant/cuenta/membresía activos.
+
+### Factura consolidada del piloto Q-062
+
+`SupplierInvoiceOrderAllocation` relaciona la factura con cada OC de origen. La clave primaria es `(tenantId, invoiceId, purchaseOrderId)`. Ambas referencias compuestas incluyen el tenant y `perceptionAmount` guarda la percepción asignada a dos decimales. Los renglones y las recepciones conservan sus referencias originales. `Payable.supplierInvoiceId` sigue siendo único. [ADR-027](./ARCHITECTURE_DECISION_RECORDS.md#adr-027--orígenes-y-percepción-de-una-factura-consolidada-en-el-piloto-q-062)

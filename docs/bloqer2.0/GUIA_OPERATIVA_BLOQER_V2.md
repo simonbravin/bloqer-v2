@@ -1648,6 +1648,15 @@ Si el “empleado” es monotributista y te pasa factura C: cargalo como **Prove
 
 ---
 
+#### Demostración de una factura para dos órdenes
+
+En la base local de prueba, iniciá sesión y abrí **Ayuda → Factura desde OC → Probar una factura para dos órdenes**. Las dos OC tienen recepciones confirmadas.
+
+1. Revisá las entregas de **3 de 5** y **1 de 4** unidades. En **Aplicar sugerencia** vas a ver **3,01** y **6,00** de percepción. Podés ingresar **3,00** y **6,01**. Si la suma difiere de **9,01**, la pantalla muestra la diferencia.
+2. Pulsá **Confirmar reparto** y **Guardar borrador**. Anotá el código de factura, salí y volvé a abrir el piloto. Vas a encontrar el mismo código y ambos importes. Cada OC muestra su reserva. En ese momento hay cero cuentas por pagar y cero egresos.
+3. Pulsá **Emitir factura**. Finanzas puede cotejar **121,21** y **221,19** de mercadería con IVA contra cada entrega y una sola cuenta por pagar de **351,41**.
+4. Con permiso de pago, pulsá **Registrar pago de $150,00**. Al reabrir quedan el comprobante, un pago y un egreso. El saldo de la cuenta por pagar es **201,41**. La carga habitual del portal sigue usando el circuito de una OC. [Alcance del piloto](./08-architecture/SUPPLIER_INVOICE_MULTI_PO_PROPOSAL.md)
+
 ### 12.3 Ingreso documental por lotes y revisión recuperable — D-154
 
 **Ruta:** Facturas y gastos (empresa) o Facturas proveedor (obra) → **Ingreso documental**. El alcance se fija al preparar el ingreso: desde la bandeja general las cargas nuevas son sin obra; para imputar a una obra, entrar desde sus facturas. Solo facturas normales INVOICE en ARS en este primer corte. Los demás comprobantes conservan sus circuitos actuales.

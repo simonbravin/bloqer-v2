@@ -1,0 +1,51 @@
+# Q-062 · Una factura de proveedor para dos órdenes
+
+**Corte del 02/12/2026.** El Owner eligió que Finanzas indique la percepción por OC y que Bloqer controle la suma al centavo. El prorrateo sirve de sugerencia editable. El pago se registra una vez en la factura y su única cuenta por pagar. El Owner autorizó comprobar el caso con datos sintéticos de demo. El uso de facturas de un cliente queda fuera de este piloto.
+
+## El caso que debe poder conciliar Finanzas
+
+Dos órdenes del mismo proveedor, empresa, obra y moneda. Cada renglón del comprobante corresponde a una sola línea de OC. Los importes están en ARS, los precios son netos y las cantidades se expresan en unidades.
+
+| Origen | Pedido | Recibido y a facturar | Precio unitario | Neto | IVA | Neto más IVA | Pendiente de recibir |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Primera OC | 5 | 3 | 33,39 | 100,17 | 21,04 (21 %) | 121,21 | 2 |
+| Segunda OC | 4 | 1 | 200,17 | 200,17 | 21,02 (10,5 %) | 221,19 | 3 |
+| Total factura | | | | 300,34 | 42,06 | 342,40 | |
+
+La percepción del 3 % sobre el neto de la factura da **9,01**. El total fiscal es **351,41**. Un pago de **150,00** deja **201,41** en una cuenta por pagar. El neto alimenta el costo, el neto más IVA mide la cobertura de mercadería y la percepción forma parte del total fiscal y de la deuda. Se mantienen las reglas de dinero y de IIBB vigentes. [Modelo de dinero](../03-finance/MONEY_MODEL.md) · [D-112](../00-product/DECISION_LOG.md)
+
+### Cómo se resuelve el centavo en la demo
+
+Si se aplica el 3 % independientemente y se redondea cada orden, los importes dan 3,01 y 6,01. Suman 9,02. La fuente del reparto es la percepción del documento completo, **9,01**.
+
+La sugerencia reparte esos 901 centavos según el neto de cada OC. Toma las partes enteras y asigna los centavos restantes a los mayores restos. Ante restos iguales se usa una clave de orden estable. Así, cambiar el orden visual no cambia el resultado. Para este caso sugiere **3,01 y 6,00**. Finanzas también puede confirmar **3,00 y 6,01**. Ambos repartos conservan la cabecera. Un importe negativo, una fracción de centavo o una diferencia impiden confirmar. El pago y el saldo se muestran una vez al pie de la factura.
+
+## Qué está probado
+
+| Entorno y recorrido | Qué demuestra |
+|---|---|
+| [Simulador autenticado](../../../apps/web/app/(app)/ayuda/demo-factura-dos-ordenes/page.tsx) en demo local | Finanzas compara las dos recepciones sintéticas, aplica la sugerencia, corrige los importes y confirma únicamente cuando coinciden al centavo. Cambiar un importe invalida esa confirmación. El simulador trabaja en memoria. |
+| [Servicios de Compras sobre PostgreSQL descartable](../../../packages/services/src/procurement/procurement-orders-audit.live.test.ts) | Dos recepciones parciales reales de la prueba. Se rechaza mezclar sus líneas al crear o editar una factura con cabecera mono-OC. Se preservan el borrador y las entradas de stock. La factura válida de la primera OC crea una sola deuda y la segunda conserva su cobertura pendiente. |
+| La misma suite, factura directa independiente | Los servicios de Finanzas emiten el comprobante sintético de 351,41, crean una cuenta por pagar y registran el pago parcial de 150,00 con un egreso. Las dos órdenes ajenas al comprobante conservan facturado y pagado en cero. Este control verifica el efecto contable de la factura actual. El vínculo operativo con dos OC queda pendiente. |
+
+## Qué requiere el circuito operativo
+
+| Parte del circuito | Cambio que debe contemplar el diseño de persistencia |
+|---|---|
+| Origen fiscal y alta/edición/emisión | Hoy la [cabecera y los renglones](../../../packages/database/prisma/schema.prisma) permiten una OC de cabecera y un ítem de OC por renglón. El [servicio AP](../../../packages/services/src/ap/supplier-invoice.service.ts) valida empresa, obra, proveedor, moneda y pertenencia del ítem. Conservar esos controles para ambas OC y los permisos existentes. El alta directa, Ingreso documental y Emitir y pagar ahora deben respetar el mismo contrato. |
+| Cantidades, reservas y recepción | El [resumen y el borrador desde OC](../../../packages/services/src/ap/supplier-invoice-from-po.service.ts) trabajan por cabecera. Para varias órdenes, reservar y consumir sólo cantidades e importes de sus líneas. Serializar las OC por ID estable al competir con otra emisión o un borrador automático. Mantener la protección del borrador ya editado por Finanzas. |
+| Costos, pagos y resúmenes | Identificar el origen por línea y conservar la EDT. El [control de costos](../../../packages/services/src/cost-control/cost-control.service.ts) usa imputación por partida. Reportes de compras y de proveedor deben sumar cada renglón una vez. Un enlace al pago completo identifica el documento común. Los totales por OC no pueden sumarlo dos veces. |
+| Cierre y correcciones | El [cierre de saldo](../../../packages/services/src/procurement/purchase-order-closure.service.ts) y los controles de anulación deben revisar ambas órdenes. Una NC acredita la deuda según D-115, una ND tiene su propia CxP. Falta especificar qué renglones corrigen, su efecto en cada orden y la reversión al anular. Los pagos conservan el tratamiento vigente. |
+
+## Diseño de persistencia del piloto
+
+- Conservar el ítem de OC en cada renglón fiscal. Para un comprobante consolidado, agregar una relación por cada OC de origen con su percepción confirmada en la moneda del documento. La propuesta requiere tenant obligatorio, referencia a la factura y a la OC, unicidad por tenant/factura/OC y monto decimal a dos posiciones. El Owner autorizó continuar con esta representación en la base sintética.
+- Al guardar, comprobar dentro de la transacción que las órdenes del reparto coinciden exactamente con las de los renglones. Cada línea debe pertenecer al mismo tenant, empresa, obra, proveedor y moneda, con su partida y cobertura válidas. El servidor verifica las cantidades y compara la suma manual con la percepción calculada por el servicio AP. Al editar líneas o cabecera corresponde volver a comprobar el reparto.
+- Mantener la cabecera histórica para una sola OC. Las facturas manuales conservan su representación. Una factura consolidada obtiene sus orígenes de las relaciones explícitas. La combinación de ambas representaciones para una misma factura debe detectarse como inconsistencia. Conservar una OC «principal» arbitraria atribuiría el pago o la reserva completos a esa orden. Guardar el desglose en notas impediría validar sus referencias y consultar las coberturas.
+- Ensayar una migración aditiva en demo, actualizar primero lectores y validadores y habilitar después la escritura consolidada. Mantener legibles los documentos nuevos al suspender su alta. Los casos antiguos se conservan como están. Un registro ambiguo necesita revisión documental antes de cualquier vinculación.
+
+## Piloto persistente en demo
+
+La base local contiene dos OC parcialmente recibidas con renglones y remitos identificados. **Guardar borrador** crea una factura y dos asignaciones dentro de la misma transacción. Al reabrirla conserva el reparto manual de **3,00** y **6,01** y la reserva de **121,21** y **221,19**. **Emitir factura** convierte las reservas en cobertura y abre una CxP de **351,41**. El pago parcial único de **150,00** deja **201,41**. Los pagos se consultan en la CxP común.
+
+Las pruebas incluyen reintentos, competencia por la misma recepción, orden incompatible, diferencia de un centavo y reapertura en navegador. Las NC, ND y anulaciones de la factura consolidada quedan bloqueadas hasta acordar qué corrige cada renglón y cómo ajustar el reparto. **Próximo cierre de Q-062:** acordar y probar una corrección parcial con sus recepciones, seguimiento por OC y saldo fiscal antes de extender la carga a los canales habituales del portal. [Pregunta abierta Q-062](../00-product/OPEN_QUESTIONS.md#q-062--factura-de-proveedor-que-cubre-varias-órdenes-de-compra)

@@ -354,3 +354,5 @@ Glosario completo: [`00-product/GLOSSARY.md`](./00-product/GLOSSARY.md).
 - [Ingreso documental AP y recuperación A1/A4 (D-154 / ADR-024)](./08-architecture/DOCUMENT_INTAKE_RECOVERY_CONTRACT.md).
 
 - [Cierre de saldo de OC — contrato propuesto pendiente de aprobación (D-128 / Q-076 / ADR-025)](./08-architecture/PURCHASE_ORDER_PARTIAL_CLOSE_CONTRACT.md).
+
+- [Factura para dos OC — simulación de percepción por orden y propuesta de persistencia (Q-062)](./08-architecture/SUPPLIER_INVOICE_MULTI_PO_PROPOSAL.md).
