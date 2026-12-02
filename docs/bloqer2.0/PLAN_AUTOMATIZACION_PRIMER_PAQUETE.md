@@ -1169,4 +1169,6 @@ La demo continúa sobre FP-09108 con su pago y la NC parcial del §54. El ajuste
 | Conciliar las órdenes y Tesorería | La factura figura en ambas OC, la NC en OC-1061 y la ND en OC-1062. Se mantienen las entregas de 3 y 1 unidades y el único egreso de 150,00. |
 | Reintentar la operación | La misma intención conserva una ND y una CxP. |
 
+**Evidencia local autenticada.** Finanzas guardó y reabrió **ND-00001** en la demo y la emitió en **OC-1062**. Desde el navegador se abrieron dos cuentas por pagar diferentes con saldos de **11,05** y **160,01**. La consulta de solo lectura sobre FP-09108 y sus notas confirmó dos deudas, un pago, un egreso de 150,00 y entregas de 3 y 1 unidades. El recorrido también se comprobó en escritorio, tableta y celular con las compras sintéticas de cada tamaño.
+
 **Próximo cierre.** Ensayar la anulación en otra compra sintética con la misma secuencia de documentos. Comprobar los bloqueos por pago y notas vigentes, y la restitución de coberturas de ambas OC. Queda pendiente habilitar la factura consolidada en los canales habituales. Los demás frentes globales están en §52 y el piloto OC-005 por perfiles está cerrado en §50. [Caso de aceptación](./08-architecture/SUPPLIER_INVOICE_MULTI_PO_PROPOSAL.md)

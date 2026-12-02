@@ -219,6 +219,10 @@ async function recordPilotCorrection(key: string, parentId: string, command:
     }
     return;
   }
+  if (command.action !== "issue" || typeof command.noteId !== "string" || !command.noteId ||
+      typeof command.version !== "string" || !command.version) {
+    throw new ServiceError("VALIDATION", "Abrí el borrador guardado antes de emitir la nota.");
+  }
   const where = { id: command.noteId, tenantId: ctx.tenantId, companyId: origins.companyId, projectId: origins.projectId,
     supplierContactId: origins.supplierContactId, documentKind: command.kind, referencedSupplierInvoiceId: parentId, idempotencyKey: noteKey };
   const note = await prisma.supplierInvoice.findFirst({ where, select: { status: true } });
