@@ -8,6 +8,7 @@ import { createPayment } from "../ap/payment.service";
 import { getDocumentFileBytes, listEntityDocuments, uploadDocument } from "../documents/document.service";
 import { assertAuditDatabaseIdentity } from "../testing/audit-fixture";
 import { withSyntheticStorageObjects } from "../testing/storage-signing-fixture";
+import { addBankStatementLine, closeBankReconciliation, createBankReconciliation, getBankReconciliationById, listCandidateMovementsForReconciliation, matchBankReconciliationLine } from "../treasury/bank-reconciliation.service";
 import { createTreasuryAccount } from "../treasury/treasury-account.service";
 import { clearProjectAccessModeCache } from "../security/access";
 import type { ServiceContext } from "../types";
@@ -55,6 +56,9 @@ describe("D-155 closure on disposable SQL", { skip: process.env.BLOQER_AUDIT_LIV
         await tx.documentAttachment.deleteMany({ where: { tenantId } });
         await tx.documentFolder.deleteMany({ where: { tenantId } });
         await tx.stockMovement.deleteMany({ where: { tenantId } });
+        await tx.bankReconciliationMatch.deleteMany({ where: { tenantId } });
+        await tx.bankStatementLine.deleteMany({ where: { tenantId } });
+        await tx.bankReconciliation.deleteMany({ where: { tenantId } });
         await tx.accountMovement.deleteMany({ where: { tenantId } });
         await tx.payment.deleteMany({ where: { tenantId } });
         await tx.treasuryAccount.deleteMany({ where: { tenantId } });
@@ -234,9 +238,13 @@ describe("D-155 closure on disposable SQL", { skip: process.env.BLOQER_AUDIT_LIV
       const account = await createTreasuryAccount(createTreasuryAccountSchema.parse({
         name: "Pilot bank", type: "BANK", currency: "ARS", openingBalance: "1000",
       }), treasurer);
+      const opening = await prisma.accountMovement.findFirstOrThrow({ where: { tenantId, accountId: account.id, sourceType: "OPENING_BALANCE" } });
+      const dayAfterOpening = new Date(opening.movementDate);
+      dayAfterOpening.setUTCDate(dayAfterOpening.getUTCDate() + 1);
+      const paymentDate = new Date(Math.max(dayAfterOpening.getTime(), Date.parse("2026-12-01"))).toISOString().slice(0, 10);
       const payment = await createPayment({
-        payableId, accountId: account.id, amount: "600", paymentDate: "2026-12-01",
-        paymentMethod: "BANK_TRANSFER", reference: "PILOT", idempotencyKey: randomUUID(),
+        payableId, accountId: account.id, amount: "600", paymentDate,
+        paymentMethod: "BANK_TRANSFER", reference: "TRF-PILOTO-600", idempotencyKey: randomUUID(),
       }, treasurer, projectId);
 
       async function checkHandoff(remaining: string) {
@@ -263,6 +271,25 @@ describe("D-155 closure on disposable SQL", { skip: process.env.BLOQER_AUDIT_LIV
       await closePurchaseOrderBalance(await closeInput(po.id), owner);
       await checkHandoff("0.0000");
       await reopen(po.id);
+      await checkHandoff("40.0000");
+      const reconciliation = await createBankReconciliation({
+        accountId: account.id, periodStart: paymentDate, periodEnd: paymentDate, openingBalance: "1000", closingBalance: "400",
+      }, treasurer);
+      const extract = await addBankStatementLine({
+        reconciliationId: reconciliation.id, lineDate: paymentDate, description: "Débito proveedor", amount: "600",
+        direction: "DEBIT", reference: "EXT-BANCO-875",
+      }, treasurer);
+      const debit = await prisma.accountMovement.findFirstOrThrow({ where: { tenantId, accountId: account.id, sourceType: "PAYMENT", sourceId: payment.id } });
+      const candidates = await listCandidateMovementsForReconciliation(reconciliation.id, finance);
+      assert.deepEqual(candidates.map(m => [m.id, m.amount, m.settlementReference]), [[debit.id, "600.00", "TRF-PILOTO-600"]]);
+      await matchBankReconciliationLine({ reconciliationId: reconciliation.id, statementLineId: extract.lines[0]!.id, accountMovementId: debit.id }, treasurer);
+      await closeBankReconciliation(reconciliation.id, treasurer);
+      const reviewed = await getBankReconciliationById(reconciliation.id, finance);
+      assert.equal(reviewed.status, "CLOSED");
+      assert.equal(reviewed.systemClosingBalance, "400.00");
+      assert.equal(reviewed.bankClosingDifference, "0.00");
+      assert.deepEqual(reviewed.lines.map(line => [line.reference, line.match?.movement.id, line.match?.movement.settlementReference]),
+        [["EXT-BANCO-875", debit.id, "TRF-PILOTO-600"]]);
       await checkHandoff("40.0000");
       await assert.rejects(getDocumentFileBytes(receiptFile.documentId, treasurer), { code: "FORBIDDEN" });
       await assert.rejects(getDocumentFileBytes(invoiceFile.documentId, warehouse), { code: "FORBIDDEN" });

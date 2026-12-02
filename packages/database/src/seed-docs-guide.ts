@@ -865,6 +865,8 @@ async function seedTreasury(prisma: PrismaClient, ctx: SeedCtx): Promise<void> {
 
 /** Maintained review fixtures: one account per viewport, with ambiguous matches and multiple pages. */
 async function seedReconciliationReview(prisma: PrismaClient, ctx: SeedCtx): Promise<void> {
+  const seedCollection = process.env.CI === "true";
+  if (seedCollection) await assertBrowserFixtureDatabase(prisma);
   for (const [viewport, offset] of [["desktop", 0], ["tablet", 100], ["phone", 200]] as const) {
     const id = (number: number) => `a00002f0-0000-4000-8000-${String(offset + number).padStart(12, "0")}`;
     await prisma.treasuryAccount.upsert({ where: { id: id(1) }, update: {}, create: {
@@ -883,6 +885,25 @@ async function seedReconciliationReview(prisma: PrismaClient, ctx: SeedCtx): Pro
         type: "INFLOW", sourceType: "MANUAL_ADJUSTMENT", currency: "ARS", amount: "100.00", amountArs: "100.00",
         fxRate: "1.000000", description, status: "CONFIRMED", createdBy: ctx.docsUserId,
       } });
+    }
+    if (seedCollection) {
+      const scope = { tenantId: ctx.tenantId, companyId: ctx.companyId, clientContactId: ctx.clientId, currency: "ARS", createdBy: ctx.docsUserId };
+      const day = new Date("2026-03-10T12:00:00Z");
+      await prisma.$transaction(async tx => {
+        await tx.salesInvoice.upsert({ where: { id: id(6) }, update: {}, create: {
+          id: id(6), ...scope, number: 9701 + offset, issueDate: day, dueDate: day, invoiceLetter: "B", status: "ISSUED",
+          subtotal: "100", totalAmount: "100", amountArs: "100",
+          lines: { create: { description: "Servicio de prueba de conciliación", quantity: "1", unitPrice: "100", lineSubtotal: "100", lineTotal: "100" } },
+        } });
+        await tx.receivable.upsert({ where: { id: id(7) }, update: {}, create: {
+          id: id(7), ...scope, salesInvoiceId: id(6), issueDate: day, dueDate: day, originalAmount: "100", paidAmount: "100", status: "PAID",
+        } });
+        await tx.collection.upsert({ where: { id: id(8) }, update: {}, create: {
+          id: id(8), ...scope, receivableId: id(7), salesInvoiceId: id(6), accountId: id(1), collectionDate: day,
+          amount: "100", amountArs: "100", paymentMethod: "BANK_TRANSFER", reference: "TRF-80317",
+        } });
+        await tx.accountMovement.update({ where: { id: id(3) }, data: { sourceType: "COLLECTION", sourceId: id(8) } });
+      });
     }
     for (let row = 0; row < 12; row += 1) {
       await prisma.bankStatementLine.upsert({ where: { id: id(20 + row) }, update: {}, create: {
@@ -1338,13 +1359,13 @@ async function remapLegacyDemoCompanyId(
   await prisma.company.delete({ where: { id: LEGACY_DEMO_COMPANY_ID } });
 }
 
-async function seedFieldUser(
+async function seedRoleUser(
   prisma: PrismaClient,
   ctx: SeedCtx,
   password: string,
   email: string,
   name: string,
-  role: "PROJECT_MANAGER" | "VIEWER" | "SITE_FOREMAN",
+  role: "PROJECT_MANAGER" | "VIEWER" | "SITE_FOREMAN" | "TREASURER" | "FINANCE",
 ): Promise<string> {
   const account = {
     name,
@@ -2784,8 +2805,8 @@ export async function seedDocsGuideDataset(prisma: PrismaClient): Promise<void> 
     subcontractorId: subcontractor.id,
   };
 
-  const fieldPmId = await seedFieldUser(prisma, seedCtx, password, DOCS_PM_EMAIL, "Jefe de obra Demo", "PROJECT_MANAGER");
-  await seedFieldUser(prisma, seedCtx, password, DOCS_VIEWER_EMAIL, "Consulta Demo", "VIEWER");
+  const fieldPmId = await seedRoleUser(prisma, seedCtx, password, DOCS_PM_EMAIL, "Jefe de obra Demo", "PROJECT_MANAGER");
+  await seedRoleUser(prisma, seedCtx, password, DOCS_VIEWER_EMAIL, "Consulta Demo", "VIEWER");
 
   const projectStart = new Date("2026-01-15T12:00:00.000Z");
   await prisma.project.upsert({
@@ -2957,7 +2978,9 @@ export async function seedDocsGuideDataset(prisma: PrismaClient): Promise<void> 
   // Each viewport owns one request so concurrent smoke runs cannot consume another's link.
   if (process.env.CI === "true") {
     await assertBrowserFixtureDatabase(prisma);
-    const foremanId = await seedFieldUser(prisma, seedCtx, password, "foreman-ci@example.invalid", "Capataz de prueba", "SITE_FOREMAN");
+    const foremanId = await seedRoleUser(prisma, seedCtx, password, "foreman-ci@example.invalid", "Capataz de prueba", "SITE_FOREMAN");
+    await seedRoleUser(prisma, seedCtx, password, "treasurer-ci@example.invalid", "Tesorería de prueba", "TREASURER");
+    await seedRoleUser(prisma, seedCtx, password, "finance-ci@example.invalid", "Finanzas de prueba", "FINANCE");
     await prisma.projectMembership.createMany({
       data: [foremanId, fieldPmId].map((userId) => ({ tenantId: tenant.id, projectId: DOCS_GUIDE_IDS.projectId, userId })),
       skipDuplicates: true,
