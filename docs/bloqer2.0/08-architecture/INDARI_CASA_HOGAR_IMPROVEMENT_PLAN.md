@@ -319,6 +319,8 @@ Pruebas previstas: ítem omitido no seleccionable ni adjudicable por petición d
 
 ### B06 — Propuesta y límites del diseño
 
+Actualización del 02/12/2026. El Owner eligió el reparto manual de percepción por OC con control al centavo y sugerencia de prorrateo. El caso se ensaya con datos sintéticos y pago único a nivel factura. [Simulación, pruebas y propuesta de persistencia](./SUPPLIER_INVOICE_MULTI_PO_PROPOSAL.md)
+
 Primera versión consultada: una factura para OC del mismo tenant, empresa, obra, proveedor y moneda; cada renglón vinculado a un único ítem OC; una sola CxP y sus pagos. No contempla mezclar obras ni dividir un renglón entre varios ítems en esta propuesta.
 
 Prisma ya contiene `SupplierInvoiceLine.purchaseOrderLineId`, pero cabecera, validaciones y consumidores asumen una única `SupplierInvoice.purchaseOrderId`. Por eso no alcanza con permitir más IDs en el formulario ni con quitar un guard. El ADR debe decidir la representación de la relación y su convivencia con facturas de una OC, manuales, automáticas y NC/ND.

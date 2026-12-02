@@ -548,8 +548,8 @@
 - **Categoría:** AP / Compras / Costos
 - **Estado:** ABIERTA — relevamiento INDARI, 21/10/2026.
 - **Contexto:** Prisma y los servicios actuales enlazan una OC opcional por factura y validan sus líneas. El cliente puede recibir un documento fiscal que consolida varias compras.
-- **Pregunta:** ¿se habilita multi-OC y con qué alcance de empresa/proyecto/proveedor/moneda, asignación de renglones y percepciones, correcciones y cobertura de recepciones?
-- **Recomendación para evaluar:** asignación por líneas de alcance acotado, conservando una factura, una CxP y sus pagos parciales. La representación persistida requiere diseño/ADR; no está aprobada por esta pregunta.
+- **Decisión del Owner, 02/12/2026.** Probar en demo sintética una factura del mismo proveedor, empresa, obra y moneda, con un origen de OC por renglón. Finanzas indica la percepción por orden, con sugerencia de prorrateo y control de suma al centavo. El pago se conserva en la factura y su única CxP. No se requiere un comprobante real de INDARI para cerrar la simulación.
+- **Pregunta pendiente:** ¿se aprueba la representación persistida propuesta y cómo se imputan las correcciones por NC, ND o anulación a cada orden? El diseño incluye compatibilidad histórica, cobertura por recepción y concurrencia con el borrador automático. [Caso probado y propuesta para revisión](../08-architecture/SUPPLIER_INVOICE_MULTI_PO_PROPOSAL.md)
 - **Bloquea:** B06 y su migración; no justifica duplicar facturas ni quitar la validación de cabecera/líneas.
 - **Referencia:** [plan INDARI](../08-architecture/INDARI_CASA_HOGAR_IMPROVEMENT_PLAN.md).
 

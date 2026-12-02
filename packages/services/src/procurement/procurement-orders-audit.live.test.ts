@@ -4,7 +4,13 @@ import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 
 import { Prisma, prisma, type PurchaseOrderStatus } from "@bloqer/database";
+import { createTreasuryAccountSchema } from "@bloqer/validators";
 
+import { getPayableBySupplierInvoiceId } from "../ap/payable.service";
+import { createPayment } from "../ap/payment.service";
+import { getPurchaseOrderBillingSummary } from "../ap/supplier-invoice-from-po.service";
+import { createSupplierInvoice, issueSupplierInvoice, updateSupplierInvoice } from "../ap/supplier-invoice.service";
+import { createTreasuryAccount } from "../treasury/treasury-account.service";
 import { assertAuditDatabaseIdentity } from "../testing/audit-fixture";
 import { clearProjectAccessModeCache } from "../security/access";
 import { ServiceError, type ServiceContext } from "../types";
@@ -59,8 +65,12 @@ describe("AG-06 OC and receipts: isolated SQL scope, currency and physical integ
     try {
       const tenants = { in: [tenantId, foreignTenantId] };
       await prisma.$transaction(async (tx) => {
+        await tx.accountMovement.deleteMany({ where: { tenantId: tenants } });
+        await tx.payment.deleteMany({ where: { tenantId: tenants } });
+        await tx.treasuryAccount.deleteMany({ where: { tenantId: tenants } });
         await tx.stockMovement.deleteMany({ where: { tenantId: tenants } });
         await tx.supplierInvoiceLine.deleteMany({ where: { invoice: { tenantId: tenants } } });
+        await tx.payable.deleteMany({ where: { tenantId: tenants } });
         await tx.supplierInvoice.deleteMany({ where: { tenantId: tenants } });
         await tx.purchaseReceiptLine.deleteMany({ where: { purchaseReceipt: { tenantId: tenants } } });
         await tx.purchaseReceipt.deleteMany({ where: { tenantId: tenants } });
@@ -794,4 +804,97 @@ describe("AG-06 OC and receipts: isolated SQL scope, currency and physical integ
     await assertRollbackOnConfirmationAuditFailure(() => confirmPurchaseOrder(po.id, global, { fxRate: "200" }));
     assert.deepEqual(await approvalState(po.id), before);
   }));
+
+  it("Q-062 rejects mixed lines from two partially received orders and bills only the documented order", async () => {
+    const s = await scope();
+    const first = await order(s, { product: true, quantity: "10" });
+    const second = await order(s, { product: true, quantity: "8" });
+    const firstReceipt = await confirmPurchaseReceipt((await draft(first, ["4"], warehouseId)).id, ctx);
+    const secondReceipt = await confirmPurchaseReceipt((await draft(second, ["3"], warehouseId)).id, ctx);
+    const firstLine = {
+      wbsNodeId: s.wbsId, purchaseOrderLineId: first.lines[0]!.id, description: "First delivery",
+      quantity: "4", unitPrice: "10", taxRate: "0", discountPct: "0", sortOrder: 0,
+    };
+    const secondLine = {
+      ...firstLine, purchaseOrderLineId: second.lines[0]!.id, description: "Second delivery", quantity: "3", sortOrder: 1,
+    };
+    const input = {
+      projectId: s.projectId, supplierContactId: contactId, currency: "ARS", purchaseOrderId: first.id,
+      issueDate: date, dueDate: date, invoiceLetter: "C" as const, iibbPerceptionRate: "0", lines: [firstLine],
+    };
+    const where = { tenantId, projectId: s.projectId };
+    const mixed = [firstLine, secondLine];
+    const wrongOrder = { code: "CONFLICT", message: "La línea de OC no pertenece a la orden de compra vinculada" };
+    await assert.rejects(createSupplierInvoice({ ...input, lines: mixed }, ctx), wrongOrder);
+    assert.equal(await prisma.supplierInvoice.count({ where }), 0);
+
+    const bill = await createSupplierInvoice(input, ctx);
+    const storedDraft = () => prisma.supplierInvoice.findUniqueOrThrow({ where: { id: bill.id }, include: { lines: true } });
+    const original = await storedDraft();
+    await assert.rejects(updateSupplierInvoice(bill.id, { lines: mixed }, ctx), wrongOrder);
+    assert.deepEqual(await storedDraft(), original);
+    assert.equal(await prisma.payable.count({ where }), 0);
+    assert.equal(await prisma.payment.count({ where }), 0);
+    assert.equal(await prisma.accountMovement.count({ where }), 0);
+
+    const issued = await issueSupplierInvoice(bill.id, ctx, s.projectId);
+    assert.equal(issued.totalAmount, "40.00");
+    assert.equal(await prisma.supplierInvoice.count({ where }), 1);
+    const debts = await prisma.payable.findMany({ where });
+    assert.deepEqual(debts.map(row => [row.supplierInvoiceId, row.status, row.originalAmount.toFixed(2), row.paidAmount.toFixed(2)]),
+      [[bill.id, "OPEN", "40.00", "0.00"]]);
+    assert.equal(await prisma.payment.count({ where }), 0);
+    assert.equal(await prisma.accountMovement.count({ where }), 0);
+    const stock = await prisma.stockMovement.findMany({ where, orderBy: { quantity: "desc" } });
+    assert.deepEqual(stock.map(row => [row.purchaseReceiptId, row.type, row.status, row.quantity.toFixed(4)]), [
+      [firstReceipt.id, "IN", "CONFIRMED", "4.0000"], [secondReceipt.id, "IN", "CONFIRMED", "3.0000"],
+    ]);
+    const summaries = await Promise.all([first, second].map(po => getPurchaseOrderBillingSummary(po.id, ctx)));
+    assert.deepEqual(summaries.flatMap(summary => summary.lineMatches.map(line =>
+      [line.poLineId, line.orderQty, line.receivedQty, line.invoicedQty])), [
+      [firstLine.purchaseOrderLineId, "10.0000", "4.0000", "4.0000"],
+      [secondLine.purchaseOrderLineId, "8.0000", "3.0000", "0.0000"],
+    ]);
+    assert.deepEqual(summaries.map(summary => [summary.receivedAmount, summary.invoicedAmount, summary.pendingToInvoice, summary.paidAmount]),
+      [["40.00", "40.00", "0.00", "0.00"], ["30.00", "0.00", "30.00", "0.00"]]);
+  });
+
+  it("Q-062 calculates header IIBB once and keeps a standalone invoice's partial payment off unrelated orders", async () => {
+    const s = await scope();
+    const first = await order(s);
+    const second = await order(s);
+    const baseLine = { wbsNodeId: s.wbsId, discountPct: "0", costType: "MATERIAL" as const };
+    const bill = await createSupplierInvoice({
+      projectId: s.projectId, supplierContactId: contactId, issueDate: date, dueDate: date,
+      currency: "ARS", invoiceLetter: "A", pricesIncludeTax: false, iibbPerceptionRate: "3",
+      lines: [
+        { ...baseLine, description: "Synthetic purchase at 21% VAT", quantity: "3", unitPrice: "33.39", taxRate: "21", sortOrder: 0 },
+        { ...baseLine, description: "Synthetic purchase at 10.5% VAT", quantity: "1", unitPrice: "200.17", taxRate: "10.5", sortOrder: 1 },
+      ],
+    }, ctx);
+    const issued = await issueSupplierInvoice(bill.id, ctx, s.projectId);
+    assert.equal(issued.purchaseOrderId, null);
+    assert.deepEqual(issued.lines.map(line => [line.purchaseOrderLineId, line.lineSubtotal, line.lineTax]),
+      [[null, "100.17", "21.04"], [null, "200.17", "21.02"]]);
+    assert.deepEqual([issued.subtotal, issued.taxAmount, issued.iibbPerceptionAmount, issued.totalAmount],
+      ["300.34", "42.06", "9.01", "351.41"]);
+
+    const debt = await getPayableBySupplierInvoiceId(issued.id, ctx, s.projectId);
+    assert.ok(debt);
+    assert.equal(debt.balanceDue, "351.41");
+    const account = await createTreasuryAccount(createTreasuryAccountSchema.parse({
+      name: "Synthetic AP account", type: "BANK", currency: "ARS", openingBalance: "500",
+    }), ctx);
+    const payment = await createPayment({
+      payableId: debt.id, accountId: account.id, amount: "150", paymentDate: new Date().toISOString().slice(0, 10),
+      paymentMethod: "BANK_TRANSFER", reference: "SYNTHETIC-150", idempotencyKey: randomUUID(),
+    }, ctx, s.projectId);
+    const balance = await getPayableBySupplierInvoiceId(issued.id, ctx, s.projectId);
+    assert.deepEqual([balance?.id, balance?.paidAmount, balance?.balanceDue], [debt.id, "150.00", "201.41"]);
+    const debits = await prisma.accountMovement.findMany({ where: { tenantId, projectId: s.projectId, accountId: account.id } });
+    assert.deepEqual(debits.map(row => [row.sourceType, row.sourceId, row.type, row.amount.toFixed(2)]),
+      [["PAYMENT", payment.id, "OUTFLOW", "150.00"]]);
+    const summaries = await Promise.all([first, second].map(po => getPurchaseOrderBillingSummary(po.id, ctx)));
+    assert.deepEqual(summaries.map(row => [row.invoicedAmount, row.paidAmount]), [["0.00", "0.00"], ["0.00", "0.00"]]);
+  });
 });

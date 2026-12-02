@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { PageShell } from "@/components/layout/page-shell";
 import { getHelpArticle } from "@/features/help/lib/catalog";
 import { HelpArticleView } from "@/features/help/components/help-article-view";
+import { isMultiOrderInvoiceDemoEnabled } from "../demo-factura-dos-ordenes/demo-environment";
 
 interface PageProps {
   params: Promise<{ slug: string }>;
@@ -27,9 +28,13 @@ export default async function AyudaArticlePage({ params }: PageProps) {
   const article = getHelpArticle(slug);
   if (!article) notFound();
 
+  const showInvoiceDemo = article.slug === "factura-desde-oc" && isMultiOrderInvoiceDemoEnabled();
   return (
     <PageShell variant="default">
-      <HelpArticleView article={article} />
+      <HelpArticleView article={showInvoiceDemo ? {
+        ...article,
+        hrefs: [...article.hrefs, { kind: "company", path: "/ayuda/demo-factura-dos-ordenes", label: "Probar una factura para dos órdenes" }],
+      } : article} />
     </PageShell>
   );
 }

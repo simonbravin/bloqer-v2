@@ -1648,6 +1648,14 @@ Si el “empleado” es monotributista y te pasa factura C: cargalo como **Prove
 
 ---
 
+#### Demostración de una factura para dos órdenes
+
+En la demo local, iniciá sesión y abrí **Ayuda → Factura desde OC → Probar una factura para dos órdenes**. La pantalla **Una factura para dos órdenes** usa dos entregas de ejemplo. Podés repetir el ejercicio con distintos repartos. La confirmación vale durante la simulación.
+
+1. Cotejá los renglones de cada OC. El total de la factura de ejemplo es **ARS 351,41**, incluida una percepción IIBB de **ARS 9,01**. El único pago de **ARS 150,00** deja **ARS 201,41** de saldo en la factura.
+2. Usá **Aplicar sugerencia** para obtener un reparto proporcional al neto. Finanzas puede cambiar ambos importes. Probá **3,01** y **6,01**. La suma excede el comprobante en un centavo. Con **3,01** y **6,00** podés usar **Confirmar reparto**. Si cambiás otra vez los importes, revisá y confirmá el nuevo reparto.
+3. En la carga operativa la factura de proveedor sigue vinculada a una única OC. Si recibís un comprobante consolidado, conservá sus renglones y los remitos para la revisión de Finanzas antes de registrarlo. [Diseño y criterios de aceptación](./08-architecture/SUPPLIER_INVOICE_MULTI_PO_PROPOSAL.md)
+
 ### 12.3 Ingreso documental por lotes y revisión recuperable — D-154
 
 **Ruta:** Facturas y gastos (empresa) o Facturas proveedor (obra) → **Ingreso documental**. El alcance se fija al preparar el ingreso: desde la bandeja general las cargas nuevas son sin obra; para imputar a una obra, entrar desde sus facturas. Solo facturas normales INVOICE en ARS en este primer corte. Los demás comprobantes conservan sus circuitos actuales.

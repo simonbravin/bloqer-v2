@@ -1113,3 +1113,25 @@ Para preparar ese caso, SC-080/090/091 son las referencias del relevamiento. Se 
 | Contratos y portal | Definir responsables, plazos y cierre de consultas técnicas (Q-006), contratos y adendas (Q-057), portal (Q-014), dossier y garantías. |
 | Integraciones | Ingreso por correo sobre la bandeja existente y primer caso de API o webhook, con credenciales revocables y recuperación. MCP continúa diferido. |
 | Calidad y adopción | Aceptación personal por rol, capacitación y controles avanzados de datos maestros. El respaldo externo sigue postergado. |
+
+## 52. Factura para dos OC y reparto de la percepción en demo — 02/12/2026
+
+El Owner eligió el reparto manual de la percepción por orden y autorizó una simulación sintética. En **Ayuda → Factura desde OC → Probar una factura para dos órdenes**, Finanzas puede probar la sugerencia proporcional al neto o ingresar sus propios importes. El pago y el saldo pertenecen a la factura y su única CxP. [Caso de aceptación y diseño para revisión](./08-architecture/SUPPLIER_INVOICE_MULTI_PO_PROPOSAL.md)
+
+| Evidencia | Resultado y alcance |
+|---|---|
+| Servicio de simulación | Dos entregas parciales suman ARS 300,34 de neto y 42,06 de IVA. La percepción de cabecera es 9,01 y el total fiscal 351,41. El prorrateo sugerido de 3,01 y 6,00 conserva el centavo. Finanzas puede elegir 3,00 y 6,01. |
+| Servicios financieros en PostgreSQL descartable | Una factura directa de control crea una CxP por 351,41. El pago de 150,00 registra un único egreso y deja 201,41. La prueba independiente de dos OC comprueba el rechazo de líneas mezcladas, preservación de stock y asignación a la orden correcta bajo el circuito vigente. |
+| Navegador de demo | Finanzas aplica la sugerencia, intenta repartir 9,02 y recibe la diferencia de un centavo. Puede confirmar uno de los repartos de 9,01, modificarlo y volver a confirmar. La revisión se reinicia al recargar. |
+
+**Próximo cierre.** Aprobar el diseño para guardar el vínculo de cada factura con sus órdenes y el reparto confirmado, incluida la corrección mediante notas o anulación. El piloto siguiente debe reabrir el mismo borrador con sus importes manuales, emitir una única factura, reconocer en cada OC sólo lo recibido y facturado, y conciliar la única CxP tras pagar. La prueba de la carga persistente se hará en demo.
+
+| Frente global | Pendiente al cierre de la simulación |
+|---|---|
+| Documentos y Compras | Comprobar Ingreso documental y Nueva OC con sesión productiva. Pilotos de otros comprobantes fiscales y monedas. |
+| Finanzas y Tesorería | Q-062 operativo desde borrador hasta pago, excepciones históricas Q-061 y anticipos Q-063. El piloto OC-005 por perfiles está cerrado. |
+| Obra e IA | Micrófono y transcripción reales con capataz y jefe, modo sin conexión y conflictos, búsqueda privada con permisos e inspecciones. La SC y el parte diario en borrador ya tienen prueba por perfiles. |
+| Comunicaciones | Entrega real de correo y WhatsApp, periodicidad, otras aprobaciones, agrupación y escalamiento de avisos. |
+| Contratos y portal | Consultas técnicas con responsables, plazos y cierre, contratos y adendas, portal, dossier y garantías. |
+| Integraciones | Entrada documental por correo y primer caso de API o webhook con credenciales revocables y recuperación. MCP sigue diferido. |
+| Calidad y adopción | Aceptación de operadores, capacitación y controles avanzados de datos maestros. Respaldo externo diferido. |
