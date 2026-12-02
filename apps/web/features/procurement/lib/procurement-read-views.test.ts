@@ -339,6 +339,29 @@ for (const row of [receiptRows[0]!, receiptRows[2]!]) {
   });
 }
 
+test("SC return and draft editing respect deleted quotation history when the visible list is empty", async () => {
+  const pr = { id: "request", projectId: "project", code: "SC-001", status: "SUBMITTED", hasQuoteHistory: false, lines: [], createdAt: new Date() };
+  const services = {
+    ServiceError, getPurchaseRequestById: async () => pr, getProjectShellInfo: async () => ({}),
+    listProcurementQuotesDetailedForRequest: async () => [], getPurchaseRequestPoLinks: async () => ({ activeOrders: [], hasAny: false, awardedLineCount: 0, totalLineCount: 0 }),
+    canEditPurchaseRequests: () => true, canManageProcurementQuotes: () => false, listEntityDocuments: async () => [], listPurchaseRequestWbsOptions: async () => [],
+  };
+  type Page = { default: (props: unknown) => Promise<Element> };
+  const base = "../../../app/(app)/proyectos/[id]/solicitudes-compra/[prId]";
+  const detail = load<Page>(base + "/page.tsx", services, {
+    "@/features/procurement/lib/purchase-request-process-steps": { purchaseRequestProcessSteps: () => [] },
+  });
+  const edit = load<Page>(base + "/editar/page.tsx", services);
+  const props = { params: Promise.resolve({ id: "project", prId: "request" }), searchParams: Promise.resolve({}) };
+  for (const historical of [false, true]) {
+    pr.hasQuoteHistory = historical;
+    pr.status = "SUBMITTED";
+    assert.equal(elements(await detail.default(props), "PurchaseRequestReturnActions").length, historical ? 0 : 1);
+    pr.status = "DRAFT";
+    assert.equal(elements(await edit.default(props), "PurchaseRequestForm")[0]!.props.readOnlyLines, historical);
+  }
+});
+
 test("SC desktop and mobile preserve each line's own WBS and currency across current and historical requests", async () => {
   const lines = ["USD", "ARS", null].map((budgetCurrency, index) => ({
     id: `line-${index}`, description: `Item ${index}`, quantity: "1", unit: "un",

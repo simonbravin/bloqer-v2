@@ -4,7 +4,7 @@ import { after, before, describe, it } from "node:test";
 import { prisma } from "@bloqer/database";
 import { createTreasuryAccountSchema } from "@bloqer/validators";
 import { getPayableBySupplierInvoiceId } from "../ap/payable.service";
-import { createPayment } from "../ap/payment.service";
+import { createPayment, listPaymentsByPayable } from "../ap/payment.service";
 import { getDocumentFileBytes, listEntityDocuments, uploadDocument } from "../documents/document.service";
 import { assertAuditDatabaseIdentity } from "../testing/audit-fixture";
 import { withSyntheticStorageObjects } from "../testing/storage-signing-fixture";
@@ -13,10 +13,11 @@ import { createTreasuryAccount } from "../treasury/treasury-account.service";
 import { clearProjectAccessModeCache } from "../security/access";
 import type { ServiceContext } from "../types";
 import { cancelPurchaseOrder, confirmPurchaseOrder, createPurchaseOrder, getPurchaseOrderById, submitPurchaseOrder } from "./purchase-order.service";
-import { createPurchaseReceipt, cancelPurchaseReceipt, confirmPurchaseReceipt } from "./purchase-receipt.service";
+import { createPurchaseReceipt, cancelPurchaseReceipt, confirmPurchaseReceipt, listReceiptsByPurchaseOrder } from "./purchase-receipt.service";
+import { listProcurementQuotesForRequest } from "./procurement-quote.service";
 import { previewPurchaseOrderClosure, previewPurchaseOrderReopening, closePurchaseOrderBalance, reopenPurchaseOrderBalance, getPurchaseOrderClosureHistory } from "./purchase-order-closure.service";
 import { createSupplierInvoiceDraftFromPurchaseOrder } from "../ap/supplier-invoice-from-po.service";
-import { issueSupplierInvoice, updateSupplierInvoice } from "../ap/supplier-invoice.service";
+import { getSupplierInvoiceById, issueSupplierInvoice, updateSupplierInvoice } from "../ap/supplier-invoice.service";
 import { buildPurchaseOrderDocument } from "./purchase-order-document.service";
 import { loadPurchaseOrderClosureProjection } from "./purchase-order-closure-read";
 import { getProjectSupplierReport } from "../reports/project-supplier-report.service";
@@ -66,6 +67,8 @@ describe("D-155 closure on disposable SQL", { skip: process.env.BLOQER_AUDIT_LIV
         await tx.supplierInvoiceLine.deleteMany({ where: { invoice: { tenantId } } }); await tx.payable.deleteMany({ where: { tenantId } }); await tx.supplierInvoice.deleteMany({ where: { tenantId } });
         await tx.purchaseReceiptLine.deleteMany({ where: { purchaseReceipt: { tenantId } } }); await tx.purchaseReceipt.deleteMany({ where: { tenantId } });
         await tx.purchaseOrderLine.deleteMany({ where: { purchaseOrder: { tenantId } } }); await tx.purchaseOrder.deleteMany({ where: { tenantId } });
+        await tx.procurementQuote.deleteMany({ where: { tenantId } });
+        await tx.purchaseRequest.deleteMany({ where: { tenantId } });
         await tx.costAnalysisLine.deleteMany({ where: { budget: { tenantId } } });
         await tx.costItem.deleteMany({ where: { budget: { tenantId } } });
         await tx.warehouse.deleteMany({ where: { tenantId } });
@@ -182,7 +185,34 @@ describe("D-155 closure on disposable SQL", { skip: process.env.BLOQER_AUDIT_LIV
     assert.equal(await prisma.purchaseOrderClosure.count({ where: { purchaseOrderId: po.id } }), 0);
   });
 
-  it("preserves the receipt and invoice originals through closure and reopening across purchasing roles", async () => {
+  it("Q-061: leaves an external debit without a matching payment pending for documentary review", async () => {
+    const bank = await createTreasuryAccount(createTreasuryAccountSchema.parse({
+      name: "Historical statement account", type: "BANK", currency: "ARS", openingBalance: "0",
+    }), treasurer);
+    const period = await createBankReconciliation({
+      accountId: bank.id, periodStart: "2026-10-01", periodEnd: "2026-10-31", openingBalance: "600", closingBalance: "0",
+    }, treasurer);
+    const documentedPurchases = () => Promise.all([
+      prisma.supplierInvoice.count({ where: { tenantId } }),
+      prisma.payable.count({ where: { tenantId } }),
+      prisma.stockMovement.count({ where: { tenantId } }),
+    ]);
+    const beforeStatement = await documentedPurchases();
+    await addBankStatementLine({
+      reconciliationId: period.id, lineDate: "2026-10-07", direction: "DEBIT",
+      reference: "EXT-OCT-07", description: "Débito informado por el banco", amount: "600",
+    }, treasurer);
+    const review = await getBankReconciliationById(period.id, finance);
+    assert.equal(review.unmatchedLines, 1);
+    assert.deepEqual(review.lines.map(line => [line.lineDate, line.reference, line.amount, line.match]),
+      [[new Date("2026-10-07"), "EXT-OCT-07", "600.00", null]]);
+    assert.deepEqual(await listCandidateMovementsForReconciliation(period.id, finance), []);
+    assert.equal(await prisma.payment.count({ where: { tenantId, accountId: bank.id } }), 0);
+    assert.equal(await prisma.accountMovement.count({ where: { tenantId, accountId: bank.id } }), 0);
+    assert.deepEqual(await documentedPurchases(), beforeStatement);
+  });
+
+  it("preserves the receipt and invoice originals through closure and reopening across purchasing roles", async t => {
     const budget = await prisma.budget.create({ data: { tenantId, companyId, projectId, versionNumber: 1, name: "Pilot budget", status: "APPROVED" } });
     const item = await prisma.wbsNode.create({ data: { budgetId: budget.id, type: "ITEM", code: "1", name: "Pilot cost item" } });
     const product = await prisma.product.create({ data: { tenantId, companyId, sku: randomUUID(), name: "Pilot material", unit: "un" } });
@@ -293,6 +323,55 @@ describe("D-155 closure on disposable SQL", { skip: process.env.BLOQER_AUDIT_LIV
       await checkHandoff("40.0000");
       await assert.rejects(getDocumentFileBytes(receiptFile.documentId, treasurer), { code: "FORBIDDEN" });
       await assert.rejects(getDocumentFileBytes(invoiceFile.documentId, warehouse), { code: "FORBIDDEN" });
+
+      await t.test("Q-061: traces an already paid purchase without awarding an expired quote or paying twice", async () => {
+        // An old offer from the same supplier is evidence, not the origin of this direct order.
+        const request = await prisma.purchaseRequest.create({ data: {
+          tenantId, companyId, projectId, number: 1, status: "SUBMITTED",
+          submittedAt: new Date("2026-10-01"), requestedByUserId: buyer.actorUserId,
+          lines: { create: { wbsNodeId: item.id, productId: product.id, description: product.name, unit: "un", quantity: 100 } },
+        }, include: { lines: true } });
+        const oldQuote = await prisma.procurementQuote.create({ data: {
+          tenantId, purchaseRequestId: request.id, supplierContactId: supplierId, status: "RECEIVED",
+          receivedAt: new Date("2026-10-02"), validUntil: new Date("2026-10-15"), subtotal: 900, totalAmount: 900, totalAmountArs: 900,
+          lines: { create: { purchaseRequestLineId: request.lines[0]!.id, unitPrice: 9, lineSubtotal: 900, lineTotal: 900 } },
+        } });
+
+        const order = await getPurchaseOrderById(po.id, buyer);
+        assert.deepEqual(order.issueDate, new Date("2026-11-01"));
+        assert.equal(order.selectedProcurementQuoteId, null);
+        const deliveries = await listReceiptsByPurchaseOrder(order.id, warehouse);
+        assert.deepEqual(deliveries.map(row => [row.id, row.receiptDate, row.status]), [[receipt.id, new Date("2026-11-02"), "CONFIRMED"]]);
+        const bill = await getSupplierInvoiceById(invoice.id, finance, projectId);
+        assert.equal(bill.purchaseOrderId, order.id);
+        assert.equal(bill.supplierContactId, supplierId);
+        assert.equal(bill.status, "ISSUED");
+        assert.deepEqual(bill.issueDate, new Date("2026-11-03"));
+        assert.deepEqual(bill.dueDate, new Date("2026-12-03"));
+        const obligation = await getPayableBySupplierInvoiceId(bill.id, finance, projectId);
+        assert.ok(obligation);
+        assert.equal(obligation.id, payableId);
+        assert.deepEqual([obligation.status, obligation.paidAmount, obligation.creditedAmount, obligation.balanceDue], ["PAID", "600.00", "0.00", "0.00"]);
+        const payments = await listPaymentsByPayable(obligation.id, treasurer, projectId);
+        assert.deepEqual(payments.map(row => [row.id, row.paymentDate, row.reference, row.status, row.amount]),
+          [[payment.id, new Date(paymentDate), "TRF-PILOTO-600", "CONFIRMED", "600.00"]]);
+        const [statementLine] = (await getBankReconciliationById(reconciliation.id, treasurer)).lines;
+        assert.ok(statementLine?.match);
+        assert.deepEqual([statementLine.reference, statementLine.lineDate, statementLine.match.movement.movementDate,
+          statementLine.match.movement.settlementReference], ["EXT-BANCO-875", new Date(paymentDate), new Date(paymentDate), payments[0]!.reference]);
+
+        await assert.rejects(createPayment({
+          payableId, accountId: account.id, amount: "600", paymentDate, paymentMethod: "BANK_TRANSFER",
+          reference: "TRF-PILOTO-600", idempotencyKey: randomUUID(),
+        }, treasurer, projectId), { code: "CONFLICT", message: "La cuenta por pagar ya está totalmente pagada" });
+        await checkHandoff("40.0000");
+        const stock = await prisma.stockMovement.findMany({ where: { tenantId, purchaseReceiptId: receipt.id } });
+        assert.deepEqual(stock.map(row => row.movementDate), [new Date("2026-11-02")]);
+        assert.equal(await prisma.supplierInvoice.count({ where: { tenantId, purchaseOrderId: order.id } }), 1);
+        const offers = await listProcurementQuotesForRequest(request.id, buyer);
+        assert.deepEqual(offers.map(q => [q.id, q.status, q.validUntil, q.totalAmount]), [[oldQuote.id, "RECEIVED", "2026-10-15", "900.00"]]);
+        assert.equal(await prisma.purchaseOrder.count({ where: { tenantId, purchaseRequestId: request.id } }), 0);
+      });
     });
   });
 });

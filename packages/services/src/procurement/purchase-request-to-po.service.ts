@@ -1,4 +1,4 @@
-import { effectiveUnitPriceNet } from "@bloqer/utils";
+import { effectiveUnitPriceNet, productCalendarDateUtc } from "@bloqer/utils";
 import { isQuoteLineAwardable } from "@bloqer/domain";
 import { loadWbsDominantCostTypes, coerceFreeTextGoodsCostType, resolveLineCostType } from "../cost-control/cost-type";
 import { parseDiscountPct } from "../finance/invoice-line-money";
@@ -380,7 +380,7 @@ async function createOnePoFromQuoteLinesInTx(
       selectedProcurementQuoteId: quote.id,
       originRequestedByUserId: pr.requestedByUserId,
       number,
-      issueDate: new Date(),
+      issueDate: productCalendarDateUtc(),
       currency: quote.currency,
       fxRate: fx.fxRate,
       totalAmountArs: fx.amountArs,

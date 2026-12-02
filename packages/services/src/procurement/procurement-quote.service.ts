@@ -13,6 +13,7 @@ import { getCompanyProcurementSettings } from "./company-procurement-settings.se
 import { assertContactRoleInTenant } from "../contact/assert-contact-role";
 import { assertQuoteNotFrozenByActivePo } from "./purchase-request-to-po.service";
 import { assertPurchaseRequestScope } from "./purchase-request-scope";
+import { comparableRequestLineIds } from "./procurement-budget-baseline";
 import { lockProjectForOperationalMutation } from "../project/project-operational-guard";
 
 type QuoteWithRequest = Prisma.ProcurementQuoteGetPayload<{
@@ -537,9 +538,14 @@ export async function listProcurementQuotesDetailedForRequest(
         include: {
           purchaseRequestLine: {
             select: {
+              id: true,
               purchaseRequestId: true,
+              createdAt: true,
               wbsNodeId: true,
-              wbsNode: { select: { budget: { select: { tenantId: true, companyId: true, projectId: true, currency: true } } } },
+              wbsNode: { select: { budgetId: true, budget: { select: { tenantId: true, companyId: true, projectId: true, currency: true } } } },
+              productId: true,
+              costAnalysisLineId: true,
+              costAnalysisLine: { select: { budgetId: true, unit: true, updatedAt: true, costItem: { select: { budgetId: true, wbsNodeId: true } } } },
               description: true,
               budgetUnitCostSnapshot: true,
               quantity: true,
@@ -552,15 +558,28 @@ export async function listProcurementQuotesDetailedForRequest(
     },
     orderBy: { createdAt: "asc" },
   });
-  if (quotes.some((quote) => quote.supplierContact.tenantId !== ctx.tenantId ||
-    quote.lines.some((line) => {
-      const source = line.purchaseRequestLine, budget = source.wbsNode?.budget;
-      return source.purchaseRequestId !== purchaseRequestId || Boolean(source.wbsNodeId &&
-        (!budget || budget.tenantId !== request.tenantId || budget.projectId !== request.projectId ||
-          (budget.companyId != null && budget.companyId !== request.companyId)));
-    }))) {
+  const inconsistent = quotes.some(quote => quote.supplierContact.tenantId !== ctx.tenantId ||
+    quote.lines.some(({ purchaseRequestLine: source }) => {
+      const budget = source.wbsNode?.budget;
+      const wrongBudget = source.wbsNodeId && (
+        !budget || budget.tenantId !== request.tenantId || budget.projectId !== request.projectId ||
+        (budget.companyId != null && budget.companyId !== request.companyId)
+      );
+      const apu = source.costAnalysisLine;
+      const wrongResource = source.costAnalysisLineId && (
+        !apu || apu.budgetId !== source.wbsNode?.budgetId || apu.costItem.budgetId !== apu.budgetId ||
+        apu.costItem.wbsNodeId !== source.wbsNodeId
+      );
+      return source.purchaseRequestId !== purchaseRequestId || wrongBudget || wrongResource;
+    }),
+  );
+  if (inconsistent) {
     throw new ServiceError("CONFLICT", "Una cotización contiene relaciones de origen inconsistentes");
   }
+  const comparableLineIds = await comparableRequestLineIds(
+    quotes.flatMap(quote => quote.lines.map(line => line.purchaseRequestLine)),
+    ctx.tenantId,
+  );
   return quotes.map((q) => ({
     id: q.id,
     supplierName: q.supplierContact.fantasyName ?? q.supplierContact.legalName,
@@ -585,7 +604,7 @@ export async function listProcurementQuotesDetailedForRequest(
       lineSubtotal: serializeMoneyDecimal(l.lineSubtotal),
       lineTax: serializeMoneyDecimal(l.lineTax),
       lineTotal: serializeMoneyDecimal(l.lineTotal),
-      budgetUnitCostSnapshot: l.purchaseRequestLine.budgetUnitCostSnapshot != null
+      budgetUnitCostSnapshot: comparableLineIds.has(l.purchaseRequestLineId) && l.purchaseRequestLine.budgetUnitCostSnapshot != null
         ? serializeUnitPriceDecimal(l.purchaseRequestLine.budgetUnitCostSnapshot)
         : null,
       budgetCurrency: l.purchaseRequestLine.wbsNode?.budget.currency ?? null,

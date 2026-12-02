@@ -541,6 +541,7 @@
 - **Pregunta:** ¿qué casos deben resolverse con los flujos vigentes y cuáles requieren un procedimiento excepcional, con qué permisos, fechas, evidencias y efectos en compromiso, recepción, costos y deuda?
 - **Recomendación para evaluar:** documentar primero el procedimiento soportado; diseñar una excepción trazable solo donde resulte insuficiente. No renovar vigencias ficticias, habilitar edición libre ni asumir conversión barras/kg.
 - **Bloquea:** ampliación B05, no mejoras acotadas de UI. Ver [plan INDARI, fase 3](../08-architecture/INDARI_CASA_HOGAR_IMPROVEMENT_PLAN.md#7-fase-3--decisiones-de-producto-antes-de-ampliar-el-modelo).
+- **Avance del 02/12/2026.** La [guía de Compras, §9.1.1](../GUIA_OPERATIVA_BLOQER_V2.md#911-oferta-vencida-compra-ya-pagada-o-unidad-incorrecta) cubre la reconfirmación real de una oferta, el cotejo de un pago y el reemplazo de una SC cotizada sin OC activas. Sigue abierta la decisión sobre una cadena ya procesada que necesita corrección o un pago externo sin documentación suficiente. Hace falta identificar los originales y el efecto pretendido antes de definir permisos, fechas y reversión.
 
 ### Q-062 — Factura de proveedor que cubre varias órdenes de compra
 

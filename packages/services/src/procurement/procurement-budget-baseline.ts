@@ -6,6 +6,8 @@ import type { ServiceContext } from "../types";
 import { companyScopeFilter } from "../company-scope";
 import { serializeMoneyDecimal } from "../finance/money-decimal";
 import { needQtyFromApuLineExact } from "../materials/material-commitment-pure";
+import { normalizeProductUnit } from "../inventory/product-unit";
+import { requestQuoteAuditFilter } from "./procurement-audit";
 
 type DbClient = Prisma.TransactionClient | typeof prisma;
 
@@ -101,47 +103,38 @@ function assertBaselineGraph(item: { budgetId: string; wbsNode: { budgetId: stri
   }
 }
 
+type PurchaseLineMatch = {
+  productId?: string | null;
+  description: string;
+  unit: string;
+  costAnalysisLineId?: string | null;
+};
+
+const baselineItemSelect = {
+  wbsNodeId: true,
+  budgetId: true,
+  updatedAt: true,
+  wbsNode: { select: { budgetId: true, budget: { select: { currency: true } } } },
+  unit: true,
+  quantity: true,
+  unitCostDirect: true,
+  analysisLines: {
+    select: {
+      id: true, budgetId: true, category: true, productId: true, description: true,
+      unit: true, unitCost: true, coefficient: true, totalCost: true,
+      partidaQuantity: true, isLumpSum: true, updatedAt: true,
+    },
+  },
+} satisfies Prisma.CostItemSelect;
+
 /**
  * Explicit APU hint (including LAB/EQ) takes precedence. Without a hint, match
- * a MATERIAL resource by productId → desc+unit → desc.
- * Returns resource unit + resource unit price + physical need qty — not CostItem.unit.
- * If nothing matches, falls back to CostItem.unitCostDirect ([BR-PUR-011]).
+ * a MATERIAL resource by productId → desc+unit → desc, then CostItem ([BR-PUR-011]).
  */
-export async function budgetBaselineForPurchaseLine(
-  wbsNodeId: string,
-  match: {
-    productId?: string | null;
-    description: string;
-    unit: string;
-    costAnalysisLineId?: string | null;
-  },
-  db: DbClient = prisma,
-): Promise<BudgetLineBaseline> {
-  const item = await db.costItem.findFirst({
-    where: { wbsNodeId },
-    select: {
-      budgetId: true,
-      wbsNode: { select: { budgetId: true, budget: { select: { currency: true } } } },
-      unit: true,
-      quantity: true,
-      unitCostDirect: true,
-      analysisLines: {
-        select: {
-          id: true,
-          budgetId: true,
-          category: true,
-          productId: true,
-          description: true,
-          unit: true,
-          unitCost: true,
-          coefficient: true,
-          totalCost: true,
-          partidaQuantity: true,
-          isLumpSum: true,
-        },
-      },
-    },
-  });
+function resolvePurchaseLineBaseline(
+  item: Prisma.CostItemGetPayload<{ select: typeof baselineItemSelect }> | null,
+  match: PurchaseLineMatch,
+): BudgetLineBaseline {
   if (!item) return { currency: null, unitCost: null, unit: null, quantity: null };
   assertBaselineGraph(item);
   const currency = item.wbsNode.budget.currency;
@@ -202,6 +195,105 @@ export async function budgetBaselineForPurchaseLine(
     unit: line.unit || null,
     quantity: need,
   };
+}
+
+export async function budgetBaselineForPurchaseLine(
+  wbsNodeId: string, match: PurchaseLineMatch, db: DbClient = prisma,
+): Promise<BudgetLineBaseline> {
+  const item = await db.costItem.findFirst({ where: { wbsNodeId }, select: baselineItemSelect });
+  return resolvePurchaseLineBaseline(item, match);
+}
+
+export function samePurchaseUnit(documentUnit: string, budgetUnit: string | null | undefined): boolean {
+  const unit = normalizeProductUnit(documentUnit);
+  return unit !== "" && budgetUnit != null && unit === normalizeProductUnit(budgetUnit);
+}
+
+type RequestSnapshotLine = PurchaseLineMatch & {
+  id: string;
+  purchaseRequestId: string;
+  createdAt: Date;
+  wbsNodeId: string | null;
+  costAnalysisLine: { unit: string; updatedAt: Date } | null;
+  budgetUnitCostSnapshot: Prisma.Decimal | null;
+};
+
+/** A historical row has no source-unit snapshot. An economic edit after capture
+ * (D-088) cannot establish the captured unit, even if today's spelling matches. */
+export async function comparableRequestLineIds(lines: RequestSnapshotLine[], tenantId: string): Promise<Set<string>> {
+  const snapshots = [...new Map(lines.filter(line => line.budgetUnitCostSnapshot != null)
+    .map(line => [line.id, line])).values()];
+  const wbsNodeIds = [...new Set(snapshots.flatMap(line =>
+    !line.costAnalysisLineId && line.wbsNodeId ? [line.wbsNodeId] : [],
+  ))];
+  const items = wbsNodeIds.length
+    ? await prisma.costItem.findMany({ where: { wbsNodeId: { in: wbsNodeIds } }, select: baselineItemSelect })
+    : [];
+  const itemsByWbs = new Map(items.map(item => [item.wbsNodeId, item]));
+  const comparable = new Set<string>();
+  const laterSources: Array<{ line: RequestSnapshotLine; modified: number }> = [];
+  for (const line of snapshots) {
+    const item = line.wbsNodeId ? itemsByWbs.get(line.wbsNodeId) : undefined;
+    const sourceUnit = line.costAnalysisLineId ? line.costAnalysisLine?.unit : item && resolvePurchaseLineBaseline(item, line).unit;
+    if (!samePurchaseUnit(line.unit, sourceUnit)) continue;
+    // The fallback depends on all candidates; adding, editing or deleting one
+    // also recalculates CostItem. Do not infer a historical match from a newer graph.
+    const modified = line.costAnalysisLineId
+      ? line.costAnalysisLine!.updatedAt.getTime()
+      : item!.analysisLines.reduce((date, apu) => Math.max(date, apu.updatedAt.getTime()), item!.updatedAt.getTime());
+    if (modified < line.createdAt.getTime()) comparable.add(line.id);
+    else laterSources.push({ line, modified });
+  }
+  if (!laterSources.length) return comparable;
+
+  // A source can change legitimately while the request is a draft. Use its first
+  // audited submission since line creation. A D-126 resubmission preserving old
+  // quotes is not evidence of a fresh snapshot.
+  const requests = [...new Set(laterSources.map(({ line }) => line.purchaseRequestId))];
+  const [submissions, quotes, quoteEvents] = await Promise.all([
+    prisma.auditLog.findMany({
+      where: { tenantId, entityType: "PurchaseRequest", entityId: { in: requests }, action: "purchase_request.submitted" },
+      select: { entityId: true, createdAt: true }, orderBy: { createdAt: "asc" },
+    }),
+    prisma.procurementQuote.groupBy({ by: ["purchaseRequestId"], where: { tenantId, purchaseRequestId: { in: requests } }, _min: { createdAt: true } }),
+    prisma.auditLog.findMany({
+      where: requestQuoteAuditFilter(tenantId, requests),
+      select: { entityId: true, action: true, createdAt: true, before: true, after: true },
+    }),
+  ]);
+  const firstQuoteByRequest = new Map(quotes.map(quote => [quote.purchaseRequestId, quote._min.createdAt]));
+  const deletedQuotes = new Map<string, string>();
+  const receivedQuotes = new Map<string, string>();
+  for (const event of quoteEvents) {
+    const deleted = event.action === "procurement_quote.deleted";
+    const payload = deleted ? event.before : event.after;
+    if (!payload || typeof payload !== "object" || Array.isArray(payload) || typeof payload.purchaseRequestId !== "string") continue;
+    const requestId = payload.purchaseRequestId;
+    if (deleted) deletedQuotes.set(event.entityId, requestId);
+    else {
+      receivedQuotes.set(event.entityId, requestId);
+      const first = firstQuoteByRequest.get(requestId);
+      if (!first || event.createdAt < first) firstQuoteByRequest.set(requestId, event.createdAt);
+    }
+  }
+  // A deletion alone proves quotation history, but cannot date the receipt.
+  const undatedHistory = new Set([...deletedQuotes].flatMap(([quoteId, requestId]) =>
+    receivedQuotes.get(quoteId) === requestId ? [] : [requestId],
+  ));
+  const submittedByRequest = new Map<string, Date[]>();
+  for (const submission of submissions) {
+    const times = submittedByRequest.get(submission.entityId) ?? [];
+    times.push(submission.createdAt);
+    submittedByRequest.set(submission.entityId, times);
+  }
+  for (const { line, modified } of laterSources) {
+    const sent = submittedByRequest.get(line.purchaseRequestId)?.find(time => time >= line.createdAt);
+    const quote = firstQuoteByRequest.get(line.purchaseRequestId);
+    if (sent && modified < sent.getTime() && (!quote || sent < quote) && !undatedHistory.has(line.purchaseRequestId)) {
+      comparable.add(line.id);
+    }
+  }
+  return comparable;
 }
 
 /**

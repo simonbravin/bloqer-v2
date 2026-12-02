@@ -1085,3 +1085,31 @@ Finanzas recuperó el pago de FP-09106 en la conciliación cerrada desde su prop
 3. **Pilotos en paralelo.** Retomar Ingreso documental y Nueva OC con credencial productiva, Obra con micrófono y proveedor reales, y recepción de correo y WhatsApp cuando estén sus activos. Cada aceptación debe identificar el documento o mensaje y el rol que verificó el resultado.
 
 El alcance global de los siete frentes está en §49. Se cierra allí el pendiente de ejecutar y conciliar la OC-005. Siguen abiertos la ampliación documental y de comunicaciones, el trabajo de obra sin conexión, los permisos sobre documentos privados, las inspecciones, contratos y portal, las integraciones y la adopción por las áreas. El respaldo externo y MCP continúan diferidos.
+
+## 51. Compras históricas con el circuito vigente — 02/12/2026
+
+Compras puede abrir **Oferta vencida, compra ya pagada o unidad incorrecta** desde la solicitud. La [guía §9.1.1](./GUIA_OPERATIVA_BLOQER_V2.md#911-oferta-vencida-compra-ya-pagada-o-unidad-incorrecta) detalla qué documento abrir, cuándo se puede actuar y qué referencias conservar. Los antecedentes de INDARI están en [B05 y la revisión operativa](./08-architecture/INDARI_CASA_HOGAR_IMPROVEMENT_PLAN.md#b05--revisión-operativa-posible-con-el-circuito-vigente). Las pruebas usan documentos sintéticos independientes de OC-005.
+
+| Caso | Evidencia verificable en PostgreSQL aislado |
+|---|---|
+| Falta comprar y la oferta venció | La oferta original queda bloqueada. Compras registra la reconfirmación del mismo proveedor y adjudica una sola OC en borrador por ARS 14,52, aun después de reintentar. A las 22:30 de Argentina la OC conserva la fecha local de adjudicación. [Prueba de ofertas y órdenes](../../packages/services/src/procurement/procurement-orders-audit.live.test.ts) |
+| Ya pagaron | Finanzas coteja la factura, su cuenta por pagar y los ARS 600 aplicados. Tesorería encuentra la misma transferencia en el débito conciliado. Se rechaza un segundo pago. En otra cuenta, un débito externo aislado queda pendiente de identificar, sin generar deuda, caja ni stock. [Pruebas de compra pagada y extracto externo](../../packages/services/src/procurement/purchase-order-closure.live.test.ts) |
+| Cotizaron con la unidad equivocada | Una SC por 3 barras con cotización conserva sus renglones y la oferta al anularse. Compras envía otra SC por el pesaje acreditado de 48,75 kg. La nueva solicitud requiere su propia cotización. El reemplazo deja en cero las órdenes, recepciones, entradas, facturas, deudas y pagos de esa obra sintética. [Prueba de reemplazo de solicitud](../../packages/services/src/procurement/purchase-requests-audit.live.test.ts) |
+
+La adjudicación usa la fecha calendario de Argentina. Al enviar la SC solo se captura una referencia presupuestaria en unidad comparable. Si la partida o el insumo cambió después y ya no se puede establecer la unidad de origen, la SC y la cotización ocultan esa referencia histórica. El precio del proveedor se conserva por separado. Para **Devolver a borrador**, el servicio y la ficha verifican también el historial auditable de ofertas eliminadas. La verificación local cubrió 93 pruebas SQL. La navegación desde la SC al procedimiento pasó con sesión de prueba en escritorio, tablet y teléfono.
+
+**Pendiente de Q-061.** Para una compra real con factura, pago o recepción incompatibles, INDARI y Finanzas tienen que identificar los documentos a conservar y el efecto que se necesita corregir. El Owner podrá definir con esa evidencia permisos, fechas y reversión de la excepción. La guía distingue un débito sin identificar de un pago efectivamente aplicado.
+
+**Próximo cierre técnico.** Preparar el caso Q-062 con una sola factura fiscal que cubra dos OC con recepciones parciales. Cotejar por renglón cantidades, neto, IVA y percepciones. Verificar que las asignaciones sumen el total exacto, que haya una sola cuenta por pagar y que el pago se aplique una vez. El alcance de empresa, obra, proveedor y moneda, el reparto de centavos y las correcciones necesitan definición de producto antes de modificar el modelo. Después sigue Q-063, anticipos.
+
+Para preparar ese caso, SC-080/090/091 son las referencias del relevamiento. Se necesita el comprobante fiscal (puede anonimizarse), ambas órdenes, sus remitos y el detalle que permita asignar cada renglón. Hoy la [cabecera de la factura](../../packages/database/prisma/schema.prisma) admite una OC, el [servicio de facturas](../../packages/services/src/ap/supplier-invoice.service.ts) valida los renglones contra esa orden y el [resumen de facturación por OC](../../packages/services/src/ap/supplier-invoice-from-po.service.ts) le atribuye los importes y pagos. Los tres deben poder conciliar el mismo caso antes de habilitar la carga.
+
+| Frente global | Qué falta |
+|---|---|
+| Documentos y Compras | Probar Ingreso documental y Nueva OC con usuario de prueba en producción. Completar pilotos de otros comprobantes fiscales y monedas. |
+| Finanzas y Tesorería | Resolver las excepciones históricas con originales, después factura multi-OC y anticipos. El piloto OC-005 por los cuatro perfiles está cerrado en §50. |
+| Obra e IA | Aceptación de capataz y jefe con micrófono y transcripción reales, trabajo sin conexión y conflictos, búsqueda privada con permisos e inspecciones. |
+| Comunicaciones | Confirmar recepción de correo y entrega o lectura de WhatsApp con número y plantilla aprobados. Definir periodicidad, otras aprobaciones, agrupación y escalamiento de avisos. |
+| Contratos y portal | Definir responsables, plazos y cierre de consultas técnicas (Q-006), contratos y adendas (Q-057), portal (Q-014), dossier y garantías. |
+| Integraciones | Ingreso por correo sobre la bandeja existente y primer caso de API o webhook, con credenciales revocables y recuperación. MCP continúa diferido. |
+| Calidad y adopción | Aceptación personal por rol, capacitación y controles avanzados de datos maestros. El respaldo externo sigue postergado. |
