@@ -7,6 +7,7 @@ import { Prisma, prisma, type PurchaseOrderStatus } from "@bloqer/database";
 import { createTreasuryAccountSchema } from "@bloqer/validators";
 
 import { getPayableBySupplierInvoiceId } from "../ap/payable.service";
+import { createProjectOrderInvoice, updateProjectInvoiceOrderShares } from "../ap/project-order-invoice.service";
 import { cancelPayment, createPayment } from "../ap/payment.service";
 import { cancelSupplierCreditNote, createSupplierCreditNoteFromInvoice, createSupplierDebitNoteFromInvoice, issueSupplierCreditNote, issueSupplierDebitNote, saveConsolidatedSupplierCredit, saveConsolidatedSupplierPriceDebit } from "../ap/credit-debit-note.service";
 import { createSupplierInvoiceDraftFromPurchaseOrder, getPurchaseOrderInvoiceDraftPreview, getPurchaseOrderBillingSummary, listSupplierInvoicesByPurchaseOrder } from "../ap/supplier-invoice-from-po.service";
@@ -900,6 +901,40 @@ describe("AG-06 OC and receipts: isolated SQL scope, currency and physical integ
     const summaries = await Promise.all([first, second].map(po => getPurchaseOrderBillingSummary(po.id, ctx)));
     assert.deepEqual(summaries.map(row => [row.invoicedAmount, row.paidAmount]), [["0.00", "0.00"], ["0.00", "0.00"]]);
   });
+  it("Q-062 project entry preserves the reviewed split on retry and rejects a stale edit", async () => {
+    const s = await scope();
+    const first = await order(s);
+    const second = await order(s);
+    for (const po of [first, second]) {
+      await confirmPurchaseReceipt((await draft(po, ["1"])).id, ctx);
+    }
+    const allocations = [
+      { purchaseOrderId: first.id, perceptionAmount: "0.31" },
+      { purchaseOrderId: second.id, perceptionAmount: "0.29" },
+    ];
+    const input = {
+      idempotencyKey: randomUUID(), supplierContactId: contactId, issueDate: date, dueDate: date,
+      invoiceLetter: "A" as const, iibbPerceptionRate: "3", reviewedTotal: "20.60", allocations,
+      lines: [first, second].map(po => ({
+        purchaseOrderId: po.id, purchaseOrderLineId: po.lines[0]!.id, quantity: "1",
+      })),
+    };
+    const save = () => createProjectOrderInvoice(s.projectId, input, ctx);
+    const [created, retried] = await Promise.all([save(), save()]);
+    const id = created.id;
+    assert.equal(id, retried.id);
+    const stored = await getSupplierInvoiceById(id, ctx, s.projectId);
+    assert.deepEqual(stored.orderShares.map(row => row.perceptionAmount), ["0.31", "0.29"]);
+    const expectedVersion = stored.updatedAt.toISOString();
+    const adjusted = allocations.map(row => ({ ...row, perceptionAmount: "0.30" }));
+    await updateProjectInvoiceOrderShares(s.projectId, id, { allocations: adjusted, expectedVersion }, ctx);
+    await assert.rejects(updateProjectInvoiceOrderShares(s.projectId, id, { allocations, expectedVersion }, ctx), isConflict);
+    const reopened = await getSupplierInvoiceById(id, ctx, s.projectId);
+    assert.deepEqual(reopened.orderShares.map(row => row.perceptionAmount), ["0.30", "0.30"]);
+    assert.equal(reopened.totalAmount, "20.60");
+    assert.equal(await prisma.payable.count({ where: { tenantId, supplierInvoiceId: id } }), 0);
+  });
+
   it("Q-062 reserves each received line once, verifies manual cents and settles one shared payable", async t => {
     const s = await scope();
     const first = await order(s, { quantity: "5" });

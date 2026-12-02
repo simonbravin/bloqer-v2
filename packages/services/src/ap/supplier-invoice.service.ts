@@ -410,7 +410,7 @@ export async function getSupplierInvoiceById(
   ctx: ServiceContext,
   /** null = corporate; string = that project; omitted = entity scope with normal access checks. */
   projectScopeId?: string | null,
-): Promise<SupplierInvoiceView & { allocatedPurchaseOrderIds: string[] }> {
+) {
   await assertApTenantModule(ctx);
   if (!canViewApProjectArea(ctx.roles)) {
     throw new ServiceError("FORBIDDEN", "Sin permisos para ver facturas de proveedor");
@@ -436,7 +436,19 @@ export async function getSupplierInvoiceById(
   await requireProjectAccessIfPresent(inv.projectId, ctx);
   assertApReadRoot(inv, ctx);
   assertApInvoiceLineParents(inv, inv.lines);
-  return { ...serializeInvoice(inv), allocatedPurchaseOrderIds: inv.orderAllocations?.map(row => row.purchaseOrderId) ?? [] };
+  const allocations = inv.orderAllocations ?? [];
+  if (allocations.length) assertPerceptionTotal(allocations, inv.iibbPerceptionAmount);
+  const orderShares = allocations.map(row => {
+    const lines = inv.lines.filter(line => line.purchaseOrderLine?.purchaseOrderId === row.purchaseOrderId);
+    return {
+      purchaseOrderId: row.purchaseOrderId,
+      code: `OC-${String(row.purchaseOrder.number).padStart(3, "0")}`,
+      subtotal: serializeMoneyDecimal(lines.reduce((sum, line) => sum.plus(line.lineSubtotal), new Prisma.Decimal(0))),
+      perceptionAmount: serializeMoneyDecimal(row.perceptionAmount),
+      invoiceLineIds: lines.map(line => line.id),
+    };
+  }).sort((a, b) => a.code.localeCompare(b.code, "es", { numeric: true }));
+  return { ...serializeInvoice(inv), allocatedPurchaseOrderIds: orderShares.map(row => row.purchaseOrderId), orderShares };
 }
 
 export type ProjectSupplierInvoiceListFilters = {
@@ -995,7 +1007,7 @@ export async function updateSupplierInvoice(
   }
   assertSupplierInvoiceEditable(existing);
   if (isFiscalNote && existing.referencedSupplierInvoice?._count.orderAllocations) throw new ServiceError("CONFLICT", "Editá la nota desde el renglón de la factura consolidada de origen.");
-  if (existing._count?.orderAllocations) throw new ServiceError("CONFLICT", "Editá el reparto desde la factura de dos órdenes del piloto.");
+  if (existing._count?.orderAllocations) throw new ServiceError("CONFLICT", "Abrí la factura de obra y elegí Editar reparto para cambiar la percepción por OC.");
   input = parseApInput(updateSupplierInvoiceSchema, input);
   if (input.fiscalReference && (existing.documentKind !== "INVOICE" || existing.currency !== "ARS")) {
     throw new ServiceError("VALIDATION", "La referencia revisada se admite para facturas normales en ARS");

@@ -73,4 +73,10 @@ Al emitir, la ND conserva la factura y el ítem de la OC de origen y abre su pro
 
 El pago confirmado y las notas emitidas bloquean la anulación en Finanzas. Cancelar el pago de 150,00 anula el egreso y deja 310,01 en la factura con su NC de 41,40 todavía aplicada. Al anular la NC el saldo vuelve a 351,41. Anular la ND retira sus 11,05 de la deuda exigible. Al anular la factura se conservan ambas cuentas canceladas, sus importes originales y los renglones de origen. El saldo exigible de cada cuenta es cero. Las entregas de 3 y 1 unidades quedan disponibles. El reemplazo vuelve a reservarlas en borrador y, al emitirse, las dos OC quedan cubiertas con una deuda nueva de 351,41.
 
-**Próximo cierre de Q-062.** Habilitar la selección de las dos órdenes y sus líneas recibidas en el alta habitual de facturas de obra. Verificar un borrador, su reparto al centavo y una única deuda al emitir desde esa pantalla. Después integrar Ingreso documental y el circuito de emisión con pago. [Pregunta abierta Q-062](../00-product/OPEN_QUESTIONS.md#q-062--factura-de-proveedor-que-cubre-varias-órdenes-de-compra)
+## Alta desde la obra
+
+En **Facturas proveedor → Nueva factura → Contra varias OC**, Finanzas elige el proveedor y los renglones recibidos que va a facturar. Las órdenes deben pertenecer a la misma empresa y obra y estar en ARS. Cada renglón conserva la cantidad elegida, el precio, el descuento, el IVA y la partida de su OC. El servicio vuelve a comprobar las recepciones y las cantidades reservadas antes de guardar.
+
+Finanzas puede aplicar la sugerencia proporcional al neto o repartir la percepción manualmente. Sólo puede confirmar cuando las asignaciones suman la percepción exacta del comprobante. Desde el detalle del borrador, **Editar reparto** muestra los importes guardados. **Emitir factura** genera una única cuenta por pagar por el total fiscal.
+
+El próximo cierre de Q-062 es conservar el comprobante original y vincular sus renglones con varias OC desde **Ingreso documental**. Le sigue **Emitir y pagar ahora** con un único pago y egreso. [Pregunta abierta Q-062](../00-product/OPEN_QUESTIONS.md#q-062--factura-de-proveedor-que-cubre-varias-órdenes-de-compra)

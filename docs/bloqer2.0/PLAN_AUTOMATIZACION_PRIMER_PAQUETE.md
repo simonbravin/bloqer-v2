@@ -1196,3 +1196,17 @@ Finanzas ensayó la anulación en la base local de demo. La copia **FP-09109** u
 La revisión de código corrigió el compromiso por renglón de OC en los informes, la emisión de versiones desactualizadas, la rectificación del centavo residual de la NC y la anulación en obras de solo lectura. En el piloto se corrigieron los orígenes que se muestran al operador, las cantidades efectivamente emitidas, el permiso de Tesorería y la actualización de las vistas. El lote está en la rama de trabajo, pendiente de commit y publicación. [Hallazgos y alcance](./08-architecture/platform-audit/2026-12-02-factura-multi-oc.md)
 
 El piloto de la OC-005 por las cuatro áreas está cerrado (§50). La factura de dos OC llegó hasta anulación y refacturación en demo (§§53–56). El próximo desarrollo es **Nueva factura** desde el proyecto. Su cierre requiere elegir renglones recibidos de ambas órdenes, conservar al reabrir el reparto manual de **3,00 y 6,01** y emitir una sola cuenta por pagar de **351,41**. Le siguen Ingreso documental y Emitir y pagar ahora. El resto del plan global sigue en §52.
+
+## 58. Nueva factura desde la obra para varias OC — 02/12/2026
+
+Finanzas creó **FP-09113** en **Obra Demo Norte → Facturas proveedor → Nueva factura**. Eligió las 3 unidades recibidas de **OC-1073** y la unidad recibida de **OC-1074**. La sugerencia de percepción fue **3,01** y **6,00**. El formulario bloqueó el exceso de un centavo y permitió confirmar el reparto manual de **3,00** y **6,01**.
+
+| Momento | Reparto por OC | Cuenta por pagar |
+|---|---|---|
+| Borrador guardado | 3,00 y 6,01 | Ninguna |
+| Reapertura desde OC-1073 | El editor recuperó los dos importes guardados | Ninguna |
+| Factura emitida | 9,01 de percepción, 300,34 de neto y 42,06 de IVA | Una cuenta abierta por 351,41, sin pagos |
+
+La verificación se hizo con el usuario de Finanzas y registros sintéticos. Se abrió la cuenta desde la factura y se cotejaron en PostgreSQL el número de obligaciones, su saldo y las cantidades por orden. Las nueve correcciones de §57 se publicaron en el [PR #71](https://github.com/simonbravin/bloqer-v2/pull/71).
+
+**Próximo cierre.** Desde **Ingreso documental**, conservar un original, vincular sus renglones a dos OC y recuperar el mismo reparto al reabrir la revisión. Al finalizar debe quedar una factura y, al emitirla, una sola cuenta por pagar. Después sigue **Emitir y pagar ahora**, con un pago y un egreso vinculados a esa cuenta. La verificación autenticada en producción y los demás pendientes globales están en §52.

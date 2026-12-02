@@ -13,6 +13,7 @@ import {
 } from "@bloqer/services";
 import { SupplierInvoiceEditForm, LIST_AP_DIRECT_PAYEES, toApPayeeOption, withCurrentApPayee } from "@/features/ap";
 import { PageShell } from "@/components/layout/page-shell";
+import { EditInvoiceOrderShares } from "@/features/ap/components/edit-invoice-order-shares";
 import { multiOrderPilotHref } from "@/app/(app)/ayuda/demo-factura-dos-ordenes/demo-environment";
 
 interface PageProps {
@@ -56,8 +57,13 @@ export default async function EditarFacturaProveedorPage({ params }: PageProps) 
   if (allocatedOrderIds.length) {
     if (referencedCancelled) redirect(detailHref);
     const gate = await getTenantModuleGate(ctx);
-    const pilotHref = gate.isEnabled("PROCUREMENT") ? multiOrderPilotHref(allocatedOrderIds, invoice.documentKind) : null;
-    redirect(pilotHref ?? detailHref);
+    if (!gate.isEnabled("PROCUREMENT")) redirect(detailHref);
+    if (invoice.documentKind !== "INVOICE") redirect(multiOrderPilotHref(allocatedOrderIds, invoice.documentKind) ?? detailHref);
+    return <PageShell variant="default" className="space-y-6" breadcrumbLabel={invoice.code}>
+      <h1 className="text-2xl font-bold tracking-tight">Editar reparto de {invoice.code}</h1>
+      <EditInvoiceOrderShares key={invoice.updatedAt.toISOString()} projectId={id} invoiceId={invoice.id}
+        version={invoice.updatedAt.toISOString()} origins={invoice.orderShares} header={invoice.iibbPerceptionAmount} currency={invoice.currency} />
+    </PageShell>;
   }
 
   let suppliersResult, linkablePOs, wbsNodes;

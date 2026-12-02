@@ -552,7 +552,7 @@
 - **Cierre parcial, 02/12/2026.** En demo, una NC corrige un renglón identificable de la factura. Finanzas indica la cantidad y la percepción correspondiente a su OC. Al emitir se acredita una sola vez la CxP original. La recepción y la cantidad facturada se conservan.
 - **ND por diferencia de precio en demo, 02/12/2026.** La segunda OC admite un ajuste neto unitario sobre el renglón ya facturado, con su IVA y sin percepción adicional en el caso probado. La ND abre una CxP propia y mantiene el saldo de la factura original y la cobertura física de ambas órdenes.
 - **Anulación en demo, 02/12/2026.** Aplican los controles de D-115. Revertir el pago confirmado y las notas emitidas permite anular la factura. Las recepciones se conservan y cada orden recupera la cantidad disponible para facturar. El reemplazo usa un número nuevo y su propia cuenta por pagar. Queda pendiente la carga consolidada en los canales habituales. [Caso y criterios del piloto](../08-architecture/SUPPLIER_INVOICE_MULTI_PO_PROPOSAL.md)
-- **Bloquea:** habilitación general de B06. El piloto cubre factura, pago, NC parcial, ND por diferencia de precio, anulación y refacturación.
+- **Alta habitual de obra, 02/12/2026.** Nueva factura permite elegir los renglones recibidos en ARS, reabrir el reparto por OC y emitir una CxP. Ingreso documental y Emitir y pagar ahora siguen pendientes para la factura consolidada. El piloto cubre pago, NC parcial, ND por diferencia de precio, anulación y refacturación. [Plan vigente](../PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md)
 - **Referencia:** [plan INDARI](../08-architecture/INDARI_CASA_HOGAR_IMPROVEMENT_PLAN.md).
 
 ### Q-063 — Prioridad y reglas de aplicación del anticipo a proveedor sin factura

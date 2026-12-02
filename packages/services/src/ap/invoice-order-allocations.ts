@@ -11,7 +11,7 @@ type Line = { purchaseOrderLineId?: string | null; wbsNodeId?: string | null; qu
 
 export const orderAllocationInclude = {
   select: { tenantId: true, purchaseOrderId: true, perceptionAmount: true, purchaseOrder: {
-    select: { id: true, tenantId: true, companyId: true, projectId: true, supplierContactId: true, currency: true },
+    select: { id: true, number: true, tenantId: true, companyId: true, projectId: true, supplierContactId: true, currency: true },
   } },
 } as const;
 
@@ -84,7 +84,7 @@ export async function assertRemainingSharedCoverage(tx: Prisma.TransactionClient
 }
 
 export async function lockBillingOrders(tx: Prisma.TransactionClient, tenantId: string, ids: string[]) {
-  await tx.$queryRaw`SELECT id FROM purchase_orders WHERE "tenantId" = ${tenantId} AND id IN (${Prisma.join(ids)}) ORDER BY id FOR UPDATE`;
+  await tx.$queryRaw`SELECT id FROM purchase_orders WHERE "tenantId" = ${tenantId} AND id = ANY(${ids}::text[]) ORDER BY id FOR UPDATE`;
 }
 
 async function assertReceiptCoverage(tx: Prisma.TransactionClient, scope: Scope, ids: string[], lines: Line[], excludeInvoiceId?: string) {

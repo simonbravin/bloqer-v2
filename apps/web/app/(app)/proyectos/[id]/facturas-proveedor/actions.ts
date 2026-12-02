@@ -2,6 +2,8 @@
 
 import {
   createSupplierInvoice,
+  createProjectOrderInvoice,
+  updateProjectInvoiceOrderShares,
   createSupplierInvoiceDraftFromPurchaseOrder,
   getPurchaseOrderInvoiceDraftPreview,
   updateSupplierInvoice,
@@ -25,6 +27,8 @@ import {
   updateSupplierInvoiceSchema,
   registerApExpenseSchema,
   type CreateSupplierInvoiceInput,
+  type CreateProjectOrderInvoiceInput,
+  type UpdateInvoiceOrderSharesInput,
   type RegisterApExpenseInput,
   type UpdateSupplierInvoiceInput,
 } from "@bloqer/validators";
@@ -186,6 +190,26 @@ export async function createSupplierInvoiceAction(
     // This service raises business rejections before commit or within its transaction.
     rejectionMessage: (error) => error instanceof ServiceError ? error.message : null,
   });
+}
+
+export async function createProjectOrderInvoiceAction(projectId: string, data: CreateProjectOrderInvoiceInput) {
+  const ctx = await getCtx();
+  return resolveSupplierInvoiceDraftCreation({
+    create: () => createProjectOrderInvoice(projectId, data, ctx),
+    revalidate: () => revalidateProjectApPaths(projectId),
+    rejectionMessage: error => error instanceof ServiceError ? error.message : null,
+  });
+}
+
+export async function updateProjectInvoiceOrderSharesAction(projectId: string, id: string, data: UpdateInvoiceOrderSharesInput) {
+  const ctx = await getCtx();
+  try {
+    const result = await updateProjectInvoiceOrderShares(projectId, id, data, ctx);
+    revalidateProjectApPaths(projectId, [`/proyectos/${projectId}/facturas-proveedor/${id}`]);
+    return result;
+  } catch (error) {
+    return handle(error);
+  }
 }
 
 export async function updateSupplierInvoiceAction(

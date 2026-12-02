@@ -1648,6 +1648,13 @@ Si el “empleado” es monotributista y te pasa factura C: cargalo como **Prove
 
 ---
 
+#### Crear una factura de obra con renglones de varias órdenes
+
+1. En **Proyecto → Facturas proveedor → Nueva factura**, elegí el proveedor, la letra y las fechas del comprobante. En **Imputación de costo**, seleccioná **Contra varias OC**. El alta manual trabaja en ARS.
+2. En **Buscar orden de compra**, abrí la primera OC y marcá los renglones recibidos que aparecen en la factura. Elegí la siguiente OC del mismo proveedor y repetí la selección. En **Renglones elegidos** podés reducir la cantidad hasta lo que indica el comprobante. El disponible descuenta las unidades facturadas y las reservadas en otros borradores.
+3. Revisá neto, IVA y alícuota IIBB. En **Reparto de percepción por OC**, ingresá la percepción de cada orden o usá **Aplicar sugerencia** y ajustá los centavos. La suma debe coincidir con la percepción de cabecera. Pulsá **Confirmar reparto** y **Guardar borrador**.
+4. Abrí la factura guardada desde el listado. **Reparto por orden de compra** muestra cada OC con su neto y percepción. En borrador podés usar **Editar reparto → Guardar reparto**. Después de revisar el desglose, **Emitir factura** genera una sola cuenta por pagar por el total. **Ver C×P** abre esa obligación.
+
 #### Demostración de una factura para dos órdenes
 
 En la base local de prueba, iniciá sesión y abrí **Ayuda → Factura desde OC → Probar una factura para dos órdenes**. Las dos OC tienen recepciones confirmadas.
@@ -1665,11 +1672,11 @@ Cotejá el número de cada OC al revisar el reparto. La compra de referencia usa
 
 Para ensayar la reversión, elegí **Abrir copia para probar la anulación**. La copia tiene sus propias órdenes y comprobantes. Desde la ficha del pago, **Cancelar pago** exige un motivo y anula su egreso. En cada nota, **Anular → Anular comprobante** revierte el crédito de la NC o cancela la cuenta por pagar de la ND. La factura permanece emitida mientras tenga pagos confirmados o notas emitidas.
 
-Desde la ficha de proyecto usá **Editar en el piloto** para un borrador consolidado de la demo o **Gestionar notas por renglón** para su factura emitida. Si otra persona modifica el borrador antes de emitir, volvé a abrirlo y revisá los importes actuales. Si cambió el centavo disponible por otra NC, volvé a guardar la nota y cotejá el total. Las anulaciones de obra requieren que la obra esté activa.
+Desde la ficha de proyecto usá **Editar reparto** para un borrador de factura consolidada. En la demo, **Gestionar notas por renglón** abre las notas de su factura emitida y **Editar en el piloto** abre un borrador de nota. Si otra persona modifica el borrador antes de emitir, volvé a abrirlo y revisá los importes actuales. Si cambió el centavo disponible por otra NC, volvé a guardar la nota y cotejá el total. Las anulaciones de obra requieren que la obra esté activa.
 
 Cuando termines las reversiones, abrí la factura de la copia y elegí **Anular** con motivo. Podés consultar las dos cuentas canceladas por su importe histórico y su saldo pendiente de **0,00**. En las órdenes, **Disponible para facturar con IVA** vuelve a mostrar **121,21** y **221,19** por las 3 y 1 unidades recibidas. Confirmá el reparto de **3,00** y **6,01**, elegí **Guardar borrador de reemplazo** y después **Emitir factura**. El nuevo número identifica una sola deuda de **351,41**. **Ver factura anulada** conserva el antecedente.
 
-La carga habitual del portal sigue usando el circuito de una OC. [Alcance del piloto](./08-architecture/SUPPLIER_INVOICE_MULTI_PO_PROPOSAL.md)
+La carga desde la obra admite varias OC en **Nueva factura**. El ingreso por lotes y la emisión con pago tienen sus propios circuitos. [Alcance de la factura consolidada](./08-architecture/SUPPLIER_INVOICE_MULTI_PO_PROPOSAL.md)
 
 ### 12.3 Ingreso documental por lotes y revisión recuperable — D-154
 

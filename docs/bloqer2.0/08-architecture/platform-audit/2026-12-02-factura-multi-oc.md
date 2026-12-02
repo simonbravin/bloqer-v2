@@ -1,6 +1,6 @@
 # Auditoría de la factura de proveedor con varias OC
 
-**02/12/2026 · Correcciones locales pendientes de publicación.** Se revisó el recorrido que cubre dos órdenes con una factura, desde la recepción hasta el pago, las notas, la anulación, la refacturación y los informes que consumen sus importes. La auditoría partió de un árbol limpio en `codex/q062-anulacion-refacturacion`, con el piloto en `26e5692` y la base anterior en `0d0032c`. Se revisaron los servicios compartidos que también usan las pantallas habituales de Finanzas y Compras.
+**02/12/2026 · Nueve correcciones publicadas en el PR #71.** Se revisó el recorrido que cubre dos órdenes con una factura, desde la recepción hasta el pago, las notas, la anulación, la refacturación y los informes que consumen sus importes. La auditoría partió de un árbol limpio en `codex/q062-anulacion-refacturacion`, con el piloto en `26e5692` y la base anterior en `0d0032c`. Se revisaron los servicios compartidos que también usan las pantallas habituales de Finanzas y Compras. [Publicación de las correcciones](https://github.com/simonbravin/bloqer-v2/pull/71)
 
 ## Hallazgos y correcciones
 

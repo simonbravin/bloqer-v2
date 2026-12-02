@@ -6,6 +6,7 @@ import {
   optionalFxRateString,
   optionalMoneyAmountString,
   positiveMoneyAmountString,
+  positiveQtyString,
   qtyString,
   ratePctString,
   nonNegativeRatePctString,
@@ -17,12 +18,18 @@ import { invoiceLetterSchema } from "./contact";
 import { intakeFiscalReferenceSchema } from "./document-intake";
 import { idempotencyKeySchema } from "./idempotency";
 
+const receivedQuantity = z.string().trim()
+  .regex(/^\d{1,14}(?:\.\d{1,4})?$/, "Ingresá una cantidad positiva con hasta cuatro decimales.")
+  .pipe(positiveQtyString);
+const exactNonNegativeAmount = z.string().trim()
+  .regex(/^\d{1,14}(?:\.\d{1,2})?$/, "Ingresá un importe no negativo con hasta dos decimales.")
+  .pipe(moneyAmountString);
+
 /** Q-062: operator enters exact recovered perception and the original invoiced quantity to credit. */
 export const consolidatedCreditLineSchema = z.object({
   sourceInvoiceLineId: z.string().guid(),
-  quantity: z.string().trim().regex(/^\d{1,14}(?:\.\d{1,4})?$/, "Ingresá una cantidad positiva con hasta cuatro decimales.").pipe(qtyString)
-    .refine(value => !/^0(?:\.0+)?$/.test(value), "La cantidad debe ser mayor a cero."),
-  perception: z.string().trim().regex(/^\d{1,14}(?:\.\d{1,2})?$/, "Ingresá una percepción no negativa con hasta dos decimales.").pipe(moneyAmountString),
+  quantity: receivedQuantity,
+  perception: exactNonNegativeAmount,
   idempotencyKey: idempotencyKeySchema,
   expectedVersion: z.string().datetime().nullable(),
 }).strict();
@@ -80,6 +87,35 @@ export const createSupplierInvoiceSchema = z.object({
   purchaseOrderId:   z.string().guid().optional().nullable(),
   lines:             z.array(supplierInvoiceLineSchema).min(1, "Debe tener al menos una línea"),
 });
+
+const orderPerception = z.object({
+  purchaseOrderId: z.string().guid(),
+  perceptionAmount: exactNonNegativeAmount,
+}).strict();
+
+export const invoiceOrderSharesSchema = z.array(orderPerception).min(2, "Elegí al menos dos órdenes de compra.")
+  .refine(rows => new Set(rows.map(row => row.purchaseOrderId)).size === rows.length, "Cada OC debe aparecer una sola vez.");
+
+export const createProjectOrderInvoiceSchema = createSupplierInvoiceSchema.pick({
+  supplierContactId: true, issueDate: true, dueDate: true, invoiceLetter: true, iibbPerceptionRate: true, notes: true,
+}).extend({
+  idempotencyKey: idempotencyKeySchema,
+  iibbPerceptionRate: z.string().trim().regex(/^\d{1,4}(?:\.\d{1,4})?$/, "Revisá la alícuota de percepción.").pipe(nonNegativeRatePctString),
+  reviewedTotal: exactNonNegativeAmount,
+  allocations: invoiceOrderSharesSchema,
+  lines: z.array(z.object({
+    purchaseOrderId: z.string().guid(),
+    purchaseOrderLineId: z.string().guid(),
+    quantity: receivedQuantity,
+  }).strict()).min(2, "Elegí renglones recibidos de al menos dos OC.")
+    .refine(lines => new Set(lines.map(line => line.purchaseOrderLineId)).size === lines.length, "Un renglón de OC está repetido."),
+}).strict();
+export type CreateProjectOrderInvoiceInput = z.infer<typeof createProjectOrderInvoiceSchema>;
+
+export const updateInvoiceOrderSharesSchema = z.object({
+  expectedVersion: z.string().datetime(), allocations: invoiceOrderSharesSchema,
+}).strict();
+export type UpdateInvoiceOrderSharesInput = z.infer<typeof updateInvoiceOrderSharesSchema>;
 
 export const updateSupplierInvoiceSchema = z.object({
   fiscalReference: intakeFiscalReferenceSchema.optional(),

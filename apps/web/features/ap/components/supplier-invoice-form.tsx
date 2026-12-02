@@ -16,6 +16,10 @@ import { SearchableCombobox } from "@/components/ui/searchable-combobox";
 import { CONTACT_PICKER_SEARCH_PLACEHOLDER, SEARCHABLE_NONE, toSearchableOptions } from "@/lib/searchable-options";
 import { formatMoneyAmount } from "@/lib/format-money";
 import { InvoiceLinesEditor } from "./invoice-lines-editor";
+import { ReceivedOrderLinePicker } from "./received-order-line-picker";
+import { InvoiceOrderShareFields } from "./invoice-order-share-fields";
+import { reviewOrderShares, reviewReceivedLines, type ReceivedInvoiceLine } from "../lib/project-order-invoice";
+import { DocumentTaxTotalsFooter } from "@/features/finance/components/iibb-perception-fields";
 import type { InvoiceLine, InvoiceWbsOption } from "./invoice-lines-editor";
 import { DocumentUploadZone } from "@/features/documents/components/document-upload-zone";
 import { clientUploadDocument } from "@/features/documents/lib/client-upload-document";
@@ -25,6 +29,7 @@ import { SettlementFields } from "@/features/treasury/components/settlement-fiel
 import type { SettlementMethodValue } from "@/features/treasury/lib/settlement-method-label";
 import {
   createSupplierInvoiceAction,
+  createProjectOrderInvoiceAction,
   getPurchaseOrderInvoiceDraftPreviewAction,
   registerProjectApExpenseAction,
 } from "@/app/(app)/proyectos/[id]/facturas-proveedor/actions";
@@ -168,7 +173,10 @@ export function SupplierInvoiceForm({
   const [pricesIncludeTaxTouched, setPricesIncludeTaxTouched] = useState(false);
   const [purchaseOrderId, setPurchaseOrderId] = useState<string | null>(null);
   /** Project AP: explicit commitment vs direct cost ([D-102] / Phase 1). */
-  const [apSpendMode, setApSpendMode] = useState<"AGAINST_PO" | "DIRECT">("DIRECT");
+  const [apSpendMode, setApSpendMode] = useState<"AGAINST_PO" | "MULTIPLE_ORDERS" | "DIRECT">("DIRECT");
+  const [receivedLines, setReceivedLines] = useState<ReceivedInvoiceLine[]>([]);
+  const [orderAmounts, setOrderAmounts] = useState<Record<string, string>>({});
+  const [confirmedOrderReview, setConfirmedOrderReview] = useState<string | null>(null);
   const [lines, setLines] = useState<InvoiceLine[]>(() => buildInitialLines(initialLine));
   const [iibbPerceptionRate, setIibbPerceptionRate] = useState(DEFAULT_IIBB_PERCEPTION_RATE_PCT);
   const [payNow, setPayNow] = useState(false);
@@ -180,6 +188,11 @@ export function SupplierInvoiceForm({
   const { idempotencyKey: attachmentKey, rotateIdempotencyKey: rotateAttachmentKey } = useIdempotencyKey();
   const [poPreview, setPoPreview] = useState<PurchaseOrderInvoiceDraftPreview | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
+  const multipleOrders = apSpendMode === "MULTIPLE_ORDERS";
+  const orderReview = multipleOrders ? reviewReceivedLines(receivedLines, iibbPerceptionRate, invoiceLetter === "C" || invoiceLetter === "E") : null;
+  const orderSplit = orderReview ? reviewOrderShares(orderReview.origins, orderAmounts, orderReview.iibbPerceptionAmount) : null;
+  const orderSnapshot = multipleOrders && orderSplit?.matches ? JSON.stringify([supplierContactId, invoiceLetter, receivedLines, iibbPerceptionRate, orderSplit.allocations]) : null;
+  const orderReviewConfirmed = orderSnapshot !== null && orderSnapshot === confirmedOrderReview;
 
   useEffect(() => {
     if (!storageConfigured) return;
@@ -329,19 +342,28 @@ export function SupplierInvoiceForm({
     setLines((prev) => prev.map((l) => ({ ...l, purchaseOrderLineId: null })));
   }
 
-  function selectApSpendMode(mode: "AGAINST_PO" | "DIRECT") {
+  function resetOrderSelection() {
+    setReceivedLines([]);
+    setOrderAmounts({});
+    setConfirmedOrderReview(null);
+  }
+
+  function selectApSpendMode(mode: typeof apSpendMode) {
+    if (mode === apSpendMode) return;
+    resetOrderSelection();
     setApSpendMode(mode);
-    if (mode === "DIRECT") {
+    if (mode !== "AGAINST_PO") {
       setPurchaseOrderId(null);
       setLines((prev) => prev.map((l) => ({ ...l, purchaseOrderLineId: null })));
     }
+    if (mode === "MULTIPLE_ORDERS") setPayNow(false);
   }
 
   const derivedClass = useMemo(() => {
     if (companyFinanzas || !projectId) {
       return classifySupplierInvoice({ projectId: null });
     }
-    if (apSpendMode === "AGAINST_PO") {
+    if (apSpendMode !== "DIRECT") {
       // Chip anticipa Compra comprometida aunque aún no haya OC elegida.
       return classifySupplierInvoice({
         projectId,
@@ -373,7 +395,7 @@ export function SupplierInvoiceForm({
     [compatibleAccounts],
   );
 
-  const showPayNow = Boolean(projectId) && !companyFinanzas && canPayNow && !assistedDocument;
+  const showPayNow = Boolean(projectId) && !companyFinanzas && canPayNow && !assistedDocument && !multipleOrders;
   const invoiceListHref = companyFinanzas ? "/finanzas/facturas-proveedor" : `/proyectos/${projectId}/facturas-proveedor`;
   const showForm = entryMode === "manual" || Boolean(assistedDocument);
   const documentReview = getSupplierInvoiceDocumentReview({
@@ -477,6 +499,20 @@ export function SupplierInvoiceForm({
     if (!supplierContactId) { setError("Debe seleccionar a quién se le paga"); return; }
     if (showLetter && !invoiceLetter) {
       setError("Seleccioná el comprobante (A, B, C o E)");
+      return;
+    }
+    if (multipleOrders && projectId) {
+      if (!orderReview || !orderSplit || !orderReviewConfirmed) {
+        setError("Elegí renglones de al menos dos OC y confirmá el reparto antes de guardar.");
+        return;
+      }
+      const fields = new FormData(e.currentTarget);
+      void run(() => saveDraft(() => createProjectOrderInvoiceAction(projectId, {
+        idempotencyKey: expenseKey, supplierContactId, issueDate, dueDate, invoiceLetter,
+        notes: String(fields.get("notes") ?? "").trim() || null, iibbPerceptionRate,
+        lines: receivedLines.map(({ purchaseOrderId, purchaseOrderLineId, quantity }) => ({ purchaseOrderId, purchaseOrderLineId, quantity })),
+        allocations: orderSplit.allocations, reviewedTotal: orderReview.totalAmount,
+      })));
       return;
     }
     if (lines.some((l) => !l.description.trim() || !l.quantity || !l.unitPrice)) {
@@ -613,16 +649,16 @@ export function SupplierInvoiceForm({
           <p className="text-sm font-medium" id="invoice-entry-label">¿Cómo querés cargar la factura?</p>
           <div role="group" aria-labelledby="invoice-entry-label" className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {([
-              ["manual", "Carga manual", "Completá los datos o traé las líneas de una OC.", PencilLine],
+              ["manual", "Carga manual", "Completá los datos o elegí renglones de órdenes de compra.", PencilLine],
               ["document", "Desde un comprobante", "Subí una foto o PDF, revisá y completá la lectura.", FileSearch],
             ] as const).map(([mode, label, description, Icon]) => <button key={mode} type="button" aria-pressed={entryMode === mode}
-              disabled={isPending || previewPending || (mode === "document" && apSpendMode === "AGAINST_PO")}
+              disabled={isPending || previewPending || (mode === "document" && apSpendMode !== "DIRECT")}
               onClick={() => { setEntryMode(mode); setError(null); }}
               className={cn("flex min-h-16 items-start gap-3 rounded-lg border p-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50", entryMode === mode ? "border-primary bg-primary/5" : "bg-background hover:bg-muted/40")}>
               <Icon className="mt-0.5 h-5 w-5 shrink-0" aria-hidden /><span><span className="block text-sm font-semibold">{label}</span><span className="mt-1 block text-xs text-muted-foreground">{description}</span></span>
             </button>)}
           </div>
-          {apSpendMode === "AGAINST_PO" ? <p className="text-xs text-muted-foreground">Para facturas contra una OC, usá las líneas de esa orden y adjuntá el comprobante.</p> : null}
+          {apSpendMode !== "DIRECT" ? <p className="text-xs text-muted-foreground">Elegí los renglones de las órdenes y adjuntá el comprobante si lo tenés.</p> : null}
         </div> : null}
 
         {storageConfigured && !assistedDocument && (
@@ -635,7 +671,7 @@ export function SupplierInvoiceForm({
               disabled={isPending || previewPending || Boolean(assistedDocument) || Boolean(savedDraftId)} />
             {entryMode === "document" ? <SupplierInvoiceDocumentAssistant
               file={attachment} originalUrl={originalUrl} projectId={companyFinanzas ? undefined : projectId}
-              disabled={isPending || Boolean(savedDraftId) || draftResultUncertain || apSpendMode === "AGAINST_PO"}
+              disabled={isPending || Boolean(savedDraftId) || draftResultUncertain || apSpendMode !== "DIRECT"}
               onApply={applyDocumentPreview} onBusyChange={handlePreviewBusyChange} onManual={() => setEntryMode("manual")}
             /> : null}
           </div>
@@ -665,6 +701,7 @@ export function SupplierInvoiceForm({
                 options={toSearchableOptions(suppliers)}
                 value={supplierContactId}
                 onValueChange={(id) => {
+                  if (id !== supplierContactId) resetOrderSelection();
                   setSupplierContactId(id);
                   setLetterTouched(Boolean(assistedDocument));
                 }}
@@ -683,6 +720,7 @@ export function SupplierInvoiceForm({
               value={invoiceLetter}
               required
               onValueChange={(v) => {
+                setConfirmedOrderReview(null);
                 setLetterTouched(true);
                 setInvoiceLetter(v);
                 if (assistedDocument) return;
@@ -749,6 +787,12 @@ export function SupplierInvoiceForm({
                   >
                     Contra orden de compra
                   </button>
+                  <button type="button" disabled={isPending || Boolean(assistedDocument)} aria-pressed={multipleOrders}
+                    onClick={() => selectApSpendMode("MULTIPLE_ORDERS")}
+                    className={cn("rounded-md px-3 py-1.5 text-sm transition-colors", multipleOrders
+                      ? "bg-primary text-primary-foreground font-semibold shadow-sm" : "font-medium text-muted-foreground hover:bg-background/80")}>
+                    Contra varias OC
+                  </button>
                   <button
                     type="button"
                     disabled={isPending}
@@ -764,7 +808,7 @@ export function SupplierInvoiceForm({
                     Costo directo
                   </button>
                 </div>
-                {apSpendMode === "DIRECT" ? null : filteredPOs.length === 0 ? (
+                {apSpendMode !== "AGAINST_PO" ? null : filteredPOs.length === 0 ? (
                   <p className="text-xs text-muted-foreground">
                     No hay OC confirmadas/recibidas para este proveedor. Cambiá el payee o usá costo directo.
                   </p>
@@ -783,7 +827,7 @@ export function SupplierInvoiceForm({
                   </div>
                 )}
               </div>
-              {!assistedDocument ? <PricesIncludeTaxCheckbox
+              {!assistedDocument && !multipleOrders ? <PricesIncludeTaxCheckbox
                 compact
                 className="sm:col-span-3"
                 checked={pricesIncludeTax}
@@ -835,7 +879,25 @@ export function SupplierInvoiceForm({
         )}
 
         <div id="invoice-lines" tabIndex={-1} className="border-t border-border/60 pt-4">
-          <InvoiceLinesEditor
+          {multipleOrders && projectId ? <div className="space-y-4">
+            <ReceivedOrderLinePicker key={supplierContactId} projectId={projectId} supplierId={supplierContactId}
+              orders={filteredPOs} lines={receivedLines} onChange={next => { setReceivedLines(next); setConfirmedOrderReview(null); }} />
+            {receivedLines.length > 0 && <>
+              <DocumentTaxTotalsFooter subtotal={orderReview?.subtotal ?? "0"} taxAmount={orderReview?.taxAmount ?? "0"}
+                iibbPerceptionRate={iibbPerceptionRate} incomplete={!orderReview}
+                onIibbPerceptionRateChange={value => { setIibbPerceptionRate(value); setConfirmedOrderReview(null); }} />
+              {!orderReview && <p role="status" className="text-sm text-destructive">Revisá las cantidades y la alícuota. Cada cantidad debe estar dentro de lo recibido disponible.</p>}
+              {orderReview && orderReview.origins.length < 2 && <p className="text-sm text-muted-foreground">Elegí un renglón recibido de otra OC del mismo proveedor.</p>}
+              {orderReview && orderReview.origins.length >= 2 && <>
+                <InvoiceOrderShareFields origins={orderReview.origins} header={orderReview.iibbPerceptionAmount} currency={INVOICE_CURRENCY}
+                  values={orderAmounts} onChange={next => { setOrderAmounts(next); setConfirmedOrderReview(null); }} />
+                <Button type="button" variant="outline" disabled={!orderSnapshot || orderReviewConfirmed}
+                  onClick={() => { if (reportInvalidDecimalInputs(formRef.current)) setConfirmedOrderReview(orderSnapshot); }}>
+                  {orderReviewConfirmed ? "Reparto confirmado" : "Confirmar reparto"}
+                </Button>
+              </>}
+            </>}
+          </div> : <InvoiceLinesEditor
             key={assistedDocument ? "document" : "manual"}
             documentReview={Boolean(assistedDocument)}
             amountsPending={Boolean(assistedDocument) && documentReview.amountsPending}
@@ -853,7 +915,7 @@ export function SupplierInvoiceForm({
                 initialLine?.costType === "SUBCONTRACT" ||
                 initialLine?.costType === "OTHER",
             )}
-          />
+          />}
         </div>
 
         <ExpandableNotesField />
@@ -932,6 +994,7 @@ export function SupplierInvoiceForm({
               isPending
               || previewPending
               || suppliers.length === 0
+              || (multipleOrders && !orderReviewConfirmed)
               || (Boolean(assistedDocument) && (documentReview.pending.length > 0 || !documentReviewed))
               || (payNow && showPayNow && compatibleAccounts.length === 0)
             }
@@ -940,7 +1003,7 @@ export function SupplierInvoiceForm({
               ? "Guardando…"
               : payNow && showPayNow
                 ? "Emitir y pagar"
-                : assistedDocument ? "Guardar borrador" : "Crear factura"}
+                : assistedDocument || multipleOrders ? "Guardar borrador" : "Crear factura"}
           </Button>
         </div>
         </fieldset>

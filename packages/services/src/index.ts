@@ -110,6 +110,7 @@ export {
   canRegisterApPayment,
 } from "./ap/ap-access";
 export * from "./ap/supplier-invoice.service";
+export { createProjectOrderInvoice, updateProjectInvoiceOrderShares } from "./ap/project-order-invoice.service";
 export * from "./ap/credit-debit-note.service";
 export * from "./ap/supplier-invoice-from-po.service";
 export * from "./ap/payable.service";

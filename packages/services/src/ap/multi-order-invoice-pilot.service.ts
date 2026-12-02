@@ -9,12 +9,11 @@ import { outstandingPayableBalance } from "../finance/obligation-balance";
 import { canViewCompanyTreasury } from "../finance/finance-access";
 import { canMutateApForScope, canRegisterApPayment, canViewApProjectArea } from "./ap-access";
 import { assertApPayableMatchesInvoice } from "./ap-integrity";
-import { auditAp } from "./ap-audit";
 import { issueSupplierCreditNote, issueSupplierDebitNote, saveConsolidatedSupplierCredit, saveConsolidatedSupplierPriceDebit } from "./credit-debit-note.service";
 import { createPayment } from "./payment.service";
 import { createSupplierInvoice, getSupplierInvoiceById, issueSupplierInvoice } from "./supplier-invoice.service";
 import { getPurchaseOrderBillingSummary } from "./supplier-invoice-from-po.service";
-import { assertConsolidatedCoverage, assertPerceptionTotal } from "./invoice-order-allocations";
+import { saveLockedInvoiceOrderShares } from "./project-order-invoice.service";
 import { previewMultiOrderInvoiceDemo, type MultiOrderInvoiceDemoInput } from "./multi-order-invoice-demo";
 
 async function pilotOrigins(key: string, ctx: ServiceContext) {
@@ -177,19 +176,7 @@ export async function saveMultiOrderPilot(key: string, input: MultiOrderInvoiceD
       throw new ServiceError("CONFLICT", "La factura cambió. Volvé a abrir el caso antes de guardar el borrador.");
     }
     if (existing) {
-      if (existing.status !== "DRAFT") throw new ServiceError("CONFLICT", "La factura ya fue emitida.");
-      await assertConsolidatedCoverage(tx, existing, allocations, existing.lines, existing.id);
-      assertPerceptionTotal(allocations, existing.iibbPerceptionAmount);
-      if (existing.orderAllocations.every((a, i) => a.perceptionAmount.eq(allocations[i]!.perceptionAmount))) return existing.id;
-      if (existing.updatedAt.toISOString() !== version) throw new ServiceError("CONFLICT", "El reparto cambió. Volvé a abrir la factura antes de guardar.");
-      for (const row of allocations) {
-        await tx.supplierInvoiceOrderAllocation.update({ where: { tenantId_invoiceId_purchaseOrderId: {
-          tenantId: ctx.tenantId, invoiceId: existing.id, purchaseOrderId: row.purchaseOrderId } }, data: { perceptionAmount: row.perceptionAmount } });
-      }
-      await tx.supplierInvoice.update({ where: { id: existing.id }, data: { updatedBy: ctx.actorUserId } });
-      await auditAp(ctx, "supplier_invoice.updated", "SupplierInvoice", existing.id, { projectId: origins.projectId, companyId: origins.companyId },
-        { before: { allocations: existing.orderAllocations.map(row => ({ purchaseOrderId: row.purchaseOrderId, perceptionAmount: row.perceptionAmount.toFixed(2) })) },
-          after: { allocations }, tx });
+      await saveLockedInvoiceOrderShares(tx, existing, allocations, version, ctx);
       return existing.id;
     }
     const lines = origins.orders.map((order, i) => {

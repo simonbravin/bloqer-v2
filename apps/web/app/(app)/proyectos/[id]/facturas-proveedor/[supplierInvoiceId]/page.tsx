@@ -120,6 +120,7 @@ export default async function SupplierInvoiceDetailPage({ params, searchParams }
   const gate = await getTenantModuleGate(ctx);
   const pilotHref = !referencedCancelled && gate.isEnabled("PROCUREMENT") ? multiOrderPilotHref(allocatedOrderIds, kind) : null;
   const version = invoice.updatedAt.toISOString();
+  const orderByLine = new Map(invoice.orderShares.flatMap(origin => origin.invoiceLineIds.map(lineId => [lineId, origin] as const)));
   const openPayableBalance =
     payable != null && (() => {
       try {
@@ -166,17 +167,17 @@ export default async function SupplierInvoiceDetailPage({ params, searchParams }
 
         {canEditAp ? (
           <div className="flex flex-wrap items-center gap-2">
-            {isDraft && !consolidated && (
+            {isDraft && (!consolidated || (isInvoice && gate.isEnabled("PROCUREMENT"))) && (
               <Button asChild variant="outline" size="sm">
-                <Link href={`/proyectos/${id}/facturas-proveedor/${supplierInvoiceId}/editar`}>Editar</Link>
+                <Link href={`/proyectos/${id}/facturas-proveedor/${supplierInvoiceId}/editar`}>{consolidated ? "Editar reparto" : "Editar"}</Link>
               </Button>
             )}
-            {pilotHref && (isDraft || (isIssued && isInvoice)) && (
+            {pilotHref && ((isDraft && !isInvoice) || (isIssued && isInvoice)) && (
               <Button asChild variant="outline" size="sm">
                 <Link href={pilotHref}>{isDraft ? "Editar en el piloto" : "Gestionar notas por renglón"}</Link>
               </Button>
             )}
-            {isDraft && isInvoice && (
+            {isDraft && isInvoice && (!consolidated || gate.isEnabled("PROCUREMENT")) && (
               <ConfirmActionButton label="Emitir factura" title={`Emitir ${invoice.code}`} variant="default"
                 description="Se emite el comprobante y se crea la cuenta por pagar. Este paso no registra un pago."
                 confirmLabel="Emitir factura" action={issueSupplierInvoiceAction.bind(null, supplierInvoiceId, id, version)} />
@@ -334,6 +335,16 @@ export default async function SupplierInvoiceDetailPage({ params, searchParams }
 
         <hr />
 
+        {invoice.orderShares.length > 0 && <section aria-label="Reparto por orden de compra" className="space-y-2">
+          <h3 className="font-medium">Reparto por orden de compra</h3>
+          <ul className="space-y-1 text-sm">
+            {invoice.orderShares.map(row => <li key={row.purchaseOrderId} className="flex flex-wrap gap-x-4 gap-y-1">
+              {gate.isEnabled("PROCUREMENT") ? <Link className="font-medium text-primary underline" href={`/proyectos/${id}/ordenes-compra/${row.purchaseOrderId}`}>{row.code}</Link> : <strong>{row.code}</strong>}
+              <span>Neto {formatMoneyAmount(row.subtotal, invoice.currency)}</span>
+              <span>Percepción {formatMoneyAmount(row.perceptionAmount, invoice.currency)}</span>
+            </li>)}
+          </ul>
+        </section>}
         <TableScroll>
           <Table>
             <TableHeader>
@@ -350,7 +361,8 @@ export default async function SupplierInvoiceDetailPage({ params, searchParams }
             <TableBody>
               {invoice.lines.map((line) => (
                 <TableRow key={line.id}>
-                  <TableCell>{line.description}</TableCell>
+                  <TableCell>{line.description}{orderByLine.has(line.id) &&
+                    <span className="block text-xs text-muted-foreground">{orderByLine.get(line.id)?.code}</span>}</TableCell>
                   <TableCell className="text-xs text-muted-foreground">
                     {costCategoryLabelEs(line.costType)}
                   </TableCell>
