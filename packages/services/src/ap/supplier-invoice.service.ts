@@ -951,7 +951,8 @@ export async function updateSupplierInvoice(
 ): Promise<SupplierInvoiceView> {
   await assertApTenantModule(ctx);
 
-  const existing = await prisma.supplierInvoice.findUnique({ where: { id }, include: { _count: { select: { orderAllocations: true } } } });
+  const existing = await prisma.supplierInvoice.findUnique({ where: { id }, include: { _count: { select: { orderAllocations: true } },
+    referencedSupplierInvoice: { select: { _count: { select: { orderAllocations: true } } } } } });
   if (!existing) throw new ServiceError("NOT_FOUND", "Factura no encontrada");
   if (existing.tenantId !== ctx.tenantId) throw new ServiceError("FORBIDDEN", "Cross-tenant access denied");
   if (isCrossCompany(existing.companyId, ctx)) {
@@ -990,6 +991,7 @@ export async function updateSupplierInvoice(
     }
   }
   assertSupplierInvoiceEditable(existing);
+  if (isCreditNote && existing.referencedSupplierInvoice?._count.orderAllocations) throw new ServiceError("CONFLICT", "Editá la nota parcial desde la factura consolidada de origen.");
   if (existing._count?.orderAllocations) throw new ServiceError("CONFLICT", "Editá el reparto desde la factura de dos órdenes del piloto.");
   input = parseApInput(updateSupplierInvoiceSchema, input);
   if (input.fiscalReference && (existing.documentKind !== "INVOICE" || existing.currency !== "ARS")) {

@@ -254,6 +254,7 @@ export const SUBCONTRACT_AR_ARTICLES: HelpArticle[] = [
     ],
     effects: [
       "Saldo = original − cobrado/pagado − créditos NC.",
+      "En el piloto local de factura para dos órdenes, Finanzas elige el renglón y la percepción de la OC. El borrador permite revisar neto, IVA y percepción. Al emitir se acredita una sola vez la cuenta por pagar de la factura y se conserva el movimiento bancario del pago.",
       "Tipo de documento ≠ Clase financiera.",
       "En una certificación vinculada, NC/ND participan del saldo derivado: una NC aplicada puede saldar sin caja y una ND emitida puede dejar una obligación adicional. No modifican la medición física ni el estado operativo del certificado.",
     ],
@@ -266,6 +267,7 @@ export const SUBCONTRACT_AR_ARTICLES: HelpArticle[] = [
       "No uses anular factura si solo necesitás corregir un monto: usá NC.",
     ],
     relatedSlugs: [
+      "factura-desde-oc",
       "facturar-una-certificacion",
       "ingreso-corporativo-con-factura",
       "cobrar-una-cxc-de-obra",
@@ -274,6 +276,7 @@ export const SUBCONTRACT_AR_ARTICLES: HelpArticle[] = [
     ],
     keywords: [
       "nota de credito",
+      "nota parcial para dos ordenes de compra",
       "nota de debito",
       "nc",
       "nd",

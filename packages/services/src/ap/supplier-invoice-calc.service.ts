@@ -20,7 +20,7 @@ export function calcLine(
   return { lineSubtotal, lineTax, lineTotal };
 }
 
-export async function recalcSupplierInvoiceTotals(tx: TxClient, invoiceId: string): Promise<void> {
+export async function recalcSupplierInvoiceTotals(tx: TxClient, invoiceId: string, iibbPerceptionAmountOverride?: Prisma.Decimal): Promise<void> {
   const [lines, invHeader] = await Promise.all([
     tx.supplierInvoiceLine.findMany({
       where: { invoiceId },
@@ -35,6 +35,7 @@ export async function recalcSupplierInvoiceTotals(tx: TxClient, invoiceId: strin
     lineSubtotals: lines.map((l) => l.lineSubtotal),
     lineTaxes: lines.map((l) => l.lineTax),
     iibbPerceptionRate: invHeader.iibbPerceptionRate,
+    iibbPerceptionAmountOverride,
   });
   const inv = await tx.supplierInvoice.update({
     where: { id: invoiceId },

@@ -1145,3 +1145,15 @@ El Owner eligió el reparto manual de la percepción por orden y autorizó una s
 | Pagar y consultar | Un pago de 150,00, un movimiento de egreso y saldo de 201,41. Cada OC muestra la cobertura de sus ítems. El pago figura una sola vez en Tesorería. |
 
 El piloto usa únicamente órdenes, remitos y una cuenta sintéticos en PostgreSQL local. El circuito histórico de OC-005 conserva su cierre por los cuatro perfiles. La autorización para continuar cubre el piloto. Quedan abiertas las reglas de NC, ND y anulación y la preparación de los canales de alta habituales. Los demás frentes globales están enumerados en §52. [Diseño del piloto](./08-architecture/SUPPLIER_INVOICE_MULTI_PO_PROPOSAL.md)
+
+## 54. Nota de crédito parcial de una factura con dos OC — 02/12/2026
+
+Finanzas puede guardar, reabrir y emitir en demo una NC que identifica el renglón de origen y la percepción atribuida a su OC. El caso usa las mismas dos órdenes, factura y cuenta por pagar de §53.
+
+| Control | Resultado esperado |
+|---|---|
+| Revisar el borrador | Una unidad de la primera OC con neto 33,39, IVA 7,01 y percepción manual 1,00. La deuda pendiente sigue en 201,41. |
+| Emitir y reabrir | Una NC aplicada por 41,40. La misma CxP queda en 160,01. La segunda OC conserva crédito 0,00. |
+| Conciliar | Se mantienen un pago, un egreso de 150,00 y las entregas de 3 y 1 unidades. El reintento de emisión conserva una sola aplicación. |
+
+**Próximo cierre.** La ND sobre un renglón de la misma factura debe identificar una sola OC y abrir su propia CxP. Después quedan la anulación de la factura consolidada y los canales habituales de carga. Los pendientes de los demás frentes siguen en §52. OC-005 conserva el cierre por los cuatro perfiles. [Criterios y alcance del piloto](./08-architecture/SUPPLIER_INVOICE_MULTI_PO_PROPOSAL.md)
