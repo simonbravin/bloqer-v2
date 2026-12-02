@@ -11,7 +11,7 @@ import { ServiceError, type ServiceContext } from "../types";
 import { getStockBalance } from "../inventory/stock-balance.service";
 import { updateProduct, getProductById } from "../inventory/product.service";
 import { budgetBaselineForPurchaseLine } from "./procurement-budget-baseline";
-import { createProcurementQuote } from "./procurement-quote.service";
+import { createProcurementQuote, updateProcurementQuote } from "./procurement-quote.service";
 import { createPurchaseRequest, submitPurchaseRequest } from "./purchase-request.service";
 import { createPurchaseOrderFromQuoteLines } from "./purchase-request-to-po.service";
 import { createPurchaseOrdersFromAwards } from "./purchase-request-to-po.service";
@@ -206,6 +206,70 @@ describe("AG-06 OC and receipts: isolated SQL scope, currency and physical integ
     assert.equal((await confirmPurchaseOrder(po.id, ctx)).status, "CONFIRMED");
     const quoteLine = await prisma.procurementQuoteLine.findFirstOrThrow({ where: { procurementQuoteId: quote.id, purchaseRequestLineId: pr.lines[0]!.id } });
     assert.equal((await prisma.purchaseOrderLine.findFirstOrThrow({ where: { purchaseOrderId: po.id } })).procurementQuoteLineId, quoteLine.id);
+  });
+
+  it("Q-061 awards an upcoming purchase only after the supplier requotes the expired offer", async (t) => {
+    const s = await scope();
+    t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-10-27T12:00:00-03:00") });
+    const pr = await request(s);
+    await submitPurchaseRequest(pr.id, ctx);
+    const lineId = pr.lines[0]!.id;
+    const offerLine = { purchaseRequestLineId: lineId, unitPrice: "10", taxRate: "21", discountPct: "0", sortOrder: 0, offerKind: "QUOTED" as const };
+    const quote = await createProcurementQuote({
+      purchaseRequestId: pr.id, supplierContactId: contactId, validUntil: "2026-10-30",
+      currency: "ARS", iibbPerceptionRate: "0", notes: "Synthetic supplier offer A", lines: [offerLine],
+    }, ctx);
+    const award = () => createPurchaseOrdersFromAwards(pr.id, [
+      { procurementQuoteId: quote.id, purchaseRequestLineIds: [lineId] },
+    ], ctx);
+    const downstreamCounts = () => {
+      const where = { tenantId, companyId };
+      return prisma.$transaction([
+        prisma.purchaseReceipt.count({ where }), prisma.stockMovement.count({ where }),
+        prisma.supplierInvoice.count({ where }), prisma.payable.count({ where }),
+        prisma.payment.count({ where }), prisma.accountMovement.count({ where }),
+      ]);
+    };
+    const before = await downstreamCounts();
+    const original = await prisma.procurementQuote.findUniqueOrThrow({ where: { id: quote.id }, include: { lines: true } });
+
+    // The next supplier document arrives before the requested delivery, after offer A expired.
+    t.mock.timers.setTime(new Date("2026-11-02T22:30:00-03:00").getTime());
+    await assert.rejects(award, { code: "CONFLICT", message: /vencida/ });
+    assert.equal(await prisma.purchaseOrder.count({ where: { purchaseRequestId: pr.id } }), 0);
+    assert.equal((await prisma.purchaseRequest.findUniqueOrThrow({ where: { id: pr.id } })).status, "SUBMITTED");
+    assert.equal((await prisma.purchaseRequestLine.findUniqueOrThrow({ where: { id: lineId } })).awardedPurchaseOrderId, null);
+    assert.deepEqual(await prisma.procurementQuote.findUniqueOrThrow({ where: { id: quote.id }, include: { lines: true } }), original);
+    assert.deepEqual(await downstreamCounts(), before);
+
+    const revisedTerms = {
+      notes: "Synthetic supplier offer B dated 2026-11-02", validUntil: "2026-11-03", leadTimeDays: 2,
+      lines: [{ ...offerLine, unitPrice: "12" }],
+    };
+    await updateProcurementQuote(quote.id, pr.id, revisedTerms, ctx);
+    const revised = await prisma.procurementQuote.findUniqueOrThrow({ where: { id: quote.id }, include: { lines: true } });
+    assert.equal(revised.notes, revisedTerms.notes);
+    assert.equal(revised.validUntil?.toISOString().slice(0, 10), revisedTerms.validUntil);
+    assert.equal(revised.leadTimeDays, revisedTerms.leadTimeDays);
+    assert.equal(revised.receivedAt?.getTime(), original.receivedAt?.getTime());
+    assert.equal(await prisma.procurementQuote.count({ where: { purchaseRequestId: pr.id } }), 1);
+
+    const result = await award();
+    assert.equal(result.purchaseOrderIds.length, 1);
+    const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: result.purchaseOrderIds[0] }, include: { lines: true } });
+    assert.equal(po.status, "DRAFT");
+    assert.equal(po.issueDate.toISOString().slice(0, 10), "2026-11-02");
+    assert.equal(po.purchaseRequestId, pr.id);
+    assert.equal(po.supplierContactId, contactId);
+    assert.equal(po.selectedProcurementQuoteId, revised.id);
+    assert.equal(po.lines.length, 1);
+    assert.equal(po.lines[0]!.purchaseRequestLineId, lineId);
+    assert.equal(po.lines[0]!.procurementQuoteLineId, revised.lines[0]!.id);
+    assert.equal(po.lines[0]!.unitPrice.toFixed(2), "12.00");
+    assert.equal(po.totalAmount.toFixed(2), "14.52");
+    await assert.rejects(award, isConflict);
+    assert.equal(await prisma.purchaseOrder.count({ where: { purchaseRequestId: pr.id } }), 1);
+    assert.deepEqual(await downstreamCounts(), before);
   });
 
   it("keeps explicit LAB APU baseline, currency, unit and exact physical quantity", async () => {

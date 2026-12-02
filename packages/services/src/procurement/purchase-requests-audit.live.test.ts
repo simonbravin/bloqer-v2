@@ -330,6 +330,96 @@ describe("AG-06 request, quotation and award contracts on isolated SQL", { skip:
     }
   });
 
+  it("Q-061 retires a quoted request in bars and submits a separately documented quantity in kg", async () => {
+    const s = await scope();
+    const original = await request(s, { submitted: true, lines: [lineInput(s, { unit: "barra", quantity: "3" })] });
+    const [item] = original.lines;
+    assert.ok(item);
+    const { id: quoteId } = await quote(original);
+    const [offer] = await listProcurementQuotesDetailedForRequest(original.id, ctx);
+    assert.ok(offer);
+    assert.equal(offer.status, "RECEIVED");
+    assert.equal(offer.totalAmount, "36.00");
+    assert.equal(original.estimatedAmount, null);
+    assert.equal(offer.lines[0]!.budgetUnitCostSnapshot, null);
+    const correctedLine = lineInput(s, { unit: "kg", quantity: "48.75" });
+    await assert.rejects(updatePurchaseRequest(original.id, { lines: [correctedLine] }, ctx), serviceError("CONFLICT"));
+    await assert.rejects(returnPurchaseRequest(original.id, "Unidad incorrecta", ctx), serviceError("CONFLICT"));
+    assert.equal((await getPurchaseRequestPoLinks(original.id, ctx)).hasAny, false);
+    const history = await prisma.procurementQuote.findUniqueOrThrow({
+      where: { id: quoteId }, select: { receivedAt: true, validUntil: true, supplierContactId: true, lines: true },
+    });
+    const cancelled = await cancelPurchaseRequest(original.id, ctx);
+    assert.equal(cancelled.status, "CANCELLED");
+    assert.deepEqual(cancelled.lines, original.lines);
+    assert.deepEqual(cancelled.neededByDate, original.neededByDate);
+    assert.deepEqual(cancelled.submittedAt, original.submittedAt);
+    await assert.rejects(cancelPurchaseRequest(original.id, ctx), serviceError("CONFLICT"));
+    await assert.rejects(selectProcurementQuoteAndCreatePo(quoteId, ctx), serviceError("CONFLICT"));
+
+    const replacement = await createPurchaseRequest({
+      projectId: s.projectId, neededByDate: "2026-11-06",
+      notes: `Reemplaza ${original.code}. Pesaje sintético: 48,75 kg.`, lines: [correctedLine],
+    }, ctx);
+    assert.equal(replacement.status, "DRAFT");
+    const submitted = await submitPurchaseRequest(replacement.id, ctx);
+    assert.equal(submitted.status, "SUBMITTED");
+    assert.notEqual(submitted.code, original.code);
+    assert.notEqual(submitted.lines[0]!.id, item.id);
+    assert.equal(submitted.neededByDate?.toISOString().slice(0, 10), "2026-11-06");
+    assert.deepEqual(submitted.lines.map(line => [line.wbsNodeId, line.costAnalysisLineId, line.quantity, line.unit]), [
+      [s.wbsNodeId, s.apuId, "48.7500", "kg"],
+    ]);
+    assert.equal(submitted.estimatedAmount, "487.50");
+    assert.deepEqual(await listProcurementQuotesDetailedForRequest(submitted.id, ctx), []);
+    assert.deepEqual(await listProcurementQuotesDetailedForRequest(original.id, ctx), [{ ...offer, status: "REJECTED" }]);
+    assert.deepEqual(await prisma.procurementQuote.findUniqueOrThrow({
+      where: { id: quoteId }, select: { receivedAt: true, validUntil: true, supplierContactId: true, lines: true },
+    }), history);
+    const where = { tenantId, companyId, projectId: s.projectId };
+    assert.equal(await prisma.purchaseRequest.count({ where }), 2);
+    assert.equal(await prisma.purchaseOrder.count({ where }), 0);
+    assert.equal(await prisma.purchaseReceipt.count({ where }), 0);
+    assert.equal(await prisma.stockMovement.count({ where }), 0);
+    assert.equal(await prisma.supplierInvoice.count({ where }), 0);
+    assert.equal(await prisma.payable.count({ where }), 0);
+    assert.equal(await prisma.payment.count({ where }), 0);
+    assert.equal(await prisma.accountMovement.count({ where }), 0);
+  });
+
+  it("Q-061 shows only unit-compatible budget references on requests and their quotation history", async () => {
+    const s = await scope();
+    const pr = await request(s, { submitted: true, lines: [
+      lineInput(s, { unit: "barras" }),
+      lineInput(s, { costAnalysisLineId: null, description: "Synthetic material APU", unit: "barras", sortOrder: 1 }),
+      lineInput(s, { costAnalysisLineId: null, unit: " M2 ", sortOrder: 2 }),
+      lineInput(s, { unit: " KG ", sortOrder: 3 }),
+    ] });
+    const snapshots = () => prisma.purchaseRequestLine.findMany({
+      where: { purchaseRequestId: pr.id }, orderBy: { sortOrder: "asc" },
+      select: { budgetUnitCostSnapshot: true, budgetQuantitySnapshot: true },
+    });
+    assert.deepEqual((await snapshots()).map(line => [
+      line.budgetUnitCostSnapshot?.toString() ?? null, line.budgetQuantitySnapshot?.toString() ?? null,
+    ]), [[null, null], [null, null], ["40", "10"], ["10", "20"]]);
+    await quote(pr);
+    // Old submissions could already hold a per-kg reference on a request for bars.
+    await prisma.purchaseRequestLine.updateMany({
+      where: { purchaseRequestId: pr.id, unit: "barras" },
+      data: { budgetUnitCostSnapshot: "19.50", budgetQuantitySnapshot: "30.25" },
+    });
+    const historical = await snapshots();
+    await prisma.costAnalysisLine.update({ where: { id: s.apuId }, data: { unitCost: "99" } });
+    const [listed] = await listPurchaseRequestsByProject(s.projectId, ctx);
+    const detail = await getPurchaseRequestById(pr.id, ctx);
+    const [received] = await listProcurementQuotesDetailedForRequest(pr.id, ctx);
+    assert.ok(listed && received);
+    for (const lines of [listed.lines, detail.lines, received.lines]) {
+      assert.deepEqual(lines.map(line => line.budgetUnitCostSnapshot), [null, null, "40.0000", "10.0000"]);
+    }
+    assert.deepEqual(await snapshots(), historical);
+  });
+
   it("D126 keeps historical draft line identities and permits only non-destructive header edits", async () => {
     const s = await scope(), pr = await request(s, { submitted: true }), q = await quote(pr);
     await prisma.procurementQuote.update({ where: { id: q.id }, data: { status: "REJECTED" } });

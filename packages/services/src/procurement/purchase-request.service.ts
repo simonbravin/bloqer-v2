@@ -29,6 +29,8 @@ import {
 import {
   assertWbsRequiredOnLines,
   budgetBaselineForPurchaseLine,
+  comparableRequestLineIds,
+  samePurchaseUnit,
 } from "./procurement-budget-baseline";
 import {
   notifyPurchaseRequestReturned,
@@ -316,14 +318,10 @@ function mapPrLines(
     wbsNode: { code: string; name: string; budget: { currency: string } } | null;
     costAnalysisLine: { unit: string; unitCost: Prisma.Decimal } | null;
   }>,
+  comparableLineIds: ReadonlySet<string>,
 ): PurchaseRequestLineView[] {
   return lines.map((l) => {
-    const comparableApuUnit =
-      !l.costAnalysisLineId ||
-      Boolean(
-        l.unit.trim() &&
-        l.costAnalysisLine?.unit.trim().toLowerCase() === l.unit.trim().toLowerCase(),
-      );
+    const comparableUnit = comparableLineIds.has(l.id);
     return {
       id: l.id,
       wbsNodeId: l.wbsNodeId,
@@ -337,12 +335,12 @@ function mapPrLines(
       unit: l.unit,
       quantity: serializeQtyDecimal(l.quantity),
       budgetUnitCostSnapshot:
-        comparableApuUnit && l.budgetUnitCostSnapshot != null
+        comparableUnit && l.budgetUnitCostSnapshot != null
           ? serializeUnitPriceDecimal(l.budgetUnitCostSnapshot)
           : null,
       budgetCurrency: l.wbsNode?.budget.currency ?? null,
       apuUnitCost:
-        comparableApuUnit && l.costAnalysisLine?.unitCost != null
+        comparableUnit && l.costAnalysisLine?.unitCost != null
           ? serializeUnitPriceDecimal(l.costAnalysisLine.unitCost)
           : null,
       awardedPurchaseOrderId: l.awardedPurchaseOrderId ?? null,
@@ -540,7 +538,10 @@ async function readPurchaseRequestsByProject(
       ], { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead })
     : await prisma.purchaseRequest.findMany(query).then((all) => [all, all.length] as const);
   rows.forEach(assertRequestReadRelations);
-  const nameById = await resolveUserDisplayNames(rows.map((r) => r.requestedByUserId));
+  const [nameById, comparableLineIds] = await Promise.all([
+    resolveUserDisplayNames(rows.map((r) => r.requestedByUserId)),
+    comparableRequestLineIds(rows.flatMap(r => r.lines)),
+  ]);
   const requests = rows.map((r) => {
     const { quotes, purchaseOrders, ...request } = r;
     const selected = selectedQuoteFromRows(quotes);
@@ -548,7 +549,7 @@ async function readPurchaseRequestsByProject(
     return serialize(
       {
         ...request,
-        lines: mapPrLines(r.lines),
+        lines: mapPrLines(r.lines, comparableLineIds),
       },
       userDisplayNameFromMap(nameById, r.requestedByUserId),
       fromOrders ?? selected?.supplierName ?? null,
@@ -584,14 +585,17 @@ export async function getPurchaseRequestById(
     throw new ServiceError("NOT_FOUND", "Solicitud no encontrada");
   await assertPurchaseRequestScope(pr, ctx, "read");
   assertRequestReadRelations(pr);
-  const nameById = await resolveUserDisplayNames([pr.requestedByUserId]);
+  const [nameById, comparableLineIds] = await Promise.all([
+    resolveUserDisplayNames([pr.requestedByUserId]),
+    comparableRequestLineIds(pr.lines),
+  ]);
   const { quotes, purchaseOrders, ...request } = pr;
   const selected = selectedQuoteFromRows(quotes);
   const fromOrders = supplierNameFromOrders(purchaseOrders);
   return serialize(
     {
       ...request,
-      lines: mapPrLines(pr.lines),
+      lines: mapPrLines(pr.lines, comparableLineIds),
     },
     userDisplayNameFromMap(nameById, pr.requestedByUserId),
     fromOrders ?? selected?.supplierName ?? null,
@@ -862,11 +866,12 @@ export async function submitPurchaseRequest(
           },
           tx,
         );
+        const comparable = samePurchaseUnit(line.unit, baseline.unit);
         await tx.purchaseRequestLine.update({
           where: { id: line.id },
           data: {
-            budgetUnitCostSnapshot: baseline.unitCost,
-            budgetQuantitySnapshot: baseline.quantity,
+            budgetUnitCostSnapshot: comparable ? baseline.unitCost : null,
+            budgetQuantitySnapshot: comparable ? baseline.quantity : null,
           },
         });
       }

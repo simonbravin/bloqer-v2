@@ -6,6 +6,7 @@ import type { ServiceContext } from "../types";
 import { companyScopeFilter } from "../company-scope";
 import { serializeMoneyDecimal } from "../finance/money-decimal";
 import { needQtyFromApuLineExact } from "../materials/material-commitment-pure";
+import { normalizeProductUnit } from "../inventory/product-unit";
 
 type DbClient = Prisma.TransactionClient | typeof prisma;
 
@@ -101,47 +102,37 @@ function assertBaselineGraph(item: { budgetId: string; wbsNode: { budgetId: stri
   }
 }
 
+type PurchaseLineMatch = {
+  productId?: string | null;
+  description: string;
+  unit: string;
+  costAnalysisLineId?: string | null;
+};
+
+const baselineItemSelect = {
+  wbsNodeId: true,
+  budgetId: true,
+  wbsNode: { select: { budgetId: true, budget: { select: { currency: true } } } },
+  unit: true,
+  quantity: true,
+  unitCostDirect: true,
+  analysisLines: {
+    select: {
+      id: true, budgetId: true, category: true, productId: true, description: true,
+      unit: true, unitCost: true, coefficient: true, totalCost: true,
+      partidaQuantity: true, isLumpSum: true,
+    },
+  },
+} satisfies Prisma.CostItemSelect;
+
 /**
  * Explicit APU hint (including LAB/EQ) takes precedence. Without a hint, match
- * a MATERIAL resource by productId → desc+unit → desc.
- * Returns resource unit + resource unit price + physical need qty — not CostItem.unit.
- * If nothing matches, falls back to CostItem.unitCostDirect ([BR-PUR-011]).
+ * a MATERIAL resource by productId → desc+unit → desc, then CostItem ([BR-PUR-011]).
  */
-export async function budgetBaselineForPurchaseLine(
-  wbsNodeId: string,
-  match: {
-    productId?: string | null;
-    description: string;
-    unit: string;
-    costAnalysisLineId?: string | null;
-  },
-  db: DbClient = prisma,
-): Promise<BudgetLineBaseline> {
-  const item = await db.costItem.findFirst({
-    where: { wbsNodeId },
-    select: {
-      budgetId: true,
-      wbsNode: { select: { budgetId: true, budget: { select: { currency: true } } } },
-      unit: true,
-      quantity: true,
-      unitCostDirect: true,
-      analysisLines: {
-        select: {
-          id: true,
-          budgetId: true,
-          category: true,
-          productId: true,
-          description: true,
-          unit: true,
-          unitCost: true,
-          coefficient: true,
-          totalCost: true,
-          partidaQuantity: true,
-          isLumpSum: true,
-        },
-      },
-    },
-  });
+function resolvePurchaseLineBaseline(
+  item: Prisma.CostItemGetPayload<{ select: typeof baselineItemSelect }> | null,
+  match: PurchaseLineMatch,
+): BudgetLineBaseline {
   if (!item) return { currency: null, unitCost: null, unit: null, quantity: null };
   assertBaselineGraph(item);
   const currency = item.wbsNode.budget.currency;
@@ -202,6 +193,43 @@ export async function budgetBaselineForPurchaseLine(
     unit: line.unit || null,
     quantity: need,
   };
+}
+
+export async function budgetBaselineForPurchaseLine(
+  wbsNodeId: string, match: PurchaseLineMatch, db: DbClient = prisma,
+): Promise<BudgetLineBaseline> {
+  const item = await db.costItem.findFirst({ where: { wbsNodeId }, select: baselineItemSelect });
+  return resolvePurchaseLineBaseline(item, match);
+}
+
+export function samePurchaseUnit(documentUnit: string, budgetUnit: string | null | undefined): boolean {
+  const unit = normalizeProductUnit(documentUnit);
+  return unit !== "" && budgetUnit != null && unit === normalizeProductUnit(budgetUnit);
+}
+
+/** Historical snapshots have no source-unit column. Resolve the original WBS/APU
+ * before displaying the stored price, without replacing that price with today's cost. */
+export async function comparableRequestLineIds(lines: Array<PurchaseLineMatch & {
+  id: string;
+  wbsNodeId: string | null;
+  costAnalysisLine: { unit: string } | null;
+  budgetUnitCostSnapshot: Prisma.Decimal | null;
+}>): Promise<Set<string>> {
+  const comparable = new Set(lines.filter(line =>
+    line.costAnalysisLineId && samePurchaseUnit(line.unit, line.costAnalysisLine?.unit),
+  ).map(line => line.id));
+  const fallbackLines = lines.filter(line =>
+    !line.costAnalysisLineId && line.wbsNodeId && line.budgetUnitCostSnapshot != null,
+  );
+  if (fallbackLines.length === 0) return comparable;
+  const wbsNodeIds = [...new Set(fallbackLines.map(line => line.wbsNodeId!))];
+  const items = await prisma.costItem.findMany({ where: { wbsNodeId: { in: wbsNodeIds } }, select: baselineItemSelect });
+  const itemsByWbs = new Map(items.map(item => [item.wbsNodeId, item]));
+  for (const line of fallbackLines) {
+    const item = itemsByWbs.get(line.wbsNodeId!);
+    if (item && samePurchaseUnit(line.unit, resolvePurchaseLineBaseline(item, line).unit)) comparable.add(line.id);
+  }
+  return comparable;
 }
 
 /**

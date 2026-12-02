@@ -264,14 +264,13 @@ export default async function SolicitudCompraDetailPage({ params, searchParams }
 
       {showQuotes ? (
         <details className="rounded-lg border px-4 py-3 text-sm">
-          <summary className="cursor-pointer font-medium">Si la compra ya se realizó o la oferta venció</summary>
+          <summary className="cursor-pointer font-medium">Oferta vencida, compra ya pagada o unidad incorrecta</summary>
           <p className="mt-2 text-muted-foreground">
-            Para una compra nueva, pedí al proveedor condiciones y vigencia reales. Si ya compraron o pagaron,
-            reuní factura, remito y comprobante de pago y revisá los registros existentes antes de crear otros.
-            No cambies fechas solo para superar un bloqueo.
+            Si todavía falta comprar, pedí la oferta vigente. Si ya pagaron, buscá la factura y el pago
+            original. Si la unidad cotizada es incorrecta, revisá las OC vinculadas antes de pedir el material de nuevo.
           </p>
           <Link href="/ayuda/revisar-compra-realizada-o-cotizacion-vencida" className="mt-2 inline-block underline">
-            Ver qué revisar antes de continuar
+            Consultar el procedimiento de Compras
           </Link>
         </details>
       ) : null}
