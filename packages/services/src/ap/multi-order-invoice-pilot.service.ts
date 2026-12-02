@@ -1,7 +1,6 @@
-import type { ConsolidatedCreditLineInput } from "@bloqer/validators";
-import { issueSupplierCreditNote, saveConsolidatedSupplierCredit } from "./credit-debit-note.service";
 import { Prisma, prisma } from "@bloqer/database";
 import { isPilotDatabase, multiOrderPilotFixture } from "@bloqer/database/multi-order-pilot-fixture";
+import type { ConsolidatedCreditLineInput } from "@bloqer/validators";
 import { assertApTenantModule, assertProcurementTenantModule } from "../tenant-modules/tenant-module-enforcement";
 import { requireProjectAccess } from "../security/access";
 import { lockProjectForOperationalMutation } from "../project/project-operational-guard";
@@ -10,6 +9,7 @@ import { computeObligationBalanceDue } from "../finance/obligation-balance";
 import { canMutateApForScope, canRegisterApPayment, canViewApProjectArea } from "./ap-access";
 import { assertApPayableMatchesInvoice } from "./ap-integrity";
 import { auditAp } from "./ap-audit";
+import { issueSupplierCreditNote, saveConsolidatedSupplierCredit } from "./credit-debit-note.service";
 import { createPayment } from "./payment.service";
 import { createSupplierInvoice, getSupplierInvoiceById, issueSupplierInvoice } from "./supplier-invoice.service";
 import { getPurchaseOrderBillingSummary } from "./supplier-invoice-from-po.service";
@@ -87,19 +87,19 @@ export async function getMultiOrderPilot(key: string, ctx: ServiceContext) {
   const coverage = await Promise.all(origins.orders.map(async order => {
     const summary = await getPurchaseOrderBillingSummary(order.id, ctx);
     const line = summary.lineMatches[0]!;
-    return { ordered: line.orderQty, received: line.receivedQty,
+    return { orderId: order.id, orderCode: `OC-${String(order.number).padStart(3, "0")}`, ordered: line.orderQty, received: line.receivedQty,
       credited: note?.purchaseOrderId === order.id && application?.status === "CONFIRMED" ? application.amount.toFixed(2) : "0.00",
       billed: invoice?.status === "ISSUED" ? (invoice.lines.find(l => l.purchaseOrderLineId === line.poLineId)?.quantity.toString() ?? "0") : "0",
       goodsIssued: summary.invoicedAmount, reserved: summary.draftReservedAmount };
   }));
-  return { coverage, credit, canSave: canMutateApForScope(ctx.roles, origins.projectId), canPay: canRegisterApPayment(ctx.roles),
+  return { projectId: origins.projectId, coverage, credit, canSave: canMutateApForScope(ctx.roles, origins.projectId), canPay: canRegisterApPayment(ctx.roles),
     invoice: invoice ? { id: invoice.id, code: `FP-${String(invoice.number).padStart(5, "0")}`, status: invoice.status,
       version: invoice.updatedAt.toISOString(), total: invoice.totalAmount.toFixed(2),
       shares: invoice.orderAllocations.map(a => a.perceptionAmount.toFixed(2)),
       sources: origins.orders.map((order, i) => {
         const item = invoice.lines.find(line => line.purchaseOrderLineId === order.lines[0]!.id);
         if (!item) throw new ServiceError("CONFLICT", "Falta un renglón de origen en la factura del piloto.");
-        return { id: item.id, index: i, description: item.description, quantity: item.quantity.toString() };
+        return { id: item.id, orderCode: coverage[i]!.orderCode, description: item.description, quantity: item.quantity.toString() };
       }),
       credited: payable?.creditedAmount.toFixed(2) ?? "0.00",
       payableId: payable?.id ?? null, paid: payable?.paidAmount.toFixed(2) ?? "0.00",

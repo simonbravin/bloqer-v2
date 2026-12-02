@@ -49,7 +49,12 @@ export default async function MultiOrderInvoiceDemoPage({ searchParams }: { sear
         <div className="grid gap-4 md:grid-cols-2">
           {orders.map((order, i) => (
             <Card key={order.orderId} role="group" aria-labelledby={`heading-${order.orderId}`} className="min-w-0 space-y-4 p-4 sm:p-5">
-              <h3 id={`heading-${order.orderId}`} className="font-semibold">{order.code}</h3>
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h3 id={`heading-${order.orderId}`} className="font-semibold">{order.code}</h3>
+                {pilot && <Link className="text-sm text-primary underline" href={`/proyectos/${pilot.projectId}/ordenes-compra/${pilot.coverage[i]!.orderId}`}>
+                  Ver {pilot.coverage[i]!.orderCode}
+                </Link>}
+              </div>
               <dl className="grid grid-cols-3 gap-2 rounded-lg bg-muted/60 p-3">
                 {[
                   ["Pedido", pilot?.coverage[i]?.ordered ?? order.orderedQuantity],

@@ -40,7 +40,7 @@ export function PartialCreditForm({ invoice, credit, canSave, pilotCase }: {
         <div className="space-y-2"><Label htmlFor="credit-source">Renglón de origen</Label>
           <select id="credit-source" className="min-h-11 w-full rounded-md border bg-background px-3 text-sm"
             value={sourceId} disabled={!editable || pending} onChange={event => setSourceId(event.target.value)}>
-            {invoice.sources.map(source => <option key={source.id} value={source.id}>{source.description} · {formatQtyDisplay(source.quantity)} un</option>)}
+            {invoice.sources.map(source => <option key={source.id} value={source.id}>{source.orderCode} · {source.description} · {formatQtyDisplay(source.quantity)} un</option>)}
           </select>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">

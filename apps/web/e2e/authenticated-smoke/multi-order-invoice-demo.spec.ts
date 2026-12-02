@@ -130,4 +130,16 @@ test("a single demo invoice reconciles two partial deliveries and confirms only 
   await expect(b.locator("dl").first().locator("dd")).toHaveText(["4,00 un", "1,00 un", "1,00 un"]);
   await expect(ledger).toContainText("Cuentas por pagar 1 · Pagos 1 · Egresos 1");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  const creditCode = (await credit.getByRole("status").innerText()).match(/NC-\d+/)![0];
+  for (const [order, hasCredit] of [[a, true], [b, false]] as const) {
+    const orderLink = order.getByRole("link", { name: /Ver OC-/ });
+    await expect(orderLink).toBeVisible();
+    await orderLink.click();
+    await expect(page.getByText("Facturas vinculadas", { exact: true }).first()).toBeVisible();
+    await expect(page.locator(`a[href$="/${id}"]`).first()).toBeVisible();
+    const linkedCredit = page.getByRole("link", { name: creditCode, exact: true });
+    if (hasCredit) await expect(linkedCredit.first()).toBeVisible();
+    else await expect(linkedCredit).toHaveCount(0);
+    await page.goto(caseRoute);
+  }
 });

@@ -1,12 +1,12 @@
 {
   "version": "2",
-  "generatedAt": "2026-12-02T16:28:17.370Z",
-  "sourceHash": "e4cef6bfe9d4bdaf9fc77541f2856b84820e7bb6db51b912f2687ddc70b3d47d",
+  "generatedAt": "2026-12-02T16:37:31.138Z",
+  "sourceHash": "8745888511ca3ee5c7d0ab76ddb12032c7eb718a189daeeacc188a51bfee0169",
   "sources": [
     {
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
-      "sha256": "c22d0bb2f542e0ab136caaabf4688e15d506e812aac5f202789f209431db3fce",
-      "bytes": 274505
+      "sha256": "06ef679e1acf744dfc15d758a9fe3f4379fe0fb0c1e1860d4680ea6eb4ef4c0d",
+      "bytes": 274625
     },
     {
       "path": "docs/bloqer2.0/00-product/GLOSSARY.md",
@@ -2167,7 +2167,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "12. Facturar, cobrar y pagar (nivel proyecto y empresa)",
-      "text": "3. Pulsá **Emitir factura**. Finanzas puede cotejar **121,21** y **221,19** de mercadería con IVA contra cada entrega y una sola cuenta por pagar de **351,41**.\n4. Con permiso de pago, pulsá **Registrar pago de $150,00**. Al reabrir quedan el comprobante, un pago y un egreso. El saldo de la cuenta por pagar es **201,41**.\n5. En **Nota de crédito parcial**, elegí el renglón de la primera OC. Ingresá **1** en **Cantidad a acreditar** y **1,00** en **Percepción a acreditar**. Usá el importe que indica el comprobante. En este ejemplo el borrador muestra neto **33,39**, IVA **7,01** y un total de **41,40**.\n6. Pulsá **Guardar borrador de NC**, salí y volvé a abrir la misma factura. Cotejá el código de la nota, los componentes y el saldo de **201,41**. Al pulsar **Emitir nota de crédito**, el saldo baja a **160,01**. La primera OC muestra **41,40** de crédito aplicado y la segunda **0,00**. Se conservan las cantidades recibidas y facturadas, el pago de **150,00** y su único egreso.\n\nLa carga habitual del portal sigue usando el circuito de una OC. [Alcance del piloto](./08-architecture/SUPPLIER_INVOICE_MULTI_PO_PROPOSAL.md)\n\n### 12.3 Ingreso documental por lotes y revisión recuperable — D"
+      "text": "3. Pulsá **Emitir factura**. Finanzas puede cotejar **121,21** y **221,19** de mercadería con IVA contra cada entrega y una sola cuenta por pagar de **351,41**.\n4. Con permiso de pago, pulsá **Registrar pago de $150,00**. Al reabrir quedan el comprobante, un pago y un egreso. El saldo de la cuenta por pagar es **201,41**.\n5. En **Nota de crédito parcial**, elegí el renglón de la primera OC. Ingresá **1** en **Cantidad a acreditar** y **1,00** en **Percepción a acreditar**. Usá el importe que indica el comprobante. En este ejemplo el borrador muestra neto **33,39**, IVA **7,01** y un total de **41,40**.\n6. Pulsá **Guardar borrador de NC**, salí y volvé a abrir la misma factura. Cotejá el código de la nota, los componentes y el saldo de **201,41**. Al pulsar **Emitir nota de crédito**, el saldo baja a **160,01**. La primera OC muestra **41,40** de crédito aplicado y la segunda **0,00**. Se conservan las cantidades recibidas y facturadas, el pago de **150,00** y su único egreso. Desde **Ver OC** abrí cada orden y cotejá **Facturas vinculadas**. La factura aparece en ambas y la NC en la primera.\n\nLa carga habitual del portal sigue usando el circuito de una OC. [Alcance del piloto](./08"
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#260",
@@ -2175,7 +2175,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "12. Facturar, cobrar y pagar (nivel proyecto y empresa)",
-      "text": "-154\n\n**Ruta:** Facturas y gastos (empresa) o Facturas proveedor (obra) → **Ingreso documental**. El alcance se fija al preparar el ingreso: desde la bandeja general las cargas nuevas son sin obra; para imputar a una obra, entrar desde sus facturas. Solo facturas normales INVOICE en ARS en este primer corte. Los demás comprobantes conservan sus circuitos actuales."
+      "text": "-architecture/SUPPLIER_INVOICE_MULTI_PO_PROPOSAL.md)\n\n### 12.3 Ingreso documental por lotes y revisión recuperable — D-154\n\n**Ruta:** Facturas y gastos (empresa) o Facturas proveedor (obra) → **Ingreso documental**. El alcance se fija al preparar el ingreso: desde la bandeja general las cargas nuevas son sin obra; para imputar a una obra, entrar desde sus facturas. Solo facturas normales INVOICE en ARS en este primer corte. Los demás comprobantes conservan sus circuitos actuales."
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#261",
