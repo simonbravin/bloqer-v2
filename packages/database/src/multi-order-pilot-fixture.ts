@@ -7,7 +7,7 @@ export function multiOrderPilotFixture(key: string) {
   if (index < 0) throw new Error("Caso de factura de prueba desconocido.");
   const id = (offset: number) => `a0000b62-0000-4000-8000-${String(10 * index + offset).padStart(12, "0")}`;
   return { orderIds: [id(1), id(2)], lineIds: [id(3), id(4)], receiptIds: [id(5), id(6)],
-    accountId: id(7), paymentKey: id(8), firstNumber: 1061 + index * 2 };
+    accountId: id(7), paymentKey: id(8), creditKey: id(9), firstNumber: 1061 + index * 2 };
 }
 
 export function isPilotDatabase(env: Readonly<Record<string, string | undefined>>): boolean {

@@ -1,3 +1,4 @@
+import { verifyInvoiceAllocationDeploymentSchema } from "./invoice-allocation-schema-verification.mjs";
 import { verifyAiQuotaDeploymentSchema } from "./ai-quota-schema-verification.mjs";
 import { verifyPurchaseOrderClosureDeploymentSchema } from "./purchase-order-closure-schema-verification.mjs";
 /**
@@ -56,6 +57,8 @@ try {
   const intake = await verifyDocumentIntakeDeploymentSchema(db);
   const closure = await verifyPurchaseOrderClosureDeploymentSchema(db);
   const quota = await verifyAiQuotaDeploymentSchema(db);
+  const allocations = await verifyInvoiceAllocationDeploymentSchema(db);
+  console.log(`[vercel-migrate] Invoice order allocations verified (${migration.target}): ${JSON.stringify(allocations)}`);
   console.log(`[vercel-migrate] AI quota schema verified (${migration.target}): ${JSON.stringify(quota)}`);
   console.log(`[vercel-migrate] Purchase order closure schema verified (${migration.target}): ${JSON.stringify(closure)}`);
   console.log(`[vercel-migrate] Document intake schema verified (${migration.target}): ${JSON.stringify(intake)}`);

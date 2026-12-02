@@ -35,7 +35,7 @@ La sugerencia reparte esos 901 centavos según el neto de cada OC. Toma las part
 | Origen fiscal y alta/edición/emisión | Hoy la [cabecera y los renglones](../../../packages/database/prisma/schema.prisma) permiten una OC de cabecera y un ítem de OC por renglón. El [servicio AP](../../../packages/services/src/ap/supplier-invoice.service.ts) valida empresa, obra, proveedor, moneda y pertenencia del ítem. Conservar esos controles para ambas OC y los permisos existentes. El alta directa, Ingreso documental y Emitir y pagar ahora deben respetar el mismo contrato. |
 | Cantidades, reservas y recepción | El [resumen y el borrador desde OC](../../../packages/services/src/ap/supplier-invoice-from-po.service.ts) trabajan por cabecera. Para varias órdenes, reservar y consumir sólo cantidades e importes de sus líneas. Serializar las OC por ID estable al competir con otra emisión o un borrador automático. Mantener la protección del borrador ya editado por Finanzas. |
 | Costos, pagos y resúmenes | Identificar el origen por línea y conservar la EDT. El [control de costos](../../../packages/services/src/cost-control/cost-control.service.ts) usa imputación por partida. Reportes de compras y de proveedor deben sumar cada renglón una vez. Un enlace al pago completo identifica el documento común. Los totales por OC no pueden sumarlo dos veces. |
-| Cierre y correcciones | El [cierre de saldo](../../../packages/services/src/procurement/purchase-order-closure.service.ts) y los controles de anulación deben revisar ambas órdenes. Una NC acredita la deuda según D-115, una ND tiene su propia CxP. Falta especificar qué renglones corrigen, su efecto en cada orden y la reversión al anular. Los pagos conservan el tratamiento vigente. |
+| Cierre y correcciones | El [cierre de saldo](../../../packages/services/src/procurement/purchase-order-closure.service.ts) y los controles de anulación deben revisar ambas órdenes. Una NC acredita la deuda según D-115, una ND tiene su propia CxP. La NC parcial identifica la línea fiscal y su OC. Quedan pendientes la ND y la reversión de la factura al anular. Los pagos conservan el tratamiento vigente. |
 
 ## Diseño de persistencia del piloto
 
@@ -48,4 +48,17 @@ La sugerencia reparte esos 901 centavos según el neto de cada OC. Toma las part
 
 La base local contiene dos OC parcialmente recibidas con renglones y remitos identificados. **Guardar borrador** crea una factura y dos asignaciones dentro de la misma transacción. Al reabrirla conserva el reparto manual de **3,00** y **6,01** y la reserva de **121,21** y **221,19**. **Emitir factura** convierte las reservas en cobertura y abre una CxP de **351,41**. El pago parcial único de **150,00** deja **201,41**. Los pagos se consultan en la CxP común.
 
-Las pruebas incluyen reintentos, competencia por la misma recepción, orden incompatible, diferencia de un centavo y reapertura en navegador. Las NC, ND y anulaciones de la factura consolidada quedan bloqueadas hasta acordar qué corrige cada renglón y cómo ajustar el reparto. **Próximo cierre de Q-062:** acordar y probar una corrección parcial con sus recepciones, seguimiento por OC y saldo fiscal antes de extender la carga a los canales habituales del portal. [Pregunta abierta Q-062](../00-product/OPEN_QUESTIONS.md#q-062--factura-de-proveedor-que-cubre-varias-órdenes-de-compra)
+Las pruebas incluyen reintentos, competencia por la misma recepción, orden incompatible, diferencia de un centavo y reapertura en navegador.
+
+## Nota de crédito parcial de la primera orden
+
+Finanzas selecciona el renglón de la primera OC e indica **1 unidad** y **1,00** de la percepción asignada a esa orden. La NC guarda la referencia a la factura original y al ítem de compra corregido. Se admite el caso en que ese ítem identifica un único renglón fiscal de origen. La cantidad, el neto, el IVA y la percepción ya utilizados por otras notas activas reducen lo disponible. La última fracción toma el remanente exacto de neto e IVA del renglón.
+
+| Estado de la nota | Crédito en primera OC | Crédito en segunda OC | Saldo de la CxP | Tesorería |
+|---|---:|---:|---:|---|
+| Borrador reabierto | 0,00 | 0,00 | 201,41 | Un pago y un egreso por 150,00 |
+| Emitida | 41,40 | 0,00 | 160,01 | Un pago y un egreso por 150,00 |
+
+El crédito incluye **33,39** de neto, **7,01** de IVA y **1,00** de percepción manual. Las recepciones y la cobertura de cantidades siguen en 3 y 1 unidades. El servicio comprueba el saldo disponible y aplica la nota una sola vez ante reintentos concurrentes.
+
+**Próximo cierre de Q-062.** Acordar el caso de ND por un renglón y verificar su obligación propia según D-115. Después corresponde probar la anulación de la factura con sus dos coberturas y habilitar los canales habituales de carga. [Pregunta abierta Q-062](../00-product/OPEN_QUESTIONS.md#q-062--factura-de-proveedor-que-cubre-varias-órdenes-de-compra)

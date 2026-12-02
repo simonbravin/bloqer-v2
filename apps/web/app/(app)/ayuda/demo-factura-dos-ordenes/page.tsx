@@ -7,6 +7,7 @@ import { PageListHeader } from "@/components/ui/page-list-header";
 import { formatMoneyAmount, formatQtyDisplay, formatRatePctWithSymbol } from "@/lib/format-money";
 import { multiOrderPilotCases } from "@bloqer/database/multi-order-pilot-fixture";
 import { calculateDemoAllocation, readPilot } from "./actions";
+import { PartialCreditForm } from "./partial-credit-form";
 import { PerceptionAllocationForm } from "./perception-allocation-form";
 
 export const metadata = { title: "Una factura para dos órdenes · Ayuda" };
@@ -48,7 +49,12 @@ export default async function MultiOrderInvoiceDemoPage({ searchParams }: { sear
         <div className="grid gap-4 md:grid-cols-2">
           {orders.map((order, i) => (
             <Card key={order.orderId} role="group" aria-labelledby={`heading-${order.orderId}`} className="min-w-0 space-y-4 p-4 sm:p-5">
-              <h3 id={`heading-${order.orderId}`} className="font-semibold">{order.code}</h3>
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h3 id={`heading-${order.orderId}`} className="font-semibold">{order.code}</h3>
+                {pilot && <Link className="text-sm text-primary underline" href={`/proyectos/${pilot.projectId}/ordenes-compra/${pilot.coverage[i]!.orderId}`}>
+                  Ver {pilot.coverage[i]!.orderCode}
+                </Link>}
+              </div>
               <dl className="grid grid-cols-3 gap-2 rounded-lg bg-muted/60 p-3">
                 {[
                   ["Pedido", pilot?.coverage[i]?.ordered ?? order.orderedQuantity],
@@ -64,7 +70,7 @@ export default async function MultiOrderInvoiceDemoPage({ searchParams }: { sear
               <MoneyRows rows={[
                 ["Precio unitario neto", order.unitPrice], ["Neto del renglón", order.subtotal],
                 [`IVA (${formatRatePctWithSymbol(order.taxRate)})`, order.tax], ["Total con IVA", order.goodsTotal],
-                ...(pilot ? [["Reservado en borrador", pilot.coverage[i]!.reserved], ["Facturación emitida con IVA", pilot.coverage[i]!.goodsIssued]] as [string, string][] : []),
+                ...(pilot ? [["Reservado en borrador", pilot.coverage[i]!.reserved], ["Facturación emitida con IVA", pilot.coverage[i]!.goodsIssued], ["Crédito aplicado a esta OC", pilot.coverage[i]!.credited]] as [string, string][] : []),
               ]} />
             </Card>
           ))}
@@ -80,6 +86,7 @@ export default async function MultiOrderInvoiceDemoPage({ searchParams }: { sear
           <MoneyRows rows={[["Neto", invoice.subtotal], ["IVA", invoice.tax], ["Percepción IIBB", invoice.perception]]} />
           <MoneyRows className="border-t pt-4 sm:border-l sm:border-t-0 sm:pl-5 sm:pt-0 [&_dd]:font-semibold" rows={[
             ["Total de la factura", saved?.total ?? invoice.total], [pilot ? "Pago registrado" : "Pago parcial único", pilot ? saved?.paid ?? "0.00" : invoice.payment],
+            ...(saved ? [["Crédito aplicado a la factura", saved.credited]] as [string, string][] : []),
             ["Saldo de la cuenta por pagar", pilot ? saved?.balance ?? "0.00" : invoice.balance],
           ]} />
         </Card>
@@ -89,6 +96,8 @@ export default async function MultiOrderInvoiceDemoPage({ searchParams }: { sear
         Cuentas por pagar {saved?.payableId ? 1 : 0} · Pagos {saved?.paymentCount ?? 0} · Egresos {saved?.outflowCount ?? 0} · Total egresado {formatMoneyAmount(saved?.outflow ?? "0.00", "ARS")}
       </p>}
       <PerceptionAllocationForm key={saved?.version ?? "nuevo"} orders={orders} perception={invoice.perception} pilot={pilot} pilotCase={pilotCase} />
+      {pilot && saved?.status === "ISSUED" &&
+        <PartialCreditForm key={pilot.credit?.version ?? "nueva-nota"} invoice={saved} credit={pilot.credit} canSave={pilot.canSave} pilotCase={pilotCase} />}
     </PageShell>
   );
 }

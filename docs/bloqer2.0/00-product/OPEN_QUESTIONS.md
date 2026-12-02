@@ -549,8 +549,9 @@
 - **Estado:** ABIERTA — relevamiento INDARI, 21/10/2026.
 - **Contexto:** Prisma y los servicios actuales enlazan una OC opcional por factura y validan sus líneas. El cliente puede recibir un documento fiscal que consolida varias compras.
 - **Decisión del Owner, 02/12/2026.** Probar en demo sintética una factura del mismo proveedor, empresa, obra y moneda, con un origen de OC por renglón. Finanzas indica la percepción por orden, con sugerencia de prorrateo y control de suma al centavo. El pago se conserva en la factura y su única CxP. No se requiere un comprobante real de INDARI para cerrar la simulación.
-- **Pregunta pendiente:** ¿qué renglones y percepciones de cada OC corrige una NC o ND y cuándo se liberan las coberturas por anulación? La persistencia del piloto sintético queda documentada en ADR-027. El diseño incluye compatibilidad histórica, cobertura por recepción y concurrencia con el borrador automático. [Caso probado y propuesta para revisión](../08-architecture/SUPPLIER_INVOICE_MULTI_PO_PROPOSAL.md)
-- **Bloquea:** B06 y su migración; no justifica duplicar facturas ni quitar la validación de cabecera/líneas.
+- **Cierre parcial, 02/12/2026.** En demo, una NC corrige un renglón identificable de la factura. Finanzas indica la cantidad y la percepción correspondiente a su OC. Al emitir se acredita una sola vez la CxP original. La recepción y la cantidad facturada se conservan.
+- **Pregunta pendiente:** ¿qué renglón, importes y percepción debe corregir la ND y cómo se revierten ambas coberturas al anular la factura consolidada con documentos vinculados? Falta probar esos casos y preparar el alta habitual. [Caso probado y criterios del piloto](../08-architecture/SUPPLIER_INVOICE_MULTI_PO_PROPOSAL.md)
+- **Bloquea:** habilitación general de B06. La migración aditiva y el piloto de factura, pago y NC parcial ya tienen implementación.
 - **Referencia:** [plan INDARI](../08-architecture/INDARI_CASA_HOGAR_IMPROVEMENT_PLAN.md).
 
 ### Q-063 — Prioridad y reglas de aplicación del anticipo a proveedor sin factura

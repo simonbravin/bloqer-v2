@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getMultiOrderPilot, saveMultiOrderPilot, postMultiOrderPilot } from "@bloqer/services/multi-order-invoice-pilot";
+import { getMultiOrderPilot, saveMultiOrderPilot, postMultiOrderPilot, recordMultiOrderPilotCredit } from "@bloqer/services/multi-order-invoice-pilot";
 import { ServiceError } from "@bloqer/services";
 import { isPilotDatabase, type MultiOrderPilotCase } from "@bloqer/database/multi-order-pilot-fixture";
 import { notFound, redirect } from "next/navigation";
@@ -37,6 +37,19 @@ export async function recordPilot(key: MultiOrderPilotCase, command: PilotComman
   try {
     if (command.action === "save") await saveMultiOrderPilot(key, command.input, command.version, ctx);
     else await postMultiOrderPilot(key, command.id, command.version, command.action, ctx);
+    revalidatePath("/ayuda/demo-factura-dos-ordenes");
+    return { ok: true as const };
+  } catch (error) {
+    if (error instanceof ServiceError) return { ok: false as const, error: error.message };
+    throw error;
+  }
+}
+
+export async function recordPilotCredit(key: MultiOrderPilotCase, invoiceId: string,
+  command: Parameters<typeof recordMultiOrderPilotCredit>[2]) {
+  const ctx = await pilotContext();
+  try {
+    await recordMultiOrderPilotCredit(key, invoiceId, command, ctx);
     revalidatePath("/ayuda/demo-factura-dos-ordenes");
     return { ok: true as const };
   } catch (error) {

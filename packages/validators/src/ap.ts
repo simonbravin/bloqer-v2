@@ -17,6 +17,17 @@ import { invoiceLetterSchema } from "./contact";
 import { intakeFiscalReferenceSchema } from "./document-intake";
 import { idempotencyKeySchema } from "./idempotency";
 
+/** Q-062: operator enters exact recovered perception and the original invoiced quantity to credit. */
+export const consolidatedCreditLineSchema = z.object({
+  sourceInvoiceLineId: z.string().guid(),
+  quantity: z.string().trim().regex(/^\d{1,14}(?:\.\d{1,4})?$/, "Ingresá una cantidad positiva con hasta cuatro decimales.").pipe(qtyString)
+    .refine(value => !/^0(?:\.0+)?$/.test(value), "La cantidad debe ser mayor a cero."),
+  perception: z.string().trim().regex(/^\d{1,14}(?:\.\d{1,2})?$/, "Ingresá una percepción no negativa con hasta dos decimales.").pipe(moneyAmountString),
+  idempotencyKey: idempotencyKeySchema,
+  expectedVersion: z.string().datetime().nullable(),
+}).strict();
+export type ConsolidatedCreditLineInput = z.infer<typeof consolidatedCreditLineSchema>;
+
 const supplierInvoiceLineSchema = z.object({
   id: z.string().guid().optional(),
   description: z.string().min(1, "Descripción requerida"),
