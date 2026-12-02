@@ -1692,6 +1692,13 @@ La carga desde la obra admite varias OC en **Nueva factura**. El ingreso por lot
 8. Si el original no terminó de subir, seleccionar nuevamente el mismo archivo (nombre, tipo, tamaño y contenido). **Reintentar esta carga** conserva la identidad. Un original eliminado por limpieza administrativa requiere una carga nueva explícita; no se resucita la anterior.
 9. **Descartar ingreso** y **Reabrir ingreso** conservan el historial antes de finalizar. La bandeja permite pendientes, borradores creados, descartados y lote, con páginas de 20 entradas.
 
+**Un comprobante para dos o más OC de la obra**
+
+1. Desde las facturas de la obra, cargá el original y abrí **Revisar**. Elegí el proveedor y **Orden de compra (opcional) → Contra varias OC**.
+2. En **Renglón del comprobante**, elegí la línea que figura en el original. Buscá la OC y pulsá **Vincular** en la recepción correspondiente. La línea conserva la descripción, cantidad, precio, descuento e IVA que ya revisaste. También podés elegir **Agregar renglón desde una OC**. Si usás precios con IVA incluido, completá el precio bruto del original.
+3. Repetí por cada línea. En **Reparto de percepción por OC**, completá los importes o usá **Aplicar sugerencia** y ajustá los centavos según el comprobante. **Guardar revisión** conserva los vínculos y el reparto, incluso si faltan datos. Podés cerrar, volver a abrir y consultar el mismo original.
+4. Cuando la suma coincida con la percepción del comprobante, confirmá la revisión guardada y elegí **Crear borrador**. **Abrir factura existente → Editar reparto** permite revisar los importes en el borrador. **Emitir factura** crea una sola cuenta por pagar por el total. El original queda adjunto a esa factura.
+
 **Consulta sin edición:** con permiso AP de lectura, el detalle muestra **Revisión guardada (solo lectura)**: contacto, letra, fechas, precios con/sin IVA, IIBB, renglones y partidas EDT, notas y referencia del proveedor. Conserva los datos incompletos tal como se guardaron; no es una factura ni presenta un total validado. Una referencia ajena o inexistente se muestra como no disponible. **Recuperar última revisión guardada** actualiza la consulta. No se ofrecen guardar, crear borrador, descartar ni lectura IA. Un ingreso descartado conserva su resumen; si ya finalizó, **Abrir factura existente** lleva a los datos de la factura con autorización vigente.
 
 La factura muestra la referencia del proveedor por separado. En **Editar** un borrador INVOICE ARS se puede completar/corregir; cambiar componentes o letra invalida la confirmación anterior hasta confirmarlos de nuevo. No habilita edición de emitidas/anuladas. Los permisos de empresa/obra se vuelven a comprobar al recuperar, descargar, guardar y crear.

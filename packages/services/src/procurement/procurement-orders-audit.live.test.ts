@@ -4,9 +4,10 @@ import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 
 import { Prisma, prisma, type PurchaseOrderStatus } from "@bloqer/database";
-import { createTreasuryAccountSchema } from "@bloqer/validators";
+import { createTreasuryAccountSchema, type DocumentIntakeOrderReview } from "@bloqer/validators";
 
 import { getPayableBySupplierInvoiceId } from "../ap/payable.service";
+import { prepareDocumentIntake, saveDocumentIntakeReview, finalizeDocumentIntake } from "../ap/document-intake.service";
 import { createProjectOrderInvoice, updateProjectInvoiceOrderShares } from "../ap/project-order-invoice.service";
 import { cancelPayment, createPayment } from "../ap/payment.service";
 import { cancelSupplierCreditNote, createSupplierCreditNoteFromInvoice, createSupplierDebitNoteFromInvoice, issueSupplierCreditNote, issueSupplierDebitNote, saveConsolidatedSupplierCredit, saveConsolidatedSupplierPriceDebit } from "../ap/credit-debit-note.service";
@@ -71,6 +72,7 @@ describe("AG-06 OC and receipts: isolated SQL scope, currency and physical integ
         await tx.payment.deleteMany({ where: { tenantId: tenants } });
         await tx.treasuryAccount.deleteMany({ where: { tenantId: tenants } });
         await tx.stockMovement.deleteMany({ where: { tenantId: tenants } });
+        await tx.documentIntakeItem.deleteMany({ where: { tenantId: tenants } });
         await tx.supplierInvoiceLine.deleteMany({ where: { invoice: { tenantId: tenants } } });
         await tx.payableCreditApplication.deleteMany({ where: { tenantId: tenants } });
         await tx.payable.deleteMany({ where: { tenantId: tenants } });
@@ -901,6 +903,38 @@ describe("AG-06 OC and receipts: isolated SQL scope, currency and physical integ
     const summaries = await Promise.all([first, second].map(po => getPurchaseOrderBillingSummary(po.id, ctx)));
     assert.deepEqual(summaries.map(row => [row.invoicedAmount, row.paidAmount]), [["0.00", "0.00"], ["0.00", "0.00"]]);
   });
+  it("Q-062 intake verifies each origin, preserves reviewed gross prices and finalizes concurrent retries once", async () => {
+    const s = await scope();
+    const first = await order(s), second = await order(s);
+    for (const po of [first, second]) await confirmPurchaseReceipt((await draft(po, ["1"])).id, ctx);
+    const item = await prepareDocumentIntake({ projectId: s.projectId, idempotencyKey: randomUUID() }, ctx);
+    const lines = [first, second].map((po, i) => ({ purchaseOrderId: po.id, purchaseOrderLineId: po.lines[0]!.id,
+      description: `Comprobante ${i + 1}`, quantity: "1", unitPrice: i ? "22.10" : "12.12", taxRate: i ? "10.5" : "21",
+      discountPct: "0", wbsNodeId: s.wbsId, costAnalysisLineId: s.materialId, costType: "MATERIAL" as const }));
+    const review: DocumentIntakeOrderReview = { version: 2, invoice: { supplierContactId: contactId, issueDate: date, dueDate: date,
+      invoiceLetter: "A", pricesIncludeTax: true, iibbPerceptionRate: "3", notes: "", lines },
+      orderAllocations: [{ purchaseOrderId: first.id, perceptionAmount: "0.31" }, { purchaseOrderId: second.id, perceptionAmount: "0.59" }],
+      fiscalReference: { text: "", issuerCuit: "", pointOfSale: "", voucherNumber: "", confirmed: false } };
+    const save = (value: DocumentIntakeOrderReview, expectedVersion: number) => saveDocumentIntakeReview({ id: item.id, expectedVersion, review: value }, ctx);
+    const finalize = (expectedVersion: number) => finalizeDocumentIntake({ id: item.id, expectedVersion }, ctx);
+    await assert.rejects(save({ ...review, invoice: { ...review.invoice, lines: lines.map((line, i) =>
+      ({ ...line, purchaseOrderId: i ? first.id : second.id })) } }, 0), isConflict);
+    const partial = await save({ ...review, invoice: { ...review.invoice, lines: lines.map(line => ({ ...line, unitPrice: "" })) } }, 0);
+    await assert.rejects(finalize(partial.reviewVersion), { code: "VALIDATION" });
+    const excess = await save({ ...review, orderAllocations: review.orderAllocations.map((row, i) =>
+      i ? { ...row, perceptionAmount: "0.60" } : row) }, partial.reviewVersion);
+    await assert.rejects(finalize(excess.reviewVersion), isConflict);
+    assert.equal(await prisma.supplierInvoice.count({ where: { tenantId, projectId: s.projectId } }), 0);
+    const saved = await save(review, excess.reviewVersion);
+    const results = await Promise.all([finalize(saved.reviewVersion), finalize(saved.reviewVersion)]);
+    assert.equal(results[0].invoiceId, results[1].invoiceId);
+    assert.equal(results.filter(result => !result.replayed).length, 1);
+    const bill = await getSupplierInvoiceById(results[0].invoiceId, ctx, s.projectId);
+    assert.deepEqual(bill.lines.map(line => line.lineTotal), ["12.12", "22.10"]);
+    assert.deepEqual(bill.orderShares.map(row => row.perceptionAmount), ["0.31", "0.59"]);
+    assert.equal(bill.totalAmount, "35.12");
+  });
+
   it("Q-062 project entry preserves the reviewed split on retry and rejects a stale edit", async () => {
     const s = await scope();
     const first = await order(s);

@@ -1,5 +1,5 @@
 /** Stable references shared by the disposable seed and the authenticated pilot. */
-export const multiOrderPilotCases = ["demo", "desktop", "tablet", "phone", "anulacion", "anulacion-ci", "alta-obra"] as const;
+export const multiOrderPilotCases = ["demo", "desktop", "tablet", "phone", "anulacion", "anulacion-ci", "alta-obra", "ingreso-documental"] as const;
 export type MultiOrderPilotCase = typeof multiOrderPilotCases[number];
 
 export function multiOrderPilotFixture(key: string) {

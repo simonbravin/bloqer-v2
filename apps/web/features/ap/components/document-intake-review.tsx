@@ -13,7 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SearchableCombobox } from "@/components/ui/searchable-combobox";
 import { InvoiceLetterSelect } from "@/features/finance/components/invoice-letter-fields";
-import { InvoiceLinesEditor, type InvoiceWbsOption } from "./invoice-lines-editor";
+import { InvoiceLinesEditor, type InvoiceLine, type InvoiceWbsOption } from "./invoice-lines-editor";
 import type { SupplierOption, POOption } from "./supplier-invoice-form";
 import { saveIntakeReviewAction, getIntakeAction, finalizeIntakeAction, intakeOriginalAction,
   intakeMatchesAction, discardIntakeAction } from "@/app/(app)/ingreso-documental/actions";
@@ -22,6 +22,8 @@ import { readIntakeOriginal, takeIntakeProposal } from "../lib/document-intake-p
 import { SupplierFiscalReferenceFields } from "./supplier-fiscal-reference-fields";
 import { mapSupplierInvoiceDocumentPrefill } from "../lib/supplier-invoice-document-prefill";
 import { DocumentIntakeSummary } from "./document-intake-summary";
+import { DocumentIntakeOrderLinks } from "./document-intake-order-links";
+import { getIntakeOrderReview, withIntakeOrderLines, withoutIntakeOrder } from "../lib/document-intake-orders";
 
 type Matches = NonNullable<Awaited<ReturnType<typeof intakeMatchesAction>>["data"]>;
 function emptyReview(): DocumentIntakeReview {
@@ -51,6 +53,10 @@ export function DocumentIntakeReviewForm({ initial, suppliers, poOptions, wbsOpt
   const formRef = useRef<HTMLFormElement>(null);
   const dirty = JSON.stringify(review) !== JSON.stringify(item.review ?? emptyReview());
   const editable = item.canEdit && !item.discardedAt && !item.resultInvoiceId;
+  const eligibleOrders = poOptions.filter(po => po.currency === "ARS" && po.supplierContactId === review.invoice.supplierContactId);
+  const codes = { ...item.reviewLabels.orderCodes, ...Object.fromEntries(eligibleOrders.map(po => [po.id, po.code])) };
+  const orderAmounts = review.version === 2 ? getIntakeOrderReview(review, codes) : null;
+  const incompleteSplit = orderAmounts !== null && !orderAmounts.ready;
   useEffect(() => {
     setProposal(takeIntakeProposal(initial.id, initial.reviewVersion));
     return () => abort.current?.abort();
@@ -67,8 +73,26 @@ export function DocumentIntakeReviewForm({ initial, suppliers, poOptions, wbsOpt
   }
   function invoiceChange(patch: Partial<DocumentIntakeReview["invoice"]>) {
     const changedLetter = patch.invoiceLetter !== undefined && patch.invoiceLetter !== review.invoice.invoiceLetter;
-    change({ ...review, invoice: { ...review.invoice, ...patch },
-      fiscalReference: changedLetter ? { ...review.fiscalReference, confirmed: false } : review.fiscalReference });
+    const next = { ...review, invoice: { ...review.invoice, ...patch },
+      fiscalReference: changedLetter ? { ...review.fiscalReference, confirmed: false } : review.fiscalReference };
+    change(next.version === 2 && patch.lines ? withIntakeOrderLines(next, patch.lines) : next);
+  }
+  function selectOrder(value: string) {
+    const current = review.version === 2 ? "__multiple__" : review.invoice.purchaseOrderId ?? "__none__";
+    if (current === value) return;
+    const lines = review.invoice.lines.map(withoutIntakeOrder);
+    if (value === "__multiple__") change(withIntakeOrderLines(review, lines));
+    else change({ version: 1, invoice: { ...review.invoice, purchaseOrderId: value === "__none__" ? null : value, lines },
+      fiscalReference: review.fiscalReference });
+  }
+  function editLines(lines: InvoiceLine[]) {
+    const previous = new Map(review.version === 2 ? review.invoice.lines.map(line => [line.purchaseOrderLineId, line]) : []);
+    invoiceChange({ lines: lines.map(({ description, quantity, unitPrice, taxRate, discountPct, wbsNodeId, purchaseOrderLineId, costAnalysisLineId, costType }) => {
+      const row = { description, quantity, unitPrice, taxRate, discountPct, wbsNodeId, purchaseOrderLineId, costAnalysisLineId, costType };
+      if (review.version !== 2) return row;
+      const origin = purchaseOrderLineId && previous.get(purchaseOrderLineId);
+      return origin && origin.costType === costType ? { ...row, purchaseOrderId: origin.purchaseOrderId } : withoutIntakeOrder(row);
+    }) });
   }
   async function run(work: () => Promise<void>) {
     if (running.current) return;
@@ -81,7 +105,7 @@ export function DocumentIntakeReviewForm({ initial, suppliers, poOptions, wbsOpt
     const response = await saveIntakeReviewAction({ id: item.id, expectedVersion: item.reviewVersion, review });
     if (response.uncertain) setUncertain(true);
     const saved = unwrapIntakeResult(response);
-    setItem(saved); setMessage("Revisión guardada. Podés retomarla desde otro dispositivo.");
+    setItem(saved); setReview(saved.review ?? review); setMessage("Revisión guardada. Podés retomarla desde otro dispositivo.");
     const checked = await intakeMatchesAction(item.id, review);
     if (checked.data) setMatches(checked.data);
     else setError(checked.error ?? "Revisión guardada; no se pudo comprobar coincidencias. Volvé a comprobarlas antes de crear el borrador.");
@@ -93,7 +117,7 @@ export function DocumentIntakeReviewForm({ initial, suppliers, poOptions, wbsOpt
     setMessage(fresh.resultInvoiceId ? "El borrador ya estaba creado. Abrí la factura existente." : "Se recuperó la última revisión guardada.");
   }
   async function createDraft() {
-    if (!confirmedReview || dirty || !item.review || uncertain) return;
+    if (!confirmedReview || dirty || !item.review || uncertain || incompleteSplit) return;
     const response = await finalizeIntakeAction({ id: item.id, expectedVersion: item.reviewVersion });
     if (response.uncertain) setUncertain(true);
     const result = unwrapIntakeResult(response);
@@ -111,7 +135,7 @@ export function DocumentIntakeReviewForm({ initial, suppliers, poOptions, wbsOpt
     if (!proposal) return;
     const values = mapSupplierInvoiceDocumentPrefill(proposal);
     if (!values) { setError("Esta lectura requiere carga manual. Revisá las observaciones."); return; }
-    change({ ...review, invoice: { ...review.invoice, ...values, pricesIncludeTax: values.pricesIncludeTax ?? false,
+    change({ ...review, ...(review.version === 2 ? { orderAllocations: [] } : {}), invoice: { ...review.invoice, ...values, pricesIncludeTax: values.pricesIncludeTax ?? false,
       supplierContactId: "", purchaseOrderId: null }, fiscalReference: { text: proposal.fiscalReference?.slice(0, 160) ?? "",
         issuerCuit: proposal.supplierTaxId?.slice(0, 32) ?? "", pointOfSale: "", voucherNumber: "", confirmed: false } });
     setProposal(null); setMessage("Propuesta aplicada sin guardar. Revisá los datos, el tratamiento de IVA y completá proveedor y referencia fiscal.");
@@ -150,21 +174,25 @@ export function DocumentIntakeReviewForm({ initial, suppliers, poOptions, wbsOpt
       <fieldset disabled={busy || uncertain} className="min-w-0 space-y-5">
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2"><Label htmlFor="intake-payee">Proveedor o empleado</Label><SearchableCombobox id="intake-payee" options={suppliers.map(s => ({ value: s.id, label: s.label, searchValue: s.searchValue }))}
-            value={review.invoice.supplierContactId ?? ""} onValueChange={supplierContactId => invoiceChange({ supplierContactId, purchaseOrderId: null,
-              lines: review.invoice.lines.map(line => ({ ...line, purchaseOrderLineId: null })) })} placeholder="Seleccionar contacto" /></div>
+            value={review.invoice.supplierContactId ?? ""} onValueChange={supplierContactId => {
+              if (supplierContactId !== review.invoice.supplierContactId) invoiceChange({
+                supplierContactId, purchaseOrderId: null, lines: review.invoice.lines.map(withoutIntakeOrder),
+              });
+            }} placeholder="Seleccionar contacto" /></div>
           <InvoiceLetterSelect id="intake-invoice-letter" value={review.invoice.invoiceLetter} onValueChange={invoiceLetter => invoiceChange({ invoiceLetter, ...(invoiceLetter === "C" || invoiceLetter === "E" ? { pricesIncludeTax: false, lines: review.invoice.lines.map(line => ({ ...line, taxRate: "0" })) } : {}) })} />
           <label className="space-y-2 text-sm font-medium">Fecha de emisión<Input type="date" value={review.invoice.issueDate} onChange={e => invoiceChange({ issueDate: e.target.value })} /></label>
           <label className="space-y-2 text-sm font-medium">Vencimiento<Input type="date" value={review.invoice.dueDate} onChange={e => invoiceChange({ dueDate: e.target.value })} /></label>
         </div>
         {item.projectId ? <div className="space-y-2"><Label htmlFor="intake-order">Orden de compra (opcional)</Label><SearchableCombobox id="intake-order"
-          options={[{ value: "__none__", label: "Costo directo, sin OC" }, ...poOptions.filter(po => po.currency === "ARS" && po.supplierContactId === review.invoice.supplierContactId).map(po => ({ value: po.id, label: po.balanceClosed ? `${po.code} · Saldo cerrado; obligaciones vigentes` : po.code }))]}
-          value={review.invoice.purchaseOrderId ?? "__none__"} onValueChange={value => invoiceChange({ purchaseOrderId: value === "__none__" ? null : value,
-            lines: review.invoice.lines.map(line => ({ ...line, purchaseOrderLineId: null })) })} /></div> : null}
+          options={[{ value: "__none__", label: "Costo directo, sin OC" }, { value: "__multiple__", label: "Contra varias OC" },
+            ...eligibleOrders.map(po => ({ value: po.id, label: po.balanceClosed ? `${po.code} · Saldo cerrado; obligaciones vigentes` : po.code }))]}
+          value={review.version === 2 ? "__multiple__" : review.invoice.purchaseOrderId ?? "__none__"} onValueChange={selectOrder} /></div> : null}
         <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={review.invoice.pricesIncludeTax} onChange={e => invoiceChange({ pricesIncludeTax: e.target.checked })} />Los precios incluyen IVA</label>
-        <InvoiceLinesEditor lines={review.invoice.lines} onChange={lines => invoiceChange({ lines: lines.map(({ description, quantity, unitPrice, taxRate, discountPct, wbsNodeId, purchaseOrderLineId, costAnalysisLineId, costType }) =>
-          ({ description, quantity, unitPrice, taxRate, discountPct, wbsNodeId, purchaseOrderLineId, costAnalysisLineId, costType })) })}
+        <InvoiceLinesEditor lines={review.invoice.lines} onChange={editLines}
           requireWbs={Boolean(item.projectId)} wbsOptions={wbsOptions} pricesIncludeTax={review.invoice.pricesIncludeTax}
           iibbPerceptionRate={review.invoice.iibbPerceptionRate} onIibbPerceptionRateChange={iibbPerceptionRate => invoiceChange({ iibbPerceptionRate })} documentReview />
+        {item.projectId && review.version === 2 && orderAmounts ? <DocumentIntakeOrderLinks key={review.invoice.supplierContactId}
+          projectId={item.projectId} review={review} orders={eligibleOrders} codes={codes} amounts={orderAmounts} onChange={change} /> : null}
         <section className="space-y-3 rounded-lg border p-4" aria-label="Referencia del proveedor">
           <h2 className="font-semibold">Referencia del comprobante del proveedor</h2>
           <p className="text-xs text-muted-foreground">Es opcional y distinta del número interno de Bloqer. Revisala contra el original; no es una validación fiscal oficial.</p>
@@ -175,9 +203,9 @@ export function DocumentIntakeReviewForm({ initial, suppliers, poOptions, wbsOpt
         <div className="flex flex-wrap items-center gap-3"><Button type="submit">Guardar revisión</Button><span className="text-xs text-muted-foreground">{dirty ? "Tenés cambios sin guardar" : item.review ? "Revisión guardada" : "Todavía no guardaste una revisión"}</span></div>
       </fieldset>
       <div className="space-y-3 rounded-lg border p-4">
-        <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={confirmedReview} disabled={busy || dirty || !item.review || uncertain}
+        <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={confirmedReview} disabled={busy || dirty || !item.review || uncertain || incompleteSplit}
           onChange={e => setConfirmedReview(e.target.checked)} />Revisé los datos guardados y quiero crear el borrador</label>
-        <Button type="button" disabled={busy || dirty || !confirmedReview || uncertain || Boolean(item.source && !item.source.verified)} onClick={() => void run(createDraft)}>Crear borrador</Button>
+        <Button type="button" disabled={busy || dirty || !confirmedReview || uncertain || incompleteSplit || Boolean(item.source && !item.source.verified)} onClick={() => void run(createDraft)}>Crear borrador</Button>
       </div>
     </form> : <DocumentIntakeSummary item={item} />}
     {matches ? <section className="space-y-2 rounded-lg border p-4 text-sm" aria-label="Coincidencias">

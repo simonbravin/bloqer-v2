@@ -1,4 +1,5 @@
 import { addDecimal, calcDocumentHeaderTaxTotals, compareDecimal, formatMoneyCents, parseMoneyCents, resolveDocumentLineAmounts } from "@bloqer/utils";
+import { reviewedOrderLineAmountsSchema, reviewedOrderRateSchema } from "@bloqer/validators";
 import type { PurchaseOrderInvoiceDraftPreview } from "@bloqer/services";
 
 export type ReceivedInvoiceLine = PurchaseOrderInvoiceDraftPreview["lines"][number] & {
@@ -10,22 +11,23 @@ export type ReceivedInvoiceLine = PurchaseOrderInvoiceDraftPreview["lines"][numb
 
 export type InvoiceOrigin = { purchaseOrderId: string; code: string; subtotal: string };
 
-export function reviewReceivedLines(lines: ReceivedInvoiceLine[], perceptionRate: string, zeroIva: boolean) {
+type OrderAmountLine = Pick<ReceivedInvoiceLine, "purchaseOrderId" | "code" | "quantity" | "unitPrice" | "taxRate" | "discountPct"> & { available?: string };
+
+export function reviewReceivedLines(lines: OrderAmountLine[], perceptionRate: string, zeroIva: boolean, pricesIncludeTax = false) {
   const origins = new Map<string, InvoiceOrigin>();
   let subtotal = "0.00";
   let taxAmount = "0.00";
   for (const line of lines) {
-    if (!/^\d{1,14}(?:\.\d{1,4})?$/.test(line.quantity) || compareDecimal(line.quantity, "0") <= 0 ||
-        compareDecimal(line.quantity, line.available) > 0) return null;
-    const money = resolveDocumentLineAmounts({ quantity: line.quantity, unitPrice: line.unitPrice,
-      taxRatePercent: zeroIva ? "0" : line.taxRate, discountPct: line.discountPct });
+    const parsed = reviewedOrderLineAmountsSchema.safeParse({ ...line, taxRate: zeroIva ? "0" : line.taxRate });
+    if (!parsed.success || (line.available !== undefined && compareDecimal(parsed.data.quantity, line.available) > 0)) return null;
+    const money = resolveDocumentLineAmounts({ ...parsed.data, taxRatePercent: parsed.data.taxRate, pricesIncludeTax });
     subtotal = addDecimal(subtotal, money.lineSubtotal);
     taxAmount = addDecimal(taxAmount, money.lineTax);
     const origin = origins.get(line.purchaseOrderId);
     origins.set(line.purchaseOrderId, { purchaseOrderId: line.purchaseOrderId, code: line.code,
       subtotal: addDecimal(origin?.subtotal ?? "0", money.lineSubtotal) });
   }
-  if (!/^\d{1,4}(?:\.\d{1,4})?$/.test(perceptionRate)) return null;
+  if (!reviewedOrderRateSchema.safeParse(perceptionRate).success) return null;
   const totals = calcDocumentHeaderTaxTotals({ subtotal, taxAmount, iibbPerceptionRatePercent: perceptionRate });
   if (Object.values(totals).some(amount => parseMoneyCents(amount) === null)) return null;
   return { origins: [...origins.values()], ...totals };

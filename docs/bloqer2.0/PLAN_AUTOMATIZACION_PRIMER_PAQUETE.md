@@ -1210,3 +1210,17 @@ Finanzas creó **FP-09113** en **Obra Demo Norte → Facturas proveedor → Nuev
 La verificación se hizo con el usuario de Finanzas y registros sintéticos. Se abrió la cuenta desde la factura y se cotejaron en PostgreSQL el número de obligaciones, su saldo y las cantidades por orden. Las nueve correcciones de §57 se publicaron en el [PR #71](https://github.com/simonbravin/bloqer-v2/pull/71).
 
 **Próximo cierre.** Desde **Ingreso documental**, conservar un original, vincular sus renglones a dos OC y recuperar el mismo reparto al reabrir la revisión. Al finalizar debe quedar una factura y, al emitirla, una sola cuenta por pagar. Después sigue **Emitir y pagar ahora**, con un pago y un egreso vinculados a esa cuenta. La verificación autenticada en producción y los demás pendientes globales están en §52.
+
+## 59. Ingreso documental de obra para dos OC — 02/12/2026
+
+Finanzas cargó un PDF sintético en Obra Demo Norte, vinculó sus renglones a **OC-1075** (3 unidades) y **OC-1076** (1 unidad), y emitió **FP-09114**. El commit de Nueva factura de §58 está [publicado en GitHub](https://github.com/simonbravin/bloqer-v2/commit/48ff80287a506295a02ef52d9a65a0c99b6001a9).
+
+| Qué se comprobó en la demo local | Resultado |
+|---|---|
+| Original | El navegador cargó y descargó el mismo PDF de 46.058 bytes. Coincidió el SHA-256 al cargar, al reabrir y después de emitir. El mismo adjunto quedó en la factura. |
+| Revisión y borrador | Se guardó una revisión con un centavo de más y quedó bloqueada la creación del borrador. Finanzas corrigió la percepción a **3,00 y 6,01**, guardó, reabrió y recuperó ambos importes y la descripción del comprobante. El editor de la factura mostró el mismo reparto. |
+| Emisión | El borrador tenía cero cuentas por pagar. Al emitir se abrió **una CxP por ARS 351,41**. En PostgreSQL se cotejaron el neto de 300,34, el IVA de 42,06, la percepción de 9,01 y cero pagos. |
+
+Se corrigió el guardado final para que PostgreSQL cierre el ingreso y vincule el original en la misma transacción que la factura. Dos confirmaciones simultáneas devolvieron el mismo borrador en la prueba de integración. La verificación usó Finanzas con almacenamiento de objetos local de prueba.
+
+**Próximo cierre de Q-062.** En **Emitir y pagar ahora**, confirmar una factura consolidada en demo, recuperar el mismo resultado tras un reintento y cotejar una factura, una CxP saldada, un pago y un egreso de Tesorería por el total. Quedan la integración y publicación de los canales nuevos, la verificación autenticada en producción de Ingreso documental y Nueva OC y los demás frentes del §52. El piloto por cuatro áreas de OC-005 está cerrado en §50.

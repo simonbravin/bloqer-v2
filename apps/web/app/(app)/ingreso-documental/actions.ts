@@ -44,7 +44,11 @@ export async function finalizeIntakeAction(input: { id: string; expectedVersion:
   return execute(async () => {
     const result = await finalizeDocumentIntake(input, await context());
     // Revalidation is best effort after commit. Recovery always uses the durable result.
-    try { revalidateOperationalFinancePaths(); revalidatePath("/ingreso-documental"); } catch { /* committed */ }
+    try {
+      revalidateOperationalFinancePaths(result.projectId);
+      revalidatePath("/ingreso-documental");
+      revalidatePath(`/ingreso-documental/${input.id}`);
+    } catch { /* committed */ }
     return result;
   });
 }

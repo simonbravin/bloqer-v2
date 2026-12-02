@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { getPurchaseOrderInvoiceDraftPreviewAction } from "@/app/(app)/proyectos/[id]/facturas-proveedor/actions";
 import { Button } from "@/components/ui/button";
 import { DecimalInput } from "@/components/ui/decimal-input";
@@ -11,9 +11,9 @@ import { toSearchableOptions } from "@/lib/searchable-options";
 import type { ReceivedInvoiceLine } from "../lib/project-order-invoice";
 import type { POOption } from "./supplier-invoice-form";
 
-export function ReceivedOrderLinePicker({ projectId, supplierId, orders, lines, onChange }: {
-  projectId: string; supplierId: string; orders: POOption[]; lines: ReceivedInvoiceLine[];
-  onChange: (next: ReceivedInvoiceLine[]) => void;
+export function ReceivedOrderOptions({ projectId, supplierId, orders, children }: {
+  projectId: string; supplierId: string; orders: POOption[];
+  children: (line: ReceivedInvoiceLine) => ReactNode;
 }) {
   const [orderId, setOrderId] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -36,8 +36,7 @@ export function ReceivedOrderLinePicker({ projectId, supplierId, orders, lines, 
     return () => { current = false; };
   }, [projectId, orderId, code, supplierId, attempt]);
   const loaded = result?.orderId === orderId ? result : null;
-  return <fieldset className="space-y-3">
-    <legend className="text-sm font-semibold">Renglones recibidos</legend>
+  return <div className="space-y-3">
     {supplierId && orders.length >= 2 ? <>
       <Label htmlFor="received-order">Buscar orden de compra</Label>
       <SearchableCombobox id="received-order" value={orderId} onValueChange={setOrderId}
@@ -46,12 +45,24 @@ export function ReceivedOrderLinePicker({ projectId, supplierId, orders, lines, 
       {orderId && !loaded && <p role="status" className="text-sm">Cargando renglones…</p>}
       {loaded?.error && <div role="alert" className="text-sm">{loaded.error} <Button type="button" variant="outline" size="sm" onClick={() => setAttempt(n => n + 1)}>Reintentar</Button></div>}
       {loaded && !loaded.error && !loaded.lines.length && <p role="status" className="text-sm">Esta orden no tiene renglones recibidos disponibles para facturar.</p>}
-      {loaded?.lines.map(line => <label key={line.purchaseOrderLineId} className="flex min-h-11 items-center gap-3 rounded-md border px-3 text-sm">
+      {loaded?.lines.map(children)}
+    </> : <p className="text-sm text-muted-foreground">{supplierId ? "Este proveedor necesita al menos dos OC de la obra en ARS para consolidar." : "Elegí el proveedor para ver sus órdenes."}</p>}
+  </div>;
+}
+
+export function ReceivedOrderLinePicker({ projectId, supplierId, orders, lines, onChange }: {
+  projectId: string; supplierId: string; orders: POOption[]; lines: ReceivedInvoiceLine[];
+  onChange: (next: ReceivedInvoiceLine[]) => void;
+}) {
+  return <fieldset className="space-y-3">
+    <legend className="text-sm font-semibold">Renglones recibidos</legend>
+    <ReceivedOrderOptions projectId={projectId} supplierId={supplierId} orders={orders}>
+      {line => <label key={line.purchaseOrderLineId} className="flex min-h-11 items-center gap-3 rounded-md border px-3 text-sm">
         <input type="checkbox" checked={lines.some(row => row.purchaseOrderLineId === line.purchaseOrderLineId)}
           onChange={event => onChange(event.target.checked ? [...lines, line] : lines.filter(row => row.purchaseOrderLineId !== line.purchaseOrderLineId))} />
         <span>{line.code} · {line.description} <span className="text-muted-foreground">· Disponible {formatQtyDisplay(line.available)}</span></span>
-      </label>)}
-    </> : <p className="text-sm text-muted-foreground">{supplierId ? "Este proveedor necesita al menos dos OC de la obra en ARS para consolidar." : "Elegí el proveedor para ver sus órdenes."}</p>}
+      </label>}
+    </ReceivedOrderOptions>
     {lines.length > 0 && <div className="space-y-2">
       <h3 className="text-sm font-semibold">Renglones elegidos</h3>
       {lines.map(line => <div key={line.purchaseOrderLineId} className="flex flex-wrap items-center gap-3 rounded-md bg-muted/30 p-2">

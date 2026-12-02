@@ -25,6 +25,18 @@ const exactNonNegativeAmount = z.string().trim()
   .regex(/^\d{1,14}(?:\.\d{1,2})?$/, "Ingresá un importe no negativo con hasta dos decimales.")
   .pipe(moneyAmountString);
 
+export const reviewedOrderRateSchema = z.string().trim()
+  .regex(/^\d{1,4}(?:\.\d{1,4})?$/, "Revisá la alícuota. Ingresá hasta cuatro decimales.")
+  .pipe(nonNegativeRatePctString);
+
+/** A reviewed document line must distinguish an explicit zero from an empty or rounded input. */
+export const reviewedOrderLineAmountsSchema = z.object({
+  quantity: receivedQuantity,
+  unitPrice: z.string().trim().regex(/^\d{1,14}(?:\.\d{1,4})?$/, "Completá el precio con hasta cuatro decimales.").pipe(unitPriceString),
+  taxRate: reviewedOrderRateSchema,
+  discountPct: reviewedOrderRateSchema.pipe(discountPctString),
+});
+
 /** Q-062: operator enters exact recovered perception and the original invoiced quantity to credit. */
 export const consolidatedCreditLineSchema = z.object({
   sourceInvoiceLineId: z.string().guid(),
@@ -100,7 +112,7 @@ export const createProjectOrderInvoiceSchema = createSupplierInvoiceSchema.pick(
   supplierContactId: true, issueDate: true, dueDate: true, invoiceLetter: true, iibbPerceptionRate: true, notes: true,
 }).extend({
   idempotencyKey: idempotencyKeySchema,
-  iibbPerceptionRate: z.string().trim().regex(/^\d{1,4}(?:\.\d{1,4})?$/, "Revisá la alícuota de percepción.").pipe(nonNegativeRatePctString),
+  iibbPerceptionRate: reviewedOrderRateSchema,
   reviewedTotal: exactNonNegativeAmount,
   allocations: invoiceOrderSharesSchema,
   lines: z.array(z.object({
