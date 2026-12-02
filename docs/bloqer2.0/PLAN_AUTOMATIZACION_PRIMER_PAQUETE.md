@@ -1063,3 +1063,25 @@ La [prueba de las cuatro áreas](../../packages/services/src/procurement/purchas
 | Calidad y adopción | Registrar la aceptación por rol, capacitar a los operadores y completar los controles avanzados de datos maestros. El respaldo externo sigue postergado. |
 
 **Criterio de cierre del piloto.** Compras, Depósito, Finanzas y Tesorería anotan las referencias de la misma OC-005, recepción, factura, pago y conciliación. Descargan los originales de remito y factura según su rol. Finanzas coteja en la sesión cerrada que el egreso corresponde al pago registrado y que la diferencia contra el extracto es cero.
+
+## 50. Piloto OC-005 cerrado y próximo desarrollo — 02/12/2026
+
+Codex ejecutó la OC-005 de Obra Demo Norte desde el portal local con cinco sesiones de prueba independientes. Se usaron la compra que estaba reservada, su base PostgreSQL y los dos PDF sintéticos del kit. Las fechas operativas corresponden al 01/12/2026. La ejecución y las comprobaciones se hicieron el 02/12/2026.
+
+| Área | Operación y resultado |
+|---|---|
+| Compras | Justificó la diferencia entre bolsas de cemento y la partida de hormigón presupuestada por m³. Envió a aprobación y confirmó OC-005 por 10 bolsas y ARS 12.400. |
+| Depósito | Confirmó RC-002 con el remito REM-UAT-005. Quedó una entrada de stock por 6 bolsas y un remanente de 4. |
+| Finanzas | Descargó el remito y emitió FP-09106 desde RC-002. La factura A de muestra FC-UAT-005 contiene ARS 6.000 de neto, 1.260 de IVA y 180 de percepción IIBB. El total de la cuenta por pagar fue de ARS 7.440. |
+| Tesorería | Descargó la factura original, registró una transferencia de ARS 7.440 con referencia UAT-OC-005 e importó el CSV del kit. Emparejó la apertura de ARS 20.000 y el pago. Cerró la conciliación con banco y libros en ARS 12.560 y diferencia cero. |
+| Responsable del piloto | Cerró el saldo de 4 bolsas por ARS 4.960 y lo reabrió según el guion. La OC terminó parcialmente recibida, con las mismas 4 bolsas pendientes. |
+
+Finanzas recuperó el pago de FP-09106 en la conciliación cerrada desde su propia sesión. Finanzas y Tesorería descargaron de R2 el remito y la factura, respectivamente, antes del cierre, con el saldo cerrado y después de reabrir. Las seis descargas coincidieron byte por byte con los originales. La lectura final de PostgreSQL confirmó una recepción, una entrada, una factura, una deuda saldada, un pago, un egreso, dos pares conciliados, dos adjuntos activos y un cierre con su reapertura. Esta evidencia cierra el piloto por perfiles. La aceptación personal de los operadores corresponde al frente de adopción. La verificación con sesión productiva de Ingreso documental y Nueva OC sigue pendiente de la credencial de ese entorno.
+
+### Orden de continuidad
+
+1. **Compras históricas (Q-061).** Preparar la matriz de los tres casos de INDARI: compra futura con oferta vencida, compra ya realizada o pagada y solicitud con unidad incorrecta que ya tiene cotizaciones. Para cada caso, vincular los comprobantes disponibles, describir el procedimiento vigente y señalar qué excepción necesita decisión de producto. El primer cierre verificable es reproducir con datos sintéticos las salidas soportadas y comprobar que stock, deuda, pago y fechas quedan correctos, sin duplicados. [Plan INDARI, B05](./08-architecture/INDARI_CASA_HOGAR_IMPROVEMENT_PLAN.md)
+2. **Factura multi-OC (Q-062), después anticipos (Q-063).** Para la factura consolidada, definir cómo distribuir renglones e impuestos conservando una factura fiscal, una deuda y sus pagos. Para el anticipo, definir aplicación, devolución y conciliación. Cada caso necesita evidencia de negocio y aprobación de su contrato antes de cambiar el modelo financiero. [Preguntas abiertas](./00-product/OPEN_QUESTIONS.md)
+3. **Pilotos en paralelo.** Retomar Ingreso documental y Nueva OC con credencial productiva, Obra con micrófono y proveedor reales, y recepción de correo y WhatsApp cuando estén sus activos. Cada aceptación debe identificar el documento o mensaje y el rol que verificó el resultado.
+
+El alcance global de los siete frentes está en §49. Se cierra allí el pendiente de ejecutar y conciliar la OC-005. Siguen abiertos la ampliación documental y de comunicaciones, el trabajo de obra sin conexión, los permisos sobre documentos privados, las inspecciones, contratos y portal, las integraciones y la adopción por las áreas. El respaldo externo y MCP continúan diferidos.
