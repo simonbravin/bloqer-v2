@@ -1,4 +1,4 @@
-import { assertAllocationOrigins, assertConsolidatedCoverage, assertOrderAllocationModules, assertRemainingSharedCoverage, assertPerceptionTotal, lockBillingOrders, orderAllocationInclude, type OrderPerception } from "./invoice-order-allocations";
+import { assertAllocationOrigins, assertConsolidatedCoverage, assertOrderAllocationModules, assertRemainingSharedCoverage, assertPerceptionTotal, assertReviewedIssueVersion, lockBillingOrders, orderAllocationInclude, type OrderPerception } from "./invoice-order-allocations";
 import { reviewedFiscalReference } from "./intake-fiscal-reference";
 import { Prisma, prisma, SupplierInvoice, type CostCategory } from "@bloqer/database";
 import { DEFAULT_IIBB_PERCEPTION_RATE_PCT } from "@bloqer/domain";
@@ -27,7 +27,6 @@ import { notifyPayableReadyToPay } from "./ap-notifications.service";
 import { calcLine, recalcSupplierInvoiceTotals } from "./supplier-invoice-calc.service";
 import { indexStoredDocumentLines, resolveInvoiceLineMoney, parseDiscountPct } from "../finance/invoice-line-money";
 import { assertProjectAllowsOperationalMutation, lockProjectForOperationalMutation } from "../project/project-operational-guard";
-import { lockProjectForMutation } from "../project/project-write-lock";
 import { requireProjectAccess, requireProjectAccessIfPresent } from "../security/access";
 
 import { computeDocumentFxAmounts } from "../finance/fx-amount.service";
@@ -411,7 +410,7 @@ export async function getSupplierInvoiceById(
   ctx: ServiceContext,
   /** null = corporate; string = that project; omitted = entity scope with normal access checks. */
   projectScopeId?: string | null,
-): Promise<SupplierInvoiceView> {
+): Promise<SupplierInvoiceView & { allocatedPurchaseOrderIds: string[] }> {
   await assertApTenantModule(ctx);
   if (!canViewApProjectArea(ctx.roles)) {
     throw new ServiceError("FORBIDDEN", "Sin permisos para ver facturas de proveedor");
@@ -437,7 +436,7 @@ export async function getSupplierInvoiceById(
   await requireProjectAccessIfPresent(inv.projectId, ctx);
   assertApReadRoot(inv, ctx);
   assertApInvoiceLineParents(inv, inv.lines);
-  return serializeInvoice(inv);
+  return { ...serializeInvoice(inv), allocatedPurchaseOrderIds: inv.orderAllocations?.map(row => row.purchaseOrderId) ?? [] };
 }
 
 export type ProjectSupplierInvoiceListFilters = {
@@ -449,6 +448,8 @@ export type ProjectSupplierInvoiceListFilters = {
   class?: string;
   /** Fiscal document kind filter ([D-115]). */
   documentKind?: "INVOICE" | "CREDIT_NOTE" | "DEBIT_NOTE";
+  /** Generic fiscal notes cannot adjust a consolidated invoice without its source line. */
+  excludeConsolidated?: boolean;
   status?: "DRAFT" | "ISSUED" | "CANCELLED";
   /** When true and status omitted, include CANCELLED (export ALL). Default: hide cancelled. */
   includeCancelled?: boolean;
@@ -520,6 +521,7 @@ export async function listSupplierInvoicesByProject(
     projectId,
     tenantId: ctx.tenantId,
     ...supplierInvoiceListStatusWhere(filters),
+    ...(filters?.excludeConsolidated ? { orderAllocations: { none: {} } } : {}),
     ...(search ? supplierInvoiceSearchWhere(search) : {}),
     ...(classCode ? supplierInvoiceClassWhere(classCode) : {}),
     ...(filters?.documentKind ? { documentKind: filters.documentKind } : {}),
@@ -1404,7 +1406,7 @@ export async function issueSupplierInvoice(
     if (inv.status !== "DRAFT") {
       throw new ServiceError("CONFLICT", "Solo se pueden emitir facturas en estado Borrador");
     }
-    if (expectedUpdatedAt && inv.updatedAt.toISOString() !== expectedUpdatedAt) throw new ServiceError("CONFLICT", "El reparto cambió. Volvé a abrir la factura antes de emitir.");
+    assertReviewedIssueVersion(inv.updatedAt, expectedUpdatedAt, Boolean(inv.orderAllocations?.length));
     if (inv.documentKind !== "INVOICE") {
       throw new ServiceError(
         "VALIDATION",
@@ -1589,22 +1591,23 @@ export async function cancelSupplierInvoice(
   if (!canMutateApForScope(ctx.roles, invPreview.projectId)) {
     throw new ServiceError("FORBIDDEN", "Sin permisos para cancelar facturas de proveedor");
   }
-  await requireProjectAccessIfPresent(invPreview.projectId, ctx);
   if (projectScopeId !== undefined && invPreview.projectId !== projectScopeId) {
     throw new ServiceError("FORBIDDEN", "La factura no pertenece a este proyecto");
   }
-
   const glParams = {
     companyId: invPreview.companyId,
+    projectId: invPreview.projectId,
     sourceType: invPreview.documentKind === "DEBIT_NOTE" ? "SUPPLIER_DEBIT_NOTE" as const : "SUPPLIER_INVOICE" as const,
     sourceId: id,
     sourceLabel: "la factura de proveedor",
   };
 
   if (invPreview.status === "CANCELLED") {
+    await requireProjectAccessIfPresent(invPreview.projectId, ctx);
     await cancelDraftJournalOnOperationalCancel(ctx, glParams);
     return getSupplierInvoiceById(id, ctx, projectScopeId);
   }
+  if (invPreview.projectId) await assertProjectAllowsOperationalMutation(invPreview.projectId, ctx);
   const cancellationReason = requireApCancellationReason(invPreview.status, reason);
 
   if (invPreview.status === "ISSUED") {
@@ -1612,7 +1615,7 @@ export async function cancelSupplierInvoice(
   }
 
   const result = await prisma.$transaction(async (tx) => {
-    if (invPreview.projectId) await lockProjectForMutation(tx, invPreview.projectId, ctx.tenantId);
+    if (invPreview.projectId) await lockProjectForOperationalMutation(tx, invPreview.projectId, ctx);
     await tx.$queryRaw`SELECT id FROM companies WHERE id = ${invPreview.companyId} AND "tenantId" = ${ctx.tenantId} FOR NO KEY UPDATE`;
     await assertApTransactionModules(tx, ctx);
     const inv = await tx.supplierInvoice.findUnique({ where: { id }, include: { orderAllocations: orderAllocationInclude } });

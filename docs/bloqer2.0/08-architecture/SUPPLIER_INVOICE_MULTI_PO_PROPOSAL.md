@@ -20,7 +20,9 @@ Si se aplica el 3 % independientemente y se redondea cada orden, los importes da
 
 La sugerencia reparte esos 901 centavos según el neto de cada OC. Toma las partes enteras y asigna los centavos restantes a los mayores restos. Ante restos iguales se usa una clave de orden estable. Así, cambiar el orden visual no cambia el resultado. Para este caso sugiere **3,01 y 6,00**. Finanzas también puede confirmar **3,00 y 6,01**. Ambos repartos conservan la cabecera. Un importe negativo, una fracción de centavo o una diferencia impiden confirmar. El pago y el saldo se muestran una vez al pie de la factura.
 
-## Qué está probado
+## Evidencia inicial del simulador
+
+Esta tabla corresponde a la etapa anterior al guardado de comprobantes. El [plan, §§53 a 56](../PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md#53-borrador-emisión-y-pago-de-una-factura-para-dos-oc-en-demo--02122026) registra el piloto persistente, sus notas, la anulación y la refacturación.
 
 | Entorno y recorrido | Qué demuestra |
 |---|---|

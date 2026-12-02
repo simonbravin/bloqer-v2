@@ -5,6 +5,7 @@ import {
   getCompanyById,
   getPayableBySupplierInvoiceId,
   getSupplierInvoiceById,
+  getTenantModuleGate,
   listAllContacts,
   listLinkablePurchaseOrders,
   listProcurementWbsOptions,
@@ -12,6 +13,7 @@ import {
 } from "@bloqer/services";
 import { SupplierInvoiceEditForm, LIST_AP_DIRECT_PAYEES, toApPayeeOption, withCurrentApPayee } from "@/features/ap";
 import { PageShell } from "@/components/layout/page-shell";
+import { multiOrderPilotHref } from "@/app/(app)/ayuda/demo-factura-dos-ordenes/demo-environment";
 
 interface PageProps {
   params: Promise<{ id: string; supplierInvoiceId: string }>;
@@ -33,16 +35,29 @@ export default async function EditarFacturaProveedorPage({ params }: PageProps) 
     roles: current.tenantCtx.roles,
   };
 
+  const detailHref = `/proyectos/${id}/facturas-proveedor/${supplierInvoiceId}`;
   let invoice;
+  let allocatedOrderIds: string[];
+  let referencedCancelled = false;
   try {
     invoice = await getSupplierInvoiceById(supplierInvoiceId, ctx, id);
+    allocatedOrderIds = invoice.allocatedPurchaseOrderIds;
+    if (invoice.status === "DRAFT" && invoice.referencedSupplierInvoiceId) {
+      const parent = await getSupplierInvoiceById(invoice.referencedSupplierInvoiceId, ctx, id);
+      allocatedOrderIds = parent.allocatedPurchaseOrderIds;
+      referencedCancelled = parent.status === "CANCELLED";
+    }
   } catch (err) {
     if (err instanceof ServiceError && (err.code === "NOT_FOUND" || err.code === "FORBIDDEN")) notFound();
     throw err;
   }
 
-  if (invoice.status !== "DRAFT") {
-    redirect(`/proyectos/${id}/facturas-proveedor/${supplierInvoiceId}`);
+  if (invoice.status !== "DRAFT") redirect(detailHref);
+  if (allocatedOrderIds.length) {
+    if (referencedCancelled) redirect(detailHref);
+    const gate = await getTenantModuleGate(ctx);
+    const pilotHref = gate.isEnabled("PROCUREMENT") ? multiOrderPilotHref(allocatedOrderIds, invoice.documentKind) : null;
+    redirect(pilotHref ?? detailHref);
   }
 
   let suppliersResult, linkablePOs, wbsNodes;

@@ -1,3 +1,4 @@
+import { multiOrderPilotFixture } from "@bloqer/database/multi-order-pilot-fixture";
 import { expect, test } from "./fixtures";
 
 test("reverses the copy of the two-order invoice and reissues its received quantities", async ({ page }, info) => {
@@ -21,11 +22,13 @@ test("reverses the copy of the two-order invoice and reissues its received quant
   const form = page.getByRole("region", { name: "Reparto de la percepción" });
   const credit = page.getByRole("region", { name: "Nota de crédito parcial" });
   const debit = page.getByRole("region", { name: "Nota de débito por diferencia de precio" });
-  const orders = ["OC-DEMO-A", "OC-DEMO-B"].map(name => page.getByRole("group", { name }));
+  const { firstNumber } = multiOrderPilotFixture("anulacion-ci");
+  const orderCodes = [`OC-${firstNumber}`, `OC-${firstNumber + 1}`] as const;
+  const orders = orderCodes.map(name => page.getByRole("group", { name, exact: true }));
   const ledger = page.getByRole("main").getByTestId("pilot-ledger").filter({ visible: true });
   async function issueBill(replacement: boolean) {
-    await form.getByLabel("Percepción para OC-DEMO-A").fill("3,00");
-    await form.getByLabel("Percepción para OC-DEMO-B").fill("6,01");
+    await form.getByLabel(`Percepción para ${orderCodes[0]}`).fill("3,00");
+    await form.getByLabel(`Percepción para ${orderCodes[1]}`).fill("6,01");
     await form.getByRole("button", { name: "Confirmar reparto" }).click();
     await expect(form.getByRole("status")).toContainText("Reparto confirmado");
     await form.getByRole("button", { name: replacement ? "Guardar borrador de reemplazo" : "Guardar borrador", exact: true }).click();

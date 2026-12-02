@@ -37,15 +37,19 @@ export type StoredConsolidatedNote = {
   iibbPerceptionRate: Prisma.Decimal; lines: StoredLine[];
 };
 
-export function assertStoredNoteLine(note: StoredConsolidatedNote, expected: { orderId: string; line: StoredLine }) {
+export function matchesStoredNoteLine(note: StoredConsolidatedNote, expected: { orderId: string; line: StoredLine }): boolean {
   const [line] = note.lines;
   const target = expected.line;
-  if (note.lines.length !== 1 || !line || note.purchaseOrderId !== expected.orderId ||
-      line.purchaseOrderLineId !== target.purchaseOrderLineId || line.wbsNodeId !== target.wbsNodeId ||
-      line.costAnalysisLineId !== target.costAnalysisLineId || line.costType !== target.costType ||
-      !line.quantity.eq(target.quantity) || !line.unitPrice.eq(target.unitPrice) || !line.discountPct.eq(target.discountPct) ||
-      !line.taxRate.eq(target.taxRate) || !line.lineSubtotal.eq(target.lineSubtotal) ||
-      !line.lineTax.eq(target.lineTax) || !line.lineTotal.eq(target.lineTotal)) {
+  return note.lines.length === 1 && !!line && note.purchaseOrderId === expected.orderId &&
+    line.purchaseOrderLineId === target.purchaseOrderLineId && line.wbsNodeId === target.wbsNodeId &&
+    line.costAnalysisLineId === target.costAnalysisLineId && line.costType === target.costType &&
+    line.quantity.eq(target.quantity) && line.unitPrice.eq(target.unitPrice) && line.discountPct.eq(target.discountPct) &&
+    line.taxRate.eq(target.taxRate) && line.lineSubtotal.eq(target.lineSubtotal) &&
+    line.lineTax.eq(target.lineTax) && line.lineTotal.eq(target.lineTotal);
+}
+
+export function assertStoredNoteLine(note: StoredConsolidatedNote, expected: { orderId: string; line: StoredLine }) {
+  if (!matchesStoredNoteLine(note, expected)) {
     throw new ServiceError("CONFLICT", "La nota ya no coincide con el renglón o sus importes disponibles. Revisá el borrador.");
   }
 }

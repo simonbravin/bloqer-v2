@@ -7,6 +7,7 @@ import { isPilotDatabase, type MultiOrderPilotCase } from "@bloqer/database/mult
 import { notFound, redirect } from "next/navigation";
 import { previewMultiOrderInvoiceDemo } from "@bloqer/services/multi-order-invoice-demo";
 import { getCurrentUser, getSession } from "@/lib/auth";
+import { revalidateOperationalFinancePaths } from "@/lib/revalidate-project-paths";
 import { isMultiOrderInvoiceDemoEnabled } from "./demo-environment";
 
 export async function calculateDemoAllocation(
@@ -34,32 +35,27 @@ type PilotCommand = { action: "save"; input: NonNullable<Parameters<typeof previ
 
 export async function recordPilot(key: MultiOrderPilotCase, command: PilotCommand) {
   const ctx = await pilotContext();
-  try {
-    if (command.action === "save") await saveMultiOrderPilot(key, command.input, command.version, ctx, command.afterCancellationId);
-    else await postMultiOrderPilot(key, command.id, command.version, command.action, ctx);
-    revalidatePath("/ayuda/demo-factura-dos-ordenes");
-    return { ok: true as const };
-  } catch (error) {
-    if (error instanceof ServiceError) return { ok: false as const, error: error.message };
-    throw error;
-  }
+  return recordPilotChange(() => command.action === "save"
+    ? saveMultiOrderPilot(key, command.input, command.version, ctx, command.afterCancellationId)
+    : postMultiOrderPilot(key, command.id, command.version, command.action, ctx));
 }
 
 export async function recordPilotCredit(key: MultiOrderPilotCase, invoiceId: string,
   command: Parameters<typeof recordMultiOrderPilotCredit>[2]) {
   const ctx = await pilotContext();
-  return recordNote(() => recordMultiOrderPilotCredit(key, invoiceId, command, ctx));
+  return recordPilotChange(() => recordMultiOrderPilotCredit(key, invoiceId, command, ctx));
 }
 
 export async function recordPilotPriceDebit(key: MultiOrderPilotCase, invoiceId: string,
   command: Parameters<typeof recordMultiOrderPilotPriceDebit>[2]) {
   const ctx = await pilotContext();
-  return recordNote(() => recordMultiOrderPilotPriceDebit(key, invoiceId, command, ctx));
+  return recordPilotChange(() => recordMultiOrderPilotPriceDebit(key, invoiceId, command, ctx));
 }
 
-async function recordNote(work: () => Promise<void>) {
+async function recordPilotChange(work: () => Promise<{ projectId: string }>) {
   try {
-    await work();
+    const { projectId } = await work();
+    revalidateOperationalFinancePaths(projectId);
     revalidatePath("/ayuda/demo-factura-dos-ordenes");
     return { ok: true as const };
   } catch (error) {

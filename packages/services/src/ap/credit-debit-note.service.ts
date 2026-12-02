@@ -8,9 +8,10 @@ import { productCalendarDateUtc } from "@bloqer/utils";
 import { consolidatedCreditLineSchema, consolidatedPriceDebitSchema, createSupplierFiscalNoteSchema,
   type ConsolidatedCreditLineInput, type ConsolidatedPriceDebitInput } from "@bloqer/validators";
 import { prepareConsolidatedCredit, validateStoredConsolidatedCredit } from "./consolidated-credit-line";
-import { assertConsolidatedNoteParent, assertStoredNoteLine, consolidatedParentInclude, consolidatedSourceLine,
+import { assertConsolidatedNoteParent, matchesStoredNoteLine, consolidatedParentInclude, consolidatedSourceLine,
   prepareConsolidatedPriceDebit, validateStoredPriceDebit } from "./consolidated-note-line";
 import { parseApInput, requireApCancellationReason } from "./ap-input";
+import { assertReviewedIssueVersion } from "./invoice-order-allocations";
 import { apInvoiceParents, assertApReadRoot, assertApInvoiceParents, assertApPayableMatchesInvoice, assertApTransactionModules, stripApParents } from "./ap-integrity";
 import { resolveInvoiceLineMoney } from "../finance/invoice-line-money";
 import {
@@ -503,8 +504,11 @@ async function saveConsolidatedCorrection(parentId: string, projectId: string, i
       if (!existing.iibbPerceptionRate.isZero() || !existing.iibbPerceptionAmount.eq(prepared.perception)) {
         throw new ServiceError("CONFLICT", "La percepción del borrador no coincide con la revisión.");
       }
-      assertStoredNoteLine(existing, prepared);
-      return existing.id;
+      if (matchesStoredNoteLine(existing, prepared)) return existing.id;
+      // Another credit may have released a rounding remainder. Only the current draft can be repriced.
+      if (input.kind !== "CREDIT_NOTE" || existing.updatedAt.toISOString() !== input.expectedVersion) {
+        throw new ServiceError("CONFLICT", "La nota cambió. Volvé a abrirla antes de guardar.");
+      }
     }
     const fields = { purchaseOrderId: prepared.orderId, iibbPerceptionAmount: prepared.perception, updatedBy: ctx.actorUserId };
     let id: string;
@@ -580,7 +584,6 @@ export async function issueSupplierCreditNote(
     }
     await assertProjectGuardIfPresent(inv.projectId, ctx);
     assertSupplierInvoiceEditable(inv);
-    if (expectedVersion && inv.updatedAt.toISOString() !== expectedVersion) throw new ServiceError("CONFLICT", "La nota cambió. Volvé a abrirla antes de emitir.");
     if (inv.documentKind !== "CREDIT_NOTE") {
       throw new ServiceError("VALIDATION", "El comprobante no es una nota de crédito.");
     }
@@ -624,6 +627,7 @@ export async function issueSupplierCreditNote(
     assertApPayableMatchesInvoice(parent.payable, parent);
 
     const consolidated = Boolean(parent._count?.orderAllocations);
+    assertReviewedIssueVersion(inv.updatedAt, expectedVersion, consolidated);
     if (consolidated) {
       const origin = await tx.supplierInvoice.findUniqueOrThrow({ where: { id: parent.id }, include: consolidatedParentInclude });
       assertConsolidatedNoteParent(origin, ctx);
@@ -781,9 +785,6 @@ export async function issueSupplierDebitNote(
     }
     await assertProjectGuardIfPresent(inv.projectId, ctx);
     assertSupplierInvoiceEditable(inv);
-    if (expectedVersion && inv.updatedAt.toISOString() !== expectedVersion) {
-      throw new ServiceError("CONFLICT", "La nota cambió. Volvé a abrirla antes de emitir.");
-    }
     if (inv.documentKind !== "DEBIT_NOTE") {
       throw new ServiceError("VALIDATION", "El comprobante no es una nota de débito.");
     }
@@ -822,7 +823,9 @@ export async function issueSupplierDebitNote(
       throw new ServiceError("VALIDATION", "La ND debe coincidir en empresa y obra con la factura.");
     }
 
-    if (parent._count?.orderAllocations) {
+    const consolidated = Boolean(parent._count?.orderAllocations);
+    assertReviewedIssueVersion(inv.updatedAt, expectedVersion, consolidated);
+    if (consolidated) {
       const origin = await tx.supplierInvoice.findUniqueOrThrow({ where: { id: parent.id }, include: consolidatedParentInclude });
       assertConsolidatedNoteParent(origin, ctx);
       validateStoredPriceDebit(origin, inv);

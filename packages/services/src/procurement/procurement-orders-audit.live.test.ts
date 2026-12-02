@@ -1098,7 +1098,7 @@ describe("AG-06 OC and receipts: isolated SQL scope, currency and physical integ
       const replacement = await createSupplierInvoice(input, ctx, { orderAllocations: allocations });
       assert.notEqual(replacement.id, bill.id);
       await assert.rejects(createSupplierInvoice(input, ctx, { orderAllocations: allocations }), isConflict);
-      assert.equal((await issueSupplierInvoice(replacement.id, ctx, s.projectId)).totalAmount, "351.41");
+      assert.equal((await issueSupplierInvoice(replacement.id, ctx, s.projectId, replacement.updatedAt.toISOString())).totalAmount, "351.41");
       assert.deepEqual((await preview()).map(row => row.lines), [[], []]);
       assert.deepEqual((await summaries()).map(row => [row.lineMatches[0]?.receivedQty, row.lineMatches[0]?.invoicedQty, row.invoicedAmount]),
         [["3.0000", "3.0000", "121.21"], ["1.0000", "1.0000", "221.19"]]);

@@ -19,6 +19,12 @@ export function invoicesForPurchaseOrder(tenantId: string, purchaseOrderId: stri
   return { OR: [{ purchaseOrderId }, { orderAllocations: { some: { tenantId, purchaseOrderId } } }] };
 }
 
+export function assertReviewedIssueVersion(updatedAt: Date, expectedVersion: string | undefined, consolidated: boolean): void {
+  if (expectedVersion ? updatedAt.toISOString() !== expectedVersion : consolidated) {
+    throw new ServiceError("CONFLICT", "Volvé a abrir el comprobante y revisá su versión actual antes de emitir.");
+  }
+}
+
 export function assertAllocationOrigins(scope: Scope, rows: Array<{ tenantId: string; purchaseOrderId: string; purchaseOrder: Scope & { id: string } }>): void {
   if (!rows.length) return;
   if (scope.purchaseOrderId || !scope.projectId || rows.length < 2 || rows.some(row => {

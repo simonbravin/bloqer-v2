@@ -159,19 +159,19 @@ export default async function FinanzasFacturaProveedorDetailPage({
                 {isInvoice ? (
                   <ConfirmActionButton label="Emitir factura" title={`Emitir ${invoice.code}`} variant="default"
                     description="Se emite el comprobante y se crea la cuenta por pagar. Este paso no registra un pago."
-                    confirmLabel="Emitir factura" action={issueCompanySupplierInvoiceAction.bind(null, invoiceId)} />
+                    confirmLabel="Emitir factura" action={issueCompanySupplierInvoiceAction.bind(null, invoiceId, invoice.updatedAt.toISOString())} />
                 ) : null}
               </>
             )}
             {isDraft && isCreditNote && (
               <ConfirmActionButton label="Emitir nota de crédito" title={`Emitir ${invoice.code}`} variant="default"
                 description="Se aplica el crédito al saldo de la factura de referencia, sin movimiento de caja."
-                confirmLabel="Emitir nota de crédito" action={issueCompanySupplierCreditNoteAction.bind(null, invoiceId)} />
+                confirmLabel="Emitir nota de crédito" action={issueCompanySupplierCreditNoteAction.bind(null, invoiceId, invoice.updatedAt.toISOString())} />
             )}
             {isDraft && isDebitNote && (
               <ConfirmActionButton label="Emitir nota de débito" title={`Emitir ${invoice.code}`} variant="default"
                 description="Se emite la nota y se crea una cuenta por pagar adicional, sin movimiento de caja."
-                confirmLabel="Emitir nota de débito" action={issueCompanySupplierDebitNoteAction.bind(null, invoiceId)} />
+                confirmLabel="Emitir nota de débito" action={issueCompanySupplierDebitNoteAction.bind(null, invoiceId, invoice.updatedAt.toISOString())} />
             )}
             {canIssueNc ? (
               <CreateFiscalNoteDialog

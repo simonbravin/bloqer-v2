@@ -89,6 +89,7 @@ export type PurchaseOrderBillingSummary = {
     orderQty: string;
     receivedQty: string;
     invoicedQty: string;
+    issuedQty: string;
   }>;
   matchWarningCount: number;
 };
@@ -348,8 +349,8 @@ async function summarizePurchaseOrderBilling(
 
   const settings = await getCompanyProcurementSettings(po.companyId, ctx);
   const matchTol = new Prisma.Decimal(settings.invoiceMatchTolerancePct);
-  const lineMatches = po.lines.map((line) =>
-    evaluateThreeWayLineQtyMatch(
+  const lineMatches = po.lines.map((line) => ({
+    ...evaluateThreeWayLineQtyMatch(
       {
         poLineId: line.id,
         description: line.description,
@@ -359,7 +360,8 @@ async function summarizePurchaseOrderBilling(
       },
       matchTol,
     ),
-  );
+    issuedQty: serializeQtyDecimal(issuedQtyByPoLine.get(line.id) ?? new Prisma.Decimal(0)),
+  }));
   const matchWarningCount = lineMatches.filter((l) => l.status === "WARN").length;
 
   const coveredAmount = invoicedAmount.add(draftReservedAmount);

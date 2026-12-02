@@ -48,7 +48,7 @@ describe("D-155 whole-balance closure formulas", () => {
   });
   it("keeps the supplier report PO grain distinct from line-grain floors", () => {
     const date = new Date("2026-11-30");
-    const report = buildProjectSupplierReport({ purchaseOrders: [{ id: "po", supplierContactId: "s", supplierName: "S", status: "PARTIALLY_RECEIVED", balanceClosed: true, issueDate: date, lineSubtotal: d("600") }], invoices: [{ id: "i", supplierContactId: "s", supplierName: "S", issueDate: date, netAmount: d("500"), paidAmount: d("0"), purchaseOrderId: "po" }], receipts: [], payables: [] });
+    const report = buildProjectSupplierReport({ purchaseOrders: [{ id: "po", supplierContactId: "s", supplierName: "S", status: "PARTIALLY_RECEIVED", balanceClosed: true, issueDate: date, lineSubtotal: d("600") }], invoices: [{ id: "i", supplierContactId: "s", supplierName: "S", issueDate: date, netAmount: d("500"), paidAmount: d("0"), netByOrder: new Map([["po", d("500")]]) }], receipts: [], payables: [] });
     assert.equal(report.totals.expectedExposure, "600.00"); assert.equal(report.rows[0]!.openPoCount, 0);
     const byLine = computeCostExposureByCommitment({ accrued: d("500"), commitments: [{ committed: d("300"), accruedLinked: d("500") }, { committed: d("300"), accruedLinked: d("0") }] });
     assert.equal(byLine.expectedCostExposure.toFixed(2), "800.00");

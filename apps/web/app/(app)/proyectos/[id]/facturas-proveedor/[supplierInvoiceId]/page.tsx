@@ -48,6 +48,7 @@ import { ProcessStepper } from "@/components/ui/process-stepper";
 import { CreateFiscalNoteDialog } from "@/features/finance/components/create-fiscal-note-dialog";
 import { RelatedFiscalNotesPanel } from "@/features/finance/components/related-fiscal-notes-panel";
 import { compareDecimal } from "@bloqer/utils";
+import { multiOrderPilotHref } from "@/app/(app)/ayuda/demo-factura-dos-ordenes/demo-environment";
 
 interface PageProps {
   params: Promise<{ id: string; supplierInvoiceId: string }>;
@@ -73,9 +74,12 @@ export default async function SupplierInvoiceDetailPage({ params, searchParams }
   let poCode: string | null = null;
   let relatedNotes: Awaited<ReturnType<typeof listCreditDebitNotesForSupplierInvoice>> = [];
   let referencedCode: string | null = null;
+  let allocatedOrderIds: string[];
+  let referencedCancelled = false;
 
   try {
     invoice = await getSupplierInvoiceById(supplierInvoiceId, ctx, id);
+    allocatedOrderIds = invoice.allocatedPurchaseOrderIds;
     payable = await getPayableBySupplierInvoiceId(supplierInvoiceId, ctx, id);
     if ((invoice.documentKind ?? "INVOICE") === "INVOICE") {
       relatedNotes = await listCreditDebitNotesForSupplierInvoice(supplierInvoiceId, ctx, id);
@@ -83,6 +87,8 @@ export default async function SupplierInvoiceDetailPage({ params, searchParams }
     if (invoice.referencedSupplierInvoiceId) {
       const parent = await getSupplierInvoiceById(invoice.referencedSupplierInvoiceId, ctx, id);
       referencedCode = parent.code;
+      referencedCancelled = parent.status === "CANCELLED";
+      allocatedOrderIds = parent.allocatedPurchaseOrderIds;
     }
     if (invoice.purchaseOrderId) {
       warnings = await getSupplierInvoicePurchaseOrderWarnings(supplierInvoiceId, ctx);
@@ -109,6 +115,11 @@ export default async function SupplierInvoiceDetailPage({ params, searchParams }
   const isInvoice = kind === "INVOICE";
   const isCreditNote = kind === "CREDIT_NOTE";
   const isDebitNote = kind === "DEBIT_NOTE";
+  const consolidated = allocatedOrderIds.length > 0;
+  const cancelledConsolidatedOrigin = consolidated && referencedCancelled;
+  const gate = await getTenantModuleGate(ctx);
+  const pilotHref = !referencedCancelled && gate.isEnabled("PROCUREMENT") ? multiOrderPilotHref(allocatedOrderIds, kind) : null;
+  const version = invoice.updatedAt.toISOString();
   const openPayableBalance =
     payable != null && (() => {
       try {
@@ -118,10 +129,10 @@ export default async function SupplierInvoiceDetailPage({ params, searchParams }
       }
     })();
   const canIssueNc =
-    canEditAp && isIssued && isInvoice && payable != null && openPayableBalance;
-  const canIssueNd = canEditAp && isIssued && isInvoice;
+    canEditAp && isIssued && isInvoice && !consolidated && payable != null && openPayableBalance;
+  const canIssueNd = canEditAp && isIssued && isInvoice && !consolidated;
   const canPay =
-    (await getTenantModuleGate(ctx)).isEnabled("TREASURY") &&
+    gate.isEnabled("TREASURY") &&
     Boolean(payable) &&
     !isCreditNote &&
     canRegisterApPayment(current.tenantCtx.roles) &&
@@ -155,29 +166,30 @@ export default async function SupplierInvoiceDetailPage({ params, searchParams }
 
         {canEditAp ? (
           <div className="flex flex-wrap items-center gap-2">
-            {isDraft && (isInvoice || isCreditNote || isDebitNote) && (
-              <>
-                <Button asChild variant="outline" size="sm">
-                  <Link href={`/proyectos/${id}/facturas-proveedor/${supplierInvoiceId}/editar`}>
-                    Editar
-                  </Link>
-                </Button>
-                {isInvoice ? (
-                  <ConfirmActionButton label="Emitir factura" title={`Emitir ${invoice.code}`} variant="default"
-                    description="Se emite el comprobante y se crea la cuenta por pagar. Este paso no registra un pago."
-                    confirmLabel="Emitir factura" action={issueSupplierInvoiceAction.bind(null, supplierInvoiceId, id)} />
-                ) : null}
-              </>
+            {isDraft && !consolidated && (
+              <Button asChild variant="outline" size="sm">
+                <Link href={`/proyectos/${id}/facturas-proveedor/${supplierInvoiceId}/editar`}>Editar</Link>
+              </Button>
             )}
-            {isDraft && isCreditNote && (
+            {pilotHref && (isDraft || (isIssued && isInvoice)) && (
+              <Button asChild variant="outline" size="sm">
+                <Link href={pilotHref}>{isDraft ? "Editar en el piloto" : "Gestionar notas por renglón"}</Link>
+              </Button>
+            )}
+            {isDraft && isInvoice && (
+              <ConfirmActionButton label="Emitir factura" title={`Emitir ${invoice.code}`} variant="default"
+                description="Se emite el comprobante y se crea la cuenta por pagar. Este paso no registra un pago."
+                confirmLabel="Emitir factura" action={issueSupplierInvoiceAction.bind(null, supplierInvoiceId, id, version)} />
+            )}
+            {isDraft && isCreditNote && !cancelledConsolidatedOrigin && (
               <ConfirmActionButton label="Emitir nota de crédito" title={`Emitir ${invoice.code}`} variant="default"
                 description="Se aplica el crédito al saldo de la factura de referencia, sin movimiento de caja."
-                confirmLabel="Emitir nota de crédito" action={issueSupplierCreditNoteAction.bind(null, supplierInvoiceId, id)} />
+                confirmLabel="Emitir nota de crédito" action={issueSupplierCreditNoteAction.bind(null, supplierInvoiceId, id, version)} />
             )}
-            {isDraft && isDebitNote && (
+            {isDraft && isDebitNote && !cancelledConsolidatedOrigin && (
               <ConfirmActionButton label="Emitir nota de débito" title={`Emitir ${invoice.code}`} variant="default"
                 description="Se emite la nota y se crea una cuenta por pagar adicional, sin movimiento de caja."
-                confirmLabel="Emitir nota de débito" action={issueSupplierDebitNoteAction.bind(null, supplierInvoiceId, id)} />
+                confirmLabel="Emitir nota de débito" action={issueSupplierDebitNoteAction.bind(null, supplierInvoiceId, id, version)} />
             )}
             {canIssueNc ? (
               <CreateFiscalNoteDialog
@@ -221,7 +233,9 @@ export default async function SupplierInvoiceDetailPage({ params, searchParams }
         <div className="rounded-lg border bg-muted/30 px-4 py-3 text-sm">
           <p className="font-medium">{fiscalDocumentKindLabel(kind)}</p>
           <p className="mt-1 text-xs text-muted-foreground">
-            {invoice.status === "CANCELLED" ? "Comprobante anulado. Su efecto sobre la cuenta por pagar fue revertido." : isCreditNote
+            {invoice.status === "CANCELLED" ? "Comprobante anulado. Su efecto sobre la cuenta por pagar fue revertido."
+              : isDraft && cancelledConsolidatedOrigin ? "La factura de referencia está anulada. Este borrador se puede anular."
+              : isCreditNote
               ? invoice.status === "DRAFT"
                 ? "Al emitir, reduce el saldo de la factura de referencia sin egreso de caja."
                 : "Aplicada a la CxP de la factura de referencia (sin pago)."

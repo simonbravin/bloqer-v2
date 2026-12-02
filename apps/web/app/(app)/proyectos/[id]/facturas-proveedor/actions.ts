@@ -75,6 +75,7 @@ export async function listProjectSupplierNoteParentsAction(projectId: string, se
     const result = await listSupplierInvoicesByProject(projectId, ctx, {
       status: "ISSUED",
       documentKind: "INVOICE",
+      excludeConsolidated: true,
       search: typeof search === "string" ? search.trim() : "",
       page: Number.isSafeInteger(page) && page > 0 ? page : 1,
       pageSize: 10,
@@ -207,10 +208,11 @@ export async function updateSupplierInvoiceAction(
 export async function issueSupplierInvoiceAction(
   invoiceId: string,
   projectId: string,
+  expectedVersion?: string,
 ): Promise<{ ok: true } | { error: string }> {
   const ctx = await getCtx();
   try {
-    await issueSupplierInvoice(invoiceId, ctx, projectId);
+    await issueSupplierInvoice(invoiceId, ctx, projectId, expectedVersion);
     revalidateProjectApPaths(projectId, [`/proyectos/${projectId}/facturas-proveedor/${invoiceId}`]);
     return { ok: true };
   } catch (err) {
@@ -294,10 +296,11 @@ export async function createSupplierDebitNoteFromInvoiceAction(
 export async function issueSupplierCreditNoteAction(
   invoiceId: string,
   projectId: string,
+  expectedVersion?: string,
 ): Promise<{ ok: true } | { error: string }> {
   const ctx = await getCtx();
   try {
-    const note = await issueSupplierCreditNote(invoiceId, ctx, projectId);
+    const note = await issueSupplierCreditNote(invoiceId, ctx, projectId, expectedVersion);
     revalidateProjectApPaths(projectId, [
       `/proyectos/${projectId}/facturas-proveedor/${invoiceId}`,
       ...(note.referencedSupplierInvoiceId ? [`/proyectos/${projectId}/facturas-proveedor/${note.referencedSupplierInvoiceId}`] : []),
@@ -311,10 +314,11 @@ export async function issueSupplierCreditNoteAction(
 export async function issueSupplierDebitNoteAction(
   invoiceId: string,
   projectId: string,
+  expectedVersion?: string,
 ): Promise<{ ok: true } | { error: string }> {
   const ctx = await getCtx();
   try {
-    const note = await issueSupplierDebitNote(invoiceId, ctx, projectId);
+    const note = await issueSupplierDebitNote(invoiceId, ctx, projectId, expectedVersion);
     revalidateProjectApPaths(projectId, [
       `/proyectos/${projectId}/facturas-proveedor/${invoiceId}`,
       ...(note.referencedSupplierInvoiceId ? [`/proyectos/${projectId}/facturas-proveedor/${note.referencedSupplierInvoiceId}`] : []),

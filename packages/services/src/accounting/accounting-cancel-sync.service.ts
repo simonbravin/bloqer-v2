@@ -1,10 +1,13 @@
 import { prisma, type JournalEntrySourceType, type Prisma } from "@bloqer/database";
 import { isCrossCompany } from "../company-scope";
+import { lockProjectForOperationalMutation } from "../project/project-operational-guard";
 import { ServiceContext, ServiceError } from "../types";
 import { cancelJournalEntryAsAutomation, isValidJournalReversal, journalReversalSelect } from "./journal-entry.service";
 
 type CancelSyncParams = {
   companyId: string;
+  /** When supplied by the operational caller, a historical repair also requires an active project. */
+  projectId?: string | null;
   sourceType: JournalEntrySourceType;
   sourceId: string;
   sourceLabel: string;
@@ -94,7 +97,10 @@ export async function cancelDraftJournalOnOperationalCancel(
   // and repair in one transaction if any linked journal still needs attention.
   const preview = await findLinkedJournals(ctx, params);
   if (!preview.some(entry => entry.status === "DRAFT" || blocksOperationalCancel(entry))) return;
-  await prisma.$transaction(sync, { maxWait: 10_000, timeout: 30_000 });
+  await prisma.$transaction(async (db) => {
+    if (params.projectId) await lockProjectForOperationalMutation(db, params.projectId, ctx);
+    await sync(db);
+  }, { maxWait: 10_000, timeout: 30_000 });
 }
 
 /**

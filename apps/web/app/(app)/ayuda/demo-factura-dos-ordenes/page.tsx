@@ -31,9 +31,10 @@ export default async function MultiOrderInvoiceDemoPage({ searchParams }: { sear
   const { caso } = await searchParams;
   const pilotCase = multiOrderPilotCases.find(key => key === (caso ?? "demo"));
   if (!pilotCase) notFound();
-  const { orders, invoice } = await calculateDemoAllocation();
+  const { orders: demoOrders, invoice } = await calculateDemoAllocation();
   const pilot = await readPilot(pilotCase);
   const saved = pilot?.invoice;
+  const orders = demoOrders.map((order, i) => ({ ...order, code: pilot?.coverage[i]?.orderCode ?? order.code }));
   const projectPath = pilot ? `/proyectos/${pilot.projectId}` : "";
 
   return (
@@ -113,14 +114,15 @@ export default async function MultiOrderInvoiceDemoPage({ searchParams }: { sear
         {pilot && saved?.payableId && <Link className="text-sm text-primary underline" href={`/proyectos/${pilot.projectId}/cuentas-por-pagar/${saved.payableId}`}>Ver cuenta por pagar de la factura</Link>}
       </section>
 
-      {pilot && <p className="text-sm" data-testid="pilot-ledger"><strong>Factura original</strong> ·
-        Cuentas por pagar {saved?.payableId ? 1 : 0} · Pagos {saved?.paymentCount ?? 0} · Egresos {saved?.outflowCount ?? 0} · Total egresado {formatMoneyAmount(saved?.outflow ?? "0.00", "ARS")}
+      {pilot && <p className="text-sm" data-testid="pilot-ledger"><strong>Movimientos de la factura{saved ? ` ${saved.code}` : ""}</strong> ·
+        Cuentas por pagar {saved?.payableId ? 1 : 0} · Pagos {saved?.paymentCount ?? 0}
+        {pilot.canViewTreasury && <> · Egresos {saved?.outflowCount ?? 0} · Total egresado {formatMoneyAmount(saved?.outflow ?? "0.00", "ARS")}</>}
       </p>}
-      <PerceptionAllocationForm key={saved?.version ?? "nuevo"} orders={orders} perception={invoice.perception} pilot={pilot} pilotCase={pilotCase} />
+      <PerceptionAllocationForm key={`${pilotCase}-${saved?.id ?? "nueva"}-${saved?.version ?? ""}`} orders={orders} perception={invoice.perception} pilot={pilot} pilotCase={pilotCase} />
       {pilot && saved?.status === "ISSUED" &&
-        <PartialCreditForm key={pilot.credit?.version ?? "nueva-nota"} invoice={saved} credit={pilot.credit} canSave={pilot.canSave} pilotCase={pilotCase} />}
+        <PartialCreditForm key={`${saved.id}-${pilot.credit?.version ?? "nueva-nota"}`} invoice={saved} credit={pilot.credit} canSave={pilot.canSave} pilotCase={pilotCase} />}
       {pilot && saved?.status === "ISSUED" && saved.sources[1] &&
-        <PriceDebitForm key={pilot.debit?.version ?? "nueva-nd"} invoiceId={saved.id} projectId={pilot.projectId}
+        <PriceDebitForm key={`${saved.id}-${pilot.debit?.version ?? "nueva-nd"}`} invoiceId={saved.id} projectId={pilot.projectId}
           source={saved.sources[1]} debit={pilot.debit} canSave={pilot.canSave} pilotCase={pilotCase} />}
     </PageShell>
   );
