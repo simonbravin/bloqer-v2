@@ -1,12 +1,12 @@
 {
   "version": "2",
-  "generatedAt": "2026-12-02T00:23:51.584Z",
-  "sourceHash": "bae9e8077071c2135cccc45ac647ab1836ce117358ce4f833470d2f5d57ccbde",
+  "generatedAt": "2026-12-02T01:09:41.626Z",
+  "sourceHash": "2bbb920ea42bbe60b2d64af08568af61e4261cdcf65e31462945ddd441150121",
   "sources": [
     {
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
-      "sha256": "7840f15685b500f7d5f806313001281948219e8595e1847bb09c69c509c867de",
-      "bytes": 270494
+      "sha256": "49ca11d775116d8d73158e49d0fe8cbed0ecb952b131b2fe61463190d9e856d1",
+      "bytes": 270657
     },
     {
       "path": "docs/bloqer2.0/00-product/GLOSSARY.md",
@@ -687,7 +687,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "4. Tesorería (nivel empresa)",
-      "text": "3. Abrir la sesión (`/tesoreria/conciliacion/[id]`). Si está en borrador, **Iniciar** (pasa a En progreso).\n4. Cargar el extracto de una de estas formas:\n   - **Importar CSV de extracto** (columnas típicas: fecha, descripción, monto, dirección CREDIT/DEBIT, referencia).\n   - **Importar OFX / QFX** (archivo del home banking). Si declara una moneda distinta de la cuenta, elegí el extracto de esa cuenta y moneda. También podés importar archivos sin moneda declarada. Si una transferencia `XFER` llega sin `+` o `-` explícito, corregí esa fila o cargala manualmente con su dirección ([D-138]).\n   - Agregar **líneas manuales** una a una.\n5. En **Extracto**, elegí **Pendientes** o **Todas**, buscá por descripción/referencia y recorré las páginas de diez líneas. Elegí una línea para ver movimientos del mismo importe y dirección de esta cuenta, moneda y período. En celular/tablet, la selección lleva al panel de coincidencias y muestra allí el contexto del extracto. Si hay varias posibilidades, compará fechas y descripciones; **Buscar movimiento** filtra la lista sin reducir el conteo completo de coincidencias. Seleccioná un movimiento, revisá **Par a confirmar** y pulsá **Emparejar selecciona"
+      "text": "3. Abrir la sesión (`/tesoreria/conciliacion/[id]`). Si está en borrador, **Iniciar** (pasa a En progreso).\n4. Cargar el extracto de una de estas formas:\n   - **Importar CSV de extracto** (columnas típicas: fecha, descripción, monto, dirección CREDIT/DEBIT, referencia).\n   - **Importar OFX / QFX** (archivo del home banking). Si declara una moneda distinta de la cuenta, elegí el extracto de esa cuenta y moneda. También podés importar archivos sin moneda declarada. Si una transferencia `XFER` llega sin `+` o `-` explícito, corregí esa fila o cargala manualmente con su dirección ([D-138]).\n   - Agregar **líneas manuales** una a una.\n5. En **Extracto**, elegí **Pendientes** o **Todas**. Podés buscar por descripción o referencia y recorrer páginas de diez líneas. Elegí una línea para ver movimientos del mismo importe y dirección en esa cuenta, moneda y período. En celular o tablet se abre el panel de coincidencias con la línea elegida a la vista.\n   - En **Buscar movimiento**, escribí parte de la descripción o de la referencia registrada con el pago o la cobranza. El contador indica cuántas coincidencias hay en total.\n   - Seleccioná un movimiento y revisá fecha e importe en **Par a con"
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#75",
@@ -695,7 +695,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "4. Tesorería (nivel empresa)",
-      "text": "dos**. El movimiento pasa a **Conciliado**. Al emparejar o usar **Desconciliar**, las líneas, el conteo de pendientes y los candidatos se actualizan con el resultado guardado, conservando los filtros. Cambiar línea, búsqueda o página descarta la selección correspondiente. Los filtros no cambian saldos ni condiciones de cierre y ninguna coincidencia se confirma automáticamente."
+      "text": "firmar**. Si están cargadas, cotejá **Referencia del extracto** y **Referencia del movimiento**. El banco puede usar un código distinto del que anotó Tesorería. Pulsá **Emparejar seleccionados** para confirmar ese par."
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#76",
@@ -703,7 +703,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "4. Tesorería (nivel empresa)",
-      "text": "6. Si hay una línea de extracto sin movimiento en Bloqer: **Crear movimiento** desde la línea (ajuste operativo + empareje). En una cuenta extranjera se pide el tipo de cambio de la operación. Emparejar un movimiento que ya existe conserva su cotización.\n7. Revisá **Saldo de libros al cierre** y **Diferencia banco − sistema**. Se calculan por fecha valor y se usa la fecha contable cuando falta. **Cerrar conciliación** comprueba que el extracto cuadra con los saldos declarados y que se emparejaron las líneas y los movimientos del período.\n8. Si hace falta corregir después del cierre: **Reabrir sesión** (motivo obligatorio, queda auditado) → vuelve a En progreso; los matches se conservan.\n9. Export CSV del listado: desde la pantalla de conciliación / reporte asociado.\n\n> **Errores frecuentes**\n> - Intentar **cancelar un pago o cobranza** cuyo movimiento está **Conciliado** → el sistema lo bloquea: primero desemparejá en la sesión abierta (o reabrí).\n> - Dos sesiones abiertas a la vez sobre la misma cuenta → el sistema lo impide (una sesión abierta por cuenta).\n> - Cerrar el mes contable (§15.3) **antes** de terminar la conciliación del mes → no podrás crear/anular movimientos de esas"
+      "text": "- En **Todas** podés recuperar una línea conciliada por cualquiera de las dos referencias, incluso después del cierre. **Desconciliar** libera el movimiento para una nueva revisión. Los filtros se conservan y los pendientes se actualizan. Cambiar de línea, búsqueda o página descarta la selección correspondiente.\n6. Si hay una línea de extracto sin movimiento en Bloqer: **Crear movimiento** desde la línea (ajuste operativo + empareje). En una cuenta extranjera se pide el tipo de cambio de la operación. Emparejar un movimiento que ya existe conserva su cotización.\n7. Revisá **Saldo de libros al cierre** y **Diferencia banco − sistema**. Se calculan por fecha valor y se usa la fecha contable cuando falta. **Cerrar conciliación** comprueba que el extracto cuadra con los saldos declarados y que se emparejaron las líneas y los movimientos del período.\n8. Si hace falta corregir después del cierre: **Reabrir sesión** (motivo obligatorio, queda auditado) → vuelve a En progreso; los matches se conservan.\n9. Export CSV del listado: desde la pantalla de conciliación / reporte asociado.\n\n> **Errores frecuentes**\n> - Intentar **cancelar un pago o cobranza** cuyo movimiento está **Conciliado** → "
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#77",
@@ -711,7 +711,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "4. Tesorería (nivel empresa)",
-      "text": " fechas hasta reabrir el período.\n\n<!-- capture:11 listado-de-conciliaciones -->\n![Bloqer — Listado de conciliaciones](./guides/assets/screenshots/11-listado-de-conciliaciones.png)\n\n*Listado de conciliaciones.*"
+      "text": "el sistema lo bloquea: primero desemparejá en la sesión abierta (o reabrí).\n> - Dos sesiones abiertas a la vez sobre la misma cuenta → el sistema lo impide (una sesión abierta por cuenta).\n> - Cerrar el mes contable (§15.3) **antes** de terminar la conciliación del mes → no podrás crear/anular movimientos de esas fechas hasta reabrir el período."
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#78",
@@ -719,7 +719,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "4. Tesorería (nivel empresa)",
-      "text": "<!-- capture:12 nueva-conciliacion-alta -->\n![Bloqer — Nueva conciliación (alta)](./guides/assets/screenshots/12-nueva-conciliacion-alta.png)\n\n*Nueva conciliación (alta).*\n\n<!-- capture:13 workspace-de-empareje-dos-columnas -->\n![Bloqer — Workspace de empareje (dos columnas)](./guides/assets/screenshots/13-workspace-de-empareje-dos-columnas.png)\n\n*Workspace de empareje (dos columnas).*\n\n<!-- capture:14 importar-csv-ofx -->\n![Bloqer — Importar CSV / OFX](./guides/assets/screenshots/14-importar-csv-ofx.png)\n\n*Importar CSV / OFX.*\n\n<!-- capture:15 cerrar-conciliacion -->\n![Bloqer — Cerrar conciliación](./guides/assets/screenshots/15-cerrar-conciliacion.png)\n\n*Cerrar conciliación.*\n\n---\n\n### 4.3 Procedimiento — Ajuste manual de cuenta\n\nPara diferencias de caja/banco que no vienen de un cobro/pago (cargos bancarios, redondeos, correcciones operativas):\n\n1. **Tesorería → Cuentas** → abrir la cuenta activa.\n2. Pulsar **Ajuste manual** (`/tesoreria/cuentas/[accountId]/ajuste`).\n3. Completar fecha, monto (2 decimales), sentido (ingreso/egreso de ajuste) y **motivo**.\n4. **Registrar ajuste** → genera un movimiento `ADJUSTMENT` **Confirmado** (impacta saldo).\n\n> El ajuste queda sujeto a **per"
+      "text": "<!-- capture:11 listado-de-conciliaciones -->\n![Bloqer — Listado de conciliaciones](./guides/assets/screenshots/11-listado-de-conciliaciones.png)\n\n*Listado de conciliaciones.*\n\n<!-- capture:12 nueva-conciliacion-alta -->\n![Bloqer — Nueva conciliación (alta)](./guides/assets/screenshots/12-nueva-conciliacion-alta.png)\n\n*Nueva conciliación (alta).*\n\n<!-- capture:13 workspace-de-empareje-dos-columnas -->\n![Bloqer — Workspace de empareje (dos columnas)](./guides/assets/screenshots/13-workspace-de-empareje-dos-columnas.png)\n\n*Workspace de empareje (dos columnas).*\n\n<!-- capture:14 importar-csv-ofx -->\n![Bloqer — Importar CSV / OFX](./guides/assets/screenshots/14-importar-csv-ofx.png)\n\n*Importar CSV / OFX.*\n\n<!-- capture:15 cerrar-conciliacion -->\n![Bloqer — Cerrar conciliación](./guides/assets/screenshots/15-cerrar-conciliacion.png)\n\n*Cerrar conciliación.*\n\n---\n\n### 4.3 Procedimiento — Ajuste manual de cuenta\n\nPara diferencias de caja/banco que no vienen de un cobro/pago (cargos bancarios, redondeos, correcciones operativas):\n\n1. **Tesorería → Cuentas** → abrir la cuenta activa.\n2. Pulsar **Ajuste manual** (`/tesoreria/cuentas/[accountId]/ajuste`).\n3. Completar fecha, monto (2 decimales"
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#79",
@@ -727,7 +727,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "4. Tesorería (nivel empresa)",
-      "text": "íodo abierto** (§15.3) y puede emparejarse luego en conciliación si aparece en el extracto.\n\n<!-- capture:16 ajuste-manual-de-cuenta -->\n![Bloqer — Ajuste manual de cuenta](./guides/assets/screenshots/16-ajuste-manual-de-cuenta.png)"
+      "text": "), sentido (ingreso/egreso de ajuste) y **motivo**.\n4. **Registrar ajuste** → genera un movimiento `ADJUSTMENT` **Confirmado** (impacta saldo).\n\n> El ajuste queda sujeto a **período abierto** (§15.3) y puede emparejarse luego en conciliación si aparece en el extracto."
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#80",
@@ -735,7 +735,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "4. Tesorería (nivel empresa)",
-      "text": "*Ajuste manual de cuenta.*\n\n<!-- capture:17 detalle-de-cuenta-con-cta-ajuste-manual -->\n![Bloqer — Detalle de cuenta con CTA Ajuste manual](./guides/assets/screenshots/17-detalle-de-cuenta-con-cta-ajuste-manual.png)\n\n*Detalle de cuenta con CTA Ajuste manual.*\n\n---"
+      "text": "<!-- capture:16 ajuste-manual-de-cuenta -->\n![Bloqer — Ajuste manual de cuenta](./guides/assets/screenshots/16-ajuste-manual-de-cuenta.png)\n\n*Ajuste manual de cuenta.*\n\n<!-- capture:17 detalle-de-cuenta-con-cta-ajuste-manual -->\n![Bloqer — Detalle de cuenta con CTA Ajuste manual](./guides/assets/screenshots/17-detalle-de-cuenta-con-cta-ajuste-manual.png)\n\n*Detalle de cuenta con CTA Ajuste manual.*\n\n---"
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#81",

@@ -1045,3 +1045,21 @@ La prueba local pasó en escritorio, tablet y teléfono. Las sesiones y el guard
 **Próximo cierre de Obra e IA.** Un capataz graba un relato de campo con el micrófono y el proveedor de transcripción habilitados para el piloto. Revisa la transcripción, corrige la propuesta y guarda. El jefe coteja la fecha y las tareas en ese mismo borrador. La aceptación registra la referencia del parte y el resultado de ambos operadores.
 
 La **OC-005** sigue reservada para Compras, Depósito, Finanzas y Tesorería (§45). También siguen pendientes la verificación con sesión productiva de Ingreso documental y Nueva OC, y las ampliaciones de los siete frentes detallados en §44.
+
+## 49. Finanzas y Tesorería — conciliar el egreso de la misma compra
+
+En **Tesorería → Conciliación**, el operador puede buscar el pago o la cobranza por su referencia registrada y cotejarla con la del extracto. Una vez conciliado el par, puede recuperarlo por cualquiera de las dos referencias desde **Todas**, incluso después del cierre. El operador confirma el par aunque exista un único candidato. [Guía operativa, §4.2](./GUIA_OPERATIVA_BLOQER_V2.md)
+
+La [prueba de las cuatro áreas](../../packages/services/src/procurement/purchase-order-closure.live.test.ts) usa una compra independiente de la OC-005. El pago de $600 cancela la deuda de la factura original. Tesorería identifica ese mismo egreso, lo empareja con el débito del extracto y cierra la conciliación. Finanzas vuelve a abrir la consulta y coteja las referencias, un saldo de libros de $400 y una diferencia de $0. El [recorrido de navegador](../../apps/web/e2e/authenticated-smoke/reconciliation-review.spec.ts) cubre el ingreso por cobranza, dos candidatos del mismo importe, búsquedas parciales, confirmación manual y consulta posterior.
+
+| Frente | Próximo cierre pendiente |
+|---|---|
+| Documentos y Compras | Verificar **Ingreso documental** y **Nueva orden de compra** con sesión en producción. Hacer el piloto de la OC-005 por rol y validar originales. Quedan los pilotos documentales y las ampliaciones de tipos y monedas. |
+| Comunicaciones | Obtener recepción real del correo y probar entrega o lectura en WhatsApp con número, activos y plantilla aprobados en Meta. Quedan la periodicidad del resumen, otras aprobaciones, agrupación y escalamiento. |
+| Obra e IA | Aceptación del capataz y jefe de obra con micrófono y transcripción reales. Quedan trabajo sin conexión, conflictos, índice privado e inspecciones. |
+| Finanzas y Tesorería | Registrar la conciliación del pago de la OC-005 junto con los números de remito, factura y pago. Quedan regularizaciones históricas (Q-061), facturas multi-OC (Q-062) y anticipos (Q-063). |
+| Contratos y portal | Definir responsables, plazos y cierre de las consultas técnicas (RFI, Q-006). Siguen contratos y adendas (Q-057), portal (Q-014), dossier y garantías. |
+| Integraciones | Especificar ingreso por correo reutilizando la bandeja documental y elegir el primer caso de API o webhook, con credenciales revocables y recuperación. MCP sigue diferido. |
+| Calidad y adopción | Registrar la aceptación por rol, capacitar a los operadores y completar los controles avanzados de datos maestros. El respaldo externo sigue postergado. |
+
+**Criterio de cierre del piloto.** Compras, Depósito, Finanzas y Tesorería anotan las referencias de la misma OC-005, recepción, factura, pago y conciliación. Descargan los originales de remito y factura según su rol. Finanzas coteja en la sesión cerrada que el egreso corresponde al pago registrado y que la diferencia contra el extracto es cero.

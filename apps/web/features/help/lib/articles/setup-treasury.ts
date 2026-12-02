@@ -469,8 +469,9 @@ export const TREASURY_ARTICLES: HelpArticle[] = [
       "Tesorería → Conciliación → Nueva.",
       "Elegí un archivo en Importar CSV de extracto o Importar OFX / QFX, o cargá líneas manualmente. Si el OFX/QFX declara otra moneda, elegí el extracto de esa cuenta y moneda. Podés importar archivos sin moneda declarada. Si una fila XFER de OFX no indica + o -, corregí el archivo o ingresá esa línea manualmente.",
       "En el extracto, elegí Pendientes o Todas. Buscá por descripción o referencia y recorré las páginas de diez líneas. Los filtros no cambian saldos ni condiciones de cierre.",
-      "Elegí una línea. Revisá las coincidencias posibles del mismo importe y dirección; podés buscar por descripción del movimiento. Compará las fechas y descripciones: incluso una única coincidencia requiere revisión manual.",
-      "Seleccioná un movimiento, revisá Par a confirmar y usá Emparejar seleccionados. Al emparejar o usar Desconciliar se actualizan las líneas, pendientes y candidatos con el resultado guardado, sin perder los filtros. Cambiar línea, búsqueda o página descarta la selección correspondiente. Si creás un movimiento desde una línea de una cuenta extranjera, ingresá el tipo de cambio de esa operación.",
+      "Elegí una línea. En Buscar movimiento, escribí parte de la descripción o de la referencia del pago o la cobranza. Compará fecha e importe entre las coincidencias posibles.",
+      "Seleccioná un movimiento. En Par a confirmar, cotejá Referencia del extracto con Referencia del movimiento cuando estén cargadas. Pueden ser distintas. Usá Emparejar seleccionados cuando hayas identificado la operación.",
+      "En Todas podés recuperar el par por cualquiera de las dos referencias, incluso después del cierre. Al emparejar o usar Desconciliar se actualizan las líneas, los pendientes y los candidatos. Cambiar línea, búsqueda o página descarta la selección correspondiente. Si creás un movimiento desde una línea de una cuenta extranjera, ingresá su tipo de cambio.",
       "Revisá Saldo de libros al cierre y Diferencia banco − sistema. Cerrá cuando el extracto cuadre y queden emparejadas sus líneas y movimientos del período.",
     ],
     pitfalls: [
@@ -482,8 +483,8 @@ export const TREASURY_ARTICLES: HelpArticle[] = [
       alt: "Bloqer — Tesorería y conciliación",
       caption: "Movimientos de caja y empareje del extracto hasta cerrar la sesión.",
     },
-    relatedSlugs: ["ajuste-manual-de-caja", "cerrar-el-mes", "ver-movimientos-de-tesoreria"],
-    keywords: ["conciliacion", "extracto", "ofx", "banco", "coincidencias", "emparejar", "referencia", "par a confirmar"],
+    relatedSlugs: ["pagar-una-cuenta-por-pagar", "ver-movimientos-de-tesoreria", "ajuste-manual-de-caja", "cerrar-el-mes"],
+    keywords: ["conciliacion", "extracto", "ofx", "banco", "coincidencias", "emparejar", "referencia", "referencia bancaria", "referencia del pago", "referencia de cobranza", "par a confirmar"],
     guideRef: "§4.2",
   },
   {

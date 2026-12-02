@@ -43,6 +43,7 @@ type Candidate = {
   type: string;
   amount: string;
   description: string;
+  settlementReference: string | null;
   status: string;
 };
 
@@ -128,9 +129,15 @@ export function BankReconciliationWorkspace({ session: initialSession, candidate
   }, [candidates, selectedLine]);
 
   const pendingLineCount = session.lines.filter((line) => !line.match).length;
+  const lineQuery = lineSearch.trim().toLocaleLowerCase("es-AR");
+  const movementQuery = movementSearch.trim().toLocaleLowerCase("es-AR");
   const visibleLines = session.lines.filter((line) => (lineFilter === "all" || !line.match)
-    && `${line.description} ${line.reference ?? ""}`.toLocaleLowerCase("es-AR").includes(lineSearch.trim().toLocaleLowerCase("es-AR")));
-  const visibleCandidates = filteredCandidates.filter((movement) => movement.description.toLocaleLowerCase("es-AR").includes(movementSearch.trim().toLocaleLowerCase("es-AR")));
+    && [line.description, line.reference, line.match?.movement.settlementReference].some(
+      value => value?.toLocaleLowerCase("es-AR").includes(lineQuery),
+    ));
+  const visibleCandidates = filteredCandidates.filter(movement =>
+    [movement.description, movement.settlementReference].some(value => value?.toLocaleLowerCase("es-AR").includes(movementQuery)),
+  );
   const currentLinePage = Math.min(linePage, Math.max(1, Math.ceil(visibleLines.length / PAGE_SIZE)));
   const currentMovementPage = Math.min(movementPage, Math.max(1, Math.ceil(visibleCandidates.length / PAGE_SIZE)));
   // A refreshed candidate list must invalidate a stale selection before enabling confirmation.
@@ -534,6 +541,7 @@ export function BankReconciliationWorkspace({ session: initialSession, candidate
                       <p className="mt-1 break-words text-xs text-muted-foreground">{formatDate(line.lineDate)} · {line.direction === "CREDIT" ? "Crédito" : "Débito"}{line.reference ? ` · ${line.reference}` : ""}</p>
                       <p className="mt-1 text-xs font-medium">{line.match ? "Conciliada" : "Pendiente"}</p>
                       {line.match && <p className="mt-1 break-words text-xs text-muted-foreground">Emparejado: {line.match.movement.description} · {formatDate(line.match.movement.valueDate ?? line.match.movement.movementDate)}</p>}
+                      {line.match?.movement.settlementReference && <p className="mt-1 break-words text-xs text-muted-foreground">Referencia del movimiento · {line.match.movement.settlementReference}</p>}
                     </div>
                     <p className="break-words font-mono tabular-nums">{formatMoneyAmount(line.amount, session.currency)}</p>
                   </div>
@@ -571,7 +579,7 @@ export function BankReconciliationWorkspace({ session: initialSession, candidate
             </p>}
             {selectedLine?.match && <p className="text-sm text-muted-foreground">Esta línea ya está conciliada. Revisá el emparejamiento en el extracto; para cambiarlo, primero desconciliá.</p>}
             <Label htmlFor="reconciliation-movement-search">Buscar movimiento</Label>
-            <Input id="reconciliation-movement-search" placeholder="Descripción del movimiento" value={movementSearch} disabled={isPending} onChange={(event) => { setMovementSearch(event.target.value); setMovementPage(1); setSelectedMovementId(null); }} />
+            <Input id="reconciliation-movement-search" placeholder="Descripción o referencia del movimiento" value={movementSearch} disabled={isPending} onChange={(event) => { setMovementSearch(event.target.value); setMovementPage(1); setSelectedMovementId(null); }} />
             <p className="text-xs text-muted-foreground">{visibleCandidates.length} resultados de {filteredCandidates.length} · Ordenados por fecha valor o contable · Hasta {PAGE_SIZE} por página.</p>
           </div>
           <ul className="divide-y">
@@ -583,6 +591,7 @@ export function BankReconciliationWorkspace({ session: initialSession, candidate
                   <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0 flex-1">
                       <p className="break-words font-medium">{m.description}</p>
+                      {m.settlementReference && <p className="mt-1 break-words text-xs text-muted-foreground">Referencia del movimiento · {m.settlementReference}</p>}
                       <p className="mt-1 text-xs text-muted-foreground">{formatDate(m.valueDate ?? m.movementDate)} · {TYPE_LABEL[m.type] ?? m.type}{m.valueDate ? " · Fecha valor" : " · Fecha contable"}</p>
                     </div>
                     <p className="break-words font-mono tabular-nums">{formatMoneyAmount(m.amount, session.currency)}</p>
@@ -596,7 +605,9 @@ export function BankReconciliationWorkspace({ session: initialSession, candidate
             <div role="region" aria-label="Par a confirmar" className="space-y-2 rounded-md border bg-muted/30 p-3 text-sm">
               <p className="font-semibold">Revisá el par antes de confirmar</p>
               <p className="break-words"><span className="font-medium">Extracto:</span> {selectedLine.description} · {formatDate(selectedLine.lineDate)}</p>
+              {selectedLine.reference && <p className="break-words">Referencia del extracto · {selectedLine.reference}</p>}
               <p className="break-words"><span className="font-medium">Sistema:</span> {selectedMovement.description} · {formatDate(selectedMovement.valueDate ?? selectedMovement.movementDate)}</p>
+              {selectedMovement.settlementReference && <p className="break-words">Referencia del movimiento · {selectedMovement.settlementReference}</p>}
               <p className="font-medium tabular-nums">{formatMoneyAmount(selectedLine.amount, session.currency)} · {selectedLine.direction === "CREDIT" ? "Ingreso" : "Egreso"}</p>
               <p className="text-xs text-muted-foreground">Solo se concilia este par al confirmar. El servicio vuelve a comprobar su disponibilidad.</p>
             </div>

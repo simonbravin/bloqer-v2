@@ -46,7 +46,6 @@ import { bankReconciliationDateWhere } from "./reconciliation-movement-date";
 import {
   humanizeCashMovementDescription,
   loadCashSourceMeta,
-  type CashSourceDocumentRefMaps,
 } from "../treasury-reports/cash-source-meta";
 
 type TxClient = Omit<
@@ -106,6 +105,7 @@ async function loadSessionOrThrow(id: string, ctx: ServiceContext, tx: TxClient 
                   id: true,
                   tenantId: true,
                   accountId: true,
+                  companyId: true,
                   currency: true,
                   movementDate: true,
                   valueDate: true,
@@ -143,9 +143,22 @@ async function loadSessionOrThrow(id: string, ctx: ServiceContext, tx: TxClient 
   return session;
 }
 
+type SourceMovement = { sourceType: string; sourceId: string | null; companyId: string | null };
+type ReconciliationSourceMeta = Awaited<ReturnType<typeof loadCashSourceMeta>>;
+type LoadedSession = Awaited<ReturnType<typeof loadSessionOrThrow>>;
+
+function settlementReferenceFor(movement: SourceMovement, meta: ReconciliationSourceMeta) {
+  if (!movement.sourceId) return null;
+  const { byPaymentId, byCollectionId } = meta.settlementRefs;
+  const source = movement.sourceType === "PAYMENT" ? byPaymentId.get(movement.sourceId)
+    : movement.sourceType === "COLLECTION" ? byCollectionId.get(movement.sourceId) : undefined;
+  if (!source || (movement.companyId !== null && source.companyId !== movement.companyId)) return null;
+  return source.reference?.trim() || null;
+}
+
 function serializeSession(
   session: Awaited<ReturnType<typeof loadSessionOrThrow>>,
-  documentRefs: CashSourceDocumentRefMaps,
+  meta: ReconciliationSourceMeta,
 ) {
   const lineViews = session.lines.map((line) => ({
     id: line.id,
@@ -170,8 +183,9 @@ function serializeSession(
               line.match.accountMovement.description,
               line.match.accountMovement.sourceType,
               line.match.accountMovement.sourceId,
-              documentRefs,
+              meta.documentRefs,
             ),
+            settlementReference: settlementReferenceFor(line.match.accountMovement, meta),
             status: line.match.accountMovement.status,
           },
         }
@@ -208,20 +222,23 @@ function serializeSession(
   };
 }
 
-async function documentRefsForSession(
+function loadReconciliationSourceMeta(
   tenantId: string,
-  session: Awaited<ReturnType<typeof loadSessionOrThrow>>,
-): Promise<CashSourceDocumentRefMaps> {
+  account: LoadedSession["account"],
+  movements: (SourceMovement | undefined)[],
+) {
   const paymentIds: string[] = [];
   const collectionIds: string[] = [];
-  for (const line of session.lines) {
-    const m = line.match?.accountMovement;
+  for (const m of movements) {
     if (!m?.sourceId) continue;
     if (m.sourceType === "PAYMENT") paymentIds.push(m.sourceId);
     if (m.sourceType === "COLLECTION") collectionIds.push(m.sourceId);
   }
-  const { documentRefs } = await loadCashSourceMeta(tenantId, paymentIds, collectionIds);
-  return documentRefs;
+  return loadCashSourceMeta(tenantId, paymentIds, collectionIds, account);
+}
+
+function sourceMetaForSession(session: LoadedSession) {
+  return loadReconciliationSourceMeta(session.tenantId, session.account, session.lines.map(line => line.match?.accountMovement));
 }
 
 export type BankReconciliationView = ReturnType<typeof serializeSession> & {
@@ -238,12 +255,12 @@ export async function getBankReconciliationById(
   const session = await loadSessionOrThrow(id, ctx);
   const endExclusive = new Date(session.periodEnd);
   endExclusive.setUTCDate(endExclusive.getUTCDate() + 1);
-  const [documentRefs, systemClosingBalance] = await Promise.all([
-    documentRefsForSession(ctx.tenantId, session),
+  const [meta, systemClosingBalance] = await Promise.all([
+    sourceMetaForSession(session),
     getAccountBalanceAsOf(session.accountId, { beforeDate: endExclusive, dateBasis: "value" }),
   ]);
   return {
-    ...serializeSession(session, documentRefs),
+    ...serializeSession(session, meta),
     systemClosingBalance: serializeMoneyDecimal(systemClosingBalance),
     bankClosingDifference: serializeMoneyDecimal(session.closingBalance.minus(systemClosingBalance)),
   };
@@ -287,7 +304,7 @@ export async function listBankReconciliations(
   const data: BankReconciliationListItem[] = [];
   for (const row of rows) {
     const session = await loadSessionOrThrow(row.id, ctx);
-    const view = serializeSession(session, await documentRefsForSession(ctx.tenantId, session));
+    const view = serializeSession(session, await sourceMetaForSession(session));
     let unreconciledMovementCount: number | null = null;
     if (view.status !== "CANCELLED") {
       unreconciledMovementCount = await prisma.accountMovement.count({
@@ -315,6 +332,7 @@ export async function listCandidateMovementsForReconciliation(
     type: string;
     amount: string;
     description: string;
+    settlementReference: string | null;
     status: string;
   }>
 > {
@@ -333,6 +351,7 @@ export async function listCandidateMovementsForReconciliation(
     orderBy: [{ movementDate: "asc" }, { createdAt: "asc" }],
     select: {
       id: true,
+      companyId: true,
       movementDate: true,
       valueDate: true,
       type: true,
@@ -344,13 +363,7 @@ export async function listCandidateMovementsForReconciliation(
     },
   });
 
-  const paymentIds = movements
-    .filter((m) => m.sourceType === "PAYMENT" && m.sourceId)
-    .map((m) => m.sourceId!);
-  const collectionIds = movements
-    .filter((m) => m.sourceType === "COLLECTION" && m.sourceId)
-    .map((m) => m.sourceId!);
-  const { documentRefs } = await loadCashSourceMeta(ctx.tenantId, paymentIds, collectionIds);
+  const meta = await loadReconciliationSourceMeta(ctx.tenantId, session.account, movements);
 
   movements.sort((a, b) =>
     (a.valueDate ?? a.movementDate).getTime() - (b.valueDate ?? b.movementDate).getTime(),
@@ -365,8 +378,9 @@ export async function listCandidateMovementsForReconciliation(
       m.description,
       m.sourceType,
       m.sourceId,
-      documentRefs,
+      meta.documentRefs,
     ),
+    settlementReference: settlementReferenceFor(m, meta),
     status: m.status,
   }));
 }
