@@ -1157,3 +1157,16 @@ Finanzas puede guardar, reabrir y emitir en demo una NC que identifica el rengl�
 | Conciliar | Se mantienen un pago, un egreso de 150,00 y las entregas de 3 y 1 unidades. El reintento de emisión conserva una sola aplicación. |
 
 **Próximo cierre.** La ND sobre un renglón de la misma factura debe identificar una sola OC y abrir su propia CxP. Después quedan la anulación de la factura consolidada y los canales habituales de carga. Los pendientes de los demás frentes siguen en §52. OC-005 conserva el cierre por los cuatro perfiles. [Criterios y alcance del piloto](./08-architecture/SUPPLIER_INVOICE_MULTI_PO_PROPOSAL.md)
+
+## 55. Nota de débito por diferencia de precio en la segunda OC — 02/12/2026
+
+La demo continúa sobre FP-09108 con su pago y la NC parcial del §54. El ajuste usa una unidad ya facturada de OC-1062, una diferencia neta de 10,00, su IVA de 1,05 y percepción adicional de 0,00.
+
+| Control | Criterio de cierre |
+|---|---|
+| Guardar y reabrir la ND | Mismo código, origen OC-1062, total 11,05. La CxP original sigue en 160,01. |
+| Emitir y consultar las deudas | Una CxP propia de la ND por 11,05 y la CxP de FP-09108 por 160,01. Saldo conjunto de 171,06. |
+| Conciliar las órdenes y Tesorería | La factura figura en ambas OC, la NC en OC-1061 y la ND en OC-1062. Se mantienen las entregas de 3 y 1 unidades y el único egreso de 150,00. |
+| Reintentar la operación | La misma intención conserva una ND y una CxP. |
+
+**Próximo cierre.** Ensayar la anulación en otra compra sintética con la misma secuencia de documentos. Comprobar los bloqueos por pago y notas vigentes, y la restitución de coberturas de ambas OC. Queda pendiente habilitar la factura consolidada en los canales habituales. Los demás frentes globales están en §52 y el piloto OC-005 por perfiles está cerrado en §50. [Caso de aceptación](./08-architecture/SUPPLIER_INVOICE_MULTI_PO_PROPOSAL.md)

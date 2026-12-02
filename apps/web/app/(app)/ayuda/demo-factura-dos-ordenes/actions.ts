@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getMultiOrderPilot, saveMultiOrderPilot, postMultiOrderPilot, recordMultiOrderPilotCredit } from "@bloqer/services/multi-order-invoice-pilot";
+import { getMultiOrderPilot, saveMultiOrderPilot, postMultiOrderPilot, recordMultiOrderPilotCredit, recordMultiOrderPilotPriceDebit } from "@bloqer/services/multi-order-invoice-pilot";
 import { ServiceError } from "@bloqer/services";
 import { isPilotDatabase, type MultiOrderPilotCase } from "@bloqer/database/multi-order-pilot-fixture";
 import { notFound, redirect } from "next/navigation";
@@ -48,8 +48,18 @@ export async function recordPilot(key: MultiOrderPilotCase, command: PilotComman
 export async function recordPilotCredit(key: MultiOrderPilotCase, invoiceId: string,
   command: Parameters<typeof recordMultiOrderPilotCredit>[2]) {
   const ctx = await pilotContext();
+  return recordNote(() => recordMultiOrderPilotCredit(key, invoiceId, command, ctx));
+}
+
+export async function recordPilotPriceDebit(key: MultiOrderPilotCase, invoiceId: string,
+  command: Parameters<typeof recordMultiOrderPilotPriceDebit>[2]) {
+  const ctx = await pilotContext();
+  return recordNote(() => recordMultiOrderPilotPriceDebit(key, invoiceId, command, ctx));
+}
+
+async function recordNote(work: () => Promise<void>) {
   try {
-    await recordMultiOrderPilotCredit(key, invoiceId, command, ctx);
+    await work();
     revalidatePath("/ayuda/demo-factura-dos-ordenes");
     return { ok: true as const };
   } catch (error) {

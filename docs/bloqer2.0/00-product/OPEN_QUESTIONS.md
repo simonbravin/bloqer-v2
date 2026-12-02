@@ -550,8 +550,9 @@
 - **Contexto:** Prisma y los servicios actuales enlazan una OC opcional por factura y validan sus líneas. El cliente puede recibir un documento fiscal que consolida varias compras.
 - **Decisión del Owner, 02/12/2026.** Probar en demo sintética una factura del mismo proveedor, empresa, obra y moneda, con un origen de OC por renglón. Finanzas indica la percepción por orden, con sugerencia de prorrateo y control de suma al centavo. El pago se conserva en la factura y su única CxP. No se requiere un comprobante real de INDARI para cerrar la simulación.
 - **Cierre parcial, 02/12/2026.** En demo, una NC corrige un renglón identificable de la factura. Finanzas indica la cantidad y la percepción correspondiente a su OC. Al emitir se acredita una sola vez la CxP original. La recepción y la cantidad facturada se conservan.
-- **Pregunta pendiente:** ¿qué renglón, importes y percepción debe corregir la ND y cómo se revierten ambas coberturas al anular la factura consolidada con documentos vinculados? Falta probar esos casos y preparar el alta habitual. [Caso probado y criterios del piloto](../08-architecture/SUPPLIER_INVOICE_MULTI_PO_PROPOSAL.md)
-- **Bloquea:** habilitación general de B06. La migración aditiva y el piloto de factura, pago y NC parcial ya tienen implementación.
+- **ND por diferencia de precio en demo, 02/12/2026.** La segunda OC admite un ajuste neto unitario sobre el renglón ya facturado, con su IVA y sin percepción adicional en el caso probado. La ND abre una CxP propia y mantiene el saldo de la factura original y la cobertura física de ambas órdenes.
+- **Pregunta pendiente:** ¿en qué orden se deben revertir la NC, la ND, los pagos y las reservas o coberturas al anular la factura consolidada? Falta verificar la anulación en demo y preparar los canales habituales de alta. [Caso y criterios del piloto](../08-architecture/SUPPLIER_INVOICE_MULTI_PO_PROPOSAL.md)
+- **Bloquea:** habilitación general de B06. El piloto cubre factura, pago, NC parcial y ND por diferencia de precio.
 - **Referencia:** [plan INDARI](../08-architecture/INDARI_CASA_HOGAR_IMPROVEMENT_PLAN.md).
 
 ### Q-063 — Prioridad y reglas de aplicación del anticipo a proveedor sin factura

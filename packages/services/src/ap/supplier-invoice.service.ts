@@ -991,7 +991,7 @@ export async function updateSupplierInvoice(
     }
   }
   assertSupplierInvoiceEditable(existing);
-  if (isCreditNote && existing.referencedSupplierInvoice?._count.orderAllocations) throw new ServiceError("CONFLICT", "Editá la nota parcial desde la factura consolidada de origen.");
+  if (isFiscalNote && existing.referencedSupplierInvoice?._count.orderAllocations) throw new ServiceError("CONFLICT", "Editá la nota desde el renglón de la factura consolidada de origen.");
   if (existing._count?.orderAllocations) throw new ServiceError("CONFLICT", "Editá el reparto desde la factura de dos órdenes del piloto.");
   input = parseApInput(updateSupplierInvoiceSchema, input);
   if (input.fiscalReference && (existing.documentKind !== "INVOICE" || existing.currency !== "ARS")) {

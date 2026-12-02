@@ -8,6 +8,7 @@ import { formatMoneyAmount, formatQtyDisplay, formatRatePctWithSymbol } from "@/
 import { multiOrderPilotCases } from "@bloqer/database/multi-order-pilot-fixture";
 import { calculateDemoAllocation, readPilot } from "./actions";
 import { PartialCreditForm } from "./partial-credit-form";
+import { PriceDebitForm } from "./price-debit-form";
 import { PerceptionAllocationForm } from "./perception-allocation-form";
 
 export const metadata = { title: "Una factura para dos órdenes · Ayuda" };
@@ -90,14 +91,18 @@ export default async function MultiOrderInvoiceDemoPage({ searchParams }: { sear
             ["Saldo de la cuenta por pagar", pilot ? saved?.balance ?? "0.00" : invoice.balance],
           ]} />
         </Card>
+        {pilot && saved?.payableId && <Link className="text-sm text-primary underline" href={`/proyectos/${pilot.projectId}/cuentas-por-pagar/${saved.payableId}`}>Ver cuenta por pagar de la factura</Link>}
       </section>
 
-      {pilot && <p className="text-sm" data-testid="pilot-ledger">
+      {pilot && <p className="text-sm" data-testid="pilot-ledger"><strong>Factura original</strong> ·
         Cuentas por pagar {saved?.payableId ? 1 : 0} · Pagos {saved?.paymentCount ?? 0} · Egresos {saved?.outflowCount ?? 0} · Total egresado {formatMoneyAmount(saved?.outflow ?? "0.00", "ARS")}
       </p>}
       <PerceptionAllocationForm key={saved?.version ?? "nuevo"} orders={orders} perception={invoice.perception} pilot={pilot} pilotCase={pilotCase} />
       {pilot && saved?.status === "ISSUED" &&
         <PartialCreditForm key={pilot.credit?.version ?? "nueva-nota"} invoice={saved} credit={pilot.credit} canSave={pilot.canSave} pilotCase={pilotCase} />}
+      {pilot && saved?.status === "ISSUED" && saved.sources[1] &&
+        <PriceDebitForm key={pilot.debit?.version ?? "nueva-nd"} invoiceId={saved.id} projectId={pilot.projectId}
+          source={saved.sources[1]} debit={pilot.debit} canSave={pilot.canSave} pilotCase={pilotCase} />}
     </PageShell>
   );
 }

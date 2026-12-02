@@ -5,8 +5,11 @@
  */
 import { Prisma, prisma, type CostCategory, type SupplierInvoice } from "@bloqer/database";
 import { productCalendarDateUtc } from "@bloqer/utils";
-import { consolidatedCreditLineSchema, createSupplierFiscalNoteSchema, type ConsolidatedCreditLineInput } from "@bloqer/validators";
-import { assertCreditParent, creditParentInclude, prepareConsolidatedCredit, validateStoredConsolidatedCredit } from "./consolidated-credit-line";
+import { consolidatedCreditLineSchema, consolidatedPriceDebitSchema, createSupplierFiscalNoteSchema,
+  type ConsolidatedCreditLineInput, type ConsolidatedPriceDebitInput } from "@bloqer/validators";
+import { prepareConsolidatedCredit, validateStoredConsolidatedCredit } from "./consolidated-credit-line";
+import { assertConsolidatedNoteParent, assertStoredNoteLine, consolidatedParentInclude, consolidatedSourceLine,
+  prepareConsolidatedPriceDebit, validateStoredPriceDebit } from "./consolidated-note-line";
 import { parseApInput, requireApCancellationReason } from "./ap-input";
 import { apInvoiceParents, assertApReadRoot, assertApInvoiceParents, assertApPayableMatchesInvoice, assertApTransactionModules, stripApParents } from "./ap-integrity";
 import { resolveInvoiceLineMoney } from "../finance/invoice-line-money";
@@ -133,7 +136,7 @@ async function loadIssuedParentInvoice(parentId: string, ctx: ServiceContext) {
       "La factura de referencia debe estar emitida.",
     );
   }
-  if (parent._count?.orderAllocations) throw new ServiceError("CONFLICT", "Las notas sobre facturas consolidadas requieren definir los renglones y la percepción de cada orden.");
+  if (parent._count?.orderAllocations) throw new ServiceError("CONFLICT", "Creá la nota desde el renglón de la factura consolidada en el piloto.");
   return parent;
 }
 
@@ -446,63 +449,84 @@ function mapNoteView(
   };
 }
 
-/** Single fiscal correction from an explicitly selected invoiced line under Q-062. */
+type ConsolidatedCorrection =
+  | ({ kind: "CREDIT_NOTE" } & ConsolidatedCreditLineInput)
+  | ({ kind: "DEBIT_NOTE" } & ConsolidatedPriceDebitInput);
+
 export async function saveConsolidatedSupplierCredit(parentId: string, projectId: string, raw: ConsolidatedCreditLineInput, ctx: ServiceContext) {
+  return saveConsolidatedCorrection(parentId, projectId,
+    { kind: "CREDIT_NOTE", ...parseApInput(consolidatedCreditLineSchema, raw) }, ctx);
+}
+
+export async function saveConsolidatedSupplierPriceDebit(parentId: string, projectId: string, raw: ConsolidatedPriceDebitInput, ctx: ServiceContext) {
+  return saveConsolidatedCorrection(parentId, projectId,
+    { kind: "DEBIT_NOTE", ...parseApInput(consolidatedPriceDebitSchema, raw) }, ctx);
+}
+
+async function saveConsolidatedCorrection(parentId: string, projectId: string, input: ConsolidatedCorrection, ctx: ServiceContext) {
   await assertApTenantModule(ctx);
-  if (!canMutateApForScope(ctx.roles, projectId)) throw new ServiceError("FORBIDDEN", "Sin permisos para registrar notas de crédito.");
+  if (!canMutateApForScope(ctx.roles, projectId)) throw new ServiceError("FORBIDDEN", "Sin permisos para registrar notas de proveedor.");
   await assertProjectAllowsOperationalMutation(projectId, ctx);
-  const input = parseApInput(consolidatedCreditLineSchema, raw);
-  const qty = new Prisma.Decimal(input.quantity), perception = new Prisma.Decimal(input.perception);
   return prisma.$transaction(async tx => {
     await lockProjectForOperationalMutation(tx, projectId, ctx);
     const parent = await tx.supplierInvoice.findFirst({ where: { id: parentId, tenantId: ctx.tenantId, projectId,
-      ...(ctx.companyId ? { companyId: ctx.companyId } : {}) }, include: creditParentInclude });
+      ...(ctx.companyId ? { companyId: ctx.companyId } : {}) }, include: consolidatedParentInclude });
     if (!parent) throw new ServiceError("NOT_FOUND", "Factura de origen no encontrada.");
     await tx.$queryRaw`SELECT id FROM companies WHERE id = ${parent.companyId} AND "tenantId" = ${ctx.tenantId} FOR NO KEY UPDATE`;
     await assertApTransactionModules(tx, ctx);
-    assertCreditParent(parent, ctx);
+    assertConsolidatedNoteParent(parent, ctx);
     const existing = await tx.supplierInvoice.findFirst({ where: { tenantId: ctx.tenantId, idempotencyKey: input.idempotencyKey }, include: { lines: true } });
-    if (existing && (existing.documentKind !== "CREDIT_NOTE" || existing.referencedSupplierInvoiceId !== parent.id ||
+    if (existing && (existing.documentKind !== input.kind || existing.referencedSupplierInvoiceId !== parent.id ||
         existing.companyId !== parent.companyId || existing.projectId !== projectId || existing.supplierContactId !== parent.supplierContactId ||
         existing.currency !== parent.currency || existing.lines.length !== 1)) {
       throw new ServiceError("CONFLICT", "La clave de esta operación ya corresponde a otro comprobante.");
     }
-    const source = parent.lines.find(line => line.id === input.sourceInvoiceLineId);
-    const same = !!existing && !!source?.purchaseOrderLineId && !!source.purchaseOrderLine &&
-      existing.purchaseOrderId === source.purchaseOrderLine.purchaseOrderId && existing.lines[0]?.purchaseOrderLineId === source.purchaseOrderLineId &&
-      existing.lines[0].quantity.eq(qty) && existing.iibbPerceptionAmount.eq(perception);
+    const source = consolidatedSourceLine(parent, input.sourceInvoiceLineId);
+    const previousLine = existing?.lines[0];
+    const same = existing && previousLine && existing.purchaseOrderId === source.purchaseOrderLine!.purchaseOrderId &&
+      previousLine.purchaseOrderLineId === source.purchaseOrderLineId && (input.kind === "CREDIT_NOTE"
+        ? previousLine.quantity.eq(input.quantity) && existing.iibbPerceptionAmount.eq(input.perception)
+        : previousLine.unitPrice.eq(input.unitPriceDifference));
     if (existing?.status === "ISSUED" && same) return existing.id;
     if ((existing && existing.status !== "DRAFT") || (!same && (existing?.updatedAt.toISOString() ?? null) !== input.expectedVersion)) {
       throw new ServiceError("CONFLICT", "La nota cambió. Volvé a abrirla antes de guardar.");
     }
-    const prepared = await prepareConsolidatedCredit(tx, parent, input.sourceInvoiceLineId, qty, perception, existing?.id);
-    const debt = parent.payable!;
-    if (prepared.total.gt(normalizeObligationBalanceDue(computeObligationBalanceDue(debt.originalAmount, debt.paidAmount, debt.creditedAmount)))) {
-      throw new ServiceError("CONFLICT", "La nota supera el saldo pendiente de la cuenta por pagar.");
+    const prepared = input.kind === "DEBIT_NOTE"
+      ? prepareConsolidatedPriceDebit(parent, source.id, new Prisma.Decimal(input.unitPriceDifference))
+      : await prepareConsolidatedCredit(tx, parent, source.id, new Prisma.Decimal(input.quantity), new Prisma.Decimal(input.perception), existing?.id);
+    if (input.kind === "CREDIT_NOTE") {
+      const debt = parent.payable!;
+      const available = normalizeObligationBalanceDue(computeObligationBalanceDue(debt.originalAmount, debt.paidAmount, debt.creditedAmount));
+      if (prepared.total.gt(available)) throw new ServiceError("CONFLICT", "La nota supera el saldo pendiente de la cuenta por pagar.");
     }
     if (existing && same) {
-      await validateStoredConsolidatedCredit(tx, parent, existing);
+      if (!existing.iibbPerceptionRate.isZero() || !existing.iibbPerceptionAmount.eq(prepared.perception)) {
+        throw new ServiceError("CONFLICT", "La percepción del borrador no coincide con la revisión.");
+      }
+      assertStoredNoteLine(existing, prepared);
       return existing.id;
     }
-    const fields = { purchaseOrderId: prepared.orderId, iibbPerceptionAmount: perception, updatedBy: ctx.actorUserId };
+    const fields = { purchaseOrderId: prepared.orderId, iibbPerceptionAmount: prepared.perception, updatedBy: ctx.actorUserId };
     let id: string;
     if (existing) {
       await tx.supplierInvoice.update({ where: { id: existing.id }, data: fields });
       await tx.supplierInvoiceLine.update({ where: { id: existing.lines[0]!.id }, data: prepared.line });
       id = existing.id;
     } else {
-      const number = await nextSupplierDocumentNumber(tx, { tenantId: ctx.tenantId, companyId: parent.companyId, documentKind: "CREDIT_NOTE" });
+      const number = await nextSupplierDocumentNumber(tx, { tenantId: ctx.tenantId, companyId: parent.companyId, documentKind: input.kind });
       const created = await tx.supplierInvoice.create({ data: { ...fields, tenantId: ctx.tenantId, companyId: parent.companyId,
-        projectId, supplierContactId: parent.supplierContactId, number, documentKind: "CREDIT_NOTE",
+        projectId, supplierContactId: parent.supplierContactId, number, documentKind: input.kind,
         referencedSupplierInvoiceId: parent.id, invoiceLetter: parent.invoiceLetter, issueDate: productCalendarDateUtc(),
         dueDate: parent.dueDate, currency: parent.currency, fxRate: parent.fxRate, iibbPerceptionRate: 0,
         idempotencyKey: input.idempotencyKey, createdBy: ctx.actorUserId, lines: { create: prepared.line } } });
       id = created.id;
     }
-    await recalcSupplierInvoiceTotals(tx, id, perception);
-    await auditAp(ctx, existing ? "supplier_invoice.updated" : "supplier_credit_note.created", "SupplierInvoice", id,
+    await recalcSupplierInvoiceTotals(tx, id, prepared.perception);
+    const createdEvent = input.kind === "CREDIT_NOTE" ? "supplier_credit_note.created" : "supplier_debit_note.created";
+    await auditAp(ctx, existing ? "supplier_invoice.updated" : createdEvent, "SupplierInvoice", id,
       { projectId, companyId: parent.companyId }, { after: { referencedSupplierInvoiceId: parent.id, sourceInvoiceLineId: input.sourceInvoiceLineId,
-        purchaseOrderId: prepared.orderId, quantity: input.quantity, perception: input.perception, total: serializeMoneyDecimal(prepared.total) }, tx });
+        purchaseOrderId: prepared.orderId, quantity: prepared.line.quantity.toString(), unitPrice: prepared.line.unitPrice.toString(),
+        perception: serializeMoneyDecimal(prepared.perception), total: serializeMoneyDecimal(prepared.total) }, tx });
     return id;
   }, { maxWait: 10000, timeout: 30000 });
 }
@@ -601,8 +625,8 @@ export async function issueSupplierCreditNote(
 
     const consolidated = Boolean(parent._count?.orderAllocations);
     if (consolidated) {
-      const origin = await tx.supplierInvoice.findUniqueOrThrow({ where: { id: parent.id }, include: creditParentInclude });
-      assertCreditParent(origin, ctx);
+      const origin = await tx.supplierInvoice.findUniqueOrThrow({ where: { id: parent.id }, include: consolidatedParentInclude });
+      assertConsolidatedNoteParent(origin, ctx);
       await validateStoredConsolidatedCredit(tx, origin, inv);
     }
     await recalcSupplierInvoiceTotals(tx, id, consolidated ? inv.iibbPerceptionAmount : undefined);
@@ -727,6 +751,7 @@ export async function issueSupplierDebitNote(
   ctx: ServiceContext,
   /** null = corporate; string = that project; omitted = entity scope with normal access checks. */
   projectScopeId?: string | null,
+  expectedVersion?: string,
 ): Promise<SupplierInvoiceView> {
   await assertApTenantModule(ctx);
   const { projectId, companyId } = await requireNoteMutationProject(id, ctx, projectScopeId, "Sin permisos para emitir notas de débito");
@@ -756,6 +781,9 @@ export async function issueSupplierDebitNote(
     }
     await assertProjectGuardIfPresent(inv.projectId, ctx);
     assertSupplierInvoiceEditable(inv);
+    if (expectedVersion && inv.updatedAt.toISOString() !== expectedVersion) {
+      throw new ServiceError("CONFLICT", "La nota cambió. Volvé a abrirla antes de emitir.");
+    }
     if (inv.documentKind !== "DEBIT_NOTE") {
       throw new ServiceError("VALIDATION", "El comprobante no es una nota de débito.");
     }
@@ -777,19 +805,9 @@ export async function issueSupplierDebitNote(
     });
     // D-133 requires explicit draft correction; recalculation must not erase a stored negative component.
     assertNonnegativeInvoiceTaxes(inv);
-    await recalcSupplierInvoiceTotals(tx, id);
-    const refreshed = await tx.supplierInvoice.findUniqueOrThrow({ where: { id } });
-    assertNonnegativeInvoiceTaxes({ ...refreshed, lines: inv.lines });
-    if (refreshed.totalAmount.lessThanOrEqualTo(0)) {
-      throw new ServiceError("CONFLICT", "El total de la ND debe ser mayor a 0");
-    }
-    assertInvoiceLetterTaxConsistencyOnIssue({
-      invoiceLetter: inv.invoiceLetter,
-      taxAmount: refreshed.taxAmount,
-    });
-
     const parent = await tx.supplierInvoice.findUnique({
       where: { id: inv.referencedSupplierInvoiceId },
+      include: { _count: { select: { orderAllocations: true } } },
     });
     if (!parent || parent.tenantId !== ctx.tenantId) {
       throw new ServiceError("NOT_FOUND", "Factura de referencia no encontrada");
@@ -803,6 +821,22 @@ export async function issueSupplierDebitNote(
     if (!sameProjectScope(parent.projectId, inv.projectId) || parent.companyId !== inv.companyId) {
       throw new ServiceError("VALIDATION", "La ND debe coincidir en empresa y obra con la factura.");
     }
+
+    if (parent._count?.orderAllocations) {
+      const origin = await tx.supplierInvoice.findUniqueOrThrow({ where: { id: parent.id }, include: consolidatedParentInclude });
+      assertConsolidatedNoteParent(origin, ctx);
+      validateStoredPriceDebit(origin, inv);
+    }
+    await recalcSupplierInvoiceTotals(tx, id);
+    const refreshed = await tx.supplierInvoice.findUniqueOrThrow({ where: { id } });
+    assertNonnegativeInvoiceTaxes({ ...refreshed, lines: inv.lines });
+    if (refreshed.totalAmount.lessThanOrEqualTo(0)) {
+      throw new ServiceError("CONFLICT", "El total de la ND debe ser mayor a 0");
+    }
+    assertInvoiceLetterTaxConsistencyOnIssue({
+      invoiceLetter: inv.invoiceLetter,
+      taxAmount: refreshed.taxAmount,
+    });
 
     const { computeDocumentFxAmounts } = await import("../finance/fx-amount.service");
     const fx = computeDocumentFxAmounts(refreshed.currency, refreshed.totalAmount, refreshed.fxRate);

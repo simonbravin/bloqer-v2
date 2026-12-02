@@ -8,7 +8,7 @@ import { createTreasuryAccountSchema } from "@bloqer/validators";
 
 import { getPayableBySupplierInvoiceId } from "../ap/payable.service";
 import { createPayment } from "../ap/payment.service";
-import { createSupplierCreditNoteFromInvoice, createSupplierDebitNoteFromInvoice, issueSupplierCreditNote, saveConsolidatedSupplierCredit } from "../ap/credit-debit-note.service";
+import { createSupplierCreditNoteFromInvoice, createSupplierDebitNoteFromInvoice, issueSupplierCreditNote, issueSupplierDebitNote, saveConsolidatedSupplierCredit, saveConsolidatedSupplierPriceDebit } from "../ap/credit-debit-note.service";
 import { createSupplierInvoiceDraftFromPurchaseOrder, getPurchaseOrderBillingSummary, listSupplierInvoicesByPurchaseOrder } from "../ap/supplier-invoice-from-po.service";
 import { cancelSupplierInvoice, createSupplierInvoice, getSupplierInvoiceById, issueSupplierInvoice, updateSupplierInvoice } from "../ap/supplier-invoice.service";
 import { createTreasuryAccount } from "../treasury/treasury-account.service";
@@ -1002,6 +1002,60 @@ describe("AG-06 OC and receipts: isolated SQL scope, currency and physical integ
       const residualId = await save({ ...input, quantity: "2", perception: "2.00", idempotencyKey: randomUUID() });
       const residual = await getSupplierInvoiceById(residualId, ctx, s.projectId);
       assert.deepEqual([residual.subtotal, residual.taxAmount, residual.totalAmount], ["66.78", "14.03", "82.81"]);
+    });
+
+    await t.test("a unit price debit on the second order opens its own payable and preserves the credited invoice", async () => {
+      const source = issued.lines.find(line => line.purchaseOrderLineId === second.lines[0]!.id)!;
+      const original = await getPayableBySupplierInvoiceId(bill.id, ctx, s.projectId);
+      assert.equal(original?.balanceDue, "160.01");
+      const input = { sourceInvoiceLineId: source.id, unitPriceDifference: "10.05", idempotencyKey: randomUUID(), expectedVersion: null as string | null };
+      const save = (data: typeof input) => saveConsolidatedSupplierPriceDebit(bill.id, s.projectId, data, ctx);
+      for (const invalid of ["0", "-10.00", "10.00001", "0.0001"]) await assert.rejects(save({ ...input, unitPriceDifference: invalid }), { code: "VALIDATION" });
+      await assert.rejects(save({ ...input, sourceInvoiceLineId: randomUUID() }), isConflict);
+      await assert.rejects(saveConsolidatedSupplierPriceDebit(bill.id, s.projectId, input, { ...ctx, roles: ["VIEWER"] }), denied);
+      assert.equal(await prisma.supplierInvoice.count({ where: { ...where, documentKind: "DEBIT_NOTE" } }), 0);
+
+      const [id, replay] = await Promise.all([save(input), save(input)]);
+      assert.equal(id, replay);
+      const draft = await getSupplierInvoiceById(id, ctx, s.projectId);
+      assert.deepEqual([draft.status, draft.subtotal, draft.taxAmount, draft.totalAmount], ["DRAFT", "10.05", "1.06", "11.11"]);
+      assert.equal(await getPayableBySupplierInvoiceId(id, ctx, s.projectId), null);
+      const reviewed = { ...input, unitPriceDifference: "10.00", expectedVersion: draft.updatedAt.toISOString() };
+      assert.equal(await save(reviewed), id);
+      await assert.rejects(save({ ...input, unitPriceDifference: "9.00" }), isConflict);
+      await assert.rejects(updateSupplierInvoice(id, { lines: [lines[0]!] }, ctx, s.projectId), isConflict);
+      await assert.rejects(issueSupplierDebitNote(id, ctx, s.projectId, reviewed.expectedVersion), isConflict);
+      const restored = await getSupplierInvoiceById(id, ctx, s.projectId);
+      assert.deepEqual([restored.referencedSupplierInvoiceId, restored.purchaseOrderId, restored.lines[0]?.purchaseOrderLineId],
+        [bill.id, second.id, second.lines[0]!.id]);
+      assert.deepEqual([restored.subtotal, restored.taxAmount, restored.iibbPerceptionAmount, restored.totalAmount], ["10.00", "1.05", "0.00", "11.05"]);
+
+      const issuedNotes = await Promise.allSettled([1, 2].map(() => issueSupplierDebitNote(id, ctx, s.projectId, restored.updatedAt.toISOString())));
+      assert.equal(issuedNotes.filter(result => result.status === "fulfilled").length, 1);
+      assert.ok(issuedNotes.some(result => result.status === "rejected" && isConflict(result.reason)));
+      assert.equal(await save(reviewed), id);
+      const debitDebt = await getPayableBySupplierInvoiceId(id, ctx, s.projectId);
+      assert.ok(debitDebt && debitDebt.id !== debt.id);
+      assert.deepEqual([debitDebt.supplierInvoiceId, debitDebt.originalAmount, debitDebt.balanceDue, debitDebt.paidAmount, debitDebt.creditedAmount],
+        [id, "11.05", "11.05", "0.00", "0.00"]);
+      const parentDebt = await getPayableBySupplierInvoiceId(bill.id, ctx, s.projectId);
+      assert.deepEqual([parentDebt?.id, parentDebt?.originalAmount, parentDebt?.paidAmount, parentDebt?.creditedAmount, parentDebt?.balanceDue],
+        [debt.id, "351.41", "150.00", "41.40", "160.01"]);
+      assert.equal(await prisma.payable.count({ where }), 2);
+      assert.equal(await prisma.supplierInvoice.count({ where: { ...where, documentKind: "DEBIT_NOTE" } }), 1);
+      assert.equal(await prisma.payment.count({ where }), 1);
+      assert.deepEqual((await prisma.accountMovement.findMany({ where })).map(row => [row.sourceId, row.amount.toFixed(2)]), [[one.id, "150.00"]]);
+      for (const [po, expected] of [[first, false], [second, true]] as const) {
+        assert.equal((await listSupplierInvoicesByPurchaseOrder(po.id, ctx)).some(document => document.id === id), expected);
+      }
+      assert.deepEqual((await summaries()).map(row => [row.invoicedAmount, row.lineMatches[0]?.receivedQty, row.lineMatches[0]?.invoicedQty, row.paidAmount]),
+        [["121.21", "3.0000", "3.0000", "0.00"], ["221.19", "1.0000", "1.0000", "0.00"]]);
+
+      // Once the shared invoice is settled, only the second order has the outstanding debit.
+      await createPayment({ ...payment, amount: "160.01", idempotencyKey: randomUUID() }, ctx, s.projectId);
+      assert.deepEqual((await summaries()).map(row => row.allIssuedInvoicesSettled), [true, false]);
+      await createPayment({ ...payment, payableId: debitDebt.id, amount: "11.05", idempotencyKey: randomUUID() }, ctx, s.projectId);
+      assert.deepEqual((await summaries()).map(row => [row.allIssuedInvoicesSettled, row.paidAmount]), [[true, "0.00"], [true, "11.05"]]);
     });
   });
 

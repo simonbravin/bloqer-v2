@@ -28,6 +28,16 @@ export const consolidatedCreditLineSchema = z.object({
 }).strict();
 export type ConsolidatedCreditLineInput = z.infer<typeof consolidatedCreditLineSchema>;
 
+/** A net unit price adjustment on the units already billed on a single fiscal line. */
+export const consolidatedPriceDebitSchema = consolidatedCreditLineSchema.pick({
+  sourceInvoiceLineId: true, idempotencyKey: true, expectedVersion: true,
+}).extend({
+  unitPriceDifference: z.string().trim()
+    .regex(/^\d{1,14}(?:\.\d{1,4})?$/, "Ingresá una diferencia unitaria positiva con hasta cuatro decimales.")
+    .pipe(unitPriceString).refine(value => !/^0(?:\.0+)?$/.test(value), "La diferencia de precio debe ser mayor a cero."),
+}).strict();
+export type ConsolidatedPriceDebitInput = z.infer<typeof consolidatedPriceDebitSchema>;
+
 const supplierInvoiceLineSchema = z.object({
   id: z.string().guid().optional(),
   description: z.string().min(1, "Descripción requerida"),

@@ -298,15 +298,15 @@ async function summarizePurchaseOrderBilling(
 
   // D-115: a debit note opens its own obligation, including when it inherits
   // this OC only through its referenced invoice. It never adds physical coverage.
-  const validatedInvoiceIds = new Set(invoices.map((invoice) => invoice.id));
+  const validatedInvoices = new Map(invoices.map(invoice => [invoice.id, invoice]));
   const debitNotes = await prisma.supplierInvoice.findMany({
     where: {
       documentKind: "DEBIT_NOTE", status: "ISSUED",
-      OR: [{ purchaseOrderId }, { referencedSupplierInvoiceId: { in: [...validatedInvoiceIds] } }],
+      OR: [{ purchaseOrderId }, { referencedSupplierInvoiceId: { in: [...validatedInvoices.keys()] } }],
     },
     select: {
       ...billingInvoiceScopeSelect,
-      id: true, currency: true, purchaseOrderId: true,
+      id: true, currency: true, purchaseOrderId: true, lines: { select: { purchaseOrderLineId: true } },
       referencedSupplierInvoice: { select: {
         ...billingInvoiceScopeSelect,
         id: true, documentKind: true, status: true, purchaseOrderId: true, currency: true,
@@ -316,12 +316,23 @@ async function summarizePurchaseOrderBilling(
   });
   for (const note of debitNotes) {
     const parent = note.referencedSupplierInvoice;
+    const invoice = parent && validatedInvoices.get(parent.id);
     if (note.tenantId !== po.tenantId || note.companyId !== po.companyId || note.projectId !== po.projectId ||
         note.supplierContactId !== po.supplierContactId || note.currency !== po.currency ||
-        (note.purchaseOrderId != null && note.purchaseOrderId !== purchaseOrderId) ||
-        !parent || !validatedInvoiceIds.has(parent.id) || parent.documentKind !== "INVOICE" || parent.status !== "ISSUED" ||
-        parent.purchaseOrderId !== purchaseOrderId || parent.tenantId !== po.tenantId || parent.companyId !== po.companyId ||
+        !parent || !invoice || parent.documentKind !== "INVOICE" || parent.status !== "ISSUED" ||
+        parent.tenantId !== po.tenantId || parent.companyId !== po.companyId ||
         parent.projectId !== po.projectId || parent.supplierContactId !== po.supplierContactId || parent.currency !== po.currency) {
+      throw new ServiceError("CONFLICT", "La nota de débito y su factura u orden de compra tienen relaciones inconsistentes.");
+    }
+    if (invoice.orderAllocations?.length) {
+      const itemId = note.lines[0]?.purchaseOrderLineId;
+      const sources = invoice.lines.filter(line => itemId && line.purchaseOrderLineId === itemId);
+      if (!note.purchaseOrderId || note.lines.length !== 1 || sources.length !== 1 ||
+          sources[0]?.purchaseOrderLine?.purchaseOrderId !== note.purchaseOrderId) {
+        throw new ServiceError("CONFLICT", "La nota de débito no identifica un único renglón y orden de su factura.");
+      }
+      if (note.purchaseOrderId !== purchaseOrderId) continue;
+    } else if (parent.purchaseOrderId !== purchaseOrderId || (note.purchaseOrderId && note.purchaseOrderId !== purchaseOrderId)) {
       throw new ServiceError("CONFLICT", "La nota de débito y su factura u orden de compra tienen relaciones inconsistentes.");
     }
     if (note.payable && (note.payable.tenantId !== note.tenantId || note.payable.companyId !== note.companyId ||

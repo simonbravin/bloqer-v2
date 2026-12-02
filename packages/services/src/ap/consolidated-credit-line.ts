@@ -1,41 +1,12 @@
-import { Prisma, type SupplierInvoiceLine } from "@bloqer/database";
+import { Prisma } from "@bloqer/database";
 import { resolveInvoiceLineMoney } from "../finance/invoice-line-money";
 import { toMoneyDecimal } from "../finance/money-decimal";
-import { ServiceError, type ServiceContext } from "../types";
-import { apInvoiceLineParents, apInvoiceParents, assertApInvoiceLineParents, assertApReadRoot, assertApPayableMatchesInvoice } from "./ap-integrity";
-import { assertPerceptionTotal } from "./invoice-order-allocations";
+import { ServiceError } from "../types";
+import { assertStoredNoteLine, consolidatedSourceLine, type ConsolidatedNoteParent, type StoredConsolidatedNote } from "./consolidated-note-line";
 
-export const creditParentInclude = {
-  ...apInvoiceParents, payable: true, lines: { include: apInvoiceLineParents },
-} as const satisfies Prisma.SupplierInvoiceInclude;
-export type CreditParent = Prisma.SupplierInvoiceGetPayload<{ include: typeof creditParentInclude }>;
-
-export function assertCreditParent(parent: CreditParent, ctx: ServiceContext) {
-  assertApReadRoot(parent, ctx);
-  assertApInvoiceLineParents(parent, parent.lines);
-  if (!parent.projectId || parent.documentKind !== "INVOICE" || parent.status !== "ISSUED" ||
-      parent.orderAllocations.length < 2 || !parent.payable || parent.payable.status === "CANCELLED") {
-    throw new ServiceError("CONFLICT", "La nota parcial requiere una factura consolidada emitida con su cuenta por pagar activa.");
-  }
-  assertPerceptionTotal(parent.orderAllocations, parent.iibbPerceptionAmount);
-  assertApPayableMatchesInvoice(parent.payable, parent);
-}
-
-/** The origin is uniquely recoverable from the referenced invoice and the original OC item. */
-export function creditSourceLine(parent: CreditParent, sourceId: string) {
-  const source = parent.lines.find(line => line.id === sourceId);
-  if (!source?.purchaseOrderLineId || !source.purchaseOrderLine || !source.quantity.gt(0) ||
-      parent.lines.filter(line => line.purchaseOrderLineId === source.purchaseOrderLineId).length !== 1) {
-    throw new ServiceError("CONFLICT", "Elegí un renglón de la factura con un único origen identificable en la OC.");
-  }
-  return source;
-}
-
-type LineAmount = Pick<SupplierInvoiceLine, "quantity" | "lineSubtotal" | "lineTax" | "lineTotal">;
-
-export async function prepareConsolidatedCredit(tx: Prisma.TransactionClient, parent: CreditParent, sourceId: string,
+export async function prepareConsolidatedCredit(tx: Prisma.TransactionClient, parent: ConsolidatedNoteParent, sourceId: string,
   quantity: Prisma.Decimal, perception: Prisma.Decimal, excludeId?: string) {
-  const source = creditSourceLine(parent, sourceId);
+  const source = consolidatedSourceLine(parent, sourceId);
   const orderId = source.purchaseOrderLine!.purchaseOrderId;
   const allocation = parent.orderAllocations.find(row => row.purchaseOrderId === orderId);
   if (!allocation) throw new ServiceError("CONFLICT", "El renglón no pertenece al reparto guardado de la factura.");
@@ -83,20 +54,13 @@ export async function prepareConsolidatedCredit(tx: Prisma.TransactionClient, pa
     lineSubtotal, lineTax, lineTotal, sortOrder: 0 } };
 }
 
-export async function validateStoredConsolidatedCredit(tx: Prisma.TransactionClient, parent: CreditParent,
-  note: { id: string; purchaseOrderId: string | null; iibbPerceptionAmount: Prisma.Decimal; iibbPerceptionRate: Prisma.Decimal;
-    lines: (LineAmount & Pick<SupplierInvoiceLine, "wbsNodeId" | "costAnalysisLineId" | "costType" | "purchaseOrderLineId" | "unitPrice" | "discountPct" | "taxRate">)[] }) {
+export async function validateStoredConsolidatedCredit(tx: Prisma.TransactionClient, parent: ConsolidatedNoteParent,
+  note: StoredConsolidatedNote) {
   const line = note.lines[0];
   const source = parent.lines.find(row => row.purchaseOrderLineId === line?.purchaseOrderLineId);
   if (!source || !line || note.lines.length !== 1 || !note.iibbPerceptionRate.isZero()) {
     throw new ServiceError("CONFLICT", "La nota parcial debe identificar un único renglón de la factura y su percepción manual.");
   }
   const expected = await prepareConsolidatedCredit(tx, parent, source.id, line.quantity, note.iibbPerceptionAmount, note.id);
-  const target = expected.line;
-  if (expected.orderId !== note.purchaseOrderId || line.wbsNodeId !== target.wbsNodeId || line.costAnalysisLineId !== target.costAnalysisLineId ||
-      line.costType !== target.costType || !line.unitPrice.eq(target.unitPrice) || !line.discountPct.eq(target.discountPct) ||
-      !line.taxRate.eq(target.taxRate) || !line.lineSubtotal.eq(target.lineSubtotal) || !line.lineTax.eq(target.lineTax) ||
-      !line.lineTotal.eq(target.lineTotal)) {
-    throw new ServiceError("CONFLICT", "La nota ya no coincide con el renglón o sus importes disponibles. Revisá el borrador.");
-  }
+  assertStoredNoteLine(note, expected);
 }
