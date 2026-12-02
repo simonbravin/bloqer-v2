@@ -29,13 +29,13 @@ export async function readPilot(key: MultiOrderPilotCase) {
   return getMultiOrderPilot(key, await pilotContext());
 }
 
-type PilotCommand = { action: "save"; input: NonNullable<Parameters<typeof previewMultiOrderInvoiceDemo>[0]>; version: string | null } |
+type PilotCommand = { action: "save"; input: NonNullable<Parameters<typeof previewMultiOrderInvoiceDemo>[0]>; version: string | null; afterCancellationId: string | null } |
   { action: "issue" | "pay"; id: string; version: string };
 
 export async function recordPilot(key: MultiOrderPilotCase, command: PilotCommand) {
   const ctx = await pilotContext();
   try {
-    if (command.action === "save") await saveMultiOrderPilot(key, command.input, command.version, ctx);
+    if (command.action === "save") await saveMultiOrderPilot(key, command.input, command.version, ctx, command.afterCancellationId);
     else await postMultiOrderPilot(key, command.id, command.version, command.action, ctx);
     revalidatePath("/ayuda/demo-factura-dos-ordenes");
     return { ok: true as const };

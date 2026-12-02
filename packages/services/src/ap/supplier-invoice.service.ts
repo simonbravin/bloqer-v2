@@ -1,4 +1,4 @@
-import { assertConsolidatedCoverage, assertRemainingSharedCoverage, assertPerceptionTotal, type OrderPerception } from "./invoice-order-allocations";
+import { assertAllocationOrigins, assertConsolidatedCoverage, assertOrderAllocationModules, assertRemainingSharedCoverage, assertPerceptionTotal, lockBillingOrders, orderAllocationInclude, type OrderPerception } from "./invoice-order-allocations";
 import { reviewedFiscalReference } from "./intake-fiscal-reference";
 import { Prisma, prisma, SupplierInvoice, type CostCategory } from "@bloqer/database";
 import { DEFAULT_IIBB_PERCEPTION_RATE_PCT } from "@bloqer/domain";
@@ -19,6 +19,7 @@ import { assertOptimisticRowUpdate } from "../finance/optimistic-lock";
 import {
   computeObligationBalanceDue,
   normalizeObligationBalanceDue,
+  outstandingPayableBalance,
 } from "../finance/obligation-balance";
 import { resolvePagination } from "../finance/pagination";
 import { canMutateApForScope, canViewApProjectArea, canViewCompanyAp } from "./ap-access";
@@ -1614,7 +1615,7 @@ export async function cancelSupplierInvoice(
     if (invPreview.projectId) await lockProjectForMutation(tx, invPreview.projectId, ctx.tenantId);
     await tx.$queryRaw`SELECT id FROM companies WHERE id = ${invPreview.companyId} AND "tenantId" = ${ctx.tenantId} FOR NO KEY UPDATE`;
     await assertApTransactionModules(tx, ctx);
-    const inv = await tx.supplierInvoice.findUnique({ where: { id }, include: { _count: { select: { orderAllocations: true } } } });
+    const inv = await tx.supplierInvoice.findUnique({ where: { id }, include: { orderAllocations: orderAllocationInclude } });
     if (!inv) throw new ServiceError("NOT_FOUND", "Factura no encontrada");
     if (inv.tenantId !== ctx.tenantId) throw new ServiceError("FORBIDDEN", "Cross-tenant access denied");
     if (projectScopeId !== undefined && inv.projectId !== projectScopeId) {
@@ -1625,7 +1626,15 @@ export async function cancelSupplierInvoice(
         lines: { orderBy: { sortOrder: "asc" } }, supplierContact: { select: { legalName: true, fantasyName: true } },
       } });
     }
-    if (inv._count?.orderAllocations) throw new ServiceError("CONFLICT", "La anulación de facturas consolidadas queda pendiente de definición en el piloto.");
+    if (inv.orderAllocations?.length) {
+      if (inv.documentKind !== "INVOICE") throw new ServiceError("CONFLICT", "El reparto por orden debe pertenecer a una factura.");
+      await assertOrderAllocationModules(tx, ctx.tenantId);
+      await lockBillingOrders(tx, ctx.tenantId, inv.orderAllocations.map(row => row.purchaseOrderId));
+      assertAllocationOrigins(inv, inv.orderAllocations);
+      const lines = await tx.supplierInvoiceLine.findMany({ where: { invoiceId: id }, include: apInvoiceLineParents });
+      assertApInvoiceLineParents(inv, lines);
+      assertPerceptionTotal(inv.orderAllocations, inv.iibbPerceptionAmount);
+    }
     requireApCancellationReason(inv.status, reason);
 
     // BR-AP-003 / [D-115]: if ISSUED, cancel linked Payable only if no payments/credits/child notes
@@ -1797,9 +1806,7 @@ function serializeInvoiceListRow(inv: RawInvoiceListRow): CompanySupplierInvoice
     payable: inv.payable ? {
       id: inv.payable.id,
       status: inv.payable.status,
-      balanceDue: serializeMoneyDecimal(normalizeObligationBalanceDue(computeObligationBalanceDue(
-        inv.payable.originalAmount, inv.payable.paidAmount, inv.payable.creditedAmount,
-      ))),
+      balanceDue: serializeMoneyDecimal(outstandingPayableBalance(inv.payable)),
     } : null,
     ...classFields,
   };

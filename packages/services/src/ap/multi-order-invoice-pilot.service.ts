@@ -5,7 +5,7 @@ import { assertApTenantModule, assertProcurementTenantModule } from "../tenant-m
 import { requireProjectAccess } from "../security/access";
 import { lockProjectForOperationalMutation } from "../project/project-operational-guard";
 import { ServiceError, type ServiceContext } from "../types";
-import { computeObligationBalanceDue } from "../finance/obligation-balance";
+import { outstandingPayableBalance } from "../finance/obligation-balance";
 import { canMutateApForScope, canRegisterApPayment, canViewApProjectArea } from "./ap-access";
 import { assertApPayableMatchesInvoice } from "./ap-integrity";
 import { auditAp } from "./ap-audit";
@@ -38,25 +38,38 @@ async function pilotOrigins(key: string, ctx: ServiceContext) {
 }
 
 type Origins = Awaited<ReturnType<typeof pilotOrigins>>;
-async function findPilotInvoice(origins: Origins, ctx: ServiceContext, db: Prisma.TransactionClient = prisma) {
+async function findPilotInvoices(origins: Origins, ctx: ServiceContext, db: Prisma.TransactionClient = prisma) {
   const invoices = await db.supplierInvoice.findMany({ where: { tenantId: ctx.tenantId, companyId: origins.companyId,
     projectId: origins.projectId, supplierContactId: origins.supplierContactId, documentKind: "INVOICE",
     orderAllocations: { some: { tenantId: ctx.tenantId, purchaseOrderId: { in: origins.fixture.orderIds } } } },
-    include: { orderAllocations: { orderBy: { purchaseOrderId: "asc" } }, lines: true,
-      payable: { include: { payments: { where: { status: "CONFIRMED" } } } } } });
-  const invoice = invoices[0];
-  if (invoices.length > 1 || (invoice && (invoice.purchaseOrderId || invoice.currency !== "ARS" || invoice.orderAllocations.length !== 2 ||
-      invoice.orderAllocations.some((row, i) => row.purchaseOrderId !== origins.fixture.orderIds[i])))) {
+    orderBy: { number: "desc" },
+    include: { orderAllocations: { orderBy: { purchaseOrderId: "asc" } }, lines: { orderBy: { sortOrder: "asc" } },
+      payable: { include: { payments: true } } } });
+  const active = invoices.filter(row => row.status !== "CANCELLED");
+  if (active.length > 1 || invoices.some(row => row.purchaseOrderId || row.currency !== "ARS" ||
+      row.orderAllocations.length !== 2 || row.lines.length !== 2 ||
+      row.orderAllocations.some((a, i) => a.purchaseOrderId !== origins.fixture.orderIds[i]) ||
+      row.lines.some((line, i) => line.purchaseOrderLineId !== origins.fixture.lineIds[i]))) {
     throw new ServiceError("CONFLICT", "Los orígenes del comprobante guardado no coinciden con el piloto.");
   }
-  return invoice ?? null;
+  const cancelled = invoices.filter(row => row.status === "CANCELLED").map(row => ({
+    id: row.id, code: `FP-${String(row.number).padStart(5, "0")}`,
+  }));
+  const current = active[0];
+  // Replacements have their own payment and note intents. The first bill keeps its seeded keys.
+  const invoice = current ? { ...current,
+    paymentKey: cancelled.length ? current.id : origins.fixture.paymentKey,
+    creditKey: cancelled.length ? current.lines[0]!.id : origins.fixture.creditKey,
+    debitKey: cancelled.length ? current.lines[1]!.id : origins.fixture.debitKey,
+  } : null;
+  return { invoice, cancelled };
 }
 
-async function readPilotPriceDebit(origins: Origins, invoice: NonNullable<Awaited<ReturnType<typeof findPilotInvoice>>>, ctx: ServiceContext) {
+async function readPilotPriceDebit(origins: Origins, invoice: NonNullable<Awaited<ReturnType<typeof findPilotInvoices>>["invoice"]>, ctx: ServiceContext) {
   const note = await prisma.supplierInvoice.findFirst({
     where: { tenantId: ctx.tenantId, companyId: origins.companyId, projectId: origins.projectId,
       supplierContactId: origins.supplierContactId, documentKind: "DEBIT_NOTE", referencedSupplierInvoiceId: invoice.id,
-      idempotencyKey: origins.fixture.debitKey },
+      idempotencyKey: invoice.debitKey },
     include: { lines: true, payable: true },
   });
   if (!note) return null;
@@ -73,16 +86,16 @@ async function readPilotPriceDebit(origins: Origins, invoice: NonNullable<Awaite
   return { id: note.id, code: `ND-${String(note.number).padStart(5, "0")}`, status: note.status,
     version: note.updatedAt.toISOString(), difference: line.unitPrice.toString(), subtotal: note.subtotal.toFixed(2),
     tax: note.taxAmount.toFixed(2), total: note.totalAmount.toFixed(2), payableId: debt?.id ?? null,
-    balance: debt ? computeObligationBalanceDue(debt.originalAmount, debt.paidAmount, debt.creditedAmount).toFixed(2) : null };
+    balance: debt ? outstandingPayableBalance(debt).toFixed(2) : null };
 }
 
 export async function getMultiOrderPilot(key: string, ctx: ServiceContext) {
   const origins = await pilotOrigins(key, ctx);
-  const invoice = await findPilotInvoice(origins, ctx);
+  const { invoice, cancelled } = await findPilotInvoices(origins, ctx);
   if (invoice) await getSupplierInvoiceById(invoice.id, ctx, origins.projectId);
   const payable = invoice?.payable;
   if (payable && invoice) assertApPayableMatchesInvoice(payable, invoice, false);
-  const payments = payable?.payments ?? [];
+  const payments = payable?.payments.filter(p => p.status === "CONFIRMED") ?? [];
   if (payments.some(p => p.tenantId !== ctx.tenantId || p.projectId !== origins.projectId || p.companyId !== origins.companyId ||
       p.supplierInvoiceId !== invoice?.id || p.supplierContactId !== origins.supplierContactId || p.currency !== invoice?.currency)) {
     throw new ServiceError("CONFLICT", "El pago no corresponde a la factura de prueba.");
@@ -93,7 +106,7 @@ export async function getMultiOrderPilot(key: string, ctx: ServiceContext) {
   const [note, debit] = invoice ? await Promise.all([prisma.supplierInvoice.findFirst({
     where: { tenantId: ctx.tenantId, companyId: origins.companyId, projectId: origins.projectId,
       supplierContactId: origins.supplierContactId, documentKind: "CREDIT_NOTE", referencedSupplierInvoiceId: invoice.id,
-      idempotencyKey: origins.fixture.creditKey },
+      idempotencyKey: invoice.creditKey },
     include: { lines: true, creditApplicationAsNote: true },
   }), readPilotPriceDebit(origins, invoice, ctx)]) : [null, null];
   const noteLine = note?.lines[0];
@@ -114,9 +127,9 @@ export async function getMultiOrderPilot(key: string, ctx: ServiceContext) {
     return { orderId: order.id, orderCode: `OC-${String(order.number).padStart(3, "0")}`, ordered: line.orderQty, received: line.receivedQty,
       credited: note?.purchaseOrderId === order.id && application?.status === "CONFIRMED" ? application.amount.toFixed(2) : "0.00",
       billed: invoice?.status === "ISSUED" ? (invoice.lines.find(l => l.purchaseOrderLineId === line.poLineId)?.quantity.toString() ?? "0") : "0",
-      goodsIssued: summary.invoicedAmount, reserved: summary.draftReservedAmount };
+      goodsIssued: summary.invoicedAmount, reserved: summary.draftReservedAmount, available: summary.pendingToInvoice };
   }));
-  return { projectId: origins.projectId, coverage, credit, debit, canSave: canMutateApForScope(ctx.roles, origins.projectId), canPay: canRegisterApPayment(ctx.roles),
+  return { projectId: origins.projectId, cancelled, coverage, credit, debit, canSave: canMutateApForScope(ctx.roles, origins.projectId), canPay: canRegisterApPayment(ctx.roles),
     invoice: invoice ? { id: invoice.id, code: `FP-${String(invoice.number).padStart(5, "0")}`, status: invoice.status,
       version: invoice.updatedAt.toISOString(), total: invoice.totalAmount.toFixed(2),
       shares: invoice.orderAllocations.map(a => a.perceptionAmount.toFixed(2)),
@@ -127,12 +140,13 @@ export async function getMultiOrderPilot(key: string, ctx: ServiceContext) {
       }),
       credited: payable?.creditedAmount.toFixed(2) ?? "0.00",
       payableId: payable?.id ?? null, paid: payable?.paidAmount.toFixed(2) ?? "0.00",
-      balance: payable ? computeObligationBalanceDue(payable.originalAmount, payable.paidAmount, payable.creditedAmount).toFixed(2) : "0.00",
+      balance: payable ? outstandingPayableBalance(payable).toFixed(2) : "0.00",
+      paymentIds: payments.map(p => p.id), hasPilotPayment: payable?.payments.some(p => p.idempotencyKey === invoice.paymentKey) ?? false,
       paymentCount: payments.length, outflowCount: outflows.length, outflow: outflows.reduce((sum, m) => sum.plus(m.amount.abs()), new Prisma.Decimal(0)).toFixed(2),
     } : null };
 }
 
-export async function saveMultiOrderPilot(key: string, input: MultiOrderInvoiceDemoInput, version: string | null, ctx: ServiceContext) {
+export async function saveMultiOrderPilot(key: string, input: MultiOrderInvoiceDemoInput, version: string | null, ctx: ServiceContext, afterCancellationId: string | null = null) {
   const origins = await pilotOrigins(key, ctx);
   if (!canMutateApForScope(ctx.roles, origins.projectId)) throw new ServiceError("FORBIDDEN", "Sin permiso para guardar la factura.");
   const reviewed = previewMultiOrderInvoiceDemo(input);
@@ -140,7 +154,10 @@ export async function saveMultiOrderPilot(key: string, input: MultiOrderInvoiceD
   const allocations = reviewed.orders.map((o, i) => ({ purchaseOrderId: origins.fixture.orderIds[i]!, perceptionAmount: o.perception }));
   return prisma.$transaction(async tx => {
     await lockProjectForOperationalMutation(tx, origins.projectId, ctx);
-    const existing = await findPilotInvoice(origins, ctx, tx);
+    const { invoice: existing, cancelled } = await findPilotInvoices(origins, ctx, tx);
+    if ((cancelled[0]?.id ?? null) !== afterCancellationId || (!existing && version !== null)) {
+      throw new ServiceError("CONFLICT", "La factura cambió. Volvé a abrir el caso antes de guardar el borrador.");
+    }
     if (existing) {
       if (existing.status !== "DRAFT") throw new ServiceError("CONFLICT", "La factura ya fue emitida.");
       await assertConsolidatedCoverage(tx, existing, allocations, existing.lines, existing.id);
@@ -171,18 +188,20 @@ export async function saveMultiOrderPilot(key: string, input: MultiOrderInvoiceD
 
 export async function postMultiOrderPilot(key: string, id: string, version: string, operation: "issue" | "pay", ctx: ServiceContext) {
   const origins = await pilotOrigins(key, ctx);
-  const invoice = await findPilotInvoice(origins, ctx);
+  const { invoice } = await findPilotInvoices(origins, ctx);
   if (!invoice || invoice.id !== id) throw new ServiceError("NOT_FOUND", "No se encontró esta factura en el piloto.");
   if (operation === "issue") {
     if (!canMutateApForScope(ctx.roles, origins.projectId)) throw new ServiceError("FORBIDDEN", "Sin permiso para emitir la factura.");
     if (invoice.status === "ISSUED") return;
     try { await issueSupplierInvoice(id, ctx, origins.projectId, version); }
     catch (error) {
-      if (!(error instanceof ServiceError) || error.code !== "CONFLICT" || (await findPilotInvoice(origins, ctx))?.status !== "ISSUED") throw error;
+      if (!(error instanceof ServiceError) || error.code !== "CONFLICT") throw error;
+      const current = (await findPilotInvoices(origins, ctx)).invoice;
+      if (current?.id !== id || current.status !== "ISSUED") throw error;
     }
   } else if (operation === "pay" && invoice.status === "ISSUED" && invoice.payable) {
     await createPayment({ payableId: invoice.payable.id, accountId: origins.fixture.accountId, paymentDate: "2026-12-02",
-      amount: "150.00", paymentMethod: "BANK_TRANSFER", reference: null, idempotencyKey: origins.fixture.paymentKey }, ctx, origins.projectId);
+      amount: "150.00", paymentMethod: "BANK_TRANSFER", reference: null, idempotencyKey: invoice.paymentKey }, ctx, origins.projectId);
   } else throw new ServiceError("CONFLICT", "Emití la factura antes de registrar el pago.");
 }
 
@@ -202,12 +221,12 @@ async function recordPilotCorrection(key: string, parentId: string, command:
   | ({ kind: "CREDIT_NOTE" } & (SavePilotCredit | IssuePilotNote))
   | ({ kind: "DEBIT_NOTE" } & (SavePilotDebit | IssuePilotNote)), ctx: ServiceContext) {
   const origins = await pilotOrigins(key, ctx);
-  const invoice = await findPilotInvoice(origins, ctx);
+  const { invoice } = await findPilotInvoices(origins, ctx);
   if (!invoice || invoice.id !== parentId || invoice.status !== "ISSUED") {
     throw new ServiceError("NOT_FOUND", "No se encontró la factura emitida del piloto.");
   }
   if (!canMutateApForScope(ctx.roles, origins.projectId)) throw new ServiceError("FORBIDDEN", "Sin permisos para registrar notas de proveedor.");
-  const noteKey = command.kind === "CREDIT_NOTE" ? origins.fixture.creditKey : origins.fixture.debitKey;
+  const noteKey = command.kind === "CREDIT_NOTE" ? invoice.creditKey : invoice.debitKey;
   if (command.action === "save") {
     if (command.kind === "CREDIT_NOTE") {
       await saveConsolidatedSupplierCredit(invoice.id, origins.projectId, { ...command.input, idempotencyKey: noteKey }, ctx);

@@ -1456,6 +1456,7 @@ export const PROCUREMENT_ARTICLES: HelpArticle[] = [
       "En la base de prueba, abrí Probar una factura para dos órdenes. Confirmá 3,00 y 6,01, guardá el borrador y volvé a abrirlo. Emitir factura crea una única CxP de 351,41. Registrar pago de $150,00 deja un saldo de 201,41 y un egreso.",
       "Con esa factura de prueba emitida, elegí el renglón de la primera OC en Nota de crédito parcial. Ingresá 1 unidad y 1,00 de percepción. Guardá el borrador y volvé a abrirlo. Al emitir, los 41,40 se aplican a esa OC y el saldo de la factura baja a 160,01. Usá Ver OC para cotejar los comprobantes vinculados en ambas órdenes.",
       "En la misma demo, usá Nota de débito por diferencia de precio sobre la segunda OC. Ingresá 10,00 de diferencia neta por unidad, guardá y reabrí el borrador. Al emitir podés abrir la cuenta por pagar de la nota por 11,05 y la de la factura por 160,01 desde sus respectivos enlaces.",
+      "Desde Abrir copia para probar la anulación, revisá el pago y las dos notas. Cancelá el pago y anulá las notas antes de anular la factura. Cada paso solicita un motivo. Disponible para facturar con IVA vuelve a mostrar la entrega pendiente de cada OC. Confirmá el reparto, elegí Guardar borrador de reemplazo y emití el nuevo comprobante.",
       "Si un comprobante cubre dos órdenes, conservá la factura y los remitos juntos para su revisión. La carga operativa vincula una sola OC. Copiar el total en ambas duplicaría el gasto y la deuda.",
     ],
     relatedSlugs: [
@@ -1476,6 +1477,8 @@ export const PROCUREMENT_ARTICLES: HelpArticle[] = [
       "prorrateo percepcion",
       "nota de credito parcial por orden",
       "nota de debito por diferencia de precio",
+      "anular factura dos oc",
+      "refacturar ambas ordenes",
       "lineas sin vinculo",
       "factura duplicada",
       "traer lineas",

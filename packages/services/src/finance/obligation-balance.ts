@@ -22,6 +22,14 @@ export function normalizeObligationBalanceDue(balanceDue: Prisma.Decimal): Prism
   return hasOpenObligationBalance(balanceDue) ? balanceDue : ZERO;
 }
 
+/** A cancelled payable keeps its face value for audit and has no outstanding debt. */
+export function outstandingPayableBalance(payable: {
+  status: string; originalAmount: Prisma.Decimal; paidAmount: Prisma.Decimal; creditedAmount: Prisma.Decimal;
+}): Prisma.Decimal {
+  if (payable.status === "CANCELLED") return ZERO;
+  return normalizeObligationBalanceDue(computeObligationBalanceDue(payable.originalAmount, payable.paidAmount, payable.creditedAmount));
+}
+
 /**
  * After a payment/collection, write off sub-cent dust so paidAmount settles the
  * remaining open slice after credits ([D-053] / [D-115]).

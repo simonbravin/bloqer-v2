@@ -86,11 +86,13 @@ export function PerceptionAllocationForm({ orders, perception, pilot, pilotCase 
               {pending ? "Comprobando…" : "Confirmar reparto"}
             </Button>
             {pilot && <Button type="button" variant="outline" disabled={pending || !review?.valid || !changed}
-              onClick={() => record({ action: "save", input: submitted(), version: saved?.version ?? null })}>Guardar borrador</Button>}
+              onClick={() => record({ action: "save", input: submitted(), version: saved?.version ?? null, afterCancellationId: pilot.cancelled[0]?.id ?? null })}>
+              {!saved && pilot.cancelled.length ? "Guardar borrador de reemplazo" : "Guardar borrador"}
+            </Button>}
             {saved && <Button type="button" disabled={pending || changed}
               onClick={() => record({ action: "issue", id: saved.id, version: saved.version })}>Emitir factura</Button>}
           </div>}
-          {issued && pilot?.canPay && saved.paymentCount === 0 && <Button type="button" disabled={pending}
+          {issued && pilot?.canPay && saved.paymentCount === 0 && !saved.hasPilotPayment && <Button type="button" disabled={pending}
             onClick={() => record({ action: "pay", id: saved.id, version: saved.version })}>Registrar pago de $150,00</Button>}
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <div role="status" aria-live="polite" aria-atomic="true" className="space-y-2 text-sm">

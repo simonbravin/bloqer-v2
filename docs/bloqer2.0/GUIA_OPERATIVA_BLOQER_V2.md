@@ -1661,6 +1661,10 @@ En la base local de prueba, iniciá sesión y abrí **Ayuda → Factura desde OC
 7. En **Nota de débito por diferencia de precio**, cotejá el número de la segunda OC y la unidad ya facturada. Para este ejemplo ingresá **10,00** en **Diferencia neta por unidad**. Pulsá **Guardar borrador de ND**. Salí y volvé a abrir la factura. La misma ND debe mostrar neto **10,00**, IVA **1,05** y total **11,05**. En este comprobante la percepción adicional es **0,00**.
 8. Pulsá **Emitir nota de débito** y abrí **Ver cuenta por pagar de la nota**. El detalle identifica la ND y su saldo propio de **11,05**. Desde **Ver cuenta por pagar de la factura** cotejá el código de la factura y su saldo de **160,01**. La factura conserva un pago y un egreso de **150,00**. En **Ver OC**, la ND figura en la segunda orden y la NC en la primera. Las cantidades recibidas y facturadas siguen en **3** y **1** unidades.
 
+Para ensayar la reversión, elegí **Abrir copia para probar la anulación**. La copia tiene sus propias órdenes y comprobantes. Desde la ficha del pago, **Cancelar pago** exige un motivo y anula su egreso. En cada nota, **Anular → Anular comprobante** revierte el crédito de la NC o cancela la cuenta por pagar de la ND. La factura permanece emitida mientras tenga pagos confirmados o notas emitidas.
+
+Cuando termines las reversiones, abrí la factura de la copia y elegí **Anular** con motivo. Podés consultar las dos cuentas canceladas por su importe histórico y su saldo pendiente de **0,00**. En las órdenes, **Disponible para facturar con IVA** vuelve a mostrar **121,21** y **221,19** por las 3 y 1 unidades recibidas. Confirmá el reparto de **3,00** y **6,01**, elegí **Guardar borrador de reemplazo** y después **Emitir factura**. El nuevo número identifica una sola deuda de **351,41**. **Ver factura anulada** conserva el antecedente.
+
 La carga habitual del portal sigue usando el circuito de una OC. [Alcance del piloto](./08-architecture/SUPPLIER_INVOICE_MULTI_PO_PROPOSAL.md)
 
 ### 12.3 Ingreso documental por lotes y revisión recuperable — D-154

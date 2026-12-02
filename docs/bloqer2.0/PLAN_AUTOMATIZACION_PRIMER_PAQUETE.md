@@ -1172,3 +1172,21 @@ La demo continúa sobre FP-09108 con su pago y la NC parcial del §54. El ajuste
 **Evidencia local autenticada.** Finanzas guardó y reabrió **ND-00001** en la demo y la emitió en **OC-1062**. Desde el navegador se abrieron dos cuentas por pagar diferentes con saldos de **11,05** y **160,01**. La consulta de solo lectura sobre FP-09108 y sus notas confirmó dos deudas, un pago, un egreso de 150,00 y entregas de 3 y 1 unidades. El recorrido también se comprobó en escritorio, tableta y celular con las compras sintéticas de cada tamaño.
 
 **Próximo cierre.** Ensayar la anulación en otra compra sintética con la misma secuencia de documentos. Comprobar los bloqueos por pago y notas vigentes, y la restitución de coberturas de ambas OC. Queda pendiente habilitar la factura consolidada en los canales habituales. Los demás frentes globales están en §52 y el piloto OC-005 por perfiles está cerrado en §50. [Caso de aceptación](./08-architecture/SUPPLIER_INVOICE_MULTI_PO_PROPOSAL.md)
+
+## 56. Anulación y refacturación de una compra con dos OC — 02/12/2026
+
+Finanzas ensayó la anulación en la base local de demo. La copia **FP-09109** usa las órdenes **OC-1069** y **OC-1070**. La compra de referencia **FP-09108** conserva su saldo de **160,01** y su ND mantiene una deuda propia de **11,05**.
+
+| Paso comprobado en la copia | Saldo exigible de FP-09109 | Saldo exigible de ND-00005 | Caja |
+|---|---:|---:|---|
+| Pago y notas vigentes | 160,01 | 11,05 | Un egreso de 150,00 |
+| Cancelar el pago | 310,01 | 11,05 | El egreso figura cancelado |
+| Anular NC-00005 | 351,41 | 11,05 | Cero egresos vigentes |
+| Anular ND-00005 | 351,41 | 0,00 | Cero egresos vigentes |
+| Anular FP-09109 | 0,00 | 0,00 | Cero egresos vigentes |
+
+**Compras.** Las órdenes conservaron sus recepciones de 3 y 1 unidades. La anulación liberó 121,21 y 221,19 de cobertura con IVA. Finanzas volvió a confirmar el reparto de percepción de 3,00 y 6,01 y emitió **FP-09110**. Las mismas unidades quedaron cubiertas una vez y la única deuda vigente de la copia es **351,41**.
+
+**Evidencia.** El navegador autenticado comprobó el bloqueo por pago y por notas, la reversión con motivo y los enlaces a las dos cuentas canceladas. La prueba sobre PostgreSQL descartable comprobó también que la NC sola bloquea la anulación, el reintento conserva una sola anulación, los movimientos de stock se mantienen y un segundo borrador que reclama las mismas unidades se rechaza. Una consulta de solo lectura cotejó en la demo los documentos, movimientos y saldos de la copia y de la referencia. El piloto por perfiles de OC-005 conserva su cierre en §50.
+
+**Próximo cierre.** En la pantalla habitual **Proyecto → Facturas proveedor → Nueva factura**, seleccionar las dos órdenes del mismo proveedor y sus renglones recibidos, guardar y reabrir el reparto manual y emitir una única CxP por el total. Seguir con Ingreso documental y la emisión con pago. Los pendientes globales se mantienen en §52. [Caso de aceptación](./08-architecture/SUPPLIER_INVOICE_MULTI_PO_PROPOSAL.md)

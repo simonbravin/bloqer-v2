@@ -58,11 +58,15 @@ export async function assertConsolidatedCoverage(tx: Prisma.TransactionClient, s
   if (ids.length < 2 || new Set(ids).size !== ids.length || !scope.projectId || scope.purchaseOrderId) {
     throw new ServiceError("VALIDATION", "Una factura consolidada requiere al menos dos órdenes distintas y un origen por renglón.");
   }
-  const settings = await tx.tenantModuleSetting.findMany({ where: { tenantId: scope.tenantId }, select: { moduleKey: true, isEnabled: true } });
+  await assertOrderAllocationModules(tx, scope.tenantId);
+  return assertReceiptCoverage(tx, scope, ids, lines, excludeInvoiceId);
+}
+
+export async function assertOrderAllocationModules(tx: Prisma.TransactionClient, tenantId: string) {
+  const settings = await tx.tenantModuleSetting.findMany({ where: { tenantId }, select: { moduleKey: true, isEnabled: true } });
   const gate = createTenantModuleGate(new Map(settings.map(row => [row.moduleKey, row.isEnabled])));
   assertTenantModuleEnabledWithGate(gate, "AP");
   assertTenantModuleEnabledWithGate(gate, "PROCUREMENT");
-  return assertReceiptCoverage(tx, scope, ids, lines, excludeInvoiceId);
 }
 
 /** A single-order writer must respect reservations from a consolidated draft or invoice, too. */
@@ -73,8 +77,12 @@ export async function assertRemainingSharedCoverage(tx: Prisma.TransactionClient
   if (active) await assertReceiptCoverage(tx, scope, [scope.purchaseOrderId], lines, excludeInvoiceId);
 }
 
+export async function lockBillingOrders(tx: Prisma.TransactionClient, tenantId: string, ids: string[]) {
+  await tx.$queryRaw`SELECT id FROM purchase_orders WHERE "tenantId" = ${tenantId} AND id IN (${Prisma.join(ids)}) ORDER BY id FOR UPDATE`;
+}
+
 async function assertReceiptCoverage(tx: Prisma.TransactionClient, scope: Scope, ids: string[], lines: Line[], excludeInvoiceId?: string) {
-  await tx.$queryRaw`SELECT id FROM purchase_orders WHERE "tenantId" = ${scope.tenantId} AND id IN (${Prisma.join(ids)}) ORDER BY id FOR UPDATE`;
+  await lockBillingOrders(tx, scope.tenantId, ids);
   const orders = await tx.purchaseOrder.findMany({ where: { id: { in: ids }, tenantId: scope.tenantId }, include: {
     ...procurementOrderParentScopeInclude, lines: { include: procurementOrderLineScopeInclude },
     receipts: { where: { status: "CONFIRMED" }, include: { lines: true } },

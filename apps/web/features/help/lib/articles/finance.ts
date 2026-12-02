@@ -257,6 +257,7 @@ export const SUBCONTRACT_AR_ARTICLES: HelpArticle[] = [
       "En el piloto local de factura para dos órdenes, Finanzas elige el renglón y la percepción de la OC. El borrador permite revisar neto, IVA y percepción. Al emitir se acredita una sola vez la cuenta por pagar de la factura y se conserva el movimiento bancario del pago.",
       "Tipo de documento ≠ Clase financiera.",
       "En una certificación vinculada, NC/ND participan del saldo derivado: una NC aplicada puede saldar sin caja y una ND emitida puede dejar una obligación adicional. No modifican la medición física ni el estado operativo del certificado.",
+      "Al anular el pago se cancela su egreso. Anular la NC restituye el crédito al saldo pendiente y anular la ND cancela su propia deuda. En la copia del piloto, Finanzas puede consultar el importe original y el saldo exigible de cada cuenta incluso después de anular la factura.",
       "En esa demo, la ND por diferencia de precio lleva la cantidad ya facturada y el IVA del renglón. Al emitir abre su propia cuenta por pagar. Abrí ambas cuentas para cotejar los saldos del original y de la nota.",
     ],
     pitfalls: [
@@ -279,6 +280,7 @@ export const SUBCONTRACT_AR_ARTICLES: HelpArticle[] = [
       "nota de credito",
       "nota parcial para dos ordenes de compra",
       "cuenta por pagar propia de la nota de debito",
+      "revertir pago y notas para anular factura",
       "nota de debito",
       "nc",
       "nd",

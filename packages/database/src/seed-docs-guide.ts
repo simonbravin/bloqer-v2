@@ -1,4 +1,4 @@
-import { isPilotDatabase, multiOrderPilotCases, multiOrderPilotFixture } from "./multi-order-pilot-fixture";
+import { isPilotDatabase, multiOrderPilotCases, multiOrderPilotFixture, type MultiOrderPilotCase } from "./multi-order-pilot-fixture";
 import { createHash } from "crypto";
 import { hash } from "bcryptjs";
 import type { PrismaClient } from "@prisma/client";
@@ -273,7 +273,11 @@ async function seedWhatsAppInboundBrowserFixture(prisma: PrismaClient, ctx: Seed
 }
 
 /** Partially received orders and a dedicated treasury account. Re-seeding preserves pilot invoices and payments. */
-async function seedMultiOrderInvoicePilot(prisma: PrismaClient, ctx: SeedCtx) {
+export async function seedMultiOrderInvoicePilot(
+  prisma: PrismaClient,
+  ctx: Pick<SeedCtx, "tenantId" | "companyId" | "supplierId" | "docsUserId">,
+  cases: readonly MultiOrderPilotCase[] = multiOrderPilotCases,
+) {
   if (process.env.CI !== "true") return;
   await assertBrowserFixtureDatabase(prisma);
   const date = new Date("2026-12-02T00:00:00Z");
@@ -282,7 +286,7 @@ async function seedMultiOrderInvoicePilot(prisma: PrismaClient, ctx: SeedCtx) {
     { description: "Material OC-DEMO-A", quantity: "5", receivedQuantity: "3", unitPrice: "33.39", taxRate: "21", lineSubtotal: "166.95", lineTax: "35.06", lineTotal: "202.01" },
     { description: "Material OC-DEMO-B", quantity: "4", receivedQuantity: "1", unitPrice: "200.17", taxRate: "10.5", lineSubtotal: "800.68", lineTax: "84.07", lineTotal: "884.75" },
   ];
-  for (const key of multiOrderPilotCases) {
+  for (const key of cases) {
     const fixture = multiOrderPilotFixture(key);
     await prisma.treasuryAccount.upsert({ where: { id: fixture.accountId }, update: {}, create: {
       id: fixture.accountId, tenantId: ctx.tenantId, companyId: ctx.companyId, name: `Caja de prueba dos OC · ${key}`,

@@ -43,7 +43,7 @@ import {
   invoiceExceedsReceivedWithTolerance,
 } from "../procurement/three-way-match-pure";
 import { resolveSuggestedApInvoiceLetter } from "../finance/resolve-suggested-invoice-letter";
-import { computeObligationBalanceDue, normalizeObligationBalanceDue } from "../finance/obligation-balance";
+import { computeObligationBalanceDue, normalizeObligationBalanceDue, outstandingPayableBalance } from "../finance/obligation-balance";
 import { PO_INVOICE_LINKABLE_STATUSES } from "../procurement/procurement-constants";
 import { assertPurchaseOrderRelations, procurementOrderLineScopeInclude, procurementOrderParentScopeInclude } from "../procurement/procurement-wbs";
 
@@ -495,9 +495,7 @@ export async function listSupplierInvoicesByPurchaseOrder(
     payable: inv.payable ? {
       id: inv.payable.id,
       status: inv.payable.status,
-      balanceDue: serializeMoneyDecimal(normalizeObligationBalanceDue(computeObligationBalanceDue(
-        inv.payable.originalAmount, inv.payable.paidAmount, inv.payable.creditedAmount,
-      ))),
+      balanceDue: serializeMoneyDecimal(outstandingPayableBalance(inv.payable)),
     } : null,
     ...classFieldsForSupplierInvoice({
       projectId: inv.projectId,
