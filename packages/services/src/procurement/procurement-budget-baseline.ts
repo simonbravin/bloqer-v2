@@ -7,6 +7,7 @@ import { companyScopeFilter } from "../company-scope";
 import { serializeMoneyDecimal } from "../finance/money-decimal";
 import { needQtyFromApuLineExact } from "../materials/material-commitment-pure";
 import { normalizeProductUnit } from "../inventory/product-unit";
+import { requestQuoteAuditFilter } from "./procurement-audit";
 
 type DbClient = Prisma.TransactionClient | typeof prisma;
 
@@ -112,6 +113,7 @@ type PurchaseLineMatch = {
 const baselineItemSelect = {
   wbsNodeId: true,
   budgetId: true,
+  updatedAt: true,
   wbsNode: { select: { budgetId: true, budget: { select: { currency: true } } } },
   unit: true,
   quantity: true,
@@ -120,7 +122,7 @@ const baselineItemSelect = {
     select: {
       id: true, budgetId: true, category: true, productId: true, description: true,
       unit: true, unitCost: true, coefficient: true, totalCost: true,
-      partidaQuantity: true, isLumpSum: true,
+      partidaQuantity: true, isLumpSum: true, updatedAt: true,
     },
   },
 } satisfies Prisma.CostItemSelect;
@@ -207,27 +209,89 @@ export function samePurchaseUnit(documentUnit: string, budgetUnit: string | null
   return unit !== "" && budgetUnit != null && unit === normalizeProductUnit(budgetUnit);
 }
 
-/** Historical snapshots have no source-unit column. Resolve the original WBS/APU
- * before displaying the stored price, without replacing that price with today's cost. */
-export async function comparableRequestLineIds(lines: Array<PurchaseLineMatch & {
+type RequestSnapshotLine = PurchaseLineMatch & {
   id: string;
+  purchaseRequestId: string;
+  createdAt: Date;
   wbsNodeId: string | null;
-  costAnalysisLine: { unit: string } | null;
+  costAnalysisLine: { unit: string; updatedAt: Date } | null;
   budgetUnitCostSnapshot: Prisma.Decimal | null;
-}>): Promise<Set<string>> {
-  const comparable = new Set(lines.filter(line =>
-    line.costAnalysisLineId && samePurchaseUnit(line.unit, line.costAnalysisLine?.unit),
-  ).map(line => line.id));
-  const fallbackLines = lines.filter(line =>
-    !line.costAnalysisLineId && line.wbsNodeId && line.budgetUnitCostSnapshot != null,
-  );
-  if (fallbackLines.length === 0) return comparable;
-  const wbsNodeIds = [...new Set(fallbackLines.map(line => line.wbsNodeId!))];
-  const items = await prisma.costItem.findMany({ where: { wbsNodeId: { in: wbsNodeIds } }, select: baselineItemSelect });
+};
+
+/** A historical row has no source-unit snapshot. An economic edit after capture
+ * (D-088) cannot establish the captured unit, even if today's spelling matches. */
+export async function comparableRequestLineIds(lines: RequestSnapshotLine[], tenantId: string): Promise<Set<string>> {
+  const snapshots = [...new Map(lines.filter(line => line.budgetUnitCostSnapshot != null)
+    .map(line => [line.id, line])).values()];
+  const wbsNodeIds = [...new Set(snapshots.flatMap(line =>
+    !line.costAnalysisLineId && line.wbsNodeId ? [line.wbsNodeId] : [],
+  ))];
+  const items = wbsNodeIds.length
+    ? await prisma.costItem.findMany({ where: { wbsNodeId: { in: wbsNodeIds } }, select: baselineItemSelect })
+    : [];
   const itemsByWbs = new Map(items.map(item => [item.wbsNodeId, item]));
-  for (const line of fallbackLines) {
-    const item = itemsByWbs.get(line.wbsNodeId!);
-    if (item && samePurchaseUnit(line.unit, resolvePurchaseLineBaseline(item, line).unit)) comparable.add(line.id);
+  const comparable = new Set<string>();
+  const laterSources: Array<{ line: RequestSnapshotLine; modified: number }> = [];
+  for (const line of snapshots) {
+    const item = line.wbsNodeId ? itemsByWbs.get(line.wbsNodeId) : undefined;
+    const sourceUnit = line.costAnalysisLineId ? line.costAnalysisLine?.unit : item && resolvePurchaseLineBaseline(item, line).unit;
+    if (!samePurchaseUnit(line.unit, sourceUnit)) continue;
+    // The fallback depends on all candidates; adding, editing or deleting one
+    // also recalculates CostItem. Do not infer a historical match from a newer graph.
+    const modified = line.costAnalysisLineId
+      ? line.costAnalysisLine!.updatedAt.getTime()
+      : item!.analysisLines.reduce((date, apu) => Math.max(date, apu.updatedAt.getTime()), item!.updatedAt.getTime());
+    if (modified < line.createdAt.getTime()) comparable.add(line.id);
+    else laterSources.push({ line, modified });
+  }
+  if (!laterSources.length) return comparable;
+
+  // A source can change legitimately while the request is a draft. Use its first
+  // audited submission since line creation. A D-126 resubmission preserving old
+  // quotes is not evidence of a fresh snapshot.
+  const requests = [...new Set(laterSources.map(({ line }) => line.purchaseRequestId))];
+  const [submissions, quotes, quoteEvents] = await Promise.all([
+    prisma.auditLog.findMany({
+      where: { tenantId, entityType: "PurchaseRequest", entityId: { in: requests }, action: "purchase_request.submitted" },
+      select: { entityId: true, createdAt: true }, orderBy: { createdAt: "asc" },
+    }),
+    prisma.procurementQuote.groupBy({ by: ["purchaseRequestId"], where: { tenantId, purchaseRequestId: { in: requests } }, _min: { createdAt: true } }),
+    prisma.auditLog.findMany({
+      where: requestQuoteAuditFilter(tenantId, requests),
+      select: { entityId: true, action: true, createdAt: true, before: true, after: true },
+    }),
+  ]);
+  const firstQuoteByRequest = new Map(quotes.map(quote => [quote.purchaseRequestId, quote._min.createdAt]));
+  const deletedQuotes = new Map<string, string>();
+  const receivedQuotes = new Map<string, string>();
+  for (const event of quoteEvents) {
+    const deleted = event.action === "procurement_quote.deleted";
+    const payload = deleted ? event.before : event.after;
+    if (!payload || typeof payload !== "object" || Array.isArray(payload) || typeof payload.purchaseRequestId !== "string") continue;
+    const requestId = payload.purchaseRequestId;
+    if (deleted) deletedQuotes.set(event.entityId, requestId);
+    else {
+      receivedQuotes.set(event.entityId, requestId);
+      const first = firstQuoteByRequest.get(requestId);
+      if (!first || event.createdAt < first) firstQuoteByRequest.set(requestId, event.createdAt);
+    }
+  }
+  // A deletion alone proves quotation history, but cannot date the receipt.
+  const undatedHistory = new Set([...deletedQuotes].flatMap(([quoteId, requestId]) =>
+    receivedQuotes.get(quoteId) === requestId ? [] : [requestId],
+  ));
+  const submittedByRequest = new Map<string, Date[]>();
+  for (const submission of submissions) {
+    const times = submittedByRequest.get(submission.entityId) ?? [];
+    times.push(submission.createdAt);
+    submittedByRequest.set(submission.entityId, times);
+  }
+  for (const { line, modified } of laterSources) {
+    const sent = submittedByRequest.get(line.purchaseRequestId)?.find(time => time >= line.createdAt);
+    const quote = firstQuoteByRequest.get(line.purchaseRequestId);
+    if (sent && modified < sent.getTime() && (!quote || sent < quote) && !undatedHistory.has(line.purchaseRequestId)) {
+      comparable.add(line.id);
+    }
   }
   return comparable;
 }

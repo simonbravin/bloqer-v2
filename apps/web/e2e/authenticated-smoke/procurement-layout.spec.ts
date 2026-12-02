@@ -54,11 +54,12 @@ test("procurement pages contain their tables, totals and touch controls at every
 test("purchasing can open the historical purchase procedure from a submitted request", async ({ page }) => {
   await page.goto(request);
   const title = "Oferta vencida, compra ya pagada o unidad incorrecta";
-  await page.locator("summary").filter({ hasText: title }).click();
-  await page.getByRole("link", { name: "Consultar el procedimiento de Compras" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
+  const main = page.locator("#main-content");
+  await main.locator("summary").filter({ hasText: title }).click();
+  await main.getByRole("link", { name: "Consultar el procedimiento de Compras" }).click();
+  await expect(main.getByRole("heading", { level: 1, name: title })).toBeVisible();
   for (const opening of ["Oferta vencida y compra pendiente.", "Compra ya pagada.", "Unidad equivocada con cotizaciones."]) {
-    await expect(page.getByRole("listitem").filter({ hasText: opening }).first()).toBeVisible();
+    await expect(main.getByRole("listitem").filter({ hasText: opening })).toBeVisible();
   }
 });
 

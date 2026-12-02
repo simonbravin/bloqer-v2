@@ -540,11 +540,12 @@ export async function listProcurementQuotesDetailedForRequest(
             select: {
               id: true,
               purchaseRequestId: true,
+              createdAt: true,
               wbsNodeId: true,
               wbsNode: { select: { budgetId: true, budget: { select: { tenantId: true, companyId: true, projectId: true, currency: true } } } },
               productId: true,
               costAnalysisLineId: true,
-              costAnalysisLine: { select: { budgetId: true, unit: true, costItem: { select: { budgetId: true, wbsNodeId: true } } } },
+              costAnalysisLine: { select: { budgetId: true, unit: true, updatedAt: true, costItem: { select: { budgetId: true, wbsNodeId: true } } } },
               description: true,
               budgetUnitCostSnapshot: true,
               quantity: true,
@@ -577,6 +578,7 @@ export async function listProcurementQuotesDetailedForRequest(
   }
   const comparableLineIds = await comparableRequestLineIds(
     quotes.flatMap(quote => quote.lines.map(line => line.purchaseRequestLine)),
+    ctx.tenantId,
   );
   return quotes.map((q) => ({
     id: q.id,

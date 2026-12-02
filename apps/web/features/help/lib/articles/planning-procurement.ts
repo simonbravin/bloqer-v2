@@ -1018,7 +1018,7 @@ export const PROCUREMENT_ARTICLES: HelpArticle[] = [
       "Monto est. conserva la moneda de las OC activas, la cotización o la referencia presupuestaria. El estimado Presup. requiere base comparable para todos los ítems en la misma moneda; una base parcial o con monedas distintas no se muestra como total.",
       "Fecha requerida: obligatoria. Es cuándo se necesita en obra y aparece como Necesaria para en el listado y en Pendientes.",
       "Guardar DRAFT → Enviar (SUBMITTED). En Borrador, Editar abre el formulario para corregir cantidades/líneas/fecha. En el detalle ves una pista de proceso (Borrador → Enviada → Cotizando → Adjudicada → Completada) además del badge de estado. Quienes pueden cotizar la ven en Pendientes. La campana de nueva solicitud va a quien aprueba SC/OC (y OWNER/ADMIN), no necesariamente a todos los que cotizan.",
-      "Devolver a borrador: solo si está Enviada/Cotizando, nunca tuvo cotizaciones de ningún estado y no hay OC/cobertura que lo impida. Motivo obligatorio. Después editás y reenviás. En un borrador histórico con ofertas se conservan los ítems originales: podés actualizar la fecha requerida y las notas, sin reescribir cantidades ni referencias al reenviar.",
+      "Devolver a borrador requiere una SC Enviada/Cotizando que nunca tuvo cotizaciones, que sus OC o coberturas lo permitan y un motivo. Las ofertas eliminadas con registro en auditoría también cuentan como historial. En un borrador histórico podés corregir fecha requerida y notas conservando ítems, cantidades y referencias.",
       "Cargar cotizaciones: elegí proveedor por razón social o nombre fantasía, precio unitario, Desc. % opcional (antes de IVA), alícuota IVA, Percepción IIBB (alícuota editable, default 3% sobre el neto) y —si el proveedor te dio el total con IVA— marcá El precio unitario incluye IVA. Ves neto, IVA, percepción y total antes de guardar. Plazo y vigencia según política. Cada cotización cubre todas las líneas. Solo se cargan cotizaciones nuevas mientras la SC está Enviada (no en Adjudicada).",
       "Cotización Recibida sin OC activa: Editar o Eliminar si te equivocaste. Si ya alimentó una OC activa, pedí revisión del caso. Anular una OC libera los ítems cuando corresponde cancelar esa compra; no anules una compra real solo para editar su cotización.",
       "Si está habilitado, Cargar cotización → Leer cotización desde archivo permite leer PDF/JPG/PNG/WebP de hasta 3 MiB con el proveedor IA configurado, también desde celular. Abrir original seleccionado permite cotejarlo. Vinculá cada renglón con un ítem de la solicitud o excluilo expresamente; confirmá correspondencias y ausencia de cargos adicionales. Cantidades/unidades distintas o desconocidas requieren carga manual, sin conversiones.",
@@ -1166,7 +1166,7 @@ export const PROCUREMENT_ARTICLES: HelpArticle[] = [
     ],
     effects: [
       "La SC anulada conserva sus renglones y cotizaciones. La nueva solicitud tiene su propio número.",
-      "En la solicitud y las ofertas, el precio de referencia requiere una unidad presupuestaria comparable. Un renglón en barras con presupuesto en kg queda sin ese precio. La cotización conserva el importe del proveedor.",
+      "La referencia presupuestaria queda vacía si la unidad pedida difiere de la presupuestada o si una edición posterior impide comprobar la unidad original. La cotización conserva el importe del proveedor.",
     ],
     pitfalls: [
       "No cambies vigencias solo para superar un bloqueo ni vuelvas a pagar para quitar un pendiente.",

@@ -1,12 +1,12 @@
 {
   "version": "2",
-  "generatedAt": "2026-12-02T11:15:09.259Z",
-  "sourceHash": "abfe06aeba0a3ad05a584164c3022d9d1e40506773b3002b9ba649994ea990df",
+  "generatedAt": "2026-12-02T11:46:41.152Z",
+  "sourceHash": "c9001e56c0230696afc0cf159c7648578bbb2bfff094ff678f6424871ab21d6d",
   "sources": [
     {
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
-      "sha256": "77e0bb76e7fbadc90d536650f8939f8745f7a5972b83d0e7a7d4b0d38e84f7ed",
-      "bytes": 272523
+      "sha256": "1f2c0619b04f8a903be35af04de6d5a38492fa6e7ed7a2e38f62f0b7b5be11fd",
+      "bytes": 272636
     },
     {
       "path": "docs/bloqer2.0/00-product/GLOSSARY.md",
@@ -1343,7 +1343,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "9. Compras, materiales y abastecimiento (nivel proyecto)",
-      "text": "5. **Devolver a borrador** ([BR-PUR-025], D-126): si la SC está **Enviada / Cotizando** (`SUBMITTED`), **nunca tuvo cotizaciones de ningún estado** y no hay OC/cobertura que lo impida, quien puede editar solicitudes puede devolverla con **motivo obligatorio**. Vuelve a `DRAFT`, limpia el snapshot y permite corregir y reenviar. Las ofertas rechazadas o reemplazadas también conservan historial e impiden devolver. Para cambiar ítems con antecedentes, usá una solicitud nueva y anulá la anterior solo si sus documentos lo permiten. En un borrador histórico con ofertas se conservan los ítems originales: podés actualizar fecha requerida y notas; al reenviar tampoco se reescriben sus referencias.\n6. Cargar **Cotizaciones**: elegí proveedor (buscador: razón social o nombre fantasía), **precio unit.**, **Desc. %** (opcional, antes de IVA), **alícuota IVA** y, si el proveedor te pasó el **precio final con IVA** (Factura B), marcá **El precio unitario incluye IVA**. El formulario muestra neto, IVA, **Percepción IIBB** (alícuota editable, default 3% sobre el neto [D-112]) y total del documento antes de guardar. También **plazo de entrega en días** + validez. En el listado se ve el total y, debaj"
+      "text": "5. **Devolver a borrador** ([BR-PUR-025], D-126) está disponible para quien puede editar una SC **Enviada / Cotizando** si nunca tuvo cotizaciones y sus OC o coberturas lo permiten. Ingresá el motivo obligatorio. Al volver a borrador se limpian las referencias presupuestarias capturadas y podés corregir y reenviar. Las ofertas rechazadas, reemplazadas o eliminadas con registro en auditoría forman parte del historial. Para cambiar ítems con antecedentes, usá una solicitud nueva y anulá la anterior solo si sus documentos lo permiten. En un borrador histórico con ofertas podés actualizar la fecha requerida y las notas. Al reenviar se conservan sus ítems y referencias originales.\n6. Cargar **Cotizaciones**: elegí proveedor (buscador: razón social o nombre fantasía), **precio unit.**, **Desc. %** (opcional, antes de IVA), **alícuota IVA** y, si el proveedor te pasó el **precio final con IVA** (Factura B), marcá **El precio unitario incluye IVA**. El formulario muestra neto, IVA, **Percepción IIBB** (alícuota editable, default 3% sobre el neto [D-112]) y total del documento antes de guardar. También **plazo de entrega en días** + validez. En el listado se ve el total y, debajo del provee"
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#157",
@@ -1351,7 +1351,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "9. Compras, materiales y abastecimiento (nivel proyecto)",
-      "text": "o del proveedor, cada línea con precio neto y **Desc. %**. Mientras la SC esté enviada y la cotización **Recibida** (sin usar en una OC activa), podés **Editar** o **Eliminar** una cotización cargada de más. **Cotizaciones ya guardadas no se recalculan**: quedan con los importes que tienen; el checkbox aplica al cargar/editar de acá en más. En **Oferta del ítem**, distinguí **Cotizado** (total positivo), **No cotizado** (sin precio) y **Bonificado** (total cero, elección explícita). La cotización completa debe tener total positivo. El mínimo de `/configuracion/politicas` se cumple **por ítem**: No cotizado y ceros históricos sin clasificar no cuentan. El umbral que obliga SC+cotizaciones vs OC directa lo setea cada empresa en políticas de compras (no es un monto fijo del producto)."
+      "text": "dor, cada línea con precio neto y **Desc. %**. Mientras la SC esté enviada y la cotización **Recibida** (sin usar en una OC activa), podés **Editar** o **Eliminar** una cotización cargada de más. **Cotizaciones ya guardadas no se recalculan**: quedan con los importes que tienen; el checkbox aplica al cargar/editar de acá en más. En **Oferta del ítem**, distinguí **Cotizado** (total positivo), **No cotizado** (sin precio) y **Bonificado** (total cero, elección explícita). La cotización completa debe tener total positivo. El mínimo de `/configuracion/politicas` se cumple **por ítem**: No cotizado y ceros históricos sin clasificar no cuentan. El umbral que obliga SC+cotizaciones vs OC directa lo setea cada empresa en políticas de compras (no es un monto fijo del producto)."
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#158",
@@ -1463,7 +1463,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "9. Compras, materiales y abastecimiento (nivel proyecto)",
-      "text": "cumentada del material. |\n\n**Precio de referencia.** La SC y la comparación de ofertas muestran el precio presupuestado cuando pueden cotejar la unidad del renglón con la de su insumo o partida. Si el presupuesto está por kg y la solicitud por barra, la referencia queda vacía. El precio que informó el proveedor se conserva en su oferta."
+      "text": "cumentada del material. |\n\n**Precio de referencia.** La SC y la comparación de ofertas muestran el precio presupuestado cuando pueden cotejar la unidad del renglón con la de su insumo o partida al enviar la solicitud. Si el presupuesto está por kg y la solicitud por barra, la referencia queda vacía. También queda vacía si una edición posterior del presupuesto impide comprobar la unidad original. El precio que informó el proveedor se conserva en su oferta."
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#172",

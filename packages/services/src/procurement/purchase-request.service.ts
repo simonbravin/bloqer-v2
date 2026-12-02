@@ -4,7 +4,7 @@ import {
   lockProductsForUnitReferences,
 } from "../inventory/product-unit";
 import type { CreatePurchaseRequestInput, UpdatePurchaseRequestInput } from "@bloqer/validators";
-import { auditProcurement } from "./procurement-audit";
+import { auditProcurement, requestQuoteAuditFilter } from "./procurement-audit";
 import { assertProcurementTenantModule } from "../tenant-modules/tenant-module-enforcement";
 import { ServiceContext, ServiceError } from "../types";
 import { canEditPurchaseRequests, canViewPurchaseRequests } from "./procurement-access";
@@ -203,6 +203,7 @@ const prLineInclude = {
         budgetId: true,
         unit: true,
         unitCost: true,
+        updatedAt: true,
         costItem: { select: { budgetId: true, wbsNodeId: true } },
       },
     },
@@ -340,7 +341,7 @@ function mapPrLines(
           : null,
       budgetCurrency: l.wbsNode?.budget.currency ?? null,
       apuUnitCost:
-        comparableUnit && l.costAnalysisLine?.unitCost != null
+        l.costAnalysisLine && samePurchaseUnit(l.unit, l.costAnalysisLine.unit)
           ? serializeUnitPriceDecimal(l.costAnalysisLine.unitCost)
           : null,
       awardedPurchaseOrderId: l.awardedPurchaseOrderId ?? null,
@@ -391,6 +392,27 @@ function assertDraftPr(status: string): void {
   if (status !== "DRAFT") {
     throw new ServiceError("CONFLICT", "Solo se puede editar una solicitud en borrador");
   }
+}
+
+/** Deleting an erroneous received quote is allowed. Its audited request ID
+ * still proves that these request lines have already been quoted (D-126). */
+async function requestHasQuoteHistory(
+  request: Pick<PurchaseRequest, "id" | "tenantId" | "projectId" | "companyId">,
+  db: Prisma.TransactionClient = prisma,
+): Promise<boolean> {
+  const { id, tenantId, projectId, companyId } = request;
+  if (await db.procurementQuote.count({ where: { tenantId, purchaseRequestId: id } })) return true;
+  const evidence = await db.auditLog.findFirst({
+    where: {
+      ...requestQuoteAuditFilter(tenantId, [id]),
+      AND: [
+        { OR: [{ projectId }, { projectId: null }] },
+        { OR: [{ companyId }, { companyId: null }] },
+      ],
+    },
+    select: { id: true },
+  });
+  return evidence != null;
 }
 
 async function validateRequestLines(
@@ -540,7 +562,7 @@ async function readPurchaseRequestsByProject(
   rows.forEach(assertRequestReadRelations);
   const [nameById, comparableLineIds] = await Promise.all([
     resolveUserDisplayNames(rows.map((r) => r.requestedByUserId)),
-    comparableRequestLineIds(rows.flatMap(r => r.lines)),
+    comparableRequestLineIds(rows.flatMap(r => r.lines), ctx.tenantId),
   ]);
   const requests = rows.map((r) => {
     const { quotes, purchaseOrders, ...request } = r;
@@ -568,7 +590,7 @@ async function readPurchaseRequestsByProject(
 export async function getPurchaseRequestById(
   id: string,
   ctx: ServiceContext,
-): Promise<PurchaseRequestView> {
+): Promise<PurchaseRequestView & { hasQuoteHistory: boolean }> {
   await assertProcurementTenantModule(ctx);
   if (!canViewPurchaseRequests(ctx.roles)) {
     throw new ServiceError("FORBIDDEN", "Sin permisos");
@@ -585,14 +607,15 @@ export async function getPurchaseRequestById(
     throw new ServiceError("NOT_FOUND", "Solicitud no encontrada");
   await assertPurchaseRequestScope(pr, ctx, "read");
   assertRequestReadRelations(pr);
-  const [nameById, comparableLineIds] = await Promise.all([
+  const [nameById, comparableLineIds, hasQuoteHistory] = await Promise.all([
     resolveUserDisplayNames([pr.requestedByUserId]),
-    comparableRequestLineIds(pr.lines),
+    comparableRequestLineIds(pr.lines, ctx.tenantId),
+    requestHasQuoteHistory(pr),
   ]);
   const { quotes, purchaseOrders, ...request } = pr;
   const selected = selectedQuoteFromRows(quotes);
   const fromOrders = supplierNameFromOrders(purchaseOrders);
-  return serialize(
+  const view = serialize(
     {
       ...request,
       lines: mapPrLines(pr.lines, comparableLineIds),
@@ -607,6 +630,7 @@ export async function getPurchaseRequestById(
       ),
     ),
   );
+  return { ...view, hasQuoteHistory };
 }
 
 export async function createPurchaseRequest(
@@ -728,10 +752,10 @@ export async function updatePurchaseRequest(
       assertDraftPr(current.status);
       const lineCtx = { ...ctx, companyId: current.companyId };
       const [quoteHistory, linkedOrderLines] = await Promise.all([
-        tx.procurementQuote.count({ where: { purchaseRequestId: id } }),
+        requestHasQuoteHistory(current, tx),
         tx.purchaseOrderLine.count({ where: { purchaseRequestLine: { purchaseRequestId: id } } }),
       ]);
-      const preserveHistoricalLines = quoteHistory > 0 || linkedOrderLines > 0;
+      const preserveHistoricalLines = quoteHistory || linkedOrderLines > 0;
       if (
         input.lines &&
         preserveHistoricalLines &&
@@ -847,8 +871,7 @@ export async function submitPurchaseRequest(
       );
       // D-126: legacy drafts may already have offers tied to these same items.
       // Re-sending keeps their historical reference, including unknown snapshots.
-      const hasQuoteHistory =
-        (await tx.procurementQuote.count({ where: { purchaseRequestId: id } })) > 0;
+      const hasQuoteHistory = await requestHasQuoteHistory(current, tx);
       for (const line of hasQuoteHistory ? [] : current.lines) {
         if (!line.wbsNodeId) {
           throw new ServiceError(
@@ -940,13 +963,8 @@ export async function returnPurchaseRequest(
   }
   await assertPurchaseRequestScope(existing, ctx, "mutate");
 
-  const [activeQuoteCount, activePoCount] = await Promise.all([
-    prisma.procurementQuote.count({
-      where: {
-        purchaseRequestId: id,
-        tenantId: ctx.tenantId,
-      },
-    }),
+  const [hasQuoteHistory, activePoCount] = await Promise.all([
+    requestHasQuoteHistory(existing),
     prisma.purchaseOrder.count({
       where: {
         purchaseRequestId: id,
@@ -959,7 +977,7 @@ export async function returnPurchaseRequest(
 
   assertPurchaseRequestReturnable({
     status: existing.status,
-    quoteCount: activeQuoteCount,
+    quoteCount: Number(hasQuoteHistory),
     activePoCount,
     awardedLineCount,
   });
@@ -973,13 +991,13 @@ export async function returnPurchaseRequest(
         include: { lines: { select: { awardedPurchaseOrderId: true } } },
       });
       await assertPurchaseRequestScope(current, ctx, "mutate");
-      const [quoteCount, orderCount] = await Promise.all([
-        tx.procurementQuote.count({ where: { purchaseRequestId: id } }),
+      const [hasLockedQuoteHistory, orderCount] = await Promise.all([
+        requestHasQuoteHistory(current, tx),
         tx.purchaseOrder.count({ where: { purchaseRequestId: id, status: { not: "CANCELLED" } } }),
       ]);
       assertPurchaseRequestReturnable({
         status: current.status,
-        quoteCount,
+        quoteCount: Number(hasLockedQuoteHistory),
         activePoCount: orderCount,
         awardedLineCount: current.lines.filter((line) => line.awardedPurchaseOrderId != null)
           .length,

@@ -41,6 +41,18 @@ export type ProcurementEntityType =
   | "PurchaseRequest"
   | "ProcurementQuote";
 
+/** Receipts link their request in after, deletions retain it in before. */
+export function requestQuoteAuditFilter(tenantId: string, requestIds: string[]): Prisma.AuditLogWhereInput {
+  const references = requestIds.map(id => ({ path: ["purchaseRequestId"], equals: id }));
+  return {
+    tenantId, entityType: "ProcurementQuote",
+    OR: [
+      { action: "procurement_quote.deleted", OR: references.map(before => ({ before })) },
+      { action: { in: ["procurement_quote.received", "procurement_quote.created"] }, OR: references.map(after => ({ after })) },
+    ],
+  };
+}
+
 export async function auditProcurement(
   ctx: ServiceContext,
   action: ProcurementAuditAction,

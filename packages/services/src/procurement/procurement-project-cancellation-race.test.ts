@@ -240,6 +240,7 @@ function setup(
     purchaseRequest: { findUnique: async () => request },
     purchaseRequestLine: { findMany: async () => [line] },
     procurementQuote: { findUnique: async () => quote, count: async () => 0 },
+    auditLog: { findFirst: async () => null },
     purchaseOrder: { findUnique: async () => order, count: async () => 0 },
     purchaseOrderLine: { count: async () => 1 },
     subcontract: {
@@ -339,7 +340,7 @@ function setup(
     // These imports are unused before the Project guard/first document operation.
     "./purchase-order-closure-read": {},
     "./purchase-order-closure-calc": {},
-    "./procurement-audit": {},
+    "./procurement-audit": { requestQuoteAuditFilter: () => ({}) },
     "../budget/wbs-code-rules": {},
     "../user/resolve-user-display-names": {},
     "./purchase-request-list-enrichment": {},

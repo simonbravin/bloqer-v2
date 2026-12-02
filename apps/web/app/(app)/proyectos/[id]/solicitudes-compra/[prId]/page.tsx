@@ -131,6 +131,7 @@ export default async function SolicitudCompraDetailPage({ params, searchParams }
   const canReturnToDraft =
     canEditPr &&
     pr.status === "SUBMITTED" &&
+    !pr.hasQuoteHistory &&
     quotes.length === 0 &&
     linkedOrders.length === 0 &&
     awardedLineCount === 0;

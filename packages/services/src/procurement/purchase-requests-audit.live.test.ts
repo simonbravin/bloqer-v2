@@ -11,7 +11,7 @@ import { assertAuditDatabaseIdentity } from "../testing/audit-fixture";
 import { ServiceError, type ServiceContext } from "../types";
 import { listProcurementWbsOptions, listPurchaseRequestWbsOptions } from "./purchase-order.service";
 import {
-  createProcurementQuote, listProcurementQuotesDetailedForRequest,
+  createProcurementQuote, deleteProcurementQuote, listProcurementQuotesDetailedForRequest,
   listProcurementQuotesForRequest, updateProcurementQuote,
 } from "./procurement-quote.service";
 import {
@@ -151,7 +151,7 @@ describe("AG-06 request, quotation and award contracts on isolated SQL", { skip:
     if (options.submitted) await submitPurchaseRequest(created.id, context);
     return getPurchaseRequestById(created.id, context);
   }
-  type Request = Awaited<ReturnType<typeof request>>;
+  type Request = Pick<Awaited<ReturnType<typeof request>>, "id" | "lines">;
   const quoteLines = (pr: Request, unitPrice = "12") => pr.lines.map((line, sortOrder) => ({ purchaseRequestLineId: line.id, unitPrice, taxRate: "0", discountPct: "0", offerKind: "QUOTED" as const, sortOrder }));
   async function quote(pr: Request, options: { supplier?: string; currency?: string; fxRate?: string; unitPrice?: string; context?: ServiceContext } = {}) {
     return createProcurementQuote({ purchaseRequestId: pr.id, supplierContactId: options.supplier ?? contactId, currency: options.currency ?? "ARS", fxRate: options.fxRate, iibbPerceptionRate: "0", validUntil: "2050-01-01", lines: quoteLines(pr, options.unitPrice) }, options.context ?? ctx);
@@ -330,6 +330,48 @@ describe("AG-06 request, quotation and award contracts on isolated SQL", { skip:
     }
   });
 
+  it("D126 keeps auditable quotation history after its last received offer is deleted", async () => {
+    const s = await scope();
+    const original = await request(s, { submitted: true, lines: [lineInput(s, { unit: "barra" })] });
+    await prisma.purchaseRequestLine.update({
+      where: { id: original.lines[0]!.id }, data: { budgetUnitCostSnapshot: "10", budgetQuantitySnapshot: "20" },
+    });
+    const unrelated = await request(s, { submitted: true });
+    assert.equal((await getPurchaseRequestById(original.id, ctx)).hasQuoteHistory, false);
+    await assert.rejects(interleaveAfterPreview(
+      () => returnPurchaseRequest(original.id, "Corregir unidad", ctx),
+      async () => {
+        const q = await quote(original);
+        await deleteProcurementQuote(q.id, original.id, ctx);
+      },
+    ), serviceError("CONFLICT"));
+    assert.deepEqual(await listProcurementQuotesForRequest(original.id, ctx), []);
+    assert.equal((await getPurchaseRequestById(original.id, ctx)).hasQuoteHistory, true);
+    assert.equal((await getPurchaseRequestById(unrelated.id, ctx)).hasQuoteHistory, false);
+    await returnPurchaseRequest(unrelated.id, "Revisar cantidades", ctx);
+
+    // A partially retained audit trail may start with the later resubmission.
+    await prisma.auditLog.deleteMany({ where: { tenantId, entityId: original.id, action: "purchase_request.submitted" } });
+    await assert.rejects(returnPurchaseRequest(original.id, "Rectificar unidad", ctx), serviceError("CONFLICT"));
+    await prisma.purchaseRequest.update({ where: { id: original.id }, data: { status: "DRAFT" } });
+    await assert.rejects(updatePurchaseRequest(original.id, { lines: [lineInput(s, { unit: "kg" })] }, ctx), serviceError("CONFLICT"));
+    await updatePurchaseRequest(original.id, { notes: "Aclaración de cabecera" }, ctx);
+    await prisma.costAnalysisLine.update({ where: { id: s.apuId }, data: { unit: "barra", unitCost: "99" } });
+    const resubmitted = await submitPurchaseRequest(original.id, ctx);
+    assert.equal(resubmitted.lines[0]!.budgetUnitCostSnapshot, null);
+    // If only the deletion survives, it identifies the SC but cannot date the original quote.
+    await prisma.auditLog.deleteMany({ where: { tenantId, projectId: s.projectId, action: "procurement_quote.received" } });
+    const legacy = await getPurchaseRequestById(original.id, ctx);
+    assert.equal(legacy.hasQuoteHistory, true);
+    assert.equal(legacy.lines[0]!.budgetUnitCostSnapshot, null);
+    assert.equal(legacy.lines[0]!.apuUnitCost, "99.0000");
+    await assert.rejects(returnPurchaseRequest(original.id, "Rectificar unidad", ctx), serviceError("CONFLICT"));
+    const [saved] = await prisma.purchaseRequestLine.findMany({ where: { purchaseRequestId: original.id } });
+    assert.equal(saved?.id, original.lines[0]!.id);
+    assert.equal(saved?.unit, "barra");
+    assert.equal(saved?.budgetUnitCostSnapshot?.toFixed(4), "10.0000");
+  });
+
   it("Q-061 retires a quoted request in bars and submits a separately documented quantity in kg", async () => {
     const s = await scope();
     const original = await request(s, { submitted: true, lines: [lineInput(s, { unit: "barra", quantity: "3" })] });
@@ -409,7 +451,6 @@ describe("AG-06 request, quotation and award contracts on isolated SQL", { skip:
       data: { budgetUnitCostSnapshot: "19.50", budgetQuantitySnapshot: "30.25" },
     });
     const historical = await snapshots();
-    await prisma.costAnalysisLine.update({ where: { id: s.apuId }, data: { unitCost: "99" } });
     const [listed] = await listPurchaseRequestsByProject(s.projectId, ctx);
     const detail = await getPurchaseRequestById(pr.id, ctx);
     const [received] = await listProcurementQuotesDetailedForRequest(pr.id, ctx);
@@ -418,6 +459,38 @@ describe("AG-06 request, quotation and award contracts on isolated SQL", { skip:
       assert.deepEqual(lines.map(line => line.budgetUnitCostSnapshot), [null, null, "40.0000", "10.0000"]);
     }
     assert.deepEqual(await snapshots(), historical);
+  });
+
+  it("Q-061 does not revive a per-kg snapshot when a subsequent budget edit changes the unit to bars", async () => {
+    const s = await scope();
+    const draft = await request(s, { lines: [
+      lineInput(s, { unit: "barra" }),
+      lineInput(s, { unit: "barra", description: "Synthetic material APU", costAnalysisLineId: null, sortOrder: 1 }),
+      lineInput(s, { unit: "kg", sortOrder: 2 }),
+    ] });
+    // A budget edit before the first submission is part of its actual baseline.
+    await prisma.costAnalysisLine.update({ where: { id: s.apuId }, data: { unitCost: "11.50" } });
+    const sent = await submitPurchaseRequest(draft.id, ctx);
+    assert.deepEqual(sent.lines.map(line => line.budgetUnitCostSnapshot), [null, null, "11.5000"]);
+    await quote(sent);
+    await prisma.purchaseRequestLine.updateMany({
+      where: { purchaseRequestId: sent.id, unit: "barra" },
+      data: { budgetUnitCostSnapshot: "11.50", budgetQuantitySnapshot: "20" },
+    });
+    await prisma.costAnalysisLine.update({ where: { id: s.apuId }, data: { unit: "barra", unitCost: "99" } });
+    // D-126 preserves the old snapshots on resubmission of a legacy draft with offers.
+    await prisma.purchaseRequest.update({ where: { id: sent.id }, data: { status: "DRAFT" } });
+    const resubmitted = await submitPurchaseRequest(sent.id, ctx);
+    assert.deepEqual(resubmitted.lines.map(line => line.budgetUnitCostSnapshot), [null, null, null]);
+    assert.deepEqual(resubmitted.lines.map(line => line.apuUnitCost), ["99.0000", null, null]);
+    const [listed] = await listPurchaseRequestsByProject(s.projectId, ctx);
+    const [offer] = await listProcurementQuotesDetailedForRequest(sent.id, ctx);
+    assert.ok(listed && offer);
+    assert.deepEqual(listed.lines.map(line => line.budgetUnitCostSnapshot), [null, null, null]);
+    assert.deepEqual(offer.lines.map(line => line.budgetUnitCostSnapshot), [null, null, null]);
+    assert.equal(await prisma.purchaseRequestLine.count({
+      where: { purchaseRequestId: sent.id, budgetUnitCostSnapshot: "11.50", budgetQuantitySnapshot: "20" },
+    }), 3);
   });
 
   it("D126 keeps historical draft line identities and permits only non-destructive header edits", async () => {
