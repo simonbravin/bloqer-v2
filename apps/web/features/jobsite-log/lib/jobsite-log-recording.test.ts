@@ -20,7 +20,10 @@ function text(tree: unknown): string {
 
 /** Execute the maintained preparation and shared recorder with controlled media events.
  * Delayed stop/permission callbacks reproduce races that a synchronous recorder mock misses. */
-function fixture(options: { permission?: "deferred" | "denied"; mime?: "mp4" | "none"; constructorFails?: boolean } = {}) {
+function fixture(options: {
+  permission?: "deferred" | "denied"; mime?: "mp4" | "none"; constructorFails?: boolean;
+  respond?: (call: number) => Response;
+} = {}) {
   const slots: unknown[] = [];
   const effects: Array<() => void> = [];
   const cleanups = new Map<number, () => void>();
@@ -81,7 +84,10 @@ function fixture(options: { permission?: "deferred" | "denied"; mime?: "mp4" | "
       if (options.permission === "deferred") await new Promise<void>(resolve => { state.permissions.push(resolve); });
       return media;
     } } },
-    fetch: async (_url: string, input: { body: FormData }) => { state.calls.push(input.body); return Response.json({ transcript: "Relato grabado para revisar." }); },
+    fetch: async (_url: string, input: { body: FormData }) => {
+      state.calls.push(input.body);
+      return options.respond?.(state.calls.length) ?? Response.json({ transcript: "Relato grabado para revisar." });
+    },
   };
   function load(file: string) {
     const exports = {};
@@ -109,8 +115,11 @@ function fixture(options: { permission?: "deferred" | "denied"; mime?: "mp4" | "
   function button(name: string) { const node = elements(render(), "Button").find(value => text(value.props.children) === name); assert.ok(node, `Button ${name}`); return node; }
   const click = (name: string) => { const node = button(name); assert.notEqual(node.props.disabled, true, `${name} disabled`); (node.props.onClick as () => void)(); };
   const changeText = (value: string) => { (elements(render(), "AutoGrowTextarea")[0]!.props.onChange as (event: unknown) => void)({ target: { value } }); };
+  const chooseFile = (file: File) => {
+    (elements(render(), "Input")[0]!.props.onChange as (event: unknown) => void)({ target: { files: [file], value: "file" } });
+  };
   const unmount = () => { for (const cleanup of cleanups.values()) cleanup(); cleanups.clear(); };
-  return { state, timers, render, button, click, changeText, unmount, settle: () => setImmediate() };
+  return { state, timers, render, button, click, changeText, chooseFile, unmount, settle: () => setImmediate() };
 }
 
 test("recorded relato stays local until explicit transcription, with canonical WebM/MP4 and preserved manual correction", async () => {
@@ -201,7 +210,56 @@ test("60-second stop and recorder error release microphone/timer and leave expli
   const recorder = f.state.recorders[0]!; recorder.emit();
   const timer = [...f.timers.values()][0]!; assert.equal(timer.ms, 60_000); timer.run(); recorder.onstop!();
   assert.equal(f.timers.size, 0); assert.ok(f.state.streams[0]!.stops > 0); assert.equal(f.state.calls.length, 0);
+  const previousAudio = elements(f.render(), "audio")[0]!.props.src;
   f.click("Grabar relato"); await f.settle(); const failing = f.state.recorders[1]!; failing.onerror!(); failing.onstop!();
   assert.equal(f.timers.size, 0); assert.ok(f.state.streams[1]!.stops > 0);
-  assert.match(text(f.render()), /No se pudo grabar/); assert.equal(elements(f.render(), "audio").length, 0); f.unmount();
+  assert.match(text(f.render()), /No se pudo grabar/); assert.equal(elements(f.render(), "audio")[0]!.props.src, previousAudio); f.unmount();
+});
+
+test("changing the audio or retrying transcription keeps a corrected narrative until an explicit choice", async () => {
+  const f = fixture();
+  f.chooseFile(new File(["first"], "primero.wav", { type: "audio/x-wav" }));
+  f.click("Transcribir audio"); await f.settle();
+  assert.equal((f.state.calls[0]!.get("file") as File).type, "audio/x-wav");
+  const corrected = "Tareas del frente que revisó el capataz.";
+  f.changeText(corrected);
+  f.chooseFile(new File(["second"], "segundo.m4a", { type: "audio/x-m4a" }));
+  assert.equal(f.button("Preparar propuesta").props.disabled, true);
+  f.click("Conservar mi relato");
+  assert.equal(f.button("Preparar propuesta").props.disabled, false);
+  f.click("Transcribir audio"); await f.settle();
+  assert.equal((f.state.calls[1]!.get("file") as File).type, "audio/x-m4a");
+  assert.equal(elements(f.render(), "AutoGrowTextarea")[0]!.props.value, corrected);
+  assert.equal(f.button("Preparar propuesta").props.disabled, true);
+  f.click("Reemplazar mi relato");
+  assert.equal(elements(f.render(), "AutoGrowTextarea")[0]!.props.value, "Relato grabado para revisar.");
+  assert.equal(f.button("Preparar propuesta").props.disabled, false);
+  f.unmount();
+});
+
+test("a failed request or rejected attachment keeps the audio, narrative, proposal and human review available", async () => {
+  const f = fixture({ respond: call => {
+    if (call === 1) return Response.json({ proposal: { title: "Tareas del sector", logDate: "2026-11-27", generalNotes: "Hormigonado." } });
+    throw new TypeError("Failed to fetch");
+  } });
+  f.changeText("Hormigonado.");
+  f.click("Preparar propuesta"); await f.settle();
+  const checkbox = elements(f.render(), "input")[0]!;
+  (checkbox.props.onChange as (event: unknown) => void)({ target: { checked: true } });
+  f.click("Preparar propuesta"); await f.settle();
+  assert.match(text(f.render()), /No se pudo conectar/);
+  assert.match(text(f.render()), /2026-11-27/);
+  assert.equal(f.button("Usar propuesta").props.disabled, false);
+  f.chooseFile(new File(["ok"], "relato.wav", { type: "audio/wav" }));
+  const audioUrl = elements(f.render(), "audio")[0]!.props.src;
+  assert.equal(f.button("Usar propuesta").props.disabled, true);
+  f.chooseFile(new File(["bad"], "incorrecto.txt", { type: "text/plain" }));
+  assert.equal(elements(f.render(), "audio")[0]!.props.src, audioUrl);
+  f.click("Transcribir audio"); await f.settle();
+  assert.match(text(f.render()), /No se pudo conectar/);
+  f.click("Conservar mi relato");
+  assert.equal(f.button("Usar propuesta").props.disabled, false);
+  f.click("Continuar manualmente");
+  assert.equal(f.state.manual[0]!.narrative, "Hormigonado.");
+  f.unmount();
 });

@@ -17,6 +17,7 @@ function fixture() {
     };
   }
   const dependencies: Record<string, unknown> = {
+    "@bloqer/config": { getPublicAppBaseUrl: () => "https://portal.bloqer.test" },
     "@bloqer/ai": { AiProviderError: ProviderError, JOBSITE_LOG_PREVIEW_MAX_BYTES: 3 * 1024 * 1024, userFacingAiProviderErrorMessage: () => "Error seguro" },
     "@bloqer/services": {
       ServiceError, jobsiteLogPreviewAvailable: () => state.enabled,
@@ -49,6 +50,16 @@ test("jobsite HTTP requires session, origin, feature and session quota", async (
   route.state.enabled = true; route.state.quota = false;
   const response = await route.POST(json()); assert.equal(response.status, 429); assert.equal(response.headers.get("retry-after"), "10");
   assert.equal(route.state.calls.length, 0);
+});
+test("same-origin requests from the configured public application work behind an internal request URL", async () => {
+  const route = fixture();
+  const origin = "https://portal.bloqer.test";
+  assert.equal((await route.POST(json(undefined, { Origin: origin, "Sec-Fetch-Site": "same-origin" }))).status, 200);
+  for (const fetchSite of ["cross-site", "same-site", "none"]) {
+    assert.equal((await route.POST(json(undefined, { Origin: origin, "Sec-Fetch-Site": fetchSite }))).status, 403);
+  }
+  assert.equal((await route.POST(json(undefined, { Origin: "https://other.test", "Sec-Fetch-Site": "same-origin" }))).status, 403);
+  assert.equal(route.state.calls.length, 1);
 });
 test("jobsite HTTP rejects unknown scope, duplicate fields, invalid kind and bounded streamed bodies", async () => {
   const route = fixture();

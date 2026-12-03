@@ -1,4 +1,5 @@
 import { AiProviderError, JOBSITE_LOG_PREVIEW_MAX_BYTES, userFacingAiProviderErrorMessage } from "@bloqer/ai";
+import { getPublicAppBaseUrl } from "@bloqer/config";
 import { jobsiteLogPreviewAvailable, previewJobsiteLogPhoto, previewJobsiteLogText, transcribeJobsiteLogAudio, ServiceError } from "@bloqer/services";
 import { aiQuotaErrorResponse } from "@/lib/ai-rate-limit";
 import { buildTenantServiceContext } from "@/lib/tenant-service-context";
@@ -34,7 +35,11 @@ async function boundedBody(req: Request, limit: number): Promise<Buffer> {
 export async function POST(req: Request) {
   const ctx = await buildTenantServiceContext();
   if (!ctx) return Response.json({ error: "Sesión requerida." }, { status: 401, headers });
-  if ((req.headers.get("origin") && req.headers.get("origin") !== new URL(req.url).origin) || req.headers.get("sec-fetch-site") === "cross-site") {
+  const origin = req.headers.get("origin");
+  const fetchSite = req.headers.get("sec-fetch-site");
+  // Behind a reverse proxy, Next can see an internal URL for a same-origin browser request.
+  const fromPublicApp = fetchSite === "same-origin" && origin === getPublicAppBaseUrl();
+  if (fetchSite === "cross-site" || (origin && origin !== new URL(req.url).origin && !fromPublicApp)) {
     return Response.json({ error: "Origen no permitido." }, { status: 403, headers });
   }
   if (!jobsiteLogPreviewAvailable()) return Response.json({ error: "La preparación asistida de partes no está disponible." }, { status: 503, headers });

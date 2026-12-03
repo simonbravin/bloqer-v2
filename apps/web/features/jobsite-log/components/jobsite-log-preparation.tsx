@@ -1,14 +1,15 @@
 "use client";
 
-import { useAiQuotaCooldown } from "@/lib/use-ai-quota-cooldown";
-
 import { useEffect, useId, useRef, useState } from "react";
 import type { JobsiteLogProposal } from "@bloqer/ai";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AutoGrowTextarea } from "@/components/ui/auto-grow-textarea";
+import { useAiQuotaCooldown } from "@/lib/use-ai-quota-cooldown";
 import { useLocalAudioRecorder } from "@/lib/use-local-audio-recorder";
+
+const acceptedFileTypes = ["audio/webm", "audio/mp4", "audio/x-m4a", "audio/wav", "audio/x-wav", "image/jpeg", "image/png", "image/webp"];
 
 type Props = {
   projectId: string;
@@ -23,23 +24,28 @@ export function JobsiteLogPreparation({ projectId, onApply, onManual, onPendingC
   const [file, setFile] = useState<File | null>(null);
   const [fileUrl, setFileUrl] = useState<string | null>(null);
   const [text, setText] = useState("");
-  const [proposal, setProposal] = useState<JobsiteLogProposal | null>(null);
+  const [audioReview, setAudioReview] = useState<{ transcript?: string } | null>(null);
+  const [prepared, setPrepared] = useState<{ proposal: JobsiteLogProposal; source: "text" | "photo" } | null>(null);
   const [reviewed, setReviewed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const request = useRef<AbortController | null>(null);
+  const player = useRef<HTMLAudioElement | null>(null);
   const generation = useRef(0);
   const busyRef = useRef(false);
   const pendingCallback = useRef(onPendingChange);
   pendingCallback.current = onPendingChange;
   const isPhoto = Boolean(file?.type.startsWith("image/"));
   const sourcePhoto = isPhoto ? file : null;
+  const newTranscript = audioReview?.transcript;
+  const proposal = prepared?.proposal;
 
   function markBusy(value: boolean) {
     busyRef.current = value; setBusy(value); pendingCallback.current?.(value);
   }
   const { recording, startRecording, stopRecording, cancelRecording } = useLocalAudioRecorder({
-    generation, busyRef, markBusy, onStart: () => chooseFile(null), onFile: setFile, onError: setError, subject: "relato",
+    generation, busyRef, markBusy, onStart: () => { player.current?.pause(); setError(null); },
+    onFile: replaceFile, onError: setError, subject: "relato",
   });
   function cancelRequest() {
     generation.current += 1; request.current?.abort(); request.current = null; cancelRecording(); markBusy(false);
@@ -53,21 +59,32 @@ export function JobsiteLogPreparation({ projectId, onApply, onManual, onPendingC
     return () => URL.revokeObjectURL(url);
   }, [file]);
 
-  function chooseFile(next: File | null) {
-    cancelRequest(); setProposal(null); setReviewed(false); setError(null);
-    const mime = next?.type.split(";")[0] ?? "";
-    if (next && (!next.size || next.size > 3 * 1024 * 1024 ||
-      !["audio/webm", "audio/mp4", "audio/wav", "image/jpeg", "image/png", "image/webp"].includes(mime))) {
-      setFile(null); setError("Elegí audio WebM/MP4/WAV o foto JPEG/PNG/WebP de hasta 3 MiB."); return;
+  function replaceFile(next: File | null) {
+    const hasNewAudio = next?.type.startsWith("audio/");
+    setFile(next); setError(null);
+    if (prepared?.source === "photo" || next?.type.startsWith("image/")) {
+      setPrepared(null); setReviewed(false);
     }
-    setFile(next);
+    setAudioReview(hasNewAudio && text.trim() ? {} : null);
+  }
+
+  function chooseFile(next: File) {
+    const mime = next.type.split(";")[0]?.trim().toLowerCase() ?? "";
+    if (!next.size || next.size > 3 * 1024 * 1024 || !acceptedFileTypes.includes(mime)) {
+      setError("Elegí audio WebM/MP4/WAV o foto JPEG/PNG/WebP de hasta 3 MiB."); return;
+    }
+    cancelRequest(); replaceFile(next);
+  }
+
+  function updateNarrative(value: string) {
+    setText(value); setPrepared(null); setReviewed(false); setError(null);
   }
 
   async function run(kind: "text" | "audio" | "photo") {
     if (busyRef.current || quota.isBlocked()) return;
     const current = ++generation.current;
     const controller = new AbortController(); request.current = controller;
-    markBusy(true); setError(null); setProposal(null); setReviewed(false);
+    markBusy(true); setError(null);
     try {
       let body: BodyInit;
       let headers: HeadersInit | undefined;
@@ -77,13 +94,23 @@ export function JobsiteLogPreparation({ projectId, onApply, onManual, onPendingC
         if (!file) throw new Error("Elegí un archivo.");
         const form = new FormData(); form.set("file", file); form.set("projectId", projectId); form.set("kind", kind); body = form;
       }
-      const response = await fetch("/api/ai/jobsite-log-preview", { method: "POST", credentials: "same-origin", body, headers, signal: controller.signal });
-      const data = await response.json() as { error?: string; transcript?: string; proposal?: JobsiteLogProposal };
+      const response = await fetch("/api/ai/jobsite-log-preview", { method: "POST", credentials: "same-origin", body, headers, signal: controller.signal })
+        .catch(() => { throw new Error("No se pudo conectar. Podés reintentar o continuar manualmente con tu relato."); });
+      const data = await response.json().catch(() => null) as { error?: string; transcript?: string; proposal?: JobsiteLogProposal } | null;
       if (current !== generation.current || controller.signal.aborted) return;
-      if (!response.ok) throw new Error(quota.onResponse(response, data.error ?? "No se pudo preparar el parte."));
-      if (kind === "audio" && typeof data.transcript === "string") setText(data.transcript);
-      else if (kind !== "audio" && data.proposal) setProposal(data.proposal);
-      else throw new Error("La respuesta quedó incompleta. Podés continuar manualmente.");
+      if (!response.ok) throw new Error(quota.onResponse(response, data?.error ?? "No se pudo preparar el parte. Podés reintentar o continuar manualmente."));
+      if (kind === "audio" && typeof data?.transcript === "string" && data.transcript.trim()) {
+        if (text.trim() && text !== data.transcript) {
+          setAudioReview({ transcript: data.transcript });
+        } else {
+          if (!text.trim()) updateNarrative(data.transcript);
+          setAudioReview(null);
+        }
+      } else if (kind !== "audio" && data?.proposal) {
+        setPrepared({ proposal: data.proposal, source: kind }); setReviewed(false);
+      } else {
+        throw new Error("La respuesta quedó incompleta. Podés reintentar o continuar manualmente.");
+      }
     } catch (caught) {
       if (current === generation.current && !controller.signal.aborted) {
         setError(caught instanceof Error ? caught.message : "No se pudo preparar el parte.");
@@ -106,24 +133,35 @@ export function JobsiteLogPreparation({ projectId, onApply, onManual, onPendingC
       </div>
       <div className="space-y-2">
         <Label htmlFor={`${id}-file`}>Audio o foto de anotaciones (hasta 3 MiB)</Label>
-        <Input id={`${id}-file`} type="file" accept="audio/webm,audio/mp4,audio/wav,image/jpeg,image/png,image/webp" disabled={busy}
-          onChange={(event) => { chooseFile(event.target.files?.[0] ?? null); event.target.value = ""; }} />
+        <Input id={`${id}-file`} type="file" accept={acceptedFileTypes.join(",")} disabled={busy}
+          onChange={(event) => { const next = event.target.files?.[0]; if (next) chooseFile(next); event.target.value = ""; }} />
         {file && <p className="break-words text-sm">{file.name}</p>}
         {fileUrl && (isPhoto ? (
           // eslint-disable-next-line @next/next/no-img-element -- temporary local evidence, never a remote URL
           <img src={fileUrl} alt="Foto original para revisar las anotaciones" className="max-h-80 w-full rounded-md object-contain" />
-        ) : <audio controls src={fileUrl} className="w-full" aria-label="Escuchar relato" />)}
+        ) : <audio ref={player} controls={!recording} src={fileUrl} className="w-full" aria-label="Escuchar relato" />)}
         {file && <div className="flex flex-wrap gap-2">
           <Button type="button" disabled={quota.blocked || busy} onClick={() => void run(isPhoto ? "photo" : "audio")}>{isPhoto ? "Leer foto" : "Transcribir audio"}</Button>
-          <Button type="button" variant="ghost" disabled={busy} onClick={() => chooseFile(null)}>Quitar archivo</Button>
+          <Button type="button" variant="ghost" disabled={busy} onClick={() => { cancelRequest(); replaceFile(null); }}>Quitar archivo</Button>
         </div>}
       </div>
       <div className="space-y-2">
         <Label htmlFor={`${id}-text`}>Relato del día (revisá la transcripción si usaste audio)</Label>
         <AutoGrowTextarea id={`${id}-text`} maxLength={8000} value={text} disabled={busy} onChange={(event) => {
-          cancelRequest(); setText(event.target.value); setProposal(null); setReviewed(false);
+          cancelRequest(); updateNarrative(event.target.value);
         }} />
-        <Button type="button" disabled={quota.blocked || busy || !text.trim()} onClick={() => void run("text")}>Preparar propuesta</Button>
+        {audioReview && <section aria-labelledby={`${id}-transcript`} className="space-y-2 rounded-md border p-3">
+          <h3 id={`${id}-transcript`} className="text-sm font-medium" aria-live="polite">{newTranscript ? "Nueva transcripción" : "Elegí qué relato usar"}</h3>
+          {newTranscript ? <p className="whitespace-pre-wrap break-words text-sm">{newTranscript}</p> :
+            <p className="text-sm">El texto escrito se conserva. Podés mantenerlo o transcribir el audio seleccionado para compararlos.</p>}
+          <div className="flex flex-wrap gap-2">
+            {newTranscript && <Button type="button" variant="outline" disabled={busy} onClick={() => {
+              updateNarrative(newTranscript); setAudioReview(null);
+            }}>Reemplazar mi relato</Button>}
+            <Button type="button" variant="ghost" disabled={busy} onClick={() => setAudioReview(null)}>Conservar mi relato</Button>
+          </div>
+        </section>}
+        <Button type="button" disabled={quota.blocked || busy || !text.trim() || audioReview !== null} onClick={() => void run("text")}>Preparar propuesta</Button>
       </div>
       {busy && <div className="flex flex-wrap items-center gap-3"><p role="status" className="text-sm">{recording ? "Grabando relato…" : "Preparando…"}</p><Button type="button" variant="outline" onClick={cancelRequest}>Cancelar preparación</Button></div>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
@@ -138,7 +176,7 @@ export function JobsiteLogPreparation({ projectId, onApply, onManual, onPendingC
         <p className="text-sm text-muted-foreground">La foto sólo aporta texto legible. Completá manualmente avances, cuadrillas, materiales e incidencias; no se crean movimientos ni se aprueba el parte.</p>
         {!hasContent && <p className="text-sm">No se identificaron datos explícitos. Podés continuar manualmente.</p>}
         <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={reviewed} disabled={busy || !hasContent} onChange={(event) => setReviewed(event.target.checked)} />Revisé la propuesta con el relato o la foto original.</label>
-        <Button type="button" disabled={busy || !reviewed || !hasContent} onClick={() => { cancelRequest(); onApply(proposal, sourcePhoto); }}>Usar propuesta</Button>
+        <Button type="button" disabled={busy || audioReview !== null || !reviewed || !hasContent} onClick={() => { cancelRequest(); onApply(proposal, sourcePhoto); }}>Usar propuesta</Button>
       </div>}
       <p className="text-sm text-muted-foreground">La propuesta y el audio son temporales. La foto original quedará disponible para adjuntarla por separado. El parte se guarda sólo al elegir Crear parte en el formulario.</p>
       <Button type="button" variant="outline" onClick={() => { cancelRequest(); onManual(sourcePhoto, text); }}>Continuar manualmente</Button>

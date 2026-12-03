@@ -12,15 +12,24 @@ if (!server || Array.isArray(server)) throw new Error("Expected the isolated pub
 const baseURL = "http://127.0.0.1:3101";
 const databaseURL = new URL("postgresql://bloqer_ci@127.0.0.1:5432/bloqer_ci_pilot");
 databaseURL.password = process.env.CI_PILOT_POSTGRES_PASSWORD;
+const voicePilot = process.env.BLOQER_RUN_LIVE_JOBSITE_PILOT === "1";
+const voicePilotSpec = "**/jobsite-log-voice-pilot.spec.ts";
+const serverEnv = { ...server.env };
+if (voicePilot) {
+  if (!process.env.OPENAI_API_KEY?.trim()) throw new Error("The live voice pilot needs the configured transcription provider.");
+  // Inherit the key from the pilot process without embedding it in the Playwright configuration.
+  delete serverEnv.OPENAI_API_KEY;
+}
 
 export default defineConfig({
   ...publicSmoke,
   testDir: "./e2e/authenticated-smoke",
+  ...(voicePilot ? { testMatch: voicePilotSpec } : { testIgnore: voicePilotSpec }),
   outputDir: "test-results/authenticated-smoke",
   timeout: 60_000,
-  // This serial, three-viewport suite includes login and database-backed flows.
-  // Give the whole suite its own budget; retain the existing per-test limits.
-  globalTimeout: 10 * 60_000,
+  // All three viewports share one worker. Allow time for the last flows on a slower CI runner.
+  // The per-test timeouts and the 25-minute job limit still bound individual and overall execution.
+  globalTimeout: 15 * 60_000,
   reporter: [["list"], ["html", { open: "never", outputFolder: "playwright-report-authenticated" }]],
   use: { ...publicSmoke.use, baseURL },
   webServer: {
@@ -28,8 +37,8 @@ export default defineConfig({
     command: "node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3101",
     url: `${baseURL}/login`,
     env: {
-      ...server.env,
-      // Chat navigation is tested with intercepted responses and no provider credentials.
+      ...serverEnv,
+      ...(voicePilot && { BLOQER_AI_JOBSITE_LOG_PREVIEW_ENABLED: "true" }),
       BLOQER_AI_ENABLED: "true",
       BLOQER_AI_ALLOW_PRODUCTION: "true",
       BLOQER_AI_PURCHASE_REQUEST_AUDIO_ENABLED: "false",
