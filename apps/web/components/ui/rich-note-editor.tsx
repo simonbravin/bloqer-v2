@@ -22,6 +22,7 @@ type Props = {
   name: string;
   id?: string;
   defaultValue?: string | null;
+  onValueChange?: (html: string) => void;
   disabled?: boolean;
   placeholder?: string;
   "aria-label"?: string;
@@ -49,6 +50,7 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, Props>(function R
     name,
     id,
     defaultValue,
+    onValueChange,
     disabled,
     placeholder = "Tareas del día, pendientes, problemas…",
     "aria-label": ariaLabel,
@@ -77,8 +79,9 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, Props>(function R
     const raw = editorRef.current?.innerHTML ?? "";
     const next = normalizeRichNote(raw) ?? "";
     applySerialized(next, raw);
+    onValueChange?.(next);
     return next;
-  }, [applySerialized]);
+  }, [applySerialized, onValueChange]);
 
   const syncForSubmit = useCallback((): string => {
     const raw = editorRef.current?.innerHTML ?? "";

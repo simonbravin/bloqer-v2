@@ -4,7 +4,8 @@ import { useIsClient } from "@uidotdev/usehooks";
 import { signIn } from "next-auth/react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { activeJobsiteDraft } from "@/lib/jobsite-draft-session";
 import {
   buildGoogleInvitationAuthParams,
   isInvitationAcceptCallbackUrl,
@@ -24,6 +25,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 export function LoginForm() {
+  useEffect(() => {
+    try { window.sessionStorage.removeItem(activeJobsiteDraft); } catch { /* Tab storage can be unavailable. */ }
+  }, []);
   const isInteractive = useIsClient();
   const searchParams = useSearchParams();
   const [pending, setPending] = useState<"google" | "credentials" | null>(null);

@@ -17,15 +17,18 @@ type Props = {
   projectId: string;
   onApply: (proposal: JobsiteLogProposal, sourcePhoto: File | null) => void;
   onManual: (sourcePhoto: File | null, narrative: string) => void;
+  initialNarrative?: string;
+  onNarrativeChange?: (text: string) => void;
+  assistanceAvailable?: boolean;
   onPendingChange?: (pending: boolean) => void;
 };
 
-export function JobsiteLogPreparation({ projectId, onApply, onManual, onPendingChange }: Props) {
+export function JobsiteLogPreparation({ projectId, onApply, onManual, onPendingChange, initialNarrative = "", onNarrativeChange, assistanceAvailable = true }: Props) {
   const id = useId();
   const quota = useAiQuotaCooldown();
   const [file, setFile] = useState<File | null>(null);
   const [fileUrl, setFileUrl] = useState<string | null>(null);
-  const [text, setText] = useState("");
+  const [text, setText] = useState(initialNarrative);
   const [audioReview, setAudioReview] = useState<{ transcript?: string } | null>(null);
   const [prepared, setPrepared] = useState<{ proposal: JobsiteLogProposal; source: "text" | "photo"; editNotes: boolean } | null>(null);
   const [reviewed, setReviewed] = useState(false);
@@ -81,10 +84,11 @@ export function JobsiteLogPreparation({ projectId, onApply, onManual, onPendingC
 
   function updateNarrative(value: string) {
     setText(value); setPrepared(null); setReviewed(false); setError(null);
+    onNarrativeChange?.(value);
   }
 
   async function run(kind: "text" | "audio" | "photo") {
-    if (busyRef.current || quota.isBlocked()) return;
+    if (!assistanceAvailable || busyRef.current || quota.isBlocked()) return;
     const current = ++generation.current;
     const controller = new AbortController(); request.current = controller;
     markBusy(true); setError(null);
@@ -146,7 +150,7 @@ export function JobsiteLogPreparation({ projectId, onApply, onManual, onPendingC
           <img src={fileUrl} alt="Foto original para revisar las anotaciones" className="max-h-80 w-full rounded-md object-contain" />
         ) : <audio ref={player} controls={!recording} src={fileUrl} className="w-full" aria-label="Escuchar relato" />)}
         {file && <div className="flex flex-wrap gap-2">
-          <Button type="button" disabled={quota.blocked || busy} onClick={() => void run(isPhoto ? "photo" : "audio")}>{isPhoto ? "Leer foto" : "Transcribir audio"}</Button>
+          <Button type="button" disabled={!assistanceAvailable || quota.blocked || busy} onClick={() => void run(isPhoto ? "photo" : "audio")}>{isPhoto ? "Leer foto" : "Transcribir audio"}</Button>
           <Button type="button" variant="ghost" disabled={busy} onClick={() => { cancelRequest(); replaceFile(null); }}>Quitar archivo</Button>
         </div>}
       </div>
@@ -166,7 +170,8 @@ export function JobsiteLogPreparation({ projectId, onApply, onManual, onPendingC
             <Button type="button" variant="ghost" disabled={busy} onClick={() => setAudioReview(null)}>Conservar mi relato</Button>
           </div>
         </section>}
-        <Button type="button" disabled={quota.blocked || busy || !text.trim() || audioReview !== null} onClick={() => void run("text")}>Preparar propuesta</Button>
+        <Button type="button" disabled={!assistanceAvailable || quota.blocked || busy || !text.trim() || audioReview !== null} onClick={() => void run("text")}>Preparar propuesta</Button>
+        {!assistanceAvailable && <p className="text-sm text-muted-foreground">Podés revisar el relato recuperado y continuar manualmente.</p>}
       </div>
       {busy && <div className="flex flex-wrap items-center gap-3"><p role="status" className="text-sm">{recording ? "Grabando relato…" : "Preparando…"}</p><Button type="button" variant="outline" onClick={cancelRequest}>Cancelar preparación</Button></div>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}

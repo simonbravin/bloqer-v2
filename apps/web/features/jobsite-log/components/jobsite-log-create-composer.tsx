@@ -17,10 +17,12 @@ import { usePendingEntityEvidence } from "@/features/documents/lib/use-pending-e
 import type { WbsIncrementalProgressSnapshot } from "@bloqer/services";
 import { JobsiteLogPreparation } from "./jobsite-log-preparation";
 import { jobsiteLogProposalDefaults } from "../lib/jobsite-log-proposal";
+import type { JobsiteLogDraftRecovery } from "../lib/jobsite-log-tab-draft";
 
 type Props = {
   projectId: string;
   companyId: string;
+  recovery?: JobsiteLogDraftRecovery;
   wbsOptions: WbsItemOption[];
   contactOptions: ContactOption[];
   productOptions: ProductOption[];
@@ -38,23 +40,32 @@ type Props = {
 
 export function JobsiteLogCreateComposer({
   projectId,
+  recovery,
   onCancel,
   onSuccess,
   ...formProps
 }: Props) {
-  const [preparing, setPreparing] = useState<boolean | null>(null);
+  const restoredStage = recovery?.restored?.stage;
+  const [preparing, setPreparing] = useState<boolean | null>(restoredStage === "form" ? false : null);
+  const [assistanceAvailable, setAssistanceAvailable] = useState(true);
   const [proposal, setProposal] = useState<JobsiteLogProposal | null>(null);
   const [sourcePhoto, setSourcePhoto] = useState<File | null>(null);
   const capabilityRequest = useRef<AbortController | null>(null);
   useEffect(() => {
+    if (restoredStage === "form") return;
     const controller = new AbortController(); capabilityRequest.current = controller;
+    function finish(enabled: boolean) {
+      if (controller.signal.aborted) return;
+      setAssistanceAvailable(enabled);
+      setPreparing(enabled || restoredStage === "narrative");
+    }
     void fetch("/api/ai/jobsite-log-preview", { credentials: "same-origin", cache: "no-store", signal: controller.signal })
       .then(async (response) => {
         const data = response.ok ? await response.json() as { enabled?: boolean } : null;
-        if (!controller.signal.aborted) setPreparing(data?.enabled === true);
-      }).catch(() => { if (!controller.signal.aborted) setPreparing(false); });
+        finish(data?.enabled === true);
+      }).catch(() => finish(false));
     return () => controller.abort();
-  }, [projectId]);
+  }, [projectId, restoredStage]);
   const evidence = usePendingEntityEvidence({
     projectId,
     linkedEntityType: "JOBSITE_LOG",
@@ -95,12 +106,15 @@ export function JobsiteLogCreateComposer({
   if (preparing === null) {
     return <div className="space-y-3">
       <p role="status" className="text-sm text-muted-foreground">Cargando formulario…</p>
-      <Button type="button" variant="outline" onClick={() => { capabilityRequest.current?.abort(); setPreparing(false); }}>Continuar manualmente</Button>
+      <Button type="button" variant="outline" onClick={() => { capabilityRequest.current?.abort(); setAssistanceAvailable(false); setPreparing(restoredStage === "narrative"); }}>Continuar manualmente</Button>
     </div>;
   }
   if (preparing) {
     return <JobsiteLogPreparation key={projectId} projectId={projectId}
       onPendingChange={formProps.onSavingChange}
+      assistanceAvailable={assistanceAvailable}
+      initialNarrative={recovery?.restored?.stage === "narrative" ? recovery.restored.text : ""}
+      onNarrativeChange={recovery ? text => text ? recovery.save({ stage: "narrative", text }) : recovery.clear() : undefined}
       onApply={(next, photo) => { setProposal(next); setSourcePhoto(photo); setPreparing(false); }}
       onManual={(photo, narrative) => {
         if (narrative.trim()) setProposal({ logDate: null, title: null, workFront: null, shift: null, weather: null, generalNotes: narrative });
@@ -111,6 +125,7 @@ export function JobsiteLogCreateComposer({
   return (
     <JobsiteLogForm
       projectId={projectId}
+      recovery={recovery}
       onCancel={onCancel}
       onSuccess={onSuccess}
       onCreated={evidence.handleCreated}
