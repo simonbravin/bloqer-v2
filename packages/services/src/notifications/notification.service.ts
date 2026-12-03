@@ -1,7 +1,9 @@
 import type { LinkedEntityType, NotificationSeverity, NotificationStatus, NotificationType } from "@bloqer/database";
 import { Prisma, prisma } from "@bloqer/database";
+import { can } from "@bloqer/domain";
 import { isUuid } from "@bloqer/utils";
 import { companyScopeFilter } from "../company-scope";
+import { canSuperviseRfi } from "../rfis/rfi-access";
 import { resolveAccessibleProjectScope } from "../security/access";
 import { assertTenantModuleEnabled, isTenantModuleEnabled } from "../tenant-modules/tenant-module.service";
 import { ServiceContext, ServiceError } from "../types";
@@ -197,13 +199,33 @@ export type ListMyNotificationsResult = {
   pageSize: number;
 };
 
+function overdueRfiAccessWhere(ctx: ServiceContext): Prisma.NotificationWhereInput {
+  const otherTypes: Prisma.NotificationWhereInput = { type: { not: "RFI_OVERDUE" } };
+  if (!canSuperviseRfi(ctx.roles) || !can(ctx.roles, "VIEW", "NOTIFICATIONS")) return otherTypes;
+  const isAdministration = ctx.roles.some((role) => role === "OWNER" || role === "ADMIN");
+  return {
+    OR: [otherTypes, {
+      tenant: { tenantModuleSettings: { none: { moduleKey: { in: ["RFIS", "NOTIFICATIONS"] }, isEnabled: false } } },
+      project: {
+        tenantId: ctx.tenantId,
+        ...companyScopeFilter(ctx),
+        ...(isAdministration ? {} : { teamMembers: { some: {
+          tenantId: ctx.tenantId, userId: ctx.actorUserId, kind: "PROJECT_MANAGER",
+        } } }),
+      },
+    }],
+  };
+}
+
 /** Re-evaluate access when reading, including notifications created before an ACL revocation. */
-export async function notificationAccessWhere(ctx: ServiceContext): Promise<Prisma.NotificationWhereInput> {
+export async function notificationAccessWhere(ctx: ServiceContext, types?: readonly NotificationType[]): Promise<Prisma.NotificationWhereInput> {
   const scope = await resolveAccessibleProjectScope(ctx);
   return {
     tenantId: ctx.tenantId,
+    ...(types ? { type: { in: [...types] } } : {}),
     AND: [
       companyScopeFilter(ctx),
+      ...(!types || types.includes("RFI_OVERDUE") ? [overdueRfiAccessWhere(ctx)] : []),
       ...(scope === "ALL"
         ? []
         : [{ OR: [{ projectId: null }, { projectId: { in: scope.projectIds } }] }]),
@@ -211,8 +233,8 @@ export async function notificationAccessWhere(ctx: ServiceContext): Promise<Pris
   };
 }
 
-async function myNotificationAccessWhere(ctx: ServiceContext): Promise<Prisma.NotificationWhereInput> {
-  return { ...await notificationAccessWhere(ctx), recipientUserId: ctx.actorUserId };
+async function myNotificationAccessWhere(ctx: ServiceContext, types?: readonly NotificationType[]): Promise<Prisma.NotificationWhereInput> {
+  return { ...await notificationAccessWhere(ctx, types), recipientUserId: ctx.actorUserId };
 }
 
 export async function listMyNotifications(
@@ -268,9 +290,8 @@ export async function getUnreadNotificationCount(
   if (!(await isTenantModuleEnabled(ctx, "NOTIFICATIONS"))) return 0;
   return prisma.notification.count({
     where: {
-      ...await myNotificationAccessWhere(ctx),
+      ...await myNotificationAccessWhere(ctx, types),
       status: "UNREAD",
-      ...(types ? { type: { in: types } } : {}),
     },
   });
 }

@@ -648,6 +648,7 @@ model VerificationToken {
 // ─── Tenant & company ─────────────────────────────────────────────────────────
 
 model Tenant {
+  rfis Rfi[]
   jobsiteObservations JobsiteObservation[]
   supplierAdvances            SupplierAdvance[]
   supplierAdvanceApplications SupplierAdvanceApplication[]
@@ -790,6 +791,7 @@ model PlatformAuditLog {
 }
 
 model Company {
+  rfis Rfi[]
   jobsiteObservations JobsiteObservation[]
   supplierAdvances SupplierAdvance[]
   documentIntakeItems DocumentIntakeItem[]
@@ -966,6 +968,8 @@ model OverheadAutoPeriodSnapshot {
 // ─── RBAC ─────────────────────────────────────────────────────────────────────
 
 model UserMembership {
+  raisedRfis Rfi[] @relation("RfiRaisedBy")
+  receivedRfis Rfi[] @relation("RfiRaisedTo")
   assignedObservations JobsiteObservation[] @relation("ObservationAssignee")
   registeredObservations JobsiteObservation[] @relation("ObservationCreator")
   closedObservations JobsiteObservation[] @relation("ObservationCloser")
@@ -1050,6 +1054,8 @@ model AuditLog {
 // BR-DIR-001: tax_id unique per tenant when non-null (Postgres allows multiple NULLs in unique index).
 
 model Contact {
+  receivedRfis Rfi[]
+  @@unique([tenantId, id])
   supplierAdvances SupplierAdvance[]
   whatsAppRecipients WhatsAppRecipient[]
   quoteInvitations ProcurementQuoteInvitation[]
@@ -1169,6 +1175,8 @@ model SubcontractorProfile {
 // BR-PROJ-003: COMPLETED/CANCELLED projects are read-only.
 
 model Project {
+  rfis Rfi[]
+  rfiResponseDays Int?
   jobsiteObservations JobsiteObservation[]
   supplierAdvances SupplierAdvance[]
   @@unique([tenantId, id])
@@ -3110,6 +3118,45 @@ model SubcontractCertificationLine {
 // BR-JL-002: attachments use `DocumentAttachment` + `linkedEntityType=JOBSITE_LOG` (see documents module).
 // logDate not future (enforced at service layer).
 
+enum RfiStatus {
+  DRAFT
+  SUBMITTED
+  ANSWERED
+  CLOSED
+  CANCELLED
+}
+
+/// H1 / D-162. The due date is frozen on submission. Overdue is derived from this date and the status.
+model Rfi {
+  id                           String    @id @default(uuid())
+  tenantId                     String
+  companyId                    String
+  projectId                    String
+  raisedByUserId               String
+  raisedToUserId               String?
+  raisedToContactId            String?
+  subject                      String
+  description                  String
+  priority                     String?
+  response                     String?
+  closureWithoutResponseReason String?
+  status                       RfiStatus @default(DRAFT)
+  dueDate                      DateTime? @db.Date
+  createdAt                    DateTime  @default(now())
+  updatedAt                    DateTime  @updatedAt
+
+  tenant         Tenant          @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  company        Company         @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  project        Project         @relation(fields: [tenantId, projectId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  raisedBy       UserMembership  @relation("RfiRaisedBy", fields: [raisedByUserId, tenantId], references: [userId, tenantId], onDelete: Restrict, onUpdate: Restrict)
+  raisedToUser   UserMembership? @relation("RfiRaisedTo", fields: [raisedToUserId, tenantId], references: [userId, tenantId], onDelete: Restrict, onUpdate: Restrict)
+  raisedToContact Contact?       @relation(fields: [tenantId, raisedToContactId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([tenantId, projectId, companyId, createdAt], map: "rfis_project_list_idx")
+  @@index([tenantId, status, dueDate, id], map: "rfis_due_date_idx")
+  @@map("rfis")
+}
+
 /// G4 / D-161. A closed observation retains the note and all confirmed originals.
 model JobsiteObservation {
   id              String   @id @default(uuid())
@@ -3305,6 +3352,7 @@ enum LinkedEntityType {
   SUBCONTRACT_CERTIFICATION
   JOBSITE_LOG
   JOBSITE_OBSERVATION
+  RFI
   WAREHOUSE_TRANSFER
   SCHEDULED_REPORT
   OTHER
@@ -3474,6 +3522,7 @@ model DocumentSearchPage {
 // ─── In-app notifications (Phase 8A) ──────────────────────────────────────────
 
 enum NotificationType {
+  RFI_OVERDUE
   DOCUMENT_UPLOAD_CONFIRMED
   JOBSITE_LOG_RETURNED
   /// Parte enviado a revisión ([D-091]).

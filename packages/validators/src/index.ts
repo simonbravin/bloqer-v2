@@ -15,6 +15,7 @@ export * from "./inventory";
 export * from "./subcontracts";
 export * from "./jobsite-log";
 export * from "./jobsite-observations";
+export * from "./rfis";
 export * from "./documents";
 export * from "./report-email";
 export * from "./platform-tenant";

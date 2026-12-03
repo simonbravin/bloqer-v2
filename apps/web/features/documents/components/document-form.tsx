@@ -41,6 +41,7 @@ export type DocumentFormProps = {
   replacesAttachmentId?: string;
   storageConfigured: boolean;
   linkedEntity?:
+    | { type: "RFI"; id: string }
     | { type: "JOBSITE_LOG"; id: string }
     | { type: "CERTIFICATION"; id: string }
     | { type: "SUPPLIER_INVOICE"; id: string }

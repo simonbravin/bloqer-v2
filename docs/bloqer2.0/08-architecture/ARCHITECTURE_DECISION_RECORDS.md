@@ -472,3 +472,9 @@ La resolución reúne la nota y los originales confirmados de Documentos vincula
 El jefe debe revisar al menos una foto o PDF de resolución confirmado. La nota es opcional. [Q-102](../00-product/OPEN_QUESTIONS.md#q-102--evidencia-de-cierre-de-una-observación-de-obra-g4)
 
 La auditoría registra el alta, el guardado de la nota y el cierre en la misma transacción que el cambio. El cierre asocia los identificadores de los archivos revisados. El texto de la nota permanece en la ficha de la obra.
+
+## ADR-030 — Consulta técnica y vencimiento por obra
+
+El circuito H1 reutiliza el acceso a obras, Documentos, el registro de auditoría y la ejecución diaria de alertas operativas. La entidad `Rfi` tiene tenant, empresa y obra explícitos. Cada consulta identifica al autor y a un único destinatario, usuario interno o contacto. El contenido de la pregunta, la respuesta y el motivo de cierre excepcional permanecen en la ficha. El ciclo y el momento de cada transición se registran en la misma transacción que la mutación. [Entidad y estados](../01-domain/STATE_MACHINES.md#16-rfi-request-for-information)
+
+El plazo de la obra es opcional hasta el primer envío. Enviar fija el vencimiento como una fecha de calendario. El control diario comprueba que la fecha haya pasado y que siga pendiente de respuesta. La campana entrega un aviso por destinatario autorizado. El evento de auditoría conserva la constancia del aviso aun después de archivar la notificación. [D-162](../00-product/DECISION_LOG.md#d-162--plazo-de-respuesta-y-aviso-interno-de-una-consulta-técnica)

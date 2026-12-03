@@ -40,6 +40,9 @@ function matches(row: Row, where: Record<string, unknown>): boolean {
     if (value && typeof value === "object" && "in" in value) {
       return (value.in as unknown[]).includes(row[key]);
     }
+    if (value && typeof value === "object" && "not" in value) {
+      return row[key] !== value.not;
+    }
     return row[key] === value;
   });
 }

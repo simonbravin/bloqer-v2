@@ -19,6 +19,7 @@ const TYPE_LABEL: Record<OperationalNotificationType, string> = {
   PURCHASE_ORDER_DELIVERY_OVERDUE: "OC entrega vencida",
   PURCHASE_REQUEST_NEEDED_BY_OVERDUE: "SC fecha requerida vencida",
   PURCHASE_ORDER_RECEIVED_WITHOUT_INVOICE: "OC recibida sin factura",
+  RFI_OVERDUE: "Consultas técnicas vencidas",
 };
 
 type Props = {

@@ -22,7 +22,7 @@ type LinkType = LinkedEntityType | null;
 
 export function isDocumentOperationalLink(type: string): type is Exclude<LinkedEntityType, "PROJECT" | "WAREHOUSE_TRANSFER" | "SCHEDULED_REPORT" | "OTHER"> {
   return [
-    "DOCUMENT_INTAKE_ITEM", "BUDGET", "JOBSITE_LOG", "JOBSITE_OBSERVATION", "CERTIFICATION", "SUPPLIER_INVOICE", "SALES_INVOICE",
+    "DOCUMENT_INTAKE_ITEM", "BUDGET", "JOBSITE_LOG", "JOBSITE_OBSERVATION", "RFI", "CERTIFICATION", "SUPPLIER_INVOICE", "SALES_INVOICE",
     "PURCHASE_ORDER", "PURCHASE_RECEIPT", "PURCHASE_REQUEST", "PROCUREMENT_QUOTE",
     "SUBCONTRACT", "SUBCONTRACT_CERTIFICATION",
   ].includes(type);
@@ -34,6 +34,7 @@ export function canViewDocumentByLink(type: LinkType, roles: Roles, projectId: s
     case "PROJECT": return projectId !== null && canViewProjectDocuments(roles);
     case "JOBSITE_LOG": return canViewJobsiteLogArea(roles);
     case "JOBSITE_OBSERVATION": return projectId !== null && canViewJobsiteLogArea(roles);
+    case "RFI": return projectId !== null && can(roles, "VIEW", "RFIS");
     case "CERTIFICATION": return can(roles, "VIEW", "CERTIFICATIONS");
     case "DOCUMENT_INTAKE_ITEM":
     case "SUPPLIER_INVOICE": return projectId === null ? canViewCompanyAp(roles) : canViewApProjectArea(roles);
@@ -51,7 +52,8 @@ export function canViewDocumentByLink(type: LinkType, roles: Roles, projectId: s
 
 export function canMutateDocumentByLink(type: LinkType, roles: Roles, projectId: string | null): boolean {
   switch (type) {
-    // Originals are retained. Adding evidence uses the assignee/observation lock.
+    // Originals are retained. Each workflow authorizes new uploads under its own row lock.
+    case "RFI":
     case "JOBSITE_OBSERVATION": return false;
     case null:
     case "PROJECT": return projectId !== null && can(roles, "EDIT", "PROJECTS");
@@ -77,11 +79,10 @@ type DocumentProject = { id: string; tenantId: string; companyId: string | null 
 const scopeSelect = { tenantId: true, projectId: true, companyId: true } as const;
 const parentSelect = { id: true, ...scopeSelect } as const;
 
-/** Null company anchors are shared on legacy links. Observation documents always have an exact company. */
+/** Legacy links may inherit their company. New operational attachments require an exact company. */
 function mergeScope(scope: DocumentLinkScope & { linkedEntityType?: LinkType }, other: DocumentLinkScope | null): DocumentLinkScope | null {
   if (other === null) return scope;
-  // Observation evidence always has its own company, including on a shared project.
-  if (scope.linkedEntityType === "JOBSITE_OBSERVATION" &&
+  if ((scope.linkedEntityType === "JOBSITE_OBSERVATION" || scope.linkedEntityType === "RFI") &&
       (!scope.companyId || scope.companyId !== other.companyId || !scope.projectId)) return null;
   if (scope.tenantId !== other.tenantId || scope.projectId !== other.projectId ||
       (scope.companyId !== null && other.companyId !== null && scope.companyId !== other.companyId)) {
@@ -111,6 +112,11 @@ async function loadDocumentParents(type: LinkedEntityType, ids: string[], tenant
     case "DOCUMENT_INTAKE_ITEM": return prisma.documentIntakeItem.findMany({ where, select });
     case "BUDGET": return prisma.budget.findMany({ where, select });
     case "JOBSITE_LOG": return prisma.jobsiteLog.findMany({ where, select });
+    case "RFI":
+      return prisma.rfi.findMany({
+        where: { ...where, tenant: { tenantModuleSettings: { none: { moduleKey: "RFIS", isEnabled: false } } } },
+        select,
+      });
     case "JOBSITE_OBSERVATION":
       return prisma.jobsiteObservation.findMany({
         where: { ...where, tenant: { tenantModuleSettings: { none: { moduleKey: "JOBSITE_LOG", isEnabled: false } } } },

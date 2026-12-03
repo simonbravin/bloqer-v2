@@ -92,6 +92,17 @@ test("project nav places Pendientes next to Resumen", () => {
   assert.equal(resumen!.items[1]!.href, "/proyectos/proj-1/pendientes");
 });
 
+test("only active RFIS with read permission exposes the project inquiry inbox", () => {
+  const href = "/proyectos/proj-1/consultas-tecnicas";
+  const enabled: TenantModuleGate = { isEnabled: (module) => module === "RFIS" };
+  const shown = buildProjectWorkspaceNavSections("proj-1", enabled, ["SITE_FOREMAN"]);
+  assert.ok(shown.find(s => s.title === "Operación")?.items.some(i => i.href === href));
+  assert.equal(buildProjectWorkspaceNavSections("proj-1", { isEnabled: () => false }, ["OWNER"])
+    .some(s => s.items.some(i => i.href === href)), false);
+  assert.equal(buildProjectWorkspaceNavSections("proj-1", enabled, ["TREASURER"])
+    .some(s => s.items.some(i => i.href === href)), false);
+});
+
 test("disabled PROJECTS removes overview and documents without hiding enabled operational modules", () => {
   const gate: TenantModuleGate = { isEnabled: (module) => module !== "PROJECTS" };
   const sections = buildProjectWorkspaceNavSections("proj-1", gate, ["OWNER"]);

@@ -61,6 +61,9 @@ export function buildProjectWorkspaceNavSections(
     operacion.push({ label: "Libro de obra", href: `${base}/libro-obra` });
     operacion.push({ label: "Observaciones", href: `${base}/observaciones` });
   }
+  if (gate.isEnabled("RFIS") && can(roles, "VIEW", "RFIS")) {
+    operacion.push({ label: "Consultas técnicas", href: `${base}/consultas-tecnicas` });
+  }
   if (gate.isEnabled("CERTIFICATIONS") && can(roles, "VIEW", "CERTIFICATIONS")) {
     operacion.push({ label: "Certificaciones", href: `${base}/certificaciones` });
   }

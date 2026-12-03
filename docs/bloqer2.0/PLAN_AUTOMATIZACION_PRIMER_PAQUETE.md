@@ -1,7 +1,7 @@
 # Plan de automatización — primer paquete
 
 > **Fecha de apertura:** 19/11/2026.  
-> **Estado vigente al 03/12/2026.** Compras y Finanzas tienen cierre de desarrollo. El parte por voz, la recuperación en la pestaña y la búsqueda por versión y página están publicados. G4 incorpora observaciones con evidencia de cierre. [Entregas, pendientes globales y próximo cierre (§66)](#observaciones-de-obra)
+> **Estado vigente al 03/12/2026.** Compras y Finanzas tienen cierre de desarrollo. Obra incorpora el parte por voz recuperable en la pestaña, búsqueda privada por página, observaciones con evidencia y consultas técnicas con plazo por obra. [Entregas, pendientes globales y próximo cierre (§67)](#consultas-tecnicas-de-obra)
 > **Origen:** relevamiento «Bloqer: competencia, IA y automatización operativa», 19/11/2026: 40 oportunidades en 10 categorías.  
 > **Relación con otros planes:** complementa el [roadmap técnico](./08-architecture/IMPLEMENTATION_ROADMAP.md) y el [roadmap de Bloqer AI](./BLOQER_AI_ROADMAP.md). Sus etapas P0/P1a son lotes de esta iniciativa; no reemplazan las fases generales 0–5 ni las versiones V1–V4 de AI.
 
@@ -137,10 +137,10 @@ Los identificadores conservan la correspondencia con el relevamiento. **Etapa** 
 | F3 | Dirección, finanzas y análisis | Anomalías para revisar | P2; evidencia sin acusaciones ni corrección automática | Avisos con evidencia publicados (#40); sin detector ni umbrales nuevos |
 | F4 | Dirección, finanzas y análisis | Escenarios de caja | P2/P3; supuestos separados del saldo real | Integrado en #41: vencidas desde hoy y futuras desde vencimiento, Q-098/D-150; CI y publicación en §26 |
 | G1 | Obra, planificación y conectividad | Abastecimiento de próximas semanas | P2; extender vínculos de tareas y recepciones existentes | Integrado en #41: fechas, cantidades pendientes, advertencias en móvil y PDF/Excel; §26 |
-| G2 | Obra, planificación y conectividad | Borradores offline acotados | P2; conflicto, dispositivo y revalidación | No seleccionado para este cierre; requiere diseño de conflicto y revalidación |
+| G2 | Obra, planificación y conectividad | Borradores offline acotados | Parte diario en la misma pestaña con conciliación de cambios | Publicado en [PR #77](https://github.com/simonbravin/bloqer-v2/pull/77). |
 | G3 | Obra, planificación y conectividad | Búsqueda documental con citas | Permisos vigentes y selección por versión | Implementada para PDF privados con texto seleccionable. Cada pasaje cita la página física de su original. [§65](#busqueda-privada-documentos) |
 | G4 | Obra, planificación y conectividad | Inspecciones y observaciones | Responsable con acceso vigente y cierre con foto o PDF confirmado | Circuito implementado. [§66](#observaciones-de-obra) |
-| H1 | Contratos, cliente y cierre de obra | RFI formal | P2/P3; Q-057/D-122 y módulo propio | No seleccionado para este cierre; conserva Q-057/D-122 |
+| H1 | Contratos, cliente y cierre de obra | Consulta técnica formal | Pregunta, destinatario, respuesta, cierre y vencimiento de D-162 | Flujo implementado. [§67](#consultas-tecnicas-de-obra) |
 | H2 | Contratos, cliente y cierre de obra | Cambio de alcance respaldado | P2/P3; contrato, costo/plazo y aprobación separados | No seleccionado para este cierre; requiere contrato y aprobación propios |
 | H3 | Contratos, cliente y cierre de obra | Portal de cliente/subcontratista | P2/P3; un público y permisos propios primero | No seleccionado para este cierre; requiere público y permisos propios |
 | H4 | Contratos, cliente y cierre de obra | Dossier de entrega y garantías | P2/P3; respaldo existente y faltantes explícitos | Índice documental integrado en #41 (§26); garantías y cierre contractual completo fuera del alcance |
@@ -1328,3 +1328,19 @@ G3 está publicado. El despliegue corresponde al PR #78. La CI verificó la aper
 **Próximo cierre.** H1, consultas técnicas de obra. El jefe configura el plazo en días corridos. Una consulta enviada y vencida genera un único aviso interno para el jefe y Administración con acceso a la obra. La respuesta y el cierre conservan su historial. [D-162](./00-product/DECISION_LOG.md#d-162--plazo-de-respuesta-y-aviso-interno-de-una-consulta-técnica)
 
 **Pendientes globales.** Continúan la verificación de Ingreso documental y Nueva OC con sesión de prueba en el portal, los cierres de Comunicaciones, Integraciones, Contratos y portal, capacitación, seguimiento de uso y controles de datos maestros detallados en §65. Respaldo externo y MCP siguen diferidos. La OC-005 se reserva a las cuatro áreas.
+
+<a id="consultas-tecnicas-de-obra"></a>
+
+## 67. Obra y contratos — consulta técnica con plazo por obra
+
+**G4.** El responsable adjunta una foto o PDF y puede agregar una nota. El jefe revisa y confirma el cierre. Al reabrir la misma observación se ven el original y los datos de cierre. La revisión local en teléfono y tablet cubrió foto, PDF y cambio de evidencia. La CI del PR verificó escritorio, tablet y teléfono con dos sesiones autenticadas y una base desechable. [PR #79](https://github.com/simonbravin/bloqer-v2/pull/79) · [CI y capturas](https://github.com/simonbravin/bloqer-v2/actions/runs/47194545754)
+
+**Publicación de G4.** Vercel completó el despliegue de producción del commit `f8f726f` con su control de migración en Neon. El portal respondió 200 en el login y 307 hacia el login al abrir Observaciones sin sesión. [Despliegue](https://vercel.com/simons-projects-6be5b5cc/bloqer-v2-web/HVBPg7oVD6fknxUMvRsvmGLEvr3Z)
+
+**H1.** Operación → Consultas técnicas reúne las bandejas, la agenda de vencimientos y la ficha con pregunta, destinatario, originales, respuesta e historial exportable. La fecha se fija al enviar según el plazo de esa obra. La revisión diaria de pendientes avisa en la campana del jefe y de Administración con acceso. Cerrar sin respuesta exige un motivo. [PR #80](https://github.com/simonbravin/bloqer-v2/pull/80) · [Guía §8.6](./GUIA_OPERATIVA_BLOQER_V2.md#86-enviar-responder-y-cerrar-una-consulta-técnica) · [D-162](./00-product/DECISION_LOG.md#d-162--plazo-de-respuesta-y-aviso-interno-de-una-consulta-técnica)
+
+**Verificación de desarrollo.** En PostgreSQL aislado se comprobó que el vencimiento se conserva tras modificar el plazo, que sólo el destinatario interno puede registrar su respuesta y que la anulación y el cierre excepcional conservan su trazabilidad. Documentos recuperó los bytes originales de un plano y rechazó una carga pendiente después de la respuesta. Dos ejecuciones simultáneas generaron un aviso por destinatario. Tras asignar un jefe, 51 consultas vencidas de esa obra produjeron sus avisos en la misma ejecución y el reintento conservó exactamente esas entregas.
+
+**Pendientes globales.** Compras y Finanzas tienen cierre de desarrollo. Falta comprobar Ingreso documental y Nueva OC con una sesión de prueba en el portal. La OC-005 está reservada a Compras, Depósito, Finanzas y Tesorería. Comunicaciones conserva entrega efectiva de correo y WhatsApp, periodicidad, más aprobaciones, agrupación y escalamiento. Integraciones conserva el ingreso documental por correo y la primera API o webhook revocable. En Contratos y portal quedan H2 contratos y adendas, H3 portal con permisos por actor y H4 dossier y garantías. En adopción quedan capacitación por rol, seguimiento de uso y controles de datos maestros. El respaldo externo y MCP siguen diferidos.
+
+**Próximo cierre verificable.** H2. Registrar un contrato original en demo y tramitar una primera adenda con respaldo, aprobación y efecto identificable sobre el monto o el plazo. Cotejar el original y la versión aprobada con el historial del cambio. El alcance contractual y las facultades de aprobación se definen antes de persistirlos en Q-057.

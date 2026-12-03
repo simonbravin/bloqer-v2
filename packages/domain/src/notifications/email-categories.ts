@@ -47,6 +47,7 @@ export type NotificationTypeKey =
   | "JOBSITE_LOG_RETURNED"
   | "JOBSITE_LOG_SUBMITTED"
   | "JOBSITE_LOG_APPROVED"
+  | "RFI_OVERDUE"
   | "CERTIFICATION_APPROVED"
   | "RECEIVABLE_OVERDUE"
   | "PAYABLE_OVERDUE"
@@ -73,6 +74,7 @@ export type NotificationTypeKey =
  * (auth / invite use other templates; some types are in-app only).
  */
 export const NOTIFICATION_TYPES_WITHOUT_EMAIL: ReadonlySet<NotificationTypeKey> = new Set([
+  "RFI_OVERDUE",
   "DOCUMENT_UPLOAD_CONFIRMED",
   "CERTIFICATION_APPROVED",
   "ACCOUNTING_DRAFTS_PENDING",
@@ -103,6 +105,7 @@ const TYPE_TO_CATEGORY: Record<NotificationTypeKey, NotificationEmailCategory | 
   DOCUMENT_UPLOAD_CONFIRMED: null,
   CERTIFICATION_APPROVED: null,
   ACCOUNTING_DRAFTS_PENDING: null,
+  RFI_OVERDUE: null,
 };
 
 /** Categories where OWNER/ADMIN are CC'd on email only if tenant policy or user opt-in. */

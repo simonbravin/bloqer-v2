@@ -13,7 +13,7 @@ export const TENANT_MODULE_LABEL_ES: Record<PermissionModule, string> = {
   WBS:                           "EDT / Cómputos",
   CONTRACTS:                     "Contratos / Adendas",
   CHANGE_ORDERS:                 "Change orders",
-  RFIS:                          "RFIs",
+  RFIS:                          "Consultas técnicas",
   JOBSITE_LOG:                   "Libro de obra",
   CERTIFICATIONS:                "Certificaciones",
   PROCUREMENT:                   "Compras",

@@ -42,6 +42,7 @@ export const OPERATIONAL_NOTIFICATION_TYPES = [
   "PURCHASE_ORDER_DELIVERY_OVERDUE",
   "PURCHASE_REQUEST_NEEDED_BY_OVERDUE",
   "PURCHASE_ORDER_RECEIVED_WITHOUT_INVOICE",
+  "RFI_OVERDUE",
 ] as const satisfies readonly NotificationType[];
 
 export type OperationalNotificationType = (typeof OPERATIONAL_NOTIFICATION_TYPES)[number];

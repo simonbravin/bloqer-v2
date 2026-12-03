@@ -117,6 +117,7 @@ describe("AG-13 document parent and company scopes on isolated SQL", {
         await tx.documentAttachment.updateMany({ where: { tenantId }, data: { replacesAttachmentId: null } });
         await tx.documentAttachment.deleteMany({ where: { tenantId } });
         await tx.jobsiteObservation.deleteMany({ where: { tenantId } });
+        await tx.rfi.deleteMany({ where: { tenantId } });
         await tx.documentFolder.updateMany({ where: { tenantId, kind: "USER" }, data: { parentId: null } });
         await tx.documentFolder.deleteMany({ where: { tenantId } });
         await tx.supplierInvoiceLine.deleteMany({ where: { invoice: { tenantId } } });
@@ -527,6 +528,37 @@ describe("AG-13 document parent and company scopes on isolated SQL", {
       await softDeleteDocument(cancelled.id, owner);
       assert.equal((await getDocumentVersionLinks(original.documentId, owner)).next?.id, successor.id);
       assert.deepEqual((await getDocumentFileBytes(original.documentId, owner)).body, bytes);
+    });
+  });
+
+  it("keeps RFI originals within the consultation and refuses new evidence after the answer", async () => {
+    const { id } = await prisma.rfi.create({ data: {
+      tenantId, companyId: companyA, projectId, subject: "Encuentro con viga", description: "¿Qué plano corresponde?",
+      raisedByUserId: foreman.actorUserId, raisedToUserId: owner.actorUserId,
+    } });
+    await withSyntheticStorageObjects(async objects => {
+      const bytes = Buffer.from("%PDF-1.7\nDetalle consultado.");
+      const input = { projectId, linkedEntityType: "RFI" as const, linkedEntityId: id,
+        originalFileName: "detalle.pdf", mimeType: "application/pdf" as const, sizeBytes: bytes.length,
+        idempotencyKey: randomUUID(), category: "TECHNICAL" as const };
+      const original = await uploadDocument(input, bytes, foreman);
+      const late = await initiateDocumentUpload({ ...input, idempotencyKey: randomUUID() }, foreman);
+      const pending = await prisma.documentAttachment.findUniqueOrThrow({ where: { id: late.documentId } });
+      objects.set(pending.storageKey, bytes);
+      await prisma.rfi.update({ where: { id }, data: { dueDate: date, status: "ANSWERED", response: "Plano D-12." } });
+      const immutable = (err: unknown) => err instanceof ServiceError && ["FORBIDDEN", "CONFLICT"].includes(err.code);
+      await assert.rejects(confirmDocumentUpload(late.documentId, foreman), immutable);
+      await assert.rejects(archiveDocument(original.documentId, owner), denied);
+      await assert.rejects(getDocumentDownloadUrl(original.documentId, sibling), denied);
+      assert.deepEqual((await getDocumentFileBytes(original.documentId, owner)).body, bytes);
+      assert.equal((await uploadDocument(input, bytes, foreman)).documentId, original.documentId);
+      await prisma.tenantModuleSetting.create({ data: { tenantId, moduleKey: "RFIS", isEnabled: false } });
+      try {
+        await assert.rejects(getDocumentDownloadUrl(original.documentId, owner), missing);
+        assert.ok(!(await listProjectDocuments(projectId, {}, owner)).some(row => row.id === original.documentId));
+      } finally {
+        await prisma.tenantModuleSetting.deleteMany({ where: { tenantId, moduleKey: "RFIS" } });
+      }
     });
   });
 

@@ -23,7 +23,7 @@ function project(overrides: Partial<Project> = {}): Project {
     description: null, address: null, city: null, province: null, country: "AR",
     statusBeforeCancellation: null, cancellationReason: null, cancelledAt: null,
     startDate: null, expectedEndDate: null, actualEndDate: null, notes: null,
-    allowApprovedBudgetEconomicEdits: false, createdBy: "actor", updatedBy: "actor",
+    allowApprovedBudgetEconomicEdits: false, rfiResponseDays: null, createdBy: "actor", updatedBy: "actor",
     createdAt: new Date("2026-01-01T00:00:00Z"), updatedAt: new Date("2026-01-01T00:00:00Z"),
     ...overrides,
   };
