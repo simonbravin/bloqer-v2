@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { setDocumentSearchIncludedAction } from "../document-search-actions";
 
@@ -9,7 +9,9 @@ interface Props { projectId: string; documentId: string; pageCount: number; canE
 export function DocumentSearchInclusion({ projectId, documentId, pageCount, canEdit }: Props) {
   const [count, setCount] = useState(pageCount);
   const [error, setError] = useState("");
+  const [ready, setReady] = useState(false);
   const [pending, startTransition] = useTransition();
+  useEffect(() => { setReady(true); }, []);
   function toggle() {
     setError("");
     startTransition(async () => {
@@ -28,7 +30,7 @@ export function DocumentSearchInclusion({ projectId, documentId, pageCount, canE
       <p className="text-sm text-muted-foreground" role="status">
         {count ? `Esta versión está incluida. Páginas disponibles: ${count}.` : "Podés incluir esta versión si el PDF tiene texto seleccionable."}
       </p>
-      {canEdit && <Button type="button" variant="outline" disabled={pending} onClick={toggle}>
+      {canEdit && <Button type="button" variant="outline" disabled={!ready || pending} onClick={toggle}>
         {pending ? "Actualizando…" : count ? "Retirar de la búsqueda" : "Incluir en la búsqueda"}
       </Button>}
       {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
