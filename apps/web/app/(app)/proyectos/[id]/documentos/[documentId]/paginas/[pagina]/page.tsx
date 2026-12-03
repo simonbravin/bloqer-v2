@@ -22,7 +22,7 @@ export default async function DocumentCitationPage({ params }: { params: Promise
     throw err;
   }
   const detail = `/proyectos/${id}/documentos/${documentId}`;
-  return <PageShell variant="default" breadcrumbLabel={`Página ${pagina}`} className="max-w-4xl space-y-5">
+  return <PageShell variant="default" breadcrumbLabel={page.fileName} className="max-w-4xl space-y-5">
     <header className="space-y-1">
       <h1 className="break-words text-xl font-semibold">{page.fileName} · página {pagina}</h1>
       <p className="text-sm text-muted-foreground">Versión del {formatDateTime(page.registeredAt)}{page.archived && " · Archivada"}</p>
