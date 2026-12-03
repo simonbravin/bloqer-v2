@@ -9,6 +9,10 @@ const codes = [`OC-${fixture.firstNumber}`, `OC-${fixture.firstNumber + 1}`];
 const inbox = "/ingreso-documental?projectId=a0000010-0000-4000-8000-000000000010";
 const description = "Árido seleccionado del comprobante";
 
+function payableBalance(page: Page) {
+  return page.getByRole("main").getByText(/^Saldo pendiente:/).filter({ visible: true }).locator("span");
+}
+
 async function readOriginal(page: Page) {
   await page.getByRole("button", { name: "Consultar original", exact: true }).click();
   const link = page.getByRole("link", { name: /Ver o descargar original/ });
@@ -105,7 +109,7 @@ test("Finanzas conserva el original y el reparto de dos OC, y emite una sola CxP
     await page.goto(invoiceUrl);
     await page.getByRole("button", { name: "Emitir factura", exact: true }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Emitir factura", exact: true }).click();
-    await expect(page.getByText(/Saldo pendiente:/)).toContainText("351,41");
+    await expect(payableBalance(page)).toContainText("351,41");
     await expect(debts.first()).toBeVisible();
     expect(new Set(await debts.evaluateAll(nodes => nodes.map(n => (n as HTMLAnchorElement).pathname))).size).toBe(1);
     await debts.first().click();
@@ -182,13 +186,14 @@ test("Ingreso documental fiscal en USD conserva el original y el FX de una factu
       await page.getByRole("alertdialog").getByRole("button", { name: issue, exact: true }).click();
       await expect(page.getByRole("button", { name: issue, exact: true })).toHaveCount(0);
       issued.push({ code, url: page.url(), amount: ["103,00", "10,30", "5,15"][index]! });
-      if (index !== 1) await expect(page.getByText(/Saldo pendiente:/)).toContainText(issued[index]!.amount);
+      if (index !== 1) await expect(payableBalance(page)).toContainText(issued[index]!.amount);
       await page.goto(intakeURL);
       await expect(page.getByRole("link", { name: open, exact: true })).toHaveAttribute("href", new URL(issued[index]!.url).pathname);
       expect((await readOriginal(page)).sha256).toBe(createHash("sha256").update(bytes).digest("hex"));
     });
   }
   await page.goto(issued[0]!.url);
-  await expect(page.getByText(/Saldo pendiente:/)).toContainText("92,70");
+  await expect(page.getByRole("main").getByRole("heading", { name: issued[0]!.code, level: 1, exact: true })).toBeVisible();
+  await expect(payableBalance(page)).toHaveText(/US\$\s*92,70$/);
   await info.attach("facturas-y-notas-USD", { contentType: "application/json", body: JSON.stringify(issued) });
 });

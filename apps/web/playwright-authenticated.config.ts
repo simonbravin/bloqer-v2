@@ -27,9 +27,9 @@ export default defineConfig({
   ...(voicePilot ? { testMatch: voicePilotSpec } : { testIgnore: voicePilotSpec }),
   outputDir: "test-results/authenticated-smoke",
   timeout: 60_000,
-  // This serial, three-viewport suite includes login and database-backed flows.
-  // Give the whole suite its own budget; retain the existing per-test limits.
-  globalTimeout: 10 * 60_000,
+  // All three viewports share one worker. Allow time for the last flows on a slower CI runner.
+  // The per-test timeouts and the 25-minute job limit still bound individual and overall execution.
+  globalTimeout: 15 * 60_000,
   reporter: [["list"], ["html", { open: "never", outputFolder: "playwright-report-authenticated" }]],
   use: { ...publicSmoke.use, baseURL },
   webServer: {
