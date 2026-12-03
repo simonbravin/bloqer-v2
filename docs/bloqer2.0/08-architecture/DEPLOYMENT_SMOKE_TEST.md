@@ -253,6 +253,8 @@ El contrato D-149 comprueba por SQL de solo lectura la migración `2026112318000
 
 Para verificar una entrega, revisar el SHA, el log de esta etapa y el estado de producción correspondiente. Si el conector no expone los logs, dejar explícito que la evidencia disponible es el despliegue exitoso de un SHA cuyo build exige esta consulta; no presentarlo como una consola SQL inspeccionada ni como prueba de todo el esquema de Bloqer.
 
+El mismo build verifica las dos migraciones de anticipos y reemplazos de facturas. La consulta de solo lectura comprueba su historial terminado, los tipos y la precisión de las columnas, las restricciones de importes y los vínculos de compra, CxP y reemplazo. También exige que los índices únicos de idempotencia, aplicación y reemplazo estén listos. El mensaje `Supplier finance migrations verified (production)` identifica ambas migraciones.
+
 
 
 ## Pendientes: lectura completa, organización y exportación (27/11/2026)
