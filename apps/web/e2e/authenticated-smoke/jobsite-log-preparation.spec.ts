@@ -61,6 +61,7 @@ test("jobsite proposal preserves manual edits, missing date and original photo t
   await expect(page.getByRole("heading", { name: "Propuesta para revisar", exact: true })).toHaveCount(0);
 
   await page.goto(newPath);
+  await page.getByRole("button", { name: "Descartar copia", exact: true }).click();
   const input = page.getByLabel("Audio o foto de anotaciones (hasta 3 MiB)", { exact: true });
   await input.setInputFiles({ name: "relato.wav", mimeType: "audio/wav", buffer: Buffer.from("RIFF0000WAVEsynthetic") });
   await page.getByRole("button", { name: "Transcribir audio", exact: true }).click();

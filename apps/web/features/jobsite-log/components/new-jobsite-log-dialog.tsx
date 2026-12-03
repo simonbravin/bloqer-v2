@@ -13,7 +13,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { useHasMounted, useIsMdUp } from "@/lib/media-query";
-import { JobsiteLogCreateComposer } from "./jobsite-log-create-composer";
+import { RecoverableJobsiteLog } from "./recoverable-jobsite-log";
 import type {
   ContactOption,
   ProductOption,
@@ -24,6 +24,7 @@ import type {
 import type { WbsIncrementalProgressSnapshot } from "@bloqer/services";
 
 interface Props {
+  draftScope: string;
   projectId: string;
   companyId: string;
   wbsOptions: WbsItemOption[];
@@ -41,6 +42,7 @@ interface Props {
 }
 
 export function NewJobsiteLogDialog({
+  draftScope,
   projectId,
   companyId,
   wbsOptions,
@@ -106,7 +108,12 @@ export function NewJobsiteLogDialog({
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (next) setOpen(true);
+        if (next) {
+          const url = new URL(window.location.href);
+          url.searchParams.set("create", "1");
+          window.history.replaceState(null, "", url);
+          setOpen(true);
+        }
         else closeDialog();
       }}
     >
@@ -121,8 +128,9 @@ export function NewJobsiteLogDialog({
           </DialogDescription>
         </DialogHeader>
         {open ? (
-          <JobsiteLogCreateComposer
-            key={projectId}
+          <RecoverableJobsiteLog
+            key={draftScope}
+            draftScope={draftScope}
             projectId={projectId}
             companyId={companyId}
             wbsOptions={wbsOptions}

@@ -962,11 +962,15 @@ flowchart LR
 
 Si grabás o elegís otro audio y ya escribiste o corregiste el relato, **Conservar mi relato** mantiene ese texto para preparar el parte. También podés elegir **Transcribir audio**, comparar ambos textos y confirmar **Reemplazar mi relato**. Si la nueva grabación falla o la cancelás, podés volver a escuchar el audio anterior. Si el micrófono se interrumpe, se conserva el archivo previo. En una primera toma, podés escuchar el audio parcial antes de transcribirlo. Si se corta la conexión al transcribir o al volver a preparar la misma propuesta, podés reintentar desde la pantalla con el material que ya tenías y las correcciones que hiciste.
 
-Podés elegir **Continuar manualmente**: el relato escrito o corregido se conserva como notas. La foto original se conserva y **Agregar foto original a los adjuntos** la incorpora a la cola cuando vos lo decidís. Si falla la carga después de crear el parte, reintentá el adjunto sobre ese mismo borrador. No vuelvas a crear el parte. La preparación asistida no es un modo sin conexión.
+Podés elegir **Continuar manualmente** para pasar el relato escrito o corregido a las notas. **Agregar foto original a los adjuntos** incorpora la foto cuando vos lo decidís. Si falla la carga después de crear el parte, reintentá el adjunto sobre ese mismo borrador. Transcribir y preparar una propuesta con IA requieren conexión.
 
 Si el relato supera el espacio disponible en **Notas generales**, queda en la preparación para que puedas acortarlo antes de pasar al formulario. El parte que abriste en una ventana de escritorio sigue abierto si girás la tablet o cambiás el ancho. Al elegir **Crear parte**, los campos quedan bloqueados mientras se confirma el guardado. Si se corta la conexión antes de conocer el resultado, elegí **Reintentar guardado** en esa misma pantalla. Bloqer recupera el borrador o lo crea una sola vez con los datos que enviaste. Si el servidor indica un dato para corregir, el formulario vuelve a quedar editable.
 
-Si dos personas editan el mismo borrador y una guarda primero, la otra recibe el aviso **El parte cambió** al intentar guardar su versión anterior. Copiá tus cambios pendientes y volvé a abrir el parte para cotejarlos con la versión guardada.
+**Si perdés la señal**, podés seguir escribiendo en el formulario que ya tenés abierto. La pestaña conserva el relato revisado o los datos del formulario, incluida la fecha y las filas de avance, mano de obra, materiales e incidencias. Si recargás todavía sin señal, la vista de consulta muestra la fecha, el título, las notas y las tareas disponibles. Al reconectar, elegí **Recuperar borrador**, revisá los datos y pulsá **Crear parte** o **Guardar cambios**. Si se interrumpió la confirmación de un alta, **Reintentar guardado** retoma el mismo envío, incluso después de recargar. Los archivos que todavía no subiste se vuelven a seleccionar.
+
+**Si el jefe o el capataz ya guardó otra edición**, elegí **Revisar versión en la obra**. Al recuperar el parte verás lo guardado en la obra junto a la copia de la pestaña. Marcá sólo los campos que querés recuperar. Cada listado, por ejemplo **Avance de obra**, se elige completo. Pulsá **Continuar con los campos elegidos**, revisá el resultado y guardá. Los campos sin marcar conservan lo que ya guardó la otra persona.
+
+La copia corresponde a tu cuenta, empresa y obra en esa pestaña. Guardá los cambios que necesites antes de cerrar la pestaña o salir de la cuenta.
 
 ### 8.2 Efectos al aprobar el parte
 

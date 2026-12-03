@@ -86,4 +86,12 @@ La propuesta efímera sugiere únicamente campos existentes: fecha explícita, t
 
 **Crear parte** sigue siendo la única acción de guardado y crea `DRAFT` con la idempotencia y los permisos actuales. Preparar o usar una propuesta no envía a revisión, aprueba, consume inventario ni actualiza cronograma. Se revalida módulo, rol, empresa y obra activa antes de consultar al proveedor; el guardado mantiene las validaciones habituales. Cancelar o cambiar el contenido descarta respuestas tardías, y la propuesta no reemplaza un formulario ya iniciado.
 
-La función requiere el flag propio `BLOQER_AI_JOBSITE_LOG_PREVIEW_ENABLED`, además de las habilitaciones generales de IA/producción y un proveedor compatible. Sin disponibilidad se conserva el formulario manual. No incorpora offline, firma ni registro externo. Guía §8.1 y la ficha **Cargar el parte de libro de obra** describen el recorrido.
+La función requiere el flag propio `BLOQER_AI_JOBSITE_LOG_PREVIEW_ENABLED`, además de las habilitaciones generales de IA/producción y un proveedor compatible. Sin disponibilidad se conserva el formulario manual. La transcripción y la preparación con IA requieren conexión.
+
+## Recuperación del parte en la misma pestaña — G2
+
+El Owner eligió conservar la copia local durante la vida de la pestaña. En el alta y la edición se recuperan el relato revisado o el encabezado y los cuatro listados del formulario. La copia usa `sessionStorage` por usuario, tenant, empresa, obra y parte. Cerrar la pestaña o cerrar sesión termina la copia. Los archivos originales pendientes de subir se vuelven a seleccionar.
+
+El formulario abierto se puede editar sin señal. Una recarga sin conexión permite consultar la copia de esa entrada y volver al portal al reconectar. Sólo la página pública de recuperación se guarda en caché. Para escribir en la obra hay que guardar explícitamente con permisos vigentes. Un alta que perdió la respuesta conserva el contenido y la clave del envío original hasta recuperar el resultado.
+
+Una edición pendiente conserva la versión con que comenzó. Si alguien ya modificó el borrador, se muestran los valores guardados y locales. El operador elige qué campos o listados completos recuperar. La siguiente escritura vuelve a comprobar la versión, los permisos y el estado del parte. [Guía operativa, §8.1](../GUIA_OPERATIVA_BLOQER_V2.md)

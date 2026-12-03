@@ -21,6 +21,14 @@ const STATUS_LABELS: Record<JobsiteLogIssueStatus, string> = {
   ESCALATED: "Escalado",
 };
 
+export function describeJobsiteIssue(issue: { type: string; severity: string; status: string }): string[] {
+  return [
+    TYPE_LABELS[issue.type as JobsiteLogIssueType] ?? issue.type,
+    SEVERITY_CONFIG[issue.severity as JobsiteLogIssueSeverity]?.label ?? issue.severity,
+    STATUS_LABELS[issue.status as JobsiteLogIssueStatus] ?? issue.status,
+  ];
+}
+
 export function JobsiteLogIssueSeverityBadge({ severity }: { severity: JobsiteLogIssueSeverity }) {
   const { label, variant } = SEVERITY_CONFIG[severity];
   return <Badge variant={variant}>{label}</Badge>;

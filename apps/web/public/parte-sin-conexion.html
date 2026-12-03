@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+  <title>Parte diario sin conexión · Bloqer</title>
+  <style>
+    :root { color-scheme: light dark; font-family: system-ui, sans-serif }
+    main { max-width: 42rem; margin: 3rem auto; padding: 0 1rem; line-height: 1.5; overflow-wrap: anywhere }
+    h1 { font-size: 1.5rem } dt { margin-top: 1rem; font-weight: 600 } dd { margin: .2rem 0; white-space: pre-wrap }
+    button { font: inherit; padding: .5rem 1rem; cursor: pointer }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Parte diario sin conexión</h1>
+    <p id="status">Al volver la conexión podrás abrir el parte en la obra.</p>
+    <dl id="preview"></dl>
+    <button id="retry" type="button">Reintentar conexión</button>
+  </main>
+  <script>
+    const preview = document.getElementById("preview");
+    const statusText = document.getElementById("status");
+    const activeKey = "bloqer:open-jobsite-draft";
+    function clearView() {
+      preview.replaceChildren();
+      statusText.textContent = "Al volver la conexión podrás abrir el parte en la obra.";
+    }
+    function field(label, value) {
+      if (typeof value !== "string" || !value.trim()) return;
+      const name = document.createElement("dt");
+      name.textContent = label;
+      const detail = document.createElement("dd");
+      detail.textContent = value;
+      preview.append(name, detail);
+    }
+    function showCopy() {
+      clearView();
+      const scope = history.state?.jobsiteDraft;
+      if (typeof scope !== "string" || scope !== sessionStorage.getItem(activeKey)) return;
+      const ids = scope.split(":");
+      const route = location.pathname.split("/");
+      if (ids.length !== 7 || ids[0] !== "bloqer" || ids[1] !== "jobsite-draft" ||
+          route[1] !== "proyectos" || route[2] !== ids[5] || route[3] !== "libro-obra") return;
+      const create = route[4] === "nuevo" || (!route[4] && new URLSearchParams(location.search).get("create") === "1");
+      if (create ? ids[6] !== "new" : route[4] !== ids[6] || route[5] !== "editar") return;
+      const saved = JSON.parse(sessionStorage.getItem(scope));
+      if (saved?.version !== 1 || saved.scope !== scope) return;
+      const draft = saved.draft;
+      if (draft.stage === "narrative") {
+        field("Relato", draft.text);
+      } else if (draft.stage === "form") {
+        const values = draft.values;
+        field("Fecha", values.logDate);
+        field("Título", values.title);
+        field("Notas generales", saved.notesText);
+        for (const task of values.progress) {
+          field("Tarea", [task.description, task.quantityCompleted && "Cantidad " + task.quantityCompleted, task.physicalPct && task.physicalPct + "%", task.notes].filter(Boolean).join(" · "));
+        }
+      } else return;
+      statusText.textContent = "Esta es la copia de tu pestaña. Cuando vuelva la señal podrás retomar la edición y guardar en la obra.";
+    }
+    try { showCopy(); } catch { clearView(); }
+    try {
+      const channel = new BroadcastChannel("bloqer:jobsite-logout");
+      channel.onmessage = event => {
+        if (event.data !== "logout") return;
+        clearView();
+        for (let index = sessionStorage.length - 1; index >= 0; index--) {
+          const key = sessionStorage.key(index);
+          if (key === activeKey || key?.startsWith("bloqer:jobsite-draft:")) sessionStorage.removeItem(key);
+        }
+      };
+    } catch { /* El navegador puede restringir los mensajes entre pestañas. */ }
+    let checking = false;
+    async function reconnect() {
+      if (checking) return;
+      checking = true;
+      try {
+        // A network interface can report online before the portal is reachable.
+        for (const delay of [0, 500, 1500]) {
+          if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+          try {
+            const reachable = await fetch("/parte-sin-conexion.html", { method: "HEAD", cache: "no-store", credentials: "omit", redirect: "error" });
+            if (reachable.ok) { location.reload(); return; }
+          } catch { /* Keep the visible copy until a request reaches the portal. */ }
+        }
+        statusText.textContent = "Todavía no se pudo conectar con la obra. Probá Reintentar conexión cuando vuelva la señal.";
+      } finally { checking = false; }
+    }
+    document.getElementById("retry").addEventListener("click", reconnect);
+    window.addEventListener("online", reconnect);
+  </script>
+</body>
+</html>

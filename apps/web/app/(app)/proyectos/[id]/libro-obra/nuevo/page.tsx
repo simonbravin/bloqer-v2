@@ -10,7 +10,8 @@ import {
   listProjectWbsItemsForLog,
   ServiceError,
 } from "@bloqer/services";
-import { JobsiteLogCreateComposer } from "@/features/jobsite-log/components/jobsite-log-create-composer";
+import { RecoverableJobsiteLog } from "@/features/jobsite-log/components/recoverable-jobsite-log";
+import { jobsiteDraftScope } from "@/features/jobsite-log/lib/jobsite-log-tab-draft";
 import { getStockBalancePreviewAction, createJobsiteLogAction } from "../actions";
 import { PageShell } from "@/components/layout/page-shell";
 import { ProjectPageHeader } from "@/components/layout/project-page-header";
@@ -57,6 +58,7 @@ export default async function NuevoParteObraPage({ params }: PageProps) {
   }
 
   const companyId = pickList.companyId || current.tenantCtx.companyId || "";
+  const draftScope = jobsiteDraftScope(ctx.tenantId, ctx.actorUserId, companyId, projectId);
 
   return (
     <PageShell variant="default" className="space-y-6" breadcrumbLabel="Nuevo parte">
@@ -64,8 +66,9 @@ export default async function NuevoParteObraPage({ params }: PageProps) {
         title="Nuevo parte de obra"
         subtitle="Capturá el día de obra y la evidencia fotográfica."
       />
-      <JobsiteLogCreateComposer
-        key={projectId}
+      <RecoverableJobsiteLog
+        key={draftScope}
+        draftScope={draftScope}
         projectId={projectId}
         companyId={companyId}
         wbsOptions={wbsRaw.map((n) => ({

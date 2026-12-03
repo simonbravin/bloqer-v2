@@ -1,7 +1,7 @@
 # Plan de automatización — primer paquete
 
 > **Fecha de apertura:** 19/11/2026.  
-> **Estado vigente al 03/12/2026.** El parte diario por voz está publicado y el piloto técnico está cerrado. La auditoría posterior tiene diez correcciones locales listas para publicar. [Corte actual, pendientes globales y próximo desarrollo (§63)](#cierre-parte-voz)
+> **Estado vigente al 03/12/2026.** Compras y Finanzas tienen cierre de desarrollo. La auditoría del parte por voz está publicada. El siguiente corte implementa la recuperación del parte en la misma pestaña y el cotejo de versiones. [Entregas, pendientes globales y próximo desarrollo (§64)](#recuperacion-parte-pestana)
 > **Origen:** relevamiento «Bloqer: competencia, IA y automatización operativa», 19/11/2026: 40 oportunidades en 10 categorías.  
 > **Relación con otros planes:** complementa el [roadmap técnico](./08-architecture/IMPLEMENTATION_ROADMAP.md) y el [roadmap de Bloqer AI](./BLOQER_AI_ROADMAP.md). Sus etapas P0/P1a son lotes de esta iniciativa; no reemplazan las fases generales 0–5 ni las versiones V1–V4 de AI.
 
@@ -1283,3 +1283,18 @@ El capataz puede conservar su relato al volver a grabar o transcribir. Una captu
 **Próximo desarrollo.** Recuperar el borrador del parte al recargar o volver a conectarse. El cierre será recuperar el relato, la fecha y las tareas en la misma obra y guardarlos una sola vez. Si ya existe una edición más reciente, el operador debe poder cotejarla antes de aplicar sus cambios.
 
 **Resto del plan global.** En Obra quedan también la resolución de conflictos de sincronización, la búsqueda sobre documentos privados con permisos y las inspecciones. En Comunicaciones quedan la entrega de correo y WhatsApp, periodicidad, otras aprobaciones, agrupación y escalamiento. En Integraciones siguen el ingreso documental por correo y la primera API o webhook revocable. En Contratos y portal siguen las consultas técnicas, contratos y adendas, el portal, dossier y garantías. Adopción incluye capacitación, seguimiento del uso por las áreas y controles de datos maestros. El respaldo externo y MCP continúan diferidos.
+
+<a id="recuperacion-parte-pestana"></a>
+
+## 64. Obra e IA — recuperación del parte diario y conciliación de ediciones
+
+| Entrega | Alcance y evidencia |
+|---|---|
+| Compras y Finanzas | El Owner da por cerrado el desarrollo de §§60–62. Queda la verificación de Ingreso documental y Nueva OC con la cuenta de prueba del portal cuando esté disponible. OC-005 sigue reservada para las cuatro áreas. |
+| Auditoría del parte diario | Las diez correcciones de §63 se integraron en `main` como `dccc03c`. Vercel informó despliegue de producción exitoso el 03/12 a las 11:24 ART. [PR #76](https://github.com/simonbravin/bloqer-v2/pull/76) · [CI del PR](https://github.com/simonbravin/bloqer-v2/actions/runs/47122073130) |
+| G2, parte diario | Implementados la copia durante la vida de la misma pestaña, la consulta al recargar sin conexión, el reintento de un alta con su envío original y la elección de campos frente a una edición más reciente. Los archivos pendientes se vuelven a seleccionar. La recuperación exige el mismo contexto y el guardado comprueba los permisos y la versión actuales. [Guía operativa, §8.1](./GUIA_OPERATIVA_BLOQER_V2.md) |
+| Demo local de G2 | Chromium y PostgreSQL de prueba. El capataz recuperó el relato y consultó sin red el parte del **27/11/2026** con **3 m³ de excavación**. Tras perder la respuesta del alta, el reintento recuperó un único parte. El jefe cambió el frente. Al reabrir, el capataz recuperó su título y guardó manteniendo el frente del jefe. Una pestaña nueva se abrió vacía. La CI del PR incluye el recorrido en escritorio, tablet y teléfono. [PR #77](https://github.com/simonbravin/bloqer-v2/pull/77) |
+
+**Próximo cierre verificable.** G3, búsqueda en documentos privados de una obra. Un usuario con acceso obtiene una respuesta con referencia a la versión y la página del documento. Al perder el permiso, la búsqueda y la apertura de esa referencia respetan el cambio.
+
+**Pendientes del plan global.** Después de G3 quedan las inspecciones y observaciones con responsable y evidencia de cierre. En Comunicaciones quedan la entrega real de correo y WhatsApp, periodicidad, otras aprobaciones, agrupación y escalamiento. En Integraciones quedan el ingreso documental por correo y la primera API o webhook revocable. En Contratos y portal quedan las consultas técnicas, contratos y adendas, portal, dossier y garantías. Siguen la capacitación, el seguimiento de uso y los controles de datos maestros. El respaldo externo y MCP permanecen diferidos.

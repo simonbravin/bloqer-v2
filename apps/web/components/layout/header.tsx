@@ -4,6 +4,7 @@ import { signOut } from "next-auth/react";
 import type { Session } from "next-auth";
 import Link from "next/link";
 import { clearActiveTenantCookieAction } from "@/lib/auth-session-actions";
+import { endJobsiteDraftSession } from "@/lib/jobsite-draft-session";
 import { AppShellBreadcrumb } from "@/components/layout/shell-breadcrumb";
 import { ShellHeaderLeading } from "@/components/layout/sidebar-shell-context";
 import { NotificationBell } from "@/components/layout/notification-bell";
@@ -102,6 +103,7 @@ export function Header({
             <DropdownMenuItem
               className="text-destructive focus:text-destructive"
               onSelect={() => {
+                endJobsiteDraftSession();
                 void clearActiveTenantCookieAction().finally(() => {
                   void signOut({ callbackUrl: "/login" });
                 });

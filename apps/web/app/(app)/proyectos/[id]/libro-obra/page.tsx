@@ -1,3 +1,4 @@
+import { jobsiteDraftScope } from "@/features/jobsite-log/lib/jobsite-log-tab-draft";
 import { notFound, redirect } from "next/navigation";
 import { formatDate } from "@/lib/format";
 import Link from "next/link";
@@ -167,6 +168,7 @@ export default async function LibroObraPage({ params, searchParams }: PageProps)
           canCreateLog ? (
             <Suspense fallback={null}>
               <NewJobsiteLogDialog
+                draftScope={jobsiteDraftScope(ctx.tenantId, ctx.actorUserId, companyId, projectId)}
                 projectId={projectId}
                 companyId={companyId}
                 wbsOptions={formWbsOptions}
