@@ -70,7 +70,7 @@ async function auditSkip(
   }
 }
 
-async function ensureFromRule(params: {
+export async function ensureFromRule(params: {
   ctx: ServiceContext;
   companyId: string;
   projectId: string | null;
@@ -336,10 +336,10 @@ export async function ensureDraftJournalFromTreasuryMovement(
     let eventType: AccountingMappingEventType;
     let sourceType: JournalEntrySourceType;
     if (mov.type === "INFLOW") {
-      eventType = "TREASURY_INFLOW";
+      eventType = mov.sourceType === "SUPPLIER_ADVANCE" ? "SUPPLIER_ADVANCE_REFUNDED" : "TREASURY_INFLOW";
       sourceType = "TREASURY_INFLOW";
     } else if (mov.type === "OUTFLOW") {
-      eventType = "TREASURY_OUTFLOW";
+      eventType = mov.sourceType === "SUPPLIER_ADVANCE" ? "SUPPLIER_ADVANCE_DISBURSED" : "TREASURY_OUTFLOW";
       sourceType = "TREASURY_OUTFLOW";
     } else {
       return { status: "skipped", reason: "unsupported_movement_type" };
@@ -358,7 +358,7 @@ export async function ensureDraftJournalFromTreasuryMovement(
     return await ensureFromRule({
       ctx,
       companyId,
-      projectId: null,
+      projectId: mov.sourceType === "SUPPLIER_ADVANCE" ? mov.projectId : null,
       eventType,
       sourceType,
       sourceId: mov.id,

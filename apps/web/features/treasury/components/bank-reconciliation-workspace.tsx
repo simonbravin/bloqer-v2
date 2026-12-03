@@ -60,6 +60,7 @@ const TYPE_LABEL: Record<string, string> = {
   TRANSFER_OUT: "Transferencia salida",
   ADJUSTMENT: "Ajuste",
   OPENING_BALANCE: "Saldo inicial",
+  SUPPLIER_ADVANCE: "Anticipo a proveedor",
 };
 
 type PendingDialog =

@@ -1202,7 +1202,13 @@ En el detalle de la solicitud, desplegá **Oferta vencida, compra ya pagada o un
 
 **Pago hecho por fuera de Bloqer.** Con factura, remito o conformidad y constancia bancaria, Finanzas y Tesorería identifican qué registros existen y cuáles faltan. Si el circuito vigente admite registrar el comprobante faltante, usá su fecha real y cotejá el saldo y el extracto. Un débito aislado sin respaldo suficiente queda pendiente de identificar. Un ajuste de conciliación no aplica un pago a la cuenta por pagar.
 
-Si hay duplicados aparentes, diferencias de IVA o percepciones, recepciones ya procesadas o una factura para varias OC, conservá los originales y pedí el desglose a Administración. Antes de corregir, identificá qué documento, pago y movimiento deben conservarse. No repartas el total completo de una factura en varias compras ni simules una recepción para registrar un anticipo.
+**Regularizar una factura con documentos posteriores.** Desde **Proyecto → Facturas proveedor** abrí la factura original y desplegá **Regularizar esta compra**. Compras coteja OC, remito, unidad y cantidad real. Finanzas coteja comprobante, CxP, notas y pagos. Registrá el **Motivo de la corrección** y un **Documento de respaldo** identificable. Los archivos originales siguen disponibles en la ficha donde se cargaron.
+
+1. Si hay un pago real, Tesorería verifica la cuenta y el extracto. Los pagos confirmados y las notas emitidas bloquean la anulación. Un apunte erróneo se revierte desde su ficha con motivo y permisos vigentes. Un movimiento conciliado requiere revisar la conciliación y un asiento contabilizado requiere la reversión contable correspondiente. Un débito sin acreditar queda pendiente de identificar.
+2. Elegí **Anular y preparar reemplazo**. Si la factura ya se anuló, elegí **Preparar reemplazo**. En un período abierto, la operación conserva la FP original y prepara un borrador enlazado. Para usar un **Borrador de reemplazo existente** de la misma obra, empresa, proveedor y moneda, ingresá su FP, elegí **Revisar borrador** y cotejá fecha e importe. Una OC de origen que se sustituye requiere su reversión previa por Compras. Reintentar recupera el mismo reemplazo.
+3. En el borrador elegí **Editar** o **Editar reparto**, cotejá las fechas reales, los renglones, la moneda y la referencia fiscal con el original. Adjuntá el respaldo nuevo cuando corresponda. **Emitir factura** genera su propia CxP. En **Regularización histórica**, ambos comprobantes tienen un enlace a su contraparte, con motivo y respaldo. Cotejá la CxP anulada, la deuda vigente y el saldo de la cuenta de Tesorería. El remito sigue confirmado si respalda las unidades facturadas. Si la unidad física era incorrecta, Compras y Depósito documentan la cantidad medida y revierten sólo los documentos incorrectos en orden inverso, respetando consumos de stock y documentos posteriores.
+
+En una factura de varias OC, el desglose por renglón y la percepción de cada orden se revisan en **Editar reparto**. Conservá las entregas y los pagos que reflejan hechos reales.
 
 ### 9.1.1 Respuestas de proveedores por enlace (opcional)
 
@@ -1679,9 +1685,20 @@ Cuando termines las reversiones, abrí la factura de la copia y elegí **Anular*
 
 La carga desde la obra admite varias OC en **Nueva factura**. El ingreso por lotes y la emisión con pago tienen sus propios circuitos. [Alcance de la factura consolidada](./08-architecture/SUPPLIER_INVOICE_MULTI_PO_PROPOSAL.md)
 
+#### 12.2.3 Anticipar a un proveedor antes de recibir su factura
+
+1. Abrí **Obra → Facturas proveedor → Anticipos a proveedores**. Elegí la OC del proveedor, la cuenta de origen en la moneda de la compra, la fecha de entrega y el importe. Si la moneda es extranjera, ingresá el tipo de cambio de la entrega. **Registrar anticipo** refleja el egreso efectivo y deja el importe disponible en esa OC.
+2. Emití la factura de la compra. **Anticipo aplicado** indica cuánto se compensó y **Saldo** muestra cuánto falta pagar. En una factura de varias OC se respeta la porción de cada orden. **Emitir y pagar ahora** debita únicamente lo que quede pendiente después de la compensación.
+3. Cuando recibas la devolución, abrí **Devolver saldo** e indicá importe, fecha y referencia del ingreso. La devolución se acredita en la misma cuenta que entregó los fondos.
+4. Consultá el resumen de todas tus obras desde **Finanzas → Cuentas por pagar → Estado de anticipos por proveedor**. Las entregas, aplicaciones, devoluciones y saldos se presentan por empresa, proveedor y moneda. Cada aplicación enlaza su factura.
+
+Para corregir una carga equivocada, abrí **Movimientos de tesorería → Corregir movimiento** y explicá el motivo. Para revertir una entrega que ya se aplicó, primero revisá la factura vinculada y sus pagos o notas. La anulación de la factura libera la aplicación. Si el movimiento está conciliado o contabilizado, resolvé primero esa dependencia con Tesorería o Contabilidad. Para generar los tres borradores contables, Contabilidad puede aplicar la plantilla argentina actualizada o configurar las reglas de entrega, aplicación y devolución.
+
 ### 12.3 Ingreso documental por lotes y revisión recuperable — D-154
 
-**Ruta:** Facturas y gastos (empresa) o Facturas proveedor (obra) → **Ingreso documental**. El alcance se fija al preparar el ingreso: desde la bandeja general las cargas nuevas son sin obra; para imputar a una obra, entrar desde sus facturas. Solo facturas normales INVOICE en ARS en este primer corte. Los demás comprobantes conservan sus circuitos actuales.
+Abrí **Ingreso documental** desde Facturas y gastos de la empresa o desde Facturas proveedor de la obra correspondiente. Elegí el tipo de comprobante, la letra A/B/C/E y la moneda del original. En moneda extranjera ingresá la cotización manual en pesos por unidad con hasta seis decimales.
+
+Para una **nota de crédito o débito**, seleccioná la factura emitida del mismo proveedor, empresa, obra y moneda. La nota comparte la letra de la factura. Si la factura cubría varias OC, elegí el renglón de origen. Para una NC ingresá la cantidad y la percepción exacta a acreditar. Para una ND por diferencia de precio indicá la diferencia neta por unidad. Al emitir, la NC reduce la deuda de la factura y la ND abre su propia cuenta por pagar.
 
 1. Seleccionar hasta **20 archivos por lote**, de hasta **3 MiB cada uno**, PDF/JPEG/PNG/WebP. La pantalla sube dos archivos por vez y muestra progreso individual. También admite **Ingreso manual sin archivo**. No se crea todavía ninguna factura.
 2. Abrir **Revisar**. El original subido y verificado queda guardado. Si la lectura IA está habilitada, **Leer comprobante** o **Leer seleccionados** envía esos archivos al proveedor configurado, uno por vez. La propuesta queda en memoria de esa sesión; **Aplicar propuesta para revisar** reemplaza campos locales, sin guardarlos.
@@ -1702,7 +1719,7 @@ La carga desde la obra admite varias OC en **Nueva factura**. El ingreso por lot
 
 **Consulta sin edición:** con permiso AP de lectura, el detalle muestra **Revisión guardada (solo lectura)**: contacto, letra, fechas, precios con/sin IVA, IIBB, renglones y partidas EDT, notas y referencia del proveedor. Conserva los datos incompletos tal como se guardaron; no es una factura ni presenta un total validado. Una referencia ajena o inexistente se muestra como no disponible. **Recuperar última revisión guardada** actualiza la consulta. No se ofrecen guardar, crear borrador, descartar ni lectura IA. Un ingreso descartado conserva su resumen; si ya finalizó, **Abrir factura existente** lleva a los datos de la factura con autorización vigente.
 
-La factura muestra la referencia del proveedor por separado. En **Editar** un borrador INVOICE ARS se puede completar/corregir; cambiar componentes o letra invalida la confirmación anterior hasta confirmarlos de nuevo. No habilita edición de emitidas/anuladas. Los permisos de empresa/obra se vuelven a comprobar al recuperar, descargar, guardar y crear.
+El comprobante muestra la referencia del proveedor por separado. En **Editar** podés corregirla en un borrador de factura o nota en moneda habilitada. Confirmá de nuevo cuando cambien la letra o sus componentes. Para las facturas y notas consolidadas, revisá la referencia en el ingreso antes de crear el borrador. Los permisos de empresa y obra se comprueban al recuperar, descargar, guardar y crear.
 
 ## 13. EDT y costos, rentabilidad y reportes (nivel proyecto)
 
@@ -2125,7 +2142,7 @@ flowchart LR
 | **Documentos** | Si el almacenamiento no está disponible, las nuevas cargas se bloquean. Los registros históricos **PLACEHOLDER** no tienen original descargable. |
 | **Lectura asistida de facturas** | Solo cuando esté habilitada: alta manual de factura normal ARS, PDF/JPEG/PNG/WebP hasta 3 MiB, revisión y borrador. Sin deduplicación fiscal ni lectura para OC/NC/ND/otras monedas. Ver §12.2. |
 | **Compartir OC** | PDF individual para compartir manualmente, y **WhatsApp y seguimiento** para envío oficial individual con revisión y confirmación cuando el canal esté configurado. El seguimiento distingue aceptación, entrega, lectura e incertidumbre; no confirma la compra. Ver §9.2 y §22. |
-| **Anticipo a proveedor** | Servicio stub (ADR-013); **sin** CTA en UI. |
+| **Anticipo a proveedor** | Disponible por OC en **Obra → Facturas proveedor → Anticipos a proveedores**. El estado por proveedor y moneda está en **Finanzas → Cuentas por pagar**. |
 | **Cobrar ahora en factura de obra** | Disponible en alta manual de factura de proyecto ([D-077] / Q-055); requiere `EDIT TREASURY`. Certificación sigue: emitir → cobrar aparte. Corporativo: cobro opcional en Transacciones. |
 | **Ajustes de caja** | **Hay UI** de ajuste manual por cuenta (§4.3). Ajustes de **stock** siguen sin pantalla dedicada de ajuste genérico. |
 | **Notificaciones** | Preferencias email por categoría + digest OA ([D-114]); sin mute de campana / Web Push; polling 30 s (D-054). Libro de obra: in-app + email filtrado ([D-091]/[D-114]). |

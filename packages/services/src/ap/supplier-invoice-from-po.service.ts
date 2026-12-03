@@ -167,9 +167,10 @@ function isBillingPayableSettled(payable: {
   originalAmount: Prisma.Decimal;
   paidAmount: Prisma.Decimal;
   creditedAmount: Prisma.Decimal;
+  advanceAppliedAmount?: Prisma.Decimal;
 } | null): boolean {
   return payable != null && payable.status === "PAID" && normalizeObligationBalanceDue(
-    computeObligationBalanceDue(payable.originalAmount, payable.paidAmount, payable.creditedAmount),
+    computeObligationBalanceDue(payable.originalAmount, payable.paidAmount, payable.creditedAmount, payable.advanceAppliedAmount),
   ).isZero();
 }
 
@@ -239,7 +240,7 @@ async function summarizePurchaseOrderBilling(
       totalAmount: true,
       status: true,
       createdAt: true,
-      payable: { select: { ...billingInvoiceScopeSelect, supplierInvoiceId: true, currency: true, originalAmount: true, paidAmount: true, creditedAmount: true, status: true } },
+      payable: { select: { ...billingInvoiceScopeSelect, supplierInvoiceId: true, currency: true, originalAmount: true, paidAmount: true, creditedAmount: true, advanceAppliedAmount: true, status: true } },
       ...billingCoverageSelect,
     },
     orderBy: { createdAt: "asc" },
@@ -312,7 +313,7 @@ async function summarizePurchaseOrderBilling(
         ...billingInvoiceScopeSelect,
         id: true, documentKind: true, status: true, purchaseOrderId: true, currency: true,
       } },
-      payable: { select: { ...billingInvoiceScopeSelect, supplierInvoiceId: true, currency: true, originalAmount: true, paidAmount: true, creditedAmount: true, status: true } },
+      payable: { select: { ...billingInvoiceScopeSelect, supplierInvoiceId: true, currency: true, originalAmount: true, paidAmount: true, creditedAmount: true, advanceAppliedAmount: true, status: true } },
     },
   });
   for (const note of debitNotes) {
@@ -473,7 +474,7 @@ export async function listSupplierInvoicesByPurchaseOrder(
     },
     include: {
       supplierContact: { select: { legalName: true, fantasyName: true } },
-      payable: { select: { id: true, status: true, originalAmount: true, paidAmount: true, creditedAmount: true } },
+      payable: { select: { id: true, status: true, originalAmount: true, paidAmount: true, creditedAmount: true, advanceAppliedAmount: true } },
       orderAllocations: orderAllocationInclude,
       lines: { select: { purchaseOrderLineId: true, purchaseOrderLine: { select: { purchaseOrderId: true } } } },
     },

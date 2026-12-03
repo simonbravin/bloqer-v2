@@ -48,6 +48,7 @@ export type AgingItem = {
   originalAmount: string;
   paidAmount: string;
   creditedAmount: string;
+  advanceAppliedAmount?: string;
   balanceDue: string;
   status: string;
   bucket: AgingBucket;
@@ -314,6 +315,7 @@ export async function getPayableAgingReport(
       p.originalAmount,
       p.paidAmount,
       p.creditedAmount,
+      p.advanceAppliedAmount,
     );
     if (!filters.includePaid && !hasOpenObligationBalance(balanceDue)) continue;
 
@@ -329,7 +331,7 @@ export async function getPayableAgingReport(
 
     if (filters.bucket && bucket !== filters.bucket) continue;
 
-    const status = deriveObligationDisplayStatus(p.status, balanceDue, dueDate, asOf, p.paidAmount, p.creditedAmount);
+    const status = deriveObligationDisplayStatus(p.status, balanceDue, dueDate, asOf, p.paidAmount, p.creditedAmount, p.advanceAppliedAmount);
 
     const item: AgingItem = {
       id:             p.id,
@@ -344,6 +346,7 @@ export async function getPayableAgingReport(
       originalAmount: serializeMoneyDecimal(p.originalAmount),
       paidAmount:     serializeMoneyDecimal(p.paidAmount),
       creditedAmount: serializeMoneyDecimal(p.creditedAmount),
+      advanceAppliedAmount: serializeMoneyDecimal(p.advanceAppliedAmount),
       balanceDue:     serializeMoneyDecimal(balanceDue),
       status,
       bucket,

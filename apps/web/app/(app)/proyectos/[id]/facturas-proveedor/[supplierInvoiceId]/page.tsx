@@ -1,4 +1,5 @@
 import { SupplierInvoiceFiscalReference } from "@/features/ap/components/supplier-invoice-fiscal-reference";
+import { SupplierInvoiceReplacementForm } from "@/features/ap/components/supplier-invoice-replacement-form";
 import { formatDate } from "@/lib/format";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -18,7 +19,7 @@ import { FiscalDocumentKindBadge } from "@/features/finance/components/fiscal-do
 import { EntityDocumentsPanel } from "@/features/documents";
 import { getCurrentUser } from "@/lib/auth";
 import { isStorageConfigured } from "@bloqer/config";
-import { formatMoneyAmount, formatQtyFromString, formatRatePctFromString, formatUnitPriceFromString } from "@/lib/format-money";
+import { formatMoneyAmount, formatQtyFromString, formatRatePctFromString, formatUnitPriceFromString, isPositiveMoneyAmount } from "@/lib/format-money";
 import { costCategoryLabelEs } from "@/lib/cost-category-colors";
 import {
   getPayableBySupplierInvoiceId,
@@ -28,6 +29,7 @@ import {
   listCreditDebitNotesForSupplierInvoice,
   listEntityDocuments,
   canRegisterApPayment,
+  canRegularizeSupplierInvoice,
   getTenantModuleGate,
   ServiceError,
 } from "@bloqer/services";
@@ -249,6 +251,30 @@ export default async function SupplierInvoiceDetailPage({ params, searchParams }
 
       <ActionErrorBanner message={sp.actionError} />
 
+      {(invoice.originalInvoice || invoice.replacementInvoice) && (
+        <section aria-label="Regularización histórica" className="space-y-3 rounded-lg border bg-card p-4 text-sm">
+          <h2 className="font-medium">Regularización histórica</h2>
+          {invoice.originalInvoice && <div>
+            <Link className="text-primary underline" href={`/proyectos/${id}/facturas-proveedor/${invoice.originalInvoice.id}`}>
+              Factura original {invoice.originalInvoice.code}
+            </Link>
+            <p>Motivo de la corrección · {invoice.replacementReason}</p>
+            <p>Documento de respaldo · {invoice.replacementEvidence}</p>
+          </div>}
+          {invoice.replacementInvoice && <div>
+            <Link className="text-primary underline" href={`/proyectos/${id}/facturas-proveedor/${invoice.replacementInvoice.id}`}>
+              Factura de reemplazo {invoice.replacementInvoice.code}
+            </Link>
+            <p>Motivo de la corrección · {invoice.replacementInvoice.reason}</p>
+            <p>Documento de respaldo · {invoice.replacementInvoice.evidence}</p>
+          </div>}
+        </section>
+      )}
+      {isInvoice && (isIssued || (isCancelled && (payable || invoice.originalInvoice))) &&
+        !invoice.subcontractCertificationId && !invoice.replacementInvoice && gate.isEnabled("PROCUREMENT") &&
+        canRegularizeSupplierInvoice(ctx.roles) && <SupplierInvoiceReplacementForm projectId={id} originalId={supplierInvoiceId}
+          expectedVersion={version} issued={isIssued} />}
+
       <RelatedFiscalNotesPanel
         notes={relatedNotes}
         hrefFor={(noteId) => `/proyectos/${id}/facturas-proveedor/${noteId}`}
@@ -420,6 +446,9 @@ export default async function SupplierInvoiceDetailPage({ params, searchParams }
               <span className="font-semibold tabular-nums">
                 {formatMoneyAmount(payable.balanceDue, payable.currency)}
               </span>
+              {isPositiveMoneyAmount(payable.advanceAppliedAmount)
+                ? ` · Anticipo aplicado: ${formatMoneyAmount(payable.advanceAppliedAmount, payable.currency)}`
+                : null}
               {Number(payable.creditedAmount) > 0
                 ? ` · Créditos NC: ${formatMoneyAmount(payable.creditedAmount, payable.currency)}`
                 : null}

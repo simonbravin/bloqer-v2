@@ -133,6 +133,34 @@ function assertReceiptRelations(receipt: Prisma.PurchaseReceiptGetPayload<{ incl
   assertPurchaseOrderRelations(order);
 }
 
+/** D-158: an issued single-order invoice must keep enough confirmed units after a receipt reversal. */
+async function assertReceiptRetainsInvoicedUnits(tx: Prisma.TransactionClient, receipt: Prisma.PurchaseReceiptGetPayload<{ include: typeof receiptInclude }>) {
+  const invoices = await tx.supplierInvoice.findMany({ where: {
+    tenantId: receipt.tenantId, purchaseOrderId: receipt.purchaseOrderId, documentKind: "INVOICE", status: "ISSUED",
+  }, select: { companyId: true, projectId: true, supplierContactId: true, currency: true,
+    lines: { select: { purchaseOrderLineId: true, quantity: true } } } });
+  if (!invoices.length) return;
+  const retained = new Map(receipt.purchaseOrder.lines.map(line => [line.id, line.receivedQuantity]));
+  for (const line of receipt.lines) {
+    retained.set(line.purchaseOrderLineId, retained.get(line.purchaseOrderLineId)!.minus(line.quantityReceived));
+  }
+  const affected = new Set(receipt.lines.map(line => line.purchaseOrderLineId));
+  for (const invoice of invoices) {
+    if (invoice.companyId !== receipt.companyId || invoice.projectId !== receipt.projectId ||
+        invoice.supplierContactId !== receipt.supplierContactId || invoice.currency !== receipt.purchaseOrder.currency || !invoice.lines.length) {
+      throw new ServiceError("CONFLICT", "Una factura emitida tiene un origen incompatible. Revisá la cadena de la compra.");
+    }
+    for (const line of invoice.lines) {
+      const id = line.purchaseOrderLineId;
+      if (!id || !retained.has(id)) throw new ServiceError("CONFLICT", "Una factura emitida de esta OC carece de vínculo verificable por renglón. Revisá el original antes de anular el remito.");
+      if (!affected.has(id)) continue;
+      const left = retained.get(id)!.minus(line.quantity);
+      if (left.lt(0)) throw new ServiceError("CONFLICT", "La anulación dejaría unidades facturadas sin recepción. Regularizá la factura antes de revertir el remito.");
+      retained.set(id, left);
+    }
+  }
+}
+
 async function orderForReceiptRead(id: string, ctx: ServiceContext) {
   const order = await prisma.purchaseOrder.findUnique({ where: { id }, include: procurementOrderParentScopeInclude });
   if (!order || order.tenantId !== ctx.tenantId || isCrossCompany(order.companyId, ctx)) throw new ServiceError("NOT_FOUND", "Orden de compra no encontrada");
@@ -882,6 +910,7 @@ export async function cancelPurchaseReceipt(id: string, ctx: ServiceContext): Pr
         lines: { some: { purchaseOrderLineId: { in: before.lines.map(line => line.purchaseOrderLineId) } } },
       }, select: { id: true } });
       if (allocated) throw new ServiceError("CONFLICT", "La recepción respalda una factura consolidada activa del piloto.");
+      await assertReceiptRetainsInvoicedUnits(tx, before);
     }
     const cancelled = await tx.purchaseReceipt.updateMany({
       where: { id, tenantId: ctx.tenantId, status: before.status },

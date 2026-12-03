@@ -2242,3 +2242,15 @@
 **Fecha:** 01/12/2026. **Estado:** APROBADO. El Owner aprobó íntegramente el contrato de PR #56 («apruebo el contrato. procede con los proximos pasos sugeridos»).
 
 Fuente única: [AI_SHARED_QUOTA_CONTRACT.md](../08-architecture/AI_SHARED_QUOTA_CONTRACT.md), ADR-026 aceptado / Q-101 resuelta. PostgreSQL existente; AiTenantQuotaBucket y AiUserQuotaBucket con tenant obligatorio; límites actuales 20/minuto por usuario y 200/hora por tenant. Validación y permisos antes de admitir; incremento de ambos contadores en una transacción corta; no liberar tras admitir. Contador incierto o indisponible: no iniciar IA, informar y conservar alternativa manual. Sin presupuesto monetario, Redis/KV, dependencia nueva ni activación de banderas. UX con espera del servidor, conservación de entradas y reintento explícito.
+
+## D-157 — Anticipo sin factura asociado a la compra
+
+El 03/12/2026 el Owner pidió registrar el anticipo, aplicarlo automáticamente al emitir la factura de **esa compra** y devolver el remanente. El estado de cuenta del proveedor muestra el total por moneda y el detalle por OC. El vínculo exige coincidencia de tenant, empresa, obra, proveedor, moneda y orden. La factura consolidada consume como máximo la parte atribuible a cada OC. El servicio distingue pagos, NC y aplicaciones de anticipo en la CxP. El desembolso genera un egreso, la aplicación compensa deuda y la devolución efectiva genera un ingreso en la cuenta de origen. Se conservan fecha, usuario, importes y vínculos de cada operación, períodos abiertos y motivo de reversión. Deriva de ADR-013 y de las reglas de Tesorería. [Máquinas de estado](../01-domain/STATE_MACHINES.md)
+
+## D-158 — Compras históricas con documentos posteriores
+
+El 03/12/2026 el Owner eligió la reversión y reemplazo trazables por Finanzas y Compras. La cadena conserva originales, fechas reales, motivo y documento de reemplazo. Cada área actúa con sus permisos y los servicios vigentes controlan cierres, pagos, asientos, conciliaciones y recepciones. Un débito externo sin respaldo queda pendiente de identificar. El ensayo usa documentos sintéticos.
+
+## D-159 — Comprobantes fiscales y monedas de Ingreso documental
+
+El 03/12/2026 el Owner incluyó facturas A/B/C/E y notas de crédito y débito vinculadas a la factura de origen, en las monedas habilitadas. El tipo de cambio es manual en moneda extranjera, expresado en ARS por unidad. El piloto cubre ARS y USD. El original y el vínculo fiscal deben sobrevivir al guardado, la reapertura y la creación del borrador.

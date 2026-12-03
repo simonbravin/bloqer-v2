@@ -15,6 +15,8 @@ import {
   issueSupplierDebitNote,
   cancelSupplierCreditNote,
   getSupplierInvoiceById,
+  prepareSupplierInvoiceReplacement,
+  previewSupplierInvoiceReplacementDraft,
   listSupplierInvoicesByProject,
   registerApExpense,
   ServiceError,
@@ -31,6 +33,7 @@ import {
   type UpdateInvoiceOrderSharesInput,
   type RegisterApExpenseInput,
   type UpdateSupplierInvoiceInput,
+  type PrepareSupplierInvoiceReplacementInput,
 } from "@bloqer/validators";
 import { getCurrentUser } from "@/lib/auth";
 import {
@@ -70,6 +73,31 @@ function revalidateProjectApPaths(projectId: string, extra?: string[]) {
   revalidateProjectCostAndFinancePaths(projectId);
   revalidateTreasuryPaths();
   for (const p of extra ?? []) revalidatePath(p);
+}
+
+export async function prepareSupplierInvoiceReplacementAction(
+  projectId: string, originalId: string, input: PrepareSupplierInvoiceReplacementInput,
+) {
+  const ctx = await getCtx();
+  try {
+    const replacement = await prepareSupplierInvoiceReplacement(originalId, projectId, input, ctx);
+    revalidateProjectApPaths(projectId, [
+      `/proyectos/${projectId}/facturas-proveedor/${originalId}`,
+      `/proyectos/${projectId}/facturas-proveedor/${replacement.id}`,
+    ]);
+    return { id: replacement.id };
+  } catch (error) {
+    return handle(error);
+  }
+}
+
+export async function previewSupplierInvoiceReplacementDraftAction(projectId: string, originalId: string, number: number) {
+  const ctx = await getCtx();
+  try {
+    return { draft: await previewSupplierInvoiceReplacementDraft(originalId, projectId, number, ctx) };
+  } catch (error) {
+    return handle(error);
+  }
 }
 
 export async function listProjectSupplierNoteParentsAction(projectId: string, search: string, page = 1) {

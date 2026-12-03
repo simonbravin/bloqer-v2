@@ -7,7 +7,7 @@ import { ServiceContext, ServiceError } from "../types";
 import { lockAccountingCompany, resolveAccountingCompanyId } from "./accounting-company-context";
 
 /** Bumped when the seed list grows; apply remains idempotent by account `code` per company. */
-export const ARGENTINE_COA_TEMPLATE_KEY = "ar_construction_v3";
+export const ARGENTINE_COA_TEMPLATE_KEY = "ar_construction_v4";
 
 type TemplateAccount = {
   code: string;
@@ -70,6 +70,9 @@ export const ARGENTINE_COA_TEMPLATE_ACCOUNTS: TemplateAccount[] = [
 ];
 
 export const ARGENTINE_COA_TEMPLATE_RULES: TemplateRule[] = [
+  { eventType: "SUPPLIER_ADVANCE_DISBURSED", name: "Anticipo a proveedor entregado", debitCode: "1.1.30", creditCode: "1.1.02", priority: 100 },
+  { eventType: "SUPPLIER_ADVANCE_REFUNDED", name: "Devolución de anticipo de proveedor", debitCode: "1.1.02", creditCode: "1.1.30", priority: 100 },
+  { eventType: "SUPPLIER_ADVANCE_APPLIED", name: "Aplicación de anticipo a proveedores", debitCode: "2.1.01", creditCode: "1.1.30", priority: 100 },
   {
     eventType: "COLLECTION_CONFIRMED",
     name: "Cobranza → Bancos / Clientes",

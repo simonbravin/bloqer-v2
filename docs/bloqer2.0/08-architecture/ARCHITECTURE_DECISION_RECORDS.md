@@ -148,13 +148,13 @@ Mantener **ADRs** en esta carpeta como registro de **decisiones técnicas** (có
 ## ADR-013 — Anticipos a proveedor: cuenta puente (Fase 2)
 
 - **Fecha:** 2026-05-29
-- **Estado:** ACEPTADO (implementación diferida Fase 2)
+- **Estado:** ACEPTADO. La implementación de la Fase 2 y la aplicación por OC se detallan en D-157.
 - **Contexto:** [`EXPENSES_AND_PAYMENTS.md`](../02-modules/EXPENSES_AND_PAYMENTS.md) §13 describe pagos anticipados sin factura. Hoy el flujo AP exige `SupplierInvoice` → `Payable` → `Payment`; un pago directo sin obligación rompe BR-PAY-001 y la trazabilidad documental.
 - **Decisión:**
   - **Fase 1 (cliente):** anticipo vía `registerArAdvance` — factura de venta con línea "Anticipo de obra" + cobranza inmediata (`registerArSale` con `collectNow`). Sin saldo inicial artificial de proyecto.
-  - **Fase 2 (proveedor):** entidad **`SupplierAdvance`** (o equivalente) como cuenta puente analítica: pago confirmado → OUTFLOW tesorería + saldo anticipo a favor del proveedor por `projectId`; al emitir factura → compensación automática o manual contra el anticipo. Validador `registerSupplierAdvanceSchema` y servicio stub `registerSupplierAdvance` lanzan `NOT_IMPLEMENTED` hasta migración.
+  - **Fase 2 (proveedor).** `SupplierAdvance` identifica obra, OC, proveedor, empresa, moneda y cuenta de origen. La entrega registra un egreso. Al emitir la factura, `SupplierAdvanceApplication` descuenta de su CxP el importe correspondiente a esa OC. La devolución del saldo registra un ingreso efectivo en la cuenta de origen. Los asientos vinculados usan la cuenta puente de anticipos.
   - **No** usar `Payment` sin `Payable` ni movimiento manual sin ADR en producción.
-- **Consecuencias:** UI `/proyectos/[id]/facturas/anticipo/nueva` para cliente; proveedor documentado en OPEN_QUESTIONS si producto acelera Fase 2.
+- **Acceso operativo.** El anticipo de cliente sigue en `/proyectos/[id]/facturas/anticipo/nueva`. Para proveedores, la obra ofrece `/proyectos/[id]/anticipos-proveedor` y Finanzas consolida las obras accesibles en `/finanzas/anticipos-proveedor`.
 - **Referencias:** [`SALES_AND_COLLECTIONS.md`](../02-modules/SALES_AND_COLLECTIONS.md) §anticipo, [`FINANCE_AND_PROJECT_OVERVIEW_ARCHITECTURE.md`](./FINANCE_AND_PROJECT_OVERVIEW_ARCHITECTURE.md).
 
 ---

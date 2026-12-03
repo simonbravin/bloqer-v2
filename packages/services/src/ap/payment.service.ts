@@ -299,6 +299,7 @@ export async function createPayment(
           payable.originalAmount,
           payable.paidAmount,
           payable.creditedAmount,
+          payable.advanceAppliedAmount,
         );
         // D-053: payFullBalance applies stored balance; never round-then-reapply from UI.
         // Also treat amount that rounds to the same 2dp as balance as full (API clients).
@@ -561,6 +562,7 @@ export async function cancelPayment(
         newPaid,
         payable.originalAmount,
         payable.creditedAmount,
+        payable.advanceAppliedAmount,
       );
       const payableReverse = await tx.payable.updateMany({
         where: {
@@ -568,6 +570,7 @@ export async function cancelPayment(
           tenantId: ctx.tenantId,
           paidAmount: payable.paidAmount,
           creditedAmount: payable.creditedAmount,
+          advanceAppliedAmount: payable.advanceAppliedAmount,
           status: { not: "CANCELLED" },
         },
         data: { paidAmount: newPaid, status: newStatus, updatedBy: ctx.actorUserId },

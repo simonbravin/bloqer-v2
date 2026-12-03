@@ -4,6 +4,9 @@ import type { AccountingMappingEventType } from "@bloqer/database";
 const LABELS: Record<AccountingMappingEventType, string> = {
   COLLECTION_CONFIRMED:          "Cobranza confirmada",
   PAYMENT_CONFIRMED:             "Pago confirmado",
+  SUPPLIER_ADVANCE_DISBURSED:    "Anticipo a proveedor entregado",
+  SUPPLIER_ADVANCE_REFUNDED:     "Devolución de anticipo de proveedor",
+  SUPPLIER_ADVANCE_APPLIED:      "Anticipo aplicado a una factura",
   TREASURY_INFLOW:               "Tesorería — ingreso",
   TREASURY_OUTFLOW:              "Tesorería — egreso",
   TREASURY_TRANSFER:             "Tesorería — transferencia",

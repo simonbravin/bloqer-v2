@@ -10,6 +10,7 @@ const sourceLabels: Record<JournalEntrySourceType, string> = {
   SUPPLIER_CREDIT_NOTE: "Nota de crédito de proveedor",
   SUPPLIER_DEBIT_NOTE: "Nota de débito de proveedor",
   PAYMENT: "Pago a proveedor",
+  SUPPLIER_ADVANCE_APPLICATION: "Aplicación de anticipo a proveedor",
   INTERNAL_TRANSFER: "Transferencia interna",
   STOCK_MOVEMENT: "Movimiento de stock",
   ADJUSTMENT: "Ajuste",

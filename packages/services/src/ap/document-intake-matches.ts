@@ -1,5 +1,5 @@
 import { Prisma, prisma } from "@bloqer/database";
-import type { DocumentIntakeReview } from "@bloqer/validators";
+import { intakeDocumentKind, type DocumentIntakeReview } from "@bloqer/validators";
 import { canViewCompanyAp, canViewApProjectArea } from "./ap-access";
 import { apInvoiceParents, apInvoiceLineParents, assertApReadRoot, assertApInvoiceLineParents } from "./ap-integrity";
 import { resolveAccessibleProjectScope, requireProjectAccessIfPresent } from "../security/access";
@@ -19,11 +19,12 @@ export async function findDocumentIntakeMatches(
   const accessible = Prisma.sql`(${companyRead} AND "projectId" IS NULL OR ${projectRead} AND "projectId" IS NOT NULL
     AND ${scope === "ALL" ? Prisma.sql`TRUE` : scope.projectIds.length
       ? Prisma.sql`"projectId" IN (${Prisma.join(scope.projectIds)})` : Prisma.sql`FALSE`})`;
-  const matches: Array<{ id: string; number: number; status: string; projectId: string | null }> = [];
+  const kind = intakeDocumentKind(review);
+  const matches: Array<{ id: string; number: number; documentKind: typeof kind; status: string; projectId: string | null }> = [];
   if (reference.reviewed) {
     const candidates = await db.$queryRaw<Array<{ id: string }>>(Prisma.sql`
       SELECT id FROM supplier_invoices WHERE "tenantId" = ${ctx.tenantId} AND "companyId" = ${companyId}
-      AND "documentKind" = 'INVOICE' AND "fiscalReferenceReviewedAt" IS NOT NULL
+      AND "documentKind" = ${kind}::"FiscalDocumentKind" AND "fiscalReferenceReviewedAt" IS NOT NULL
       AND "fiscalIssuerCuit" = ${reference.fiscalIssuerCuit}
       AND "invoiceLetter"::text = ${review.invoice.invoiceLetter}
       AND coalesce(nullif(ltrim("fiscalPointOfSale", '0'), ''), '0') = ${normalizeFiscalDigits(reference.fiscalPointOfSale!)}
@@ -42,7 +43,7 @@ export async function findDocumentIntakeMatches(
         if (err instanceof ServiceError && ["FORBIDDEN", "NOT_FOUND", "CONFLICT"].includes(err.code)) continue;
         throw err;
       }
-      matches.push({ id, number: invoice.number, status: invoice.status, projectId: invoice.projectId });
+      matches.push({ id, number: invoice.number, documentKind: kind, status: invoice.status, projectId: invoice.projectId });
     }
   }
   let issuerMismatch = false;

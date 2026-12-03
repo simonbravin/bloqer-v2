@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { formatDate } from "@/lib/format";
-import { formatMoneyAmount } from "@/lib/format-money";
+import { formatMoneyAmount, isPositiveMoneyAmount } from "@/lib/format-money";
 import { Button } from "@/components/ui/button";
 import { PayableStatusBadge } from "./payable-status-badge";
 
@@ -26,6 +26,7 @@ export function PayableFieldDetailView({
   originalAmount,
   paidAmount,
   creditedAmount = "0",
+  advanceAppliedAmount = "0",
   balanceDue,
   status,
   payments,
@@ -43,6 +44,7 @@ export function PayableFieldDetailView({
   originalAmount: string;
   paidAmount: string;
   creditedAmount?: string;
+  advanceAppliedAmount?: string;
   balanceDue: string;
   status: string;
   payments: PayableFieldPaymentItem[];
@@ -104,6 +106,7 @@ export function PayableFieldDetailView({
             <span className="text-muted-foreground">Total pagado</span>
             <span className="tabular-nums">{formatMoneyAmount(paidAmount, currency)}</span>
           </div>
+          {isPositiveMoneyAmount(advanceAppliedAmount) ? <div className="flex justify-between gap-2"><span className="text-muted-foreground">Anticipo aplicado</span><span className="tabular-nums">{formatMoneyAmount(advanceAppliedAmount, currency)}</span></div> : null}
           {Number(creditedAmount) > 0 ? <div className="flex justify-between gap-2"><span className="text-muted-foreground">Créditos NC (sin caja)</span><span className="tabular-nums">{formatMoneyAmount(creditedAmount, currency)}</span></div> : null}
           <div className="flex justify-between gap-2 font-semibold">
             <span>Saldo pendiente</span>

@@ -665,6 +665,7 @@ export async function cancelSubcontractCertification(
             payable.status !== "CANCELLED" ||
             payable.paidAmount.greaterThan(0) ||
             payable.creditedAmount.greaterThan(0) ||
+            payable.advanceAppliedAmount.greaterThan(0) ||
             payable.payments.length ||
             payable.creditApplications.length)
         )

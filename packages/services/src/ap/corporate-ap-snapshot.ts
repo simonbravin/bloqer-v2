@@ -17,6 +17,7 @@ export type CorporatePayableSnapshotRow = {
   originalAmount: Prisma.Decimal;
   paidAmount: Prisma.Decimal;
   creditedAmount: Prisma.Decimal;
+  advanceAppliedAmount?: Prisma.Decimal;
   status: string;
 };
 
@@ -75,7 +76,7 @@ export async function countCorporateDraftInvoices(ctx: ServiceContext): Promise<
 
 function openBalance(row: CorporatePayableSnapshotRow): Prisma.Decimal | null {
   if (row.status === "CANCELLED") return null;
-  const bal = row.originalAmount.minus(row.paidAmount).minus(row.creditedAmount);
+  const bal = row.originalAmount.minus(row.paidAmount).minus(row.creditedAmount).minus(row.advanceAppliedAmount ?? 0);
   if (!hasOpenObligationBalance(bal, OBLIGATION_OPEN_BALANCE_EPSILON)) return null;
   return bal;
 }

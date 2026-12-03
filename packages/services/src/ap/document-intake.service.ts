@@ -3,7 +3,7 @@ import { prisma, type Prisma, type DocumentIntakeItem } from "@bloqer/database";
 import { getPresignedPutUrl } from "@bloqer/storage";
 import {
   prepareDocumentIntakeSchema, documentIntakeReviewSchema, documentIntakeVersionSchema,
-  saveDocumentIntakeReviewSchema, createSupplierInvoiceSchema,
+  saveDocumentIntakeReviewSchema, intakeHasOrderAllocations, intakeCurrency, intakeParentSearchSchema, type IntakeParentSearch,
   type PrepareDocumentIntakeInput, type DocumentIntakeReview,
 } from "@bloqer/validators";
 import { ServiceError, type ServiceContext } from "../types";
@@ -17,7 +17,8 @@ import { getProjectOperationalMutationBlockReason } from "../project/project-ope
 import { createDocumentIntakeSourceMetadata, confirmDocumentUpload } from "../documents/document.service";
 import { resolveFolderIdForUpload } from "../documents/document-folder.service";
 import { requireDocumentLinkAccess, canViewDocumentByLink } from "../documents/document-link-scope";
-import { createSupplierInvoice, getSupplierInvoiceById } from "./supplier-invoice.service";
+import { getSupplierInvoiceById } from "./supplier-invoice.service";
+import { checkIntakeFiscalLinks, createIntakeFiscalDraft, intakeParentDetails } from "./document-intake-fiscal";
 import { findDocumentIntakeMatches } from "./document-intake-matches";
 import { reviewedFiscalReference } from "./intake-fiscal-reference";
 import { checkIntakeOrderLinks, confirmedIntakeAllocations } from "./document-intake-order-links";
@@ -105,12 +106,12 @@ async function view(item: DocumentIntakeItem, ctx: ServiceContext, includeReview
     source.linkedEntityType !== (item.resultInvoiceId ? "SUPPLIER_INVOICE" : "DOCUMENT_INTAKE_ITEM"))) {
     throw new ServiceError("CONFLICT", "El original no corresponde a este ingreso");
   }
-  if (item.resultInvoiceId) await getSupplierInvoiceById(item.resultInvoiceId, ctx, item.projectId);
+  const result = item.resultInvoiceId ? await getSupplierInvoiceById(item.resultInvoiceId, ctx, item.projectId) : null;
   const review = includeReview && item.reviewPayload ? parse(documentIntakeReviewSchema.safeParse(item.reviewPayload)) : null;
   // A saved, incomplete review can contain unvalidated IDs. Resolve only labels
   // within the already-authorized AP scope, never an arbitrary related record.
   const wbsIds = [...new Set(review?.invoice.lines.flatMap(line => line.wbsNodeId ? [line.wbsNodeId] : []) ?? [])];
-  const [supplier, order, nodes, linkedOrders] = await Promise.all([
+  const [supplier, order, nodes, linkedOrders, parent] = await Promise.all([
     review?.invoice.supplierContactId ? prisma.contact.findFirst({
       where: { id: review.invoice.supplierContactId, tenantId: item.tenantId }, select: { legalName: true },
     }) : null,
@@ -123,17 +124,21 @@ async function view(item: DocumentIntakeItem, ctx: ServiceContext, includeReview
         OR: [{ companyId: item.companyId }, { companyId: null }] } },
       select: { id: true, code: true, name: true },
     }) : [],
-    review?.version === 2 && review.orderAllocations.length && item.projectId && review.invoice.supplierContactId ? prisma.purchaseOrder.findMany({
+    review && intakeHasOrderAllocations(review) && review.orderAllocations.length && item.projectId && review.invoice.supplierContactId ? prisma.purchaseOrder.findMany({
       where: { id: { in: review.orderAllocations.map(row => row.purchaseOrderId) }, tenantId: item.tenantId,
-        companyId: item.companyId, projectId: item.projectId, supplierContactId: review.invoice.supplierContactId, currency: "ARS" },
+        companyId: item.companyId, projectId: item.projectId, supplierContactId: review.invoice.supplierContactId, currency: intakeCurrency(review) },
       select: { id: true, number: true },
     }) : [],
+    review?.version === 3 && review.parentInvoiceId ? intakeParentDetails(prisma, item, review.parentInvoiceId, ctx).catch(error => {
+      if (error instanceof ServiceError && ["NOT_FOUND", "CONFLICT", "FORBIDDEN"].includes(error.code)) return null;
+      throw error;
+    }) : null,
   ]);
   return {
     id: item.id, projectId: item.projectId, batchKey: item.batchKey, reviewVersion: item.reviewVersion,
     hasReview: item.reviewPayload !== null,
-    review,
-    reviewLabels: { supplierName: supplier?.legalName ?? null,
+    review, resultKind: result?.documentKind ?? null, resultCurrency: result?.currency ?? null,
+    reviewLabels: { supplierName: supplier?.legalName ?? null, parent,
       purchaseOrderCode: order ? `OC-${String(order.number).padStart(3, "0")}` : null,
       orderCodes: Object.fromEntries(linkedOrders.map(row => [row.id, `OC-${String(row.number).padStart(3, "0")}`])),
       wbsNames: Object.fromEntries(nodes.map(node => [node.id, `${node.code} · ${node.name}`])) },
@@ -146,12 +151,40 @@ async function view(item: DocumentIntakeItem, ctx: ServiceContext, includeReview
 }
 export type DocumentIntakeView = Awaited<ReturnType<typeof view>>;
 
+export async function listIntakeParentInvoices(id: string, input: IntakeParentSearch, ctx: ServiceContext) {
+  const item = await load(id, ctx);
+  assertCanEdit(item, ctx);
+  const { supplierContactId, currency, search, page } = parse(intakeParentSearchSchema.safeParse(input));
+  const number = search.match(/^(?:FP-)?0*(\d{1,9})$/i)?.[1];
+  if (search && !number) return { rows: [], hasNext: false };
+  const rows = await prisma.supplierInvoice.findMany({ where: { tenantId: item.tenantId, companyId: item.companyId,
+    projectId: item.projectId, documentKind: "INVOICE", status: "ISSUED", supplierContactId, supplierContact: { tenantId: item.tenantId },
+    currency, ...(number ? { number: Number(number) } : {}) }, orderBy: { number: "desc" }, skip: (page - 1) * 20, take: 21,
+    select: { id: true, number: true, invoiceLetter: true } });
+  return { rows: rows.slice(0, 20).map(row => ({ id: row.id, code: `FP-${String(row.number).padStart(5, "0")}`, letter: row.invoiceLetter })), hasNext: rows.length > 20 };
+}
+
+export async function getIntakeParentInvoice(id: string, parentId: string, ctx: ServiceContext) {
+  const item = await load(id, ctx);
+  return intakeParentDetails(prisma, item, parse(documentIntakeVersionSchema.shape.id.safeParse(parentId)), ctx);
+}
+
 export async function getDocumentIntake(id: string, ctx: ServiceContext): Promise<DocumentIntakeView> {
   parse(documentIntakeVersionSchema.safeParse({ id, expectedVersion: 0 }));
   const initial = await load(id, ctx);
   // Recovery waits for an in-flight finalization; never observes a second creation opportunity.
   const item = await prisma.$transaction(async tx => { await lockScope(tx, initial, ctx); return load(id, ctx, tx); }, transactionOptions);
   return view(item, ctx);
+}
+
+export async function assertDocumentIntakeReadingSource(id: string, projectId: string | null, mimeType: string, bytes: Uint8Array, ctx: ServiceContext) {
+  const item = await load(parse(documentIntakeVersionSchema.shape.id.safeParse(id)), ctx);
+  assertCanEdit(item, ctx);
+  if (projectId !== item.projectId || !item.sourceDocumentId || item.declaredSourceSha256 !== createHash("sha256").update(bytes).digest("hex") ||
+    !await prisma.documentAttachment.findFirst({ where: { id: item.sourceDocumentId, tenantId: item.tenantId, projectId, companyId: item.companyId,
+      linkedEntityId: id, linkedEntityType: "DOCUMENT_INTAKE_ITEM", status: "ACTIVE", contentSha256: item.declaredSourceSha256, mimeType, sizeBytes: bytes.length }, select: { id: true } })) {
+    throw new ServiceError("CONFLICT", "Volvé a abrir el original verificado de este ingreso.");
+  }
 }
 
 export async function recoverDocumentIntake(key: string, ctx: ServiceContext) {
@@ -239,7 +272,8 @@ export async function saveDocumentIntakeReview(input: { id: string; expectedVers
     const current = await load(input.id, ctx, tx);
     assertCanEdit(current, ctx); checkVersion(current, input.expectedVersion);
     await assertOperationalProject(tx, current, ctx);
-    if (input.review.version === 2) await checkIntakeOrderLinks(tx, current, input.review);
+    await checkIntakeFiscalLinks(tx, current, input.review, ctx);
+    if (intakeHasOrderAllocations(input.review)) await checkIntakeOrderLinks(tx, current, input.review);
     const updated = await tx.documentIntakeItem.update({ where: { id: current.id }, data: {
       reviewPayload: input.review as unknown as Prisma.InputJsonValue, reviewVersion: { increment: 1 }, updatedBy: ctx.actorUserId,
     } });
@@ -303,14 +337,9 @@ export async function finalizeDocumentIntake(input: { id: string; expectedVersio
     await assertOperationalProject(tx, item, ctx);
     const review = parse(documentIntakeReviewSchema.safeParse(item.reviewPayload));
     const reference = reviewedFiscalReference(review.fiscalReference, review.invoice.invoiceLetter);
-    const orderAllocations = review.version === 2 ? confirmedIntakeAllocations(review) : undefined;
-    if (review.version === 2) await checkIntakeOrderLinks(tx, item, review);
-    const invoiceInput = parse(createSupplierInvoiceSchema.safeParse({ ...review.invoice, projectId: item.projectId, currency: "ARS",
-      supplierContactId: review.invoice.supplierContactId || undefined,
-      purchaseOrderId: review.invoice.purchaseOrderId || null,
-      lines: review.invoice.lines.map((line, sortOrder) => ({ ...line, sortOrder, wbsNodeId: line.wbsNodeId || null,
-        purchaseOrderLineId: line.purchaseOrderLineId || null, costAnalysisLineId: line.costAnalysisLineId || null })),
-    }));
+    await checkIntakeFiscalLinks(tx, item, review, ctx);
+    const orderAllocations = intakeHasOrderAllocations(review) ? confirmedIntakeAllocations(review) : undefined;
+    if (intakeHasOrderAllocations(review)) await checkIntakeOrderLinks(tx, item, review);
     let source = null;
     if (item.sourceDocumentId) {
       await tx.$queryRaw`SELECT id FROM document_attachments WHERE id = ${item.sourceDocumentId} AND "tenantId" = ${ctx.tenantId} FOR UPDATE`;
@@ -319,7 +348,7 @@ export async function finalizeDocumentIntake(input: { id: string; expectedVersio
         status: "ACTIVE", storageProvider: "R2", contentSha256: item.declaredSourceSha256 } });
       if (!source || !source.contentSha256) throw new ServiceError("CONFLICT", "Subí y verificá el original antes de crear el borrador");
     }
-    const invoice = await createSupplierInvoice(invoiceInput, ctx, { tx, orderAllocations });
+    const invoice = await createIntakeFiscalDraft(tx, item, review, ctx, orderAllocations);
     if (invoice.companyId !== item.companyId || invoice.projectId !== item.projectId) throw new ServiceError("CONFLICT", "La factura no corresponde al ingreso");
     const { reviewed, ...fiscalFields } = reference;
     await tx.supplierInvoice.update({ where: { id: invoice.id }, data: { ...fiscalFields,
@@ -333,6 +362,8 @@ export async function finalizeDocumentIntake(input: { id: string; expectedVersio
       dueDate: invoice.dueDate.toISOString().slice(0, 10), currency: invoice.currency, fxRate: invoice.fxRate,
       invoiceLetter: invoice.invoiceLetter, iibbPerceptionRate: invoice.iibbPerceptionRate,
       purchaseOrderId: invoice.purchaseOrderId, notes: invoice.notes, ...fiscalFields, reviewed,
+      ...(review.version === 3 ? { documentKind: invoice.documentKind, parentInvoiceId: invoice.referencedSupplierInvoiceId,
+        consolidatedNote: review.consolidatedNote, perceptionAmount: invoice.iibbPerceptionAmount } : {}),
       sourceDocumentId: source?.id ?? null, sourceSha256: source?.contentSha256 ?? null,
       ...(orderAllocations ? { orderAllocations: [...orderAllocations].sort((a, b) => a.purchaseOrderId.localeCompare(b.purchaseOrderId)) } : {}),
       lines: invoice.lines.map(({ description, quantity, unitPrice, taxRate, discountPct, wbsNodeId, purchaseOrderLineId, costAnalysisLineId, costType, sortOrder }) =>

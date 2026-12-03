@@ -113,7 +113,7 @@ export function DocumentIntakeInbox({ items, projectId, companyId, canCreate, st
         </label>
         <Button variant="outline" disabled={busy} onClick={() => void createManual()}>Ingreso manual sin archivo</Button>
       </div>
-      <p className="text-xs text-muted-foreground">Hasta 20 archivos por lote, 3 MiB cada uno. PDF, JPEG, PNG o WebP. Solo facturas normales en ARS. Revisás cada ingreso antes de crear su borrador.</p>
+      <p className="text-xs text-muted-foreground">Facturas y notas de crédito o débito. Hasta 20 archivos PDF, JPEG, PNG o WebP por lote, de hasta 3 MiB cada uno.</p>
       {!storageConfigured ? <p role="status" className="text-sm">El almacenamiento no está disponible. Podés preparar un ingreso manual.</p> : null}
       {uploads.map(row => <div key={row.key} className="space-y-1 rounded-md border p-3 text-sm">
         <div className="flex flex-wrap justify-between gap-2"><span className="break-all">{row.file.name}</span><span>{row.done ? "Original verificado" : `${row.progress}%`}</span></div>
@@ -135,7 +135,7 @@ export function DocumentIntakeInbox({ items, projectId, companyId, canCreate, st
             disabled={busy} checked={selected.includes(item.id)} onChange={e => setSelected(ids => e.target.checked ? [...ids, item.id] : ids.filter(id => id !== item.id))} /> : null}
           <div className="min-w-0"><p className="break-all font-medium">{item.source?.originalFileName ?? "Ingreso manual"}</p>
             <p className="text-sm text-muted-foreground">{item.finalizedAt ? "Borrador creado" : item.discardedAt ? "Descartado" : item.source && !item.source.verified ? "Original pendiente" : item.hasReview ? "Revisión guardada" : "Pendiente de revisión"} · {new Date(item.createdAt).toLocaleDateString("es-AR")}</p></div>
-        </div><Button asChild variant="outline"><Link href={item.resultInvoiceId ? intakeInvoiceHref(item.resultInvoiceId, item.projectId) : `/ingreso-documental/${item.id}`}>{item.resultInvoiceId ? "Abrir factura" : "Revisar"}</Link></Button></div>
+        </div><Button asChild variant="outline"><Link href={item.resultInvoiceId ? intakeInvoiceHref(item.resultInvoiceId, item.projectId) : `/ingreso-documental/${item.id}`}>{item.resultInvoiceId ? item.resultKind === "INVOICE" ? "Abrir factura" : "Abrir nota" : "Revisar"}</Link></Button></div>
         {item.batchKey ? <Link className="inline-flex min-h-11 items-center text-xs text-primary underline" href={`/ingreso-documental?batchKey=${item.batchKey}${item.projectId ? `&projectId=${item.projectId}` : ""}`}>Ver este lote</Link> : null}
         {readStatus[item.id] ? <p role="status" className="text-sm">{readStatus[item.id]}</p> : null}
       </li>)}</ul>}

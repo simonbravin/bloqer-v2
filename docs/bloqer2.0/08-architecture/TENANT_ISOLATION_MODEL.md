@@ -42,6 +42,8 @@ Los IDs de hijos recibidos del cliente se comprueban contra su padre autorizado.
 
 ## Estrategia de enforcement
 
+Las entidades de anticipos de D-157 tienen tenant obligatorio. La entrega pertenece a la empresa y a la obra de la OC. La aplicación usa referencias compuestas que incluyen tenant tanto para el anticipo como para la cuenta por pagar. El estado global agrupa por empresa, proveedor y moneda dentro de las obras accesibles. Los movimientos identifican el anticipo, la obra, la cuenta y la empresa de origen.
+
 1. **Contexto de servidor:** resolver tenant permitido mediante autenticación/membresía; los IDs del cliente no lo sustituyen.
 2. **Servicios/repositorios explícitos:** acotar lecturas masivas desde la consulta y comprobar pertenencia de cargas por ID antes de usar/devolver datos o mutar. Las escrituras conservan tenant del agregado autorizado; se rechaza toda relación cross-tenant.
 3. **Hijos:** cargar o filtrar mediante el padre dueño, verificar su tenant y la coherencia de referencias adicionales. No autorizar un hijo solamente porque su ID exista.

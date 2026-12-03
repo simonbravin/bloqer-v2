@@ -26,6 +26,7 @@ export const journalEntrySourceTypeSchema = z.enum([
   "SUPPLIER_CREDIT_NOTE",
   "SUPPLIER_DEBIT_NOTE",
   "PAYMENT",
+  "SUPPLIER_ADVANCE_APPLICATION",
   "INTERNAL_TRANSFER",
   "STOCK_MOVEMENT",
   "ADJUSTMENT",
@@ -36,6 +37,9 @@ export const journalEntrySourceTypeSchema = z.enum([
 export const accountingMappingEventTypeSchema = z.enum([
   "COLLECTION_CONFIRMED",
   "PAYMENT_CONFIRMED",
+  "SUPPLIER_ADVANCE_DISBURSED",
+  "SUPPLIER_ADVANCE_REFUNDED",
+  "SUPPLIER_ADVANCE_APPLIED",
   "TREASURY_INFLOW",
   "TREASURY_OUTFLOW",
   "TREASURY_TRANSFER",

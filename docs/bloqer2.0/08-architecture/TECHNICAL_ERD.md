@@ -254,6 +254,14 @@ Persistencia aprobada en [AI_SHARED_QUOTA_CONTRACT.md](../08-architecture/AI_SHA
 
 La unicidad inversa userId+tenantId representa la relación 1:1 de Prisma; equivale a la unicidad de la PK y no admite otra fila por membresía. Cascada sólo en borrado físico del propietario. No aumenta el catálogo de 22 hijos sin tenant, no guarda un historial por solicitud y reutiliza filas expiradas. La autorización de cada canal precede la admisión, que además verifica tenant/cuenta/membresía activos.
 
+### Anticipo asociado a la compra (D-157)
+
+`SupplierAdvance` conserva tenant, empresa, obra, OC, proveedor, cuenta, moneda y FX. La referencia a la OC incluye el tenant. `SupplierAdvanceApplication` lleva tenant propio y referencias compuestas al anticipo y la CxP. Cada par anticipo/obligación es único. El movimiento de Tesorería apunta al anticipo con `sourceType = SUPPLIER_ADVANCE`. La aplicación tiene su propia fuente de asiento y guarda el motivo y el actor de una reversión. La base limita las aplicaciones y devoluciones al monto entregado.
+
+### Regularización de facturas de compra Q-061
+
+La regularización histórica D-158 vincula el borrador de reemplazo con la factura anulada mediante la FK compuesta `SupplierInvoice(tenantId, replacesSupplierInvoiceId)`. La unicidad por organización y documento de origen garantiza un sucesor por eslabón. El motivo y la referencia documental son obligatorios junto con ese vínculo. Las líneas, archivos y CxP permanecen asociados a sus comprobantes correspondientes. [Guía operativa, §9.1.1](../GUIA_OPERATIVA_BLOQER_V2.md#911-oferta-vencida-compra-ya-pagada-o-unidad-incorrecta)
+
 ### Factura consolidada del piloto Q-062
 
 `SupplierInvoiceOrderAllocation` relaciona la factura con cada OC de origen. La clave primaria es `(tenantId, invoiceId, purchaseOrderId)`. Ambas referencias compuestas incluyen el tenant y `perceptionAmount` guarda la percepción asignada a dos decimales. Los renglones y las recepciones conservan sus referencias originales. `Payable.supplierInvoiceId` sigue siendo único. [ADR-027](./ARCHITECTURE_DECISION_RECORDS.md#adr-027--orígenes-y-percepción-de-una-factura-consolidada-en-el-piloto-q-062)

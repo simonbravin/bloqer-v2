@@ -17,7 +17,7 @@ export type {
   Certification, CertificationLine,
   SalesInvoice, SalesInvoiceLine, Receivable, ReceivableCreditApplication,
   TreasuryAccount, AccountMovement, Collection, InternalTransfer,
-  SupplierInvoice,
+  SupplierInvoice, SupplierAdvance, SupplierAdvanceApplication,
   DocumentIntakeItem, SupplierInvoiceLine, Payable, PayableCreditApplication, Payment,
   PurchaseOrder, PurchaseOrderLine, PurchaseReceipt, PurchaseReceiptLine,
   PurchaseRequest, PurchaseRequestLine, ProcurementQuote, ProcurementQuoteLine,

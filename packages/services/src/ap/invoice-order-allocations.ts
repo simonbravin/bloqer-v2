@@ -87,7 +87,7 @@ export async function lockBillingOrders(tx: Prisma.TransactionClient, tenantId: 
   await tx.$queryRaw`SELECT id FROM purchase_orders WHERE "tenantId" = ${tenantId} AND id = ANY(${ids}::text[]) ORDER BY id FOR UPDATE`;
 }
 
-async function assertReceiptCoverage(tx: Prisma.TransactionClient, scope: Scope, ids: string[], lines: Line[], excludeInvoiceId?: string) {
+export async function assertReceiptCoverage(tx: Prisma.TransactionClient, scope: Scope, ids: string[], lines: Line[], excludeInvoiceId?: string) {
   await lockBillingOrders(tx, scope.tenantId, ids);
   const orders = await tx.purchaseOrder.findMany({ where: { id: { in: ids }, tenantId: scope.tenantId }, include: {
     ...procurementOrderParentScopeInclude, lines: { include: procurementOrderLineScopeInclude },

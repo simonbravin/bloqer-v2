@@ -262,6 +262,7 @@ export default async function FacturasProveedorPage({ params, searchParams }: Pa
         }
       />
 
+      <Button asChild variant="outline" size="sm"><Link href={`/proyectos/${id}/anticipos-proveedor`}>Anticipos a proveedores</Link></Button>
       {sp.error ? (
         <div className="rounded-lg border border-destructive/50 bg-destructive/10 px-4 py-3 text-sm text-destructive">
           {sp.error}

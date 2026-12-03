@@ -195,6 +195,7 @@ export default async function FinanzasCuentasPorPagarPage({ searchParams }: Page
         </div>
       </div>
 
+      <Button variant="outline" size="sm" asChild><Link href="/finanzas/anticipos-proveedor">Estado de anticipos por proveedor</Link></Button>
       <AgingFilters preserveParams={["status", "from", "to", "page", "view"]} />
       <AgingSummaryCards report={agingReport} currency={sp.currency} />
       <AgingTable report={agingReport} />

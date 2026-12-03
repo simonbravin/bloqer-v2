@@ -1,8 +1,8 @@
-import { assertAllocationOrigins, assertConsolidatedCoverage, assertOrderAllocationModules, assertRemainingSharedCoverage, assertPerceptionTotal, assertReviewedIssueVersion, lockBillingOrders, orderAllocationInclude, type OrderPerception } from "./invoice-order-allocations";
+import { assertAllocationOrigins, assertConsolidatedCoverage, assertOrderAllocationModules, assertReceiptCoverage, assertRemainingSharedCoverage, assertPerceptionTotal, assertReviewedIssueVersion, lockBillingOrders, orderAllocationInclude, type OrderPerception } from "./invoice-order-allocations";
 import { reviewedFiscalReference } from "./intake-fiscal-reference";
 import { Prisma, prisma, SupplierInvoice, type CostCategory } from "@bloqer/database";
 import { DEFAULT_IIBB_PERCEPTION_RATE_PCT } from "@bloqer/domain";
-import { createSupplierInvoiceSchema, updateSupplierInvoiceSchema, type CreateSupplierInvoiceInput, type UpdateSupplierInvoiceInput } from "@bloqer/validators";
+import { americasCurrencyCodeSchema, createSupplierInvoiceSchema, updateSupplierInvoiceSchema, type CreateSupplierInvoiceInput, type UpdateSupplierInvoiceInput } from "@bloqer/validators";
 import { parseApInput, requireApCancellationReason } from "./ap-input";
 import { apInvoiceParents, apInvoiceLineParents, assertApInvoiceLineParents, assertApReadRoot, assertApInvoiceParents, assertApPayeeInTransaction, assertApPayableMatchesInvoice, assertApTransactionModules, stripApParents } from "./ap-integrity";
 import { auditAp } from "./ap-audit";
@@ -23,6 +23,7 @@ import {
 } from "../finance/obligation-balance";
 import { resolvePagination } from "../finance/pagination";
 import { canMutateApForScope, canViewApProjectArea, canViewCompanyAp } from "./ap-access";
+import { assertReplacementCanIssue, invoiceReplacementLink, replacementLinkSelect } from "./supplier-invoice-replacement-guards";
 import { notifyPayableReadyToPay } from "./ap-notifications.service";
 import { calcLine, recalcSupplierInvoiceTotals } from "./supplier-invoice-calc.service";
 import { indexStoredDocumentLines, resolveInvoiceLineMoney, parseDiscountPct } from "../finance/invoice-line-money";
@@ -36,6 +37,8 @@ import { assertProjectApDirectSpendAllowed } from "../procurement/procurement-po
 import { assertCostAnalysisLineForWbs, assertWbsLineForProject, assertPurchaseOrderRelations, procurementOrderParentScopeInclude } from "../procurement/procurement-wbs";
 import { loadWbsDominantCostTypes, resolveLineCostType } from "../cost-control/cost-type";
 import { ensureDraftJournalFromSupplierInvoice } from "../accounting/accounting-auto-draft.service";
+import { ensureDraftJournalsFromInvoiceAdvances } from "../accounting/supplier-advance-journal.service";
+import { applySupplierAdvancesAtIssue, releaseSupplierAdvancesOnInvoiceCancel } from "./supplier-advance-application";
 import {
   assertJournalAllowsOperationalCancel,
   cancelDraftJournalOnOperationalCancel,
@@ -420,6 +423,8 @@ export async function getSupplierInvoiceById(
     include: {
       ...apInvoiceParents,
       lines: { orderBy: { sortOrder: "asc" }, include: apInvoiceLineParents },
+      replacesSupplierInvoice: { select: replacementLinkSelect },
+      replacementSupplierInvoice: { select: replacementLinkSelect },
     },
   });
   if (!inv) throw new ServiceError("NOT_FOUND", "Factura de proveedor no encontrada");
@@ -448,7 +453,10 @@ export async function getSupplierInvoiceById(
       invoiceLineIds: lines.map(line => line.id),
     };
   }).sort((a, b) => a.code.localeCompare(b.code, "es", { numeric: true }));
-  return { ...serializeInvoice(inv), allocatedPurchaseOrderIds: orderShares.map(row => row.purchaseOrderId), orderShares };
+  const { replacesSupplierInvoice, replacementSupplierInvoice, ...header } = inv;
+  return { ...serializeInvoice(header), allocatedPurchaseOrderIds: orderShares.map(row => row.purchaseOrderId), orderShares,
+    originalInvoice: invoiceReplacementLink(inv, replacesSupplierInvoice),
+    replacementInvoice: invoiceReplacementLink(inv, replacementSupplierInvoice) };
 }
 
 export type ProjectSupplierInvoiceListFilters = {
@@ -1009,8 +1017,12 @@ export async function updateSupplierInvoice(
   if (isFiscalNote && existing.referencedSupplierInvoice?._count.orderAllocations) throw new ServiceError("CONFLICT", "Editá la nota desde el renglón de la factura consolidada de origen.");
   if (existing._count?.orderAllocations) throw new ServiceError("CONFLICT", "Abrí la factura de obra y elegí Editar reparto para cambiar la percepción por OC.");
   input = parseApInput(updateSupplierInvoiceSchema, input);
-  if (input.fiscalReference && (existing.documentKind !== "INVOICE" || existing.currency !== "ARS")) {
-    throw new ServiceError("VALIDATION", "La referencia revisada se admite para facturas normales en ARS");
+  if (existing.replacesSupplierInvoiceId && ((input.supplierContactId && input.supplierContactId !== existing.supplierContactId) ||
+      (input.purchaseOrderId !== undefined && input.purchaseOrderId !== existing.purchaseOrderId))) {
+    throw new ServiceError("CONFLICT", "El reemplazo debe conservar su proveedor y su orden de compra revisados.");
+  }
+  if (input.fiscalReference && !americasCurrencyCodeSchema.safeParse(existing.currency).success) {
+    throw new ServiceError("VALIDATION", "La referencia fiscal revisada requiere una moneda habilitada.");
   }
   const fiscalReference = input.fiscalReference
     ? reviewedFiscalReference(input.fiscalReference, input.invoiceLetter !== undefined ? input.invoiceLetter : existing.invoiceLetter) : null;
@@ -1306,6 +1318,7 @@ export async function updateSupplierInvoice(
           parent.payable.originalAmount,
           parent.payable.paidAmount,
           parent.payable.creditedAmount,
+          parent.payable.advanceAppliedAmount,
         ),
       );
       if (inv.totalAmount.greaterThan(balanceDue)) {
@@ -1420,7 +1433,8 @@ export async function issueSupplierInvoice(
     if (inv.status !== "DRAFT") {
       throw new ServiceError("CONFLICT", "Solo se pueden emitir facturas en estado Borrador");
     }
-    assertReviewedIssueVersion(inv.updatedAt, expectedUpdatedAt, Boolean(inv.orderAllocations?.length));
+    assertReviewedIssueVersion(inv.updatedAt, expectedUpdatedAt, Boolean(inv.orderAllocations?.length || inv.replacesSupplierInvoiceId));
+    await assertReplacementCanIssue(tx, inv);
     if (inv.documentKind !== "INVOICE") {
       throw new ServiceError(
         "VALIDATION",
@@ -1460,7 +1474,10 @@ export async function issueSupplierInvoice(
       tx,
     );
 
-    if (inv.purchaseOrderId) await assertRemainingSharedCoverage(tx, inv, lines, id);
+    if (inv.purchaseOrderId) {
+      if (inv.replacesSupplierInvoiceId) await assertReceiptCoverage(tx, inv, [inv.purchaseOrderId], lines, id);
+      else await assertRemainingSharedCoverage(tx, inv, lines, id);
+    }
 
     // D-133 requires explicit draft correction before recalculation can replace stored components.
     assertNonnegativeInvoiceTaxes({ ...inv, lines });
@@ -1502,7 +1519,7 @@ export async function issueSupplierInvoice(
     }
 
     // BR-AP-002: create Payable atomically
-    await tx.payable.create({
+    const payable = await tx.payable.create({
       data: {
         tenantId:          inv.tenantId,
         companyId:         inv.companyId,
@@ -1519,6 +1536,8 @@ export async function issueSupplierInvoice(
         updatedBy:         ctx.actorUserId,
       },
     });
+
+    await applySupplierAdvancesAtIssue(tx, payable, inv.purchaseOrderId, inv.orderAllocations ?? [], ctx);
 
     const result = await tx.supplierInvoice.findUniqueOrThrow({
       where: { id },
@@ -1544,6 +1563,7 @@ export async function issueSupplierInvoice(
   const result = await prisma.$transaction(writeIssue, { maxWait: 10_000, timeout: 30_000 });
 
   await ensureDraftJournalFromSupplierInvoice(result.id, ctx);
+  await ensureDraftJournalsFromInvoiceAdvances(result.id, ctx);
 
   if (result.projectId) {
     try {
@@ -1555,11 +1575,11 @@ export async function issueSupplierInvoice(
           projectId: result.projectId,
           status: { notIn: ["PAID", "CANCELLED"] },
         },
-        select: { id: true, originalAmount: true, paidAmount: true, creditedAmount: true },
+        select: { id: true, originalAmount: true, paidAmount: true, creditedAmount: true, advanceAppliedAmount: true },
       });
       if (payable) {
         const balance = normalizeObligationBalanceDue(
-          computeObligationBalanceDue(payable.originalAmount, payable.paidAmount, payable.creditedAmount),
+          computeObligationBalanceDue(payable.originalAmount, payable.paidAmount, payable.creditedAmount, payable.advanceAppliedAmount),
         );
         if (balance.greaterThan(0)) {
           const po = result.purchaseOrderId ? await prisma.purchaseOrder.findUnique({
@@ -1593,10 +1613,12 @@ export async function cancelSupplierInvoice(
   /** null = corporate; string = that project; omitted = entity scope with normal access checks. */
   projectScopeId?: string | null,
   reason?: string,
+  options?: { tx: Prisma.TransactionClient },
 ): Promise<SupplierInvoiceView> {
   await assertApTenantModule(ctx);
 
-  const invPreview = await prisma.supplierInvoice.findUnique({
+  const db = options?.tx ?? prisma;
+  const invPreview = await db.supplierInvoice.findUnique({
     where: { id },
     select: { tenantId: true, projectId: true, companyId: true, status: true, documentKind: true },
   });
@@ -1621,17 +1643,17 @@ export async function cancelSupplierInvoice(
 
   if (invPreview.status === "CANCELLED") {
     await requireProjectAccessIfPresent(invPreview.projectId, ctx);
-    await cancelDraftJournalOnOperationalCancel(ctx, glParams);
+    await cancelDraftJournalOnOperationalCancel(ctx, glParams, options?.tx);
     return getSupplierInvoiceById(id, ctx, projectScopeId);
   }
   if (invPreview.projectId) await assertProjectAllowsOperationalMutation(invPreview.projectId, ctx);
   const cancellationReason = requireApCancellationReason(invPreview.status, reason);
 
   if (invPreview.status === "ISSUED") {
-    await assertJournalAllowsOperationalCancel(ctx, glParams);
+    await assertJournalAllowsOperationalCancel(ctx, glParams, options?.tx);
   }
 
-  const result = await prisma.$transaction(async (tx) => {
+  const writeCancellation = async (tx: Prisma.TransactionClient) => {
     if (invPreview.projectId) await lockProjectForOperationalMutation(tx, invPreview.projectId, ctx);
     await tx.$queryRaw`SELECT id FROM companies WHERE id = ${invPreview.companyId} AND "tenantId" = ${ctx.tenantId} FOR NO KEY UPDATE`;
     await assertApTransactionModules(tx, ctx);
@@ -1690,6 +1712,8 @@ export async function cancelSupplierInvoice(
         activeCreditDebitNoteCount: activeNoteCount,
       });
       if (payable) {
+        const orderIds = inv.purchaseOrderId ? [inv.purchaseOrderId] : (inv.orderAllocations ?? []).map(row => row.purchaseOrderId);
+        await releaseSupplierAdvancesOnInvoiceCancel(tx, payable, orderIds, cancellationReason, ctx);
         const payableCancel = await tx.payable.updateMany({
           where: {
             id: payable.id,
@@ -1697,8 +1721,9 @@ export async function cancelSupplierInvoice(
             status: { not: "CANCELLED" },
             paidAmount: payable.paidAmount,
             creditedAmount: payable.creditedAmount,
+            advanceAppliedAmount: payable.advanceAppliedAmount,
           },
-          data: { status: "CANCELLED", updatedBy: ctx.actorUserId },
+          data: { status: "CANCELLED", advanceAppliedAmount: 0, updatedBy: ctx.actorUserId },
         });
         assertOptimisticRowUpdate(
           payableCancel.count,
@@ -1758,9 +1783,10 @@ export async function cancelSupplierInvoice(
     await cancelDraftJournalOnOperationalCancel(ctx, glParams, tx);
 
     return result;
-  }, { maxWait: 10_000, timeout: 30_000 });
-
-  await cancelDraftJournalOnOperationalCancel(ctx, glParams);
+  };
+  const result = options?.tx ? await writeCancellation(options.tx)
+    : await prisma.$transaction(writeCancellation, { maxWait: 10_000, timeout: 30_000 });
+  if (!options?.tx) await cancelDraftJournalOnOperationalCancel(ctx, glParams);
 
   return serializeInvoice(result);
 }
@@ -1791,7 +1817,7 @@ type RawInvoice = SupplierInvoice & {
 
 type RawInvoiceListRow = SupplierInvoice & {
   supplierContact: { legalName: string; fantasyName: string | null };
-  payable?: { id: string; status: string; originalAmount: Prisma.Decimal; paidAmount: Prisma.Decimal; creditedAmount: Prisma.Decimal } | null;
+  payable?: { id: string; status: string; originalAmount: Prisma.Decimal; paidAmount: Prisma.Decimal; creditedAmount: Prisma.Decimal; advanceAppliedAmount: Prisma.Decimal } | null;
   lines?: Array<{ id: string }>;
 };
 

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { americasCurrencyCodeSchema } from "./tenant-settings";
 
 export const DOCUMENT_INTAKE_MAX_BYTES = 3 * 1024 * 1024;
 export const DOCUMENT_INTAKE_MAX_FILES = 20;
@@ -62,28 +63,53 @@ const reviewInvoice = z.object({
 
 const orderReviewLine = reviewLine.extend({ purchaseOrderId: editableId });
 export type DocumentIntakeLine = z.infer<typeof orderReviewLine>;
+const allocations = z.array(z.object({
+  purchaseOrderId: z.string().guid(), perceptionAmount: decimalText,
+}).strict()).max(300);
 const reviewWithOrders = z.object({
   version: z.literal(2),
   invoice: reviewInvoice.extend({ lines: z.array(orderReviewLine).max(300) }),
   fiscalReference: intakeFiscalReferenceSchema,
-  orderAllocations: z.array(z.object({
-    purchaseOrderId: z.string().guid(), perceptionAmount: decimalText,
-  }).strict()).max(300),
+  orderAllocations: allocations,
 }).strict();
-export type DocumentIntakeOrderReview = z.infer<typeof reviewWithOrders>;
+const fiscalReview = z.object({
+  version: z.literal(3),
+  documentKind: z.enum(["INVOICE", "CREDIT_NOTE", "DEBIT_NOTE"]),
+  currency: americasCurrencyCodeSchema,
+  fxRate: decimalText,
+  parentInvoiceId: editableId,
+  consolidatedNote: z.object({
+    sourceInvoiceLineId: editableId, quantity: decimalText, unitPriceDifference: decimalText, perception: decimalText,
+  }).strict().optional(),
+  invoice: reviewWithOrders.shape.invoice,
+  orderAllocations: allocations.optional(),
+  fiscalReference: intakeFiscalReferenceSchema,
+}).strict();
+export type DocumentIntakeFiscalReview = z.infer<typeof fiscalReview>;
+export type DocumentIntakeOrderReview = z.infer<typeof reviewWithOrders> | (DocumentIntakeFiscalReview & { orderAllocations: z.infer<typeof allocations> });
 
 /** Incomplete work can be saved. Version 1 retains its original strict contract. */
 export const documentIntakeReviewSchema = z.discriminatedUnion("version", [
   z.object({ version: z.literal(1), invoice: reviewInvoice, fiscalReference: intakeFiscalReferenceSchema }).strict(),
-  reviewWithOrders,
+  reviewWithOrders, fiscalReview,
 ]).refine(value => utf8ByteLength(JSON.stringify(value)) <= 256 * 1024,
   "La revisión supera el tamaño permitido");
 
 export const documentIntakeVersionSchema = z.object({
   id: z.string().guid(), expectedVersion: z.number().int().min(0),
 }).strict();
+export const intakeParentSearchSchema = z.object({
+  supplierContactId: z.string().guid(), currency: americasCurrencyCodeSchema, search: z.string().trim().max(40),
+  page: z.number().int().min(1).max(5000),
+}).strict();
+export type IntakeParentSearch = z.infer<typeof intakeParentSearchSchema>;
 export const saveDocumentIntakeReviewSchema = documentIntakeVersionSchema.extend({ review: documentIntakeReviewSchema }).strict();
 export type DocumentIntakeSource = z.infer<typeof documentIntakeSourceSchema>;
 export type PrepareDocumentIntakeInput = z.infer<typeof prepareDocumentIntakeSchema>;
 export type DocumentIntakeReview = z.infer<typeof documentIntakeReviewSchema>;
+export function intakeHasOrderAllocations(review: DocumentIntakeReview): review is DocumentIntakeOrderReview {
+  return review.version === 2 || (review.version === 3 && review.orderAllocations !== undefined);
+}
+export function intakeCurrency(review: DocumentIntakeReview) { return review.version === 3 ? review.currency : "ARS"; }
+export function intakeDocumentKind(review: DocumentIntakeReview) { return review.version === 3 ? review.documentKind : "INVOICE"; }
 export type IntakeFiscalReference = z.infer<typeof intakeFiscalReferenceSchema>;

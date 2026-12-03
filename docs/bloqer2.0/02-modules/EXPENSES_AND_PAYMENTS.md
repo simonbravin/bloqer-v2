@@ -28,6 +28,7 @@ Impagos y falta de visibilidad de obligaciones futuras (AP aging).
 ## 8. Acciones disponibles
 - Cargar factura compra (con imputación proyecto).
 - **Desde un comprobante → Leer comprobante** en el alta manual directa de obra o empresa, cuando el piloto está habilitado (ADR-019): PDF/JPEG/PNG/WebP de hasta 3 MiB, propuesta efímera, revisión del original y **Usar datos y completar**. Solo factura normal en ARS; no elige proveedor ni partida ni sustituye líneas de una OC. La confirmación guarda un **borrador** y adjunta el original; no emite ni paga. Número fiscal leído solo informativo, sin deduplicación fiscal automática.
+- **Ingreso documental** recupera facturas A/B/C/E y notas de crédito o débito vinculadas a la factura emitida del mismo proveedor, empresa, obra y moneda. Admite las monedas del selector y exige un tipo de cambio manual positivo con hasta seis decimales en moneda extranjera. La revisión conserva el original y sus referencias. La confirmación crea un borrador único. En facturas consolidadas la nota identifica el renglón y utiliza la corrección de Q-062.
 - Emitir el borrador según permisos y controles de compra; al emitir nace la CxP.
 - Registrar pago simple o lote (Fase 2).
 - Anular con reversión; los documentos emitidos y pagos confirmados requieren motivo.
@@ -72,7 +73,7 @@ Impagos y falta de visibilidad de obligaciones futuras (AP aging).
 - [`TAX_FORMULAS.md`](../04-formulas/TAX_FORMULAS.md), [`TREASURY_BALANCE_FORMULAS.md`](../04-formulas/TREASURY_BALANCE_FORMULAS.md).
 
 ## 13. Casos borde
-- Anticipo sin factura y compensación posterior mediante cuenta puente: diseño futuro, sin procedimiento implementado de aplicación a CxP. El pago actual siempre se vincula a una obligación emitida.
+- **Anticipo a proveedor sin factura (D-157).** Finanzas o Tesorería registra una entrega contra una OC confirmada, con la cuenta de origen en su moneda. Se genera un egreso y un activo en anticipos. Al emitir se aplica automáticamente el saldo disponible de esa OC a la CxP. Una consolidada sólo consume hasta el importe propio de cada orden, incluida su percepción asignada. La aplicación tiene fecha y vínculo con la obligación. «Emitir y pagar ahora» debita el remanente. La devolución efectiva registra un ingreso en la cuenta de origen. La anulación con motivo conserva las referencias y respeta períodos, conciliaciones y asientos.
 - Sueldo / reintegro: gasto AP al contacto `EMPLOYEE`; no es liquidación de haberes. Monotributista que factura: rol `SUPPLIER` (más `EMPLOYEE` si es personal interno).
 
 ## 14. Reportes relacionados

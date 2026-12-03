@@ -114,7 +114,7 @@ export async function getProjectCashPositionProjection(
   const includeAp = context.payablesAvailable;
 
   const warnings: string[] = [
-    "Capital proyectado = cobros confirmados − pagos confirmados + saldo CxC actual − saldo CxP actual. Solo considera saldos con vencimiento hasta la fecha elegida y excluye OC sin facturar.",
+    "Capital proyectado = cobros confirmados − egresos netos a proveedores + saldo CxC actual − saldo CxP actual. Los egresos incluyen pagos y anticipos entregados, descontando las devoluciones. Los saldos consideran vencimientos hasta la fecha elegida.",
   ];
   const sectionsExcluded: TenantModuleSectionExcludedWarning[] = [];
 
@@ -151,7 +151,7 @@ export async function getProjectCashPositionProjection(
     scenarioError = error instanceof Error ? error.message : "No se pudo aplicar el escenario.";
   }
 
-  const [collections, payments, receivables, payables] = await Promise.all([
+  const [collections, payments, receivables, payables, netAdvances] = await Promise.all([
     includeAr
       ? prisma.collection.findMany({
           where: {
@@ -212,16 +212,37 @@ export async function getProjectCashPositionProjection(
             originalAmount: true,
             paidAmount: true,
             creditedAmount: true,
+            advanceAppliedAmount: true,
           },
         })
       : Promise.resolve([]),
+    includeAp ? prisma.$queryRaw<Array<{ currency: string; amount: Prisma.Decimal }>>`
+      SELECT m.currency, SUM(CASE WHEN m.type = 'OUTFLOW' THEN m.amount ELSE -m.amount END) AS amount
+      FROM account_movements m
+      JOIN supplier_advances a ON a.id = m."sourceId" AND a."tenantId" = m."tenantId"
+        AND a."projectId" = m."projectId" AND a."companyId" = m."companyId"
+        AND a."accountId" = m."accountId" AND a.currency = m.currency
+      JOIN purchase_orders o ON o.id = a."purchaseOrderId" AND o."tenantId" = a."tenantId"
+        AND o."companyId" = a."companyId" AND o."projectId" = a."projectId"
+        AND o."supplierContactId" = a."supplierContactId" AND o.currency = a.currency
+      JOIN treasury_accounts t ON t.id = m."accountId" AND t."tenantId" = m."tenantId"
+        AND (t."companyId" IS NULL OR t."companyId" = m."companyId") AND t.currency = m.currency
+      WHERE m."sourceType" = 'SUPPLIER_ADVANCE' AND m.type IN ('INFLOW','OUTFLOW')
+        AND m.status IN ('CONFIRMED','RECONCILED') AND m."movementDate" <= CAST(${asOfDate} AS date)
+        AND m."tenantId" = ${ctx.tenantId} AND m."projectId" = ${projectId}
+        ${ctx.companyId ? Prisma.sql`AND m."companyId" = ${ctx.companyId}` : Prisma.empty}
+        ${filters.currency ? Prisma.sql`AND m.currency = ${filters.currency}` : Prisma.empty}
+      GROUP BY m.currency
+    ` : Promise.resolve([]),
   ]);
 
+  const advanceByCurrency = new Map(netAdvances.map(row => [row.currency, row.amount]));
   const currencies = new Set<string>([
     ...collections.map((c) => c.currency),
     ...payments.map((p) => p.currency),
     ...receivables.map((r) => r.currency),
     ...payables.map((p) => p.currency),
+    ...advanceByCurrency.keys(),
   ]);
 
   const currencyRows: ProjectCashPositionProjectionCurrency[] = [];
@@ -233,7 +254,7 @@ export async function getProjectCashPositionProjection(
 
     const paymentsMade = payments
       .filter((p) => p.currency === cur)
-      .reduce((s, p) => s.plus(p.amount), new Prisma.Decimal(0));
+      .reduce((s, p) => s.plus(p.amount), advanceByCurrency.get(cur) ?? new Prisma.Decimal(0));
 
     let receivablesDue = new Prisma.Decimal(0);
     let receivableOpenCount = 0;
@@ -247,7 +268,7 @@ export async function getProjectCashPositionProjection(
     let payablesDue = new Prisma.Decimal(0);
     let payableOpenCount = 0;
     for (const p of payables.filter((x) => x.currency === cur)) {
-      const balance = normalizeObligationBalanceDue(computeObligationBalanceDue(p.originalAmount, p.paidAmount, p.creditedAmount));
+      const balance = normalizeObligationBalanceDue(computeObligationBalanceDue(p.originalAmount, p.paidAmount, p.creditedAmount, p.advanceAppliedAmount));
       if (balance.lessThanOrEqualTo(0)) continue;
       payablesDue = payablesDue.plus(balance);
       payableOpenCount += 1;

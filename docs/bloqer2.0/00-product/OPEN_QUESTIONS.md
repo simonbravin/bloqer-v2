@@ -536,12 +536,12 @@
 ### Q-061 — Regularización de compras históricas y unidades con documentos posteriores
 
 - **Categoría:** Compras / operación histórica
-- **Estado:** ABIERTA — relevamiento INDARI, 21/10/2026; no modifica BR-PUR-024/025.
+- **Estado:** RESUELTA por D-158. Finanzas y Compras regularizan con reversión y reemplazo trazables. Un débito externo sin respaldo queda pendiente de identificar.
 - **Contexto:** hay compras ya realizadas/pagadas con cotización vencida y SC con unidad incorrecta que ya tienen cotizaciones. Los controles actuales no equivalen a un circuito de regularización histórica.
 - **Pregunta:** ¿qué casos deben resolverse con los flujos vigentes y cuáles requieren un procedimiento excepcional, con qué permisos, fechas, evidencias y efectos en compromiso, recepción, costos y deuda?
 - **Recomendación para evaluar:** documentar primero el procedimiento soportado; diseñar una excepción trazable solo donde resulte insuficiente. No renovar vigencias ficticias, habilitar edición libre ni asumir conversión barras/kg.
 - **Bloquea:** ampliación B05, no mejoras acotadas de UI. Ver [plan INDARI, fase 3](../08-architecture/INDARI_CASA_HOGAR_IMPROVEMENT_PLAN.md#7-fase-3--decisiones-de-producto-antes-de-ampliar-el-modelo).
-- **Avance del 02/12/2026.** La [guía de Compras, §9.1.1](../GUIA_OPERATIVA_BLOQER_V2.md#911-oferta-vencida-compra-ya-pagada-o-unidad-incorrecta) cubre la reconfirmación real de una oferta, el cotejo de un pago y el reemplazo de una SC cotizada sin OC activas. Sigue abierta la decisión sobre una cadena ya procesada que necesita corrección o un pago externo sin documentación suficiente. Hace falta identificar los originales y el efecto pretendido antes de definir permisos, fechas y reversión.
+- **Cierre del 03/12/2026.** En demo, la OC-1079 conservó su recepción confirmada de cuatro unidades. La FP-09116 quedó anulada con motivo y vinculada a FP-09120. El reemplazo dejó una sola deuda de ARS 101,00 y caja de ARS 200,00 tras revertir exclusivamente el apunte de prueba. Un pago real conciliado conserva su respaldo. [Guía de Compras, §9.1.1](../GUIA_OPERATIVA_BLOQER_V2.md#911-oferta-vencida-compra-ya-pagada-o-unidad-incorrecta)
 
 ### Q-062 — Factura de proveedor que cubre varias órdenes de compra
 
@@ -560,11 +560,9 @@
 ### Q-063 — Prioridad y reglas de aplicación del anticipo a proveedor sin factura
 
 - **Categoría:** AP / Tesorería / Contabilidad
-- **Estado:** ABIERTA — detalle y priorización de implementación; ADR-013 continúa vigente.
-- **Contexto:** ADR-013 acepta una cuenta puente diferida. El validador existe y `registerSupplierAdvance` todavía rechaza la operación con `CONFLICT`. Anticipo con factura real y pago parcial es un supuesto distinto.
-- **Pregunta:** ¿se prioriza ahora la cuenta puente y cómo se aplican, devuelven, cancelan y concilian sus importes, con qué moneda, alcance y tratamiento de períodos cerrados?
-- **Recomendación para evaluar:** reutilizar ADR-013 y completar los casos financieros antes del modelo y la migración. No crear `Payment` sin `Payable` ni simular una recepción.
-- **Bloquea:** B07 sin factura, no el circuito vigente de factura real/pago parcial cuando corresponda.
+- **Estado:** RESUELTA por D-157. Implementación verificada con una entrega, aplicación automática y devolución en la demo local del 03/12/2026.
+- **Decisión del Owner.** Aplicar al emitir únicamente los anticipos de la compra asociada, en la misma empresa, obra, proveedor y moneda. El estado por proveedor agrupa sus obras visibles y separa las monedas.
+- **Caso de demo.** OC-1081 recibió ARS 150,01. FP-09118 aplicó ARS 121,21 y la devolución de ARS 28,80 dejó saldo cero. OC-1082 conservó íntegra su deuda. Entrega, aplicación y devolución dejaron tres asientos de borrador vinculados. Publicación y aceptación de operadores se siguen en el plan.
 - **Referencia:** [plan INDARI](../08-architecture/INDARI_CASA_HOGAR_IMPROVEMENT_PLAN.md), [ADR-013](../08-architecture/ARCHITECTURE_DECISION_RECORDS.md#adr-013--anticipos-a-proveedor-cuenta-puente-fase-2).
 
 ### Q-064 — Renglón no cotizado frente a renglón bonificado

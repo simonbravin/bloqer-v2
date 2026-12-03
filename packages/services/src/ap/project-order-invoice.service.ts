@@ -1,6 +1,7 @@
 import { Prisma, prisma } from "@bloqer/database";
 import { createProjectOrderInvoiceSchema, updateInvoiceOrderSharesSchema, type CreateProjectOrderInvoiceInput, type UpdateInvoiceOrderSharesInput } from "@bloqer/validators";
 import { ensureDraftJournalFromPayment, ensureDraftJournalFromSupplierInvoice } from "../accounting/accounting-auto-draft.service";
+import { ensureDraftJournalsFromInvoiceAdvances } from "../accounting/supplier-advance-journal.service";
 import { assertProjectAllowsOperationalMutation, lockProjectForOperationalMutation } from "../project/project-operational-guard";
 import { assertTreasuryTenantModule } from "../tenant-modules/tenant-module-enforcement";
 import { ServiceError, type ServiceContext } from "../types";
@@ -101,12 +102,13 @@ export async function createProjectOrderInvoice(projectId: string, input: Create
     const paymentId = data.payNow ? await issueAndPayProjectOrderInvoice(tx, scope, saved, data.payNow, ctx) : null;
     return { id: invoice.id, paymentId, created: true };
   }, transactionOptions);
-  if (result.paymentId) {
-    if (result.created) await notifySavedApPayment(result.paymentId, ctx).catch(() => {
+  if (data.payNow) {
+    if (result.created && result.paymentId) await notifySavedApPayment(result.paymentId, ctx).catch(() => {
       console.warn("[AP] No se pudo notificar el pago de la factura.");
     });
     await ensureDraftJournalFromSupplierInvoice(result.id, ctx);
-    await ensureDraftJournalFromPayment(result.paymentId, ctx);
+    await ensureDraftJournalsFromInvoiceAdvances(result.id, ctx);
+    if (result.paymentId) await ensureDraftJournalFromPayment(result.paymentId, ctx);
   }
   return { id: result.id };
 }

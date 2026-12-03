@@ -37,6 +37,7 @@ export type ApplyPaymentPayableSnapshot = {
   originalAmount: Prisma.Decimal;
   paidAmount: Prisma.Decimal;
   creditedAmount: Prisma.Decimal;
+  advanceAppliedAmount?: Prisma.Decimal;
 };
 
 export type ApplyPaymentToPayableInput = {
@@ -62,6 +63,59 @@ export type ApplyPaymentToPayableResult = {
   paymentCompanyId: string;
 };
 
+/** The audit holds the pay-now intent when an advance covers the entire payable. */
+async function lockPaymentIntent(tx: TxClient, tenantId: string, key: string) {
+  const lockKey = `ap-payment:${tenantId}:${key}`;
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`;
+  const previous = await tx.auditLog.findFirst({
+    where: { tenantId, entityType: "SupplierInvoice", action: "supplier_invoice.registered_expense",
+      after: { path: ["coveredPaymentKey"], equals: key } }, select: { id: true },
+  });
+  if (previous) throw new ServiceError("CONFLICT", "Esta referencia de pago ya se usó en otra factura cubierta con anticipo.");
+}
+
+async function loadPaymentAccount(tx: TxClient, accountId: string, payable: ApplyPaymentPayableSnapshot, ctx: ServiceContext) {
+  await lockTreasuryAccountRow(tx, accountId, ctx.tenantId);
+  const account = await tx.treasuryAccount.findUnique({ where: { id: accountId } });
+  if (!account) throw new ServiceError("NOT_FOUND", "Cuenta de tesorería no encontrada");
+  if (account.tenantId !== ctx.tenantId) throw new ServiceError("FORBIDDEN", "Cross-tenant access denied");
+  if (account.status !== "ACTIVE") {
+    throw new ServiceError("CONFLICT", "La cuenta de tesorería no está activa");
+  }
+  // Tesorería es tenant-wide: cuentas corporativas (companyId null) son usables.
+  // Rechazamos sólo cuentas de OTRA empresa.
+  if (isCrossCompany(account.companyId, ctx)) {
+    throw new ServiceError(
+      "FORBIDDEN",
+      "La cuenta de tesorería no pertenece a la empresa activa.",
+    );
+  }
+  if (
+    account.companyId
+    && payable.companyId
+    && account.companyId !== payable.companyId
+  ) {
+    throw new ServiceError(
+      "FORBIDDEN",
+      "La cuenta de tesorería pertenece a otra empresa que la cuenta por pagar.",
+    );
+  }
+  assertTreasuryAccountCurrencyMatches(account.currency, payable.currency);
+
+  return account;
+}
+
+/** Validate the requested account and reserve its key without creating a zero Payment or moving funds. */
+export async function validateAdvanceCoveredPayment(
+  tx: TxClient, payable: ApplyPaymentPayableSnapshot, input: { accountId: string; idempotencyKey: string }, ctx: ServiceContext,
+) {
+  const key = requireIdempotencyKey(input.idempotencyKey);
+  await lockPaymentIntent(tx, ctx.tenantId, key);
+  const existing = await tx.payment.findFirst({ where: { tenantId: ctx.tenantId, idempotencyKey: key }, select: { id: true } });
+  if (existing) throw new ServiceError("CONFLICT", "Esta referencia de pago ya corresponde a otra operación.");
+  await loadPaymentAccount(tx, input.accountId, payable, ctx);
+}
+
 /**
  * Shared core for Payment + AccountMovement OUTFLOW + Payable balance update.
  * Used by `createPayment` and the AP composite “pay now” flow ([D-052]).
@@ -80,6 +134,7 @@ export async function applyPaymentToPayable(
       payable.originalAmount,
       payable.paidAmount,
       payable.creditedAmount,
+      payable.advanceAppliedAmount,
     ),
   );
   // D-053: if caller passes the exact stored balance (payFullBalance), keep it;
@@ -108,32 +163,8 @@ export async function applyPaymentToPayable(
     tenantId: ctx.tenantId, companyId: paymentCompanyId, date: paymentDate,
   });
 
-  await lockTreasuryAccountRow(tx, accountId, ctx.tenantId);
-  const account = await tx.treasuryAccount.findUnique({ where: { id: accountId } });
-  if (!account) throw new ServiceError("NOT_FOUND", "Cuenta de tesorería no encontrada");
-  if (account.tenantId !== ctx.tenantId) throw new ServiceError("FORBIDDEN", "Cross-tenant access denied");
-  if (account.status !== "ACTIVE") {
-    throw new ServiceError("CONFLICT", "La cuenta de tesorería no está activa");
-  }
-  // Tesorería es tenant-wide: cuentas corporativas (companyId null) son usables.
-  // Rechazamos sólo cuentas de OTRA empresa.
-  if (isCrossCompany(account.companyId, ctx)) {
-    throw new ServiceError(
-      "FORBIDDEN",
-      "La cuenta de tesorería no pertenece a la empresa activa.",
-    );
-  }
-  if (
-    account.companyId
-    && payable.companyId
-    && account.companyId !== payable.companyId
-  ) {
-    throw new ServiceError(
-      "FORBIDDEN",
-      "La cuenta de tesorería pertenece a otra empresa que la cuenta por pagar.",
-    );
-  }
-  assertTreasuryAccountCurrencyMatches(account.currency, payable.currency);
+  await lockPaymentIntent(tx, ctx.tenantId, idempotencyKey);
+  const account = await loadPaymentAccount(tx, accountId, payable, ctx);
   await assertApTransactionModules(tx, ctx, true);
 
   const movementCompanyId = account.companyId ?? ctx.companyId ?? payable.companyId;
@@ -207,11 +238,13 @@ export async function applyPaymentToPayable(
     payable.originalAmount,
     payable.paidAmount.plus(amountToApply),
     payable.creditedAmount,
+    payable.advanceAppliedAmount,
   );
   const newStatus = resolveObligationStoredStatus(
     newPaid,
     payable.originalAmount,
     payable.creditedAmount,
+    payable.advanceAppliedAmount,
   );
   const payableUpdate = await tx.payable.updateMany({
     where: {
@@ -219,6 +252,7 @@ export async function applyPaymentToPayable(
       tenantId: ctx.tenantId,
       paidAmount: payable.paidAmount,
       creditedAmount: payable.creditedAmount,
+      advanceAppliedAmount: payable.advanceAppliedAmount,
       status: { in: [...ACTIVE_OBLIGATION_STATUSES] },
     },
     data: { paidAmount: newPaid, status: newStatus, updatedBy: ctx.actorUserId },

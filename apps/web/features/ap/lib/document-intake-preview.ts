@@ -22,6 +22,7 @@ export async function readIntakeOriginal(id: string, version: number, projectId:
     const blob = await download.blob();
     if (blob.size !== original.source.sizeBytes || blob.size > 3 * 1024 * 1024) throw new Error("El original no coincide con el archivo guardado");
     const form = new FormData();
+    form.set("intakeId", id);
     form.set("file", new File([blob], original.source.originalFileName, { type: original.source.mimeType }));
     if (projectId) form.set("projectId", projectId);
     const response = await fetch("/api/ai/supplier-invoice-preview", { method: "POST", body: form, signal });

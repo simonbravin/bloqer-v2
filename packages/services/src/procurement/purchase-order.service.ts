@@ -273,6 +273,8 @@ async function resolveCompanyId(projectId: string, ctx: ServiceContext): Promise
 // ─── Linkable PO helper (for SupplierInvoice form) ───────────────────────────
 
 export type LinkablePurchaseOrder = {
+  supplierName: string;
+  companyId: string;
   balanceClosed: boolean;
   id: string;
   code: string;
@@ -311,11 +313,14 @@ export async function listLinkablePurchaseOrders(
         ...(includeIds.length > 0 ? [{ id: { in: includeIds } }] : []),
       ],
     },
-    select: { id: true, number: true, supplierContactId: true, currency: true, status: true, closures: { where: { reopenedAt: null }, select: { id: true } } },
+    select: { id: true, number: true, companyId: true, supplierContactId: true, supplierContact: { select: { tenantId: true, legalName: true } },
+      currency: true, status: true, closures: { where: { reopenedAt: null }, select: { id: true } } },
     orderBy: { number: "asc" },
   });
 
-  return orders.map((o) => ({
+  return orders.filter(o => o.supplierContact.tenantId === ctx.tenantId).map((o) => ({
+    supplierName: o.supplierContact.legalName,
+    companyId: o.companyId,
     id:                o.id,
     code:              `OC-${String(o.number).padStart(3, "0")}`,
     supplierContactId: o.supplierContactId,
@@ -1096,6 +1101,9 @@ export async function cancelPurchaseOrder(id: string, ctx: ServiceContext): Prom
     if (await tx.supplierInvoice.count({ where: { OR: [{ purchaseOrderId: id }, { lines: { some: { purchaseOrderLine: { purchaseOrderId: id } } } }], status: { not: "CANCELLED" } } })) {
       throw new ServiceError("CONFLICT", "No se puede anular: hay facturas de proveedor vinculadas activas");
     }
+    const outstandingAdvance = await tx.supplierAdvance.findFirst({ where: { tenantId: ctx.tenantId, purchaseOrderId: id,
+      companyId: current.companyId, projectId: current.projectId, cancelledAt: null, amount: { gt: tx.supplierAdvance.fields.refundedAmount } }, select: { id: true } });
+    if (outstandingAdvance) throw new ServiceError("CONFLICT", "La OC tiene un anticipo vigente. Revisá sus aplicaciones y devoluciones antes de anularla.");
     const draftReceipts = await tx.purchaseReceipt.findMany({
       where: { purchaseOrderId: id, tenantId: ctx.tenantId, projectId: current.projectId, companyId: current.companyId, status: "DRAFT" },
       select: { id: true, projectId: true, companyId: true },

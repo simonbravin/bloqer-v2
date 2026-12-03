@@ -169,6 +169,7 @@ export async function getProjectSupplierReport(
             originalAmount: true,
             paidAmount: true,
             creditedAmount: true,
+            advanceAppliedAmount: true,
             dueDate: true,
             currency: true, companyId: true,
             supplierInvoice: { select: { companyId: true, supplierContactId: true, currency: true } },
@@ -238,7 +239,7 @@ export async function getProjectSupplierReport(
       receiptDate: r.receiptDate,
     })),
     payables: scopedPayables.filter((p) => p.currency === currency).map((p) => {
-      const raw = computeObligationBalanceDue(p.originalAmount, p.paidAmount, p.creditedAmount);
+      const raw = computeObligationBalanceDue(p.originalAmount, p.paidAmount, p.creditedAmount, p.advanceAppliedAmount);
       const balance = hasOpenObligationBalance(raw) ? raw : new Prisma.Decimal(0);
       const overdue = isObligationOverdue(p.dueDate) && hasOpenObligationBalance(balance);
       return {

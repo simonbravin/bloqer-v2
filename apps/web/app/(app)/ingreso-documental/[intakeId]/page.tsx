@@ -22,7 +22,7 @@ export default async function DocumentIntakeDetailPage({ params }: { params: Pro
   ]) : [[], [], []];
   return <PageShell variant="default" className="space-y-6">
     <div className="space-y-2"><h1 className="break-words text-2xl font-bold tracking-tight">{item.source?.originalFileName ?? "Ingreso manual"}</h1>
-      <p className="text-sm text-muted-foreground">{item.projectId ? "Factura de obra" : "Factura sin obra"} · Revisión {item.reviewVersion} · ARS</p>
+      <p className="text-sm text-muted-foreground">{item.projectId ? "Comprobante de obra" : "Comprobante sin obra"} · Revisión {item.reviewVersion}</p>
       <Button asChild variant="ghost"><Link href={item.projectId ? `/ingreso-documental?projectId=${item.projectId}` : "/ingreso-documental"}>Volver a la bandeja</Link></Button>
     </div>
     <DocumentIntakeReviewForm initial={item} suppliers={contacts.map(toApPayeeOption)}

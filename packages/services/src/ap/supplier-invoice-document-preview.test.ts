@@ -42,6 +42,20 @@ function fakeDependencies() {
 }
 
 describe("ephemeral invoice preview verdict", () => {
+  it("accepts fiscal notes and enabled foreign currencies in verified intake and requests manual ratification", () => {
+    for (const documentKind of ["INVOICE", "CREDIT_NOTE", "DEBIT_NOTE"] as const) {
+      const data = { ...document, documentKind, currency: "USD" };
+      const result = buildSupplierInvoiceDocumentPreview(data, true);
+      assert.equal(result.canApply, true);
+      assert.ok(result.reviewReasons.some(reason => reason.includes("tipo de cambio")));
+      assert.equal(result.reviewReasons.some(reason => reason.includes("factura emitida")), documentKind !== "INVOICE");
+      assert.equal(buildSupplierInvoiceDocumentPreview(data).canApply, false);
+    }
+    assert.equal(buildSupplierInvoiceDocumentPreview({ ...document, currency: null }, true).canApply, false);
+    assert.equal(buildSupplierInvoiceDocumentPreview({ ...document, documentKind: "OTHER" }, true).canApply, false);
+    assert.equal(buildSupplierInvoiceDocumentPreview({ ...document, pricesIncludeTax: null }, true).canApply, false);
+    assert.equal(buildSupplierInvoiceDocumentPreview({ ...document, hasUnsupportedTaxes: true }, true).canApply, false);
+  });
   it("accepts complete supported evidence, warns about manual payee, due date and fiscal dedupe", () => {
     const preview = buildSupplierInvoiceDocumentPreview(document);
     assert.equal(preview.canApply, true);
