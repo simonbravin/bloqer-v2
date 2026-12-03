@@ -969,6 +969,43 @@ describe("AG-06 OC and receipts: isolated SQL scope, currency and physical integ
     assert.equal(await prisma.payable.count({ where: { tenantId, supplierInvoiceId: id } }), 0);
   });
 
+  it("Q-062 immediate payment rolls back insufficient funds and concurrent retries settle both orders once", async () => {
+    const s = await scope();
+    const orders = [await order(s), await order(s)];
+    for (const po of orders) await confirmPurchaseReceipt((await draft(po, ["1"])).id, ctx);
+    const where = { tenantId, projectId: s.projectId };
+    const account = (openingBalance: string) => createTreasuryAccount(createTreasuryAccountSchema.parse({
+      name: `Caja sintética ${openingBalance}`, type: "CASH", currency: "ARS", openingBalance,
+    }), ctx);
+    const empty = await account("0"), funded = await account("50");
+    const input = {
+      idempotencyKey: randomUUID(), supplierContactId: contactId, issueDate: date, dueDate: date,
+      invoiceLetter: "A" as const, iibbPerceptionRate: "3", reviewedTotal: "20.60",
+      allocations: orders.map((po, i) => ({ purchaseOrderId: po.id, perceptionAmount: i ? "0.29" : "0.31" })),
+      lines: orders.map(po => ({ purchaseOrderId: po.id, purchaseOrderLineId: po.lines[0]!.id, quantity: "1" })),
+    };
+    const payNow = { idempotencyKey: randomUUID(), paymentDate: date, accountId: funded.id, payFullBalance: true as const };
+    const save = () => createProjectOrderInvoice(s.projectId, { ...input, payNow }, ctx);
+    await assert.rejects(createProjectOrderInvoice(s.projectId, { ...input, payNow }, { ...ctx, roles: ["VIEWER"] }), denied);
+    await assert.rejects(createProjectOrderInvoice(s.projectId, { ...input, payNow: { ...payNow, accountId: empty.id } }, ctx), /Saldo insuficiente/);
+    assert.deepEqual(await Promise.all([prisma.supplierInvoice.count({ where }), prisma.payable.count({ where }),
+      prisma.payment.count({ where }), prisma.accountMovement.count({ where })]), [0, 0, 0, 0]);
+    const [issued, retried] = await Promise.all([save(), save()]);
+    assert.equal(retried.id, issued.id);
+    const invoice = await getSupplierInvoiceById(issued.id, ctx, s.projectId);
+    assert.deepEqual([invoice.status, invoice.totalAmount], ["ISSUED", "20.60"]);
+    assert.deepEqual(invoice.orderShares.map(row => row.perceptionAmount), ["0.31", "0.29"]);
+    const debts = await prisma.payable.findMany({ where });
+    assert.deepEqual(debts.map(row => [row.supplierInvoiceId, row.status, row.paidAmount.toFixed(2)]), [[issued.id, "PAID", "20.60"]]);
+    const payments = await prisma.payment.findMany({ where });
+    assert.deepEqual(payments.map(row => [row.payableId, row.status, row.accountId]), [[debts[0]!.id, "CONFIRMED", funded.id]]);
+    const movements = await prisma.accountMovement.findMany({ where });
+    assert.deepEqual(movements.map(row => [row.sourceId, row.type, row.amount.toFixed(2)]), [[payments[0]!.id, "OUTFLOW", "20.60"]]);
+    await assert.rejects(createProjectOrderInvoice(s.projectId, input, ctx), isConflict);
+    await assert.rejects(createProjectOrderInvoice(s.projectId, { ...input, payNow: { ...payNow, accountId: empty.id } }, ctx), isConflict);
+    await assert.rejects(createProjectOrderInvoice(s.projectId, { ...input, payNow: { ...payNow, idempotencyKey: randomUUID() } }, ctx), isConflict);
+  });
+
   it("Q-062 reserves each received line once, verifies manual cents and settles one shared payable", async t => {
     const s = await scope();
     const first = await order(s, { quantity: "5" });

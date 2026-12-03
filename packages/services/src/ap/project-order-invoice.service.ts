@@ -1,12 +1,17 @@
 import { Prisma, prisma } from "@bloqer/database";
 import { createProjectOrderInvoiceSchema, updateInvoiceOrderSharesSchema, type CreateProjectOrderInvoiceInput, type UpdateInvoiceOrderSharesInput } from "@bloqer/validators";
+import { ensureDraftJournalFromPayment, ensureDraftJournalFromSupplierInvoice } from "../accounting/accounting-auto-draft.service";
 import { assertProjectAllowsOperationalMutation, lockProjectForOperationalMutation } from "../project/project-operational-guard";
+import { assertTreasuryTenantModule } from "../tenant-modules/tenant-module-enforcement";
 import { ServiceError, type ServiceContext } from "../types";
-import { canMutateApForScope } from "./ap-access";
+import { canMutateApForScope, canRegisterApPayment } from "./ap-access";
 import { auditAp } from "./ap-audit";
 import { parseApInput } from "./ap-input";
+import { assertApTransactionModules } from "./ap-integrity";
+import { notifySavedApPayment } from "./ap-notifications.service";
 import { assertConsolidatedCoverage, assertOrderAllocationModules, assertPerceptionTotal, lockBillingOrders } from "./invoice-order-allocations";
 import { createSupplierInvoice, resolveCompanyIdForAp } from "./supplier-invoice.service";
+import { issueAndPayProjectOrderInvoice, replayProjectOrderPayment } from "./project-order-payment";
 
 const transactionOptions = { maxWait: 10_000, timeout: 30_000 };
 
@@ -53,9 +58,14 @@ function sameCreation(invoice: SavedInvoice, input: CreateProjectOrderInvoiceInp
 export async function createProjectOrderInvoice(projectId: string, input: CreateProjectOrderInvoiceInput, ctx: ServiceContext) {
   const data = parseApInput(createProjectOrderInvoiceSchema, input);
   const scope = await authorizeProjectInvoice(projectId, ctx);
-  return prisma.$transaction(async tx => {
+  if (data.payNow) {
+    if (!canRegisterApPayment(ctx.roles)) throw new ServiceError("FORBIDDEN", "Sin permiso para registrar el pago.");
+    await assertTreasuryTenantModule(ctx);
+  }
+  const result = await prisma.$transaction(async tx => {
     await lockProjectForOperationalMutation(tx, projectId, ctx);
     await assertOrderAllocationModules(tx, ctx.tenantId);
+    if (data.payNow) await assertApTransactionModules(tx, ctx, true);
     const previous = await tx.supplierInvoice.findFirst({
       where: { tenantId: ctx.tenantId, idempotencyKey: data.idempotencyKey }, include: savedOrigins,
     });
@@ -63,7 +73,8 @@ export async function createProjectOrderInvoice(projectId: string, input: Create
       if (previous.projectId !== projectId || previous.companyId !== scope.companyId || previous.createdBy !== ctx.actorUserId || !sameCreation(previous, data)) {
         throw new ServiceError("CONFLICT", "Este guardado ya corresponde a otro comprobante o revisión. Revisá el listado de facturas.");
       }
-      return { id: previous.id };
+      const paymentId = await replayProjectOrderPayment(tx, previous, data.payNow, ctx);
+      return { id: previous.id, paymentId, created: false };
     }
     const orderIds = data.allocations.map(row => row.purchaseOrderId);
     await lockBillingOrders(tx, ctx.tenantId, orderIds);
@@ -85,9 +96,19 @@ export async function createProjectOrderInvoice(projectId: string, input: Create
       issueDate: data.issueDate, dueDate: data.dueDate, invoiceLetter: data.invoiceLetter, notes: data.notes,
       iibbPerceptionRate: data.iibbPerceptionRate, pricesIncludeTax: false, lines }, ctx, { tx, orderAllocations: data.allocations });
     if (invoice.totalAmount !== data.reviewedTotal) throw new ServiceError("CONFLICT", "Cambió el total de los renglones. Volvé a cargar las órdenes y confirmá el reparto.");
-    await tx.supplierInvoice.update({ where: { id: invoice.id }, data: { idempotencyKey: data.idempotencyKey } });
-    return { id: invoice.id };
+    const saved = await tx.supplierInvoice.update({ where: { id: invoice.id }, data: { idempotencyKey: data.idempotencyKey },
+      select: { id: true, updatedAt: true } });
+    const paymentId = data.payNow ? await issueAndPayProjectOrderInvoice(tx, scope, saved, data.payNow, ctx) : null;
+    return { id: invoice.id, paymentId, created: true };
   }, transactionOptions);
+  if (result.paymentId) {
+    if (result.created) await notifySavedApPayment(result.paymentId, ctx).catch(() => {
+      console.warn("[AP] No se pudo notificar el pago de la factura.");
+    });
+    await ensureDraftJournalFromSupplierInvoice(result.id, ctx);
+    await ensureDraftJournalFromPayment(result.paymentId, ctx);
+  }
+  return { id: result.id };
 }
 
 /** Change only the split reviewed by Finance. The received quantities and fiscal header stay fixed. */

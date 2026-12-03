@@ -108,12 +108,28 @@ const orderPerception = z.object({
 export const invoiceOrderSharesSchema = z.array(orderPerception).min(2, "Elegí al menos dos órdenes de compra.")
   .refine(rows => new Set(rows.map(row => row.purchaseOrderId)).size === rows.length, "Cada OC debe aparecer una sola vez.");
 
+export const createPaymentFieldsSchema = z
+  .object({
+    payableId:      z.string().guid(),
+    accountId:      z.string().guid(),
+    paymentDate:    calendarDate,
+    fxRate:         optionalFxRateString,
+    amount:         optionalMoneyAmountString,
+    /** Server applies stored balanceDue — [D-053]. */
+    payFullBalance: z.boolean().optional(),
+    notes:          z.string().optional().nullable(),
+    idempotencyKey: idempotencyKeySchema,
+  })
+  .merge(treasurySettlementFieldsSchema);
+
 export const createProjectOrderInvoiceSchema = createSupplierInvoiceSchema.pick({
   supplierContactId: true, issueDate: true, dueDate: true, invoiceLetter: true, iibbPerceptionRate: true, notes: true,
 }).extend({
   idempotencyKey: idempotencyKeySchema,
   iibbPerceptionRate: reviewedOrderRateSchema,
   reviewedTotal: exactNonNegativeAmount,
+  payNow: createPaymentFieldsSchema.omit({ payableId: true, fxRate: true, amount: true })
+    .extend({ payFullBalance: z.literal(true) }).strict().optional(),
   allocations: invoiceOrderSharesSchema,
   lines: z.array(z.object({
     purchaseOrderId: z.string().guid(),
@@ -143,20 +159,6 @@ export const updateSupplierInvoiceSchema = z.object({
   purchaseOrderId:   z.string().guid().optional().nullable(),
   lines:             z.array(supplierInvoiceLineSchema).min(1).optional(),
 });
-
-export const createPaymentFieldsSchema = z
-  .object({
-    payableId:      z.string().guid(),
-    accountId:      z.string().guid(),
-    paymentDate:    calendarDate,
-    fxRate:         optionalFxRateString,
-    amount:         optionalMoneyAmountString,
-    /** Server applies stored balanceDue — [D-053]. */
-    payFullBalance: z.boolean().optional(),
-    notes:          z.string().optional().nullable(),
-    idempotencyKey: idempotencyKeySchema,
-  })
-  .merge(treasurySettlementFieldsSchema);
 
 export const createPaymentSchema = createPaymentFieldsSchema.superRefine((val, ctx) => {
   if (!val.payFullBalance && val.amount == null) {

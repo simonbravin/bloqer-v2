@@ -194,11 +194,16 @@ export async function createSupplierInvoiceAction(
 
 export async function createProjectOrderInvoiceAction(projectId: string, data: CreateProjectOrderInvoiceInput) {
   const ctx = await getCtx();
-  return resolveSupplierInvoiceDraftCreation({
+  const result = await resolveSupplierInvoiceDraftCreation({
     create: () => createProjectOrderInvoice(projectId, data, ctx),
-    revalidate: () => revalidateProjectApPaths(projectId),
+    revalidate: id => revalidateProjectApPaths(projectId, [
+      `/proyectos/${projectId}/facturas-proveedor/${id}`,
+      ...data.allocations.map(row => `/proyectos/${projectId}/ordenes-compra/${row.purchaseOrderId}`),
+    ]),
     rejectionMessage: error => error instanceof ServiceError ? error.message : null,
   });
+  if (data.payNow && "uncertain" in result) return { error: "No se pudo confirmar el pago. Reintentá desde este formulario con los mismos datos." };
+  return result;
 }
 
 export async function updateProjectInvoiceOrderSharesAction(projectId: string, id: string, data: UpdateInvoiceOrderSharesInput) {

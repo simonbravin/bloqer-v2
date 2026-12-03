@@ -395,7 +395,7 @@ export function SupplierInvoiceForm({
     [compatibleAccounts],
   );
 
-  const showPayNow = Boolean(projectId) && !companyFinanzas && canPayNow && !assistedDocument && !multipleOrders;
+  const showPayNow = Boolean(projectId) && !companyFinanzas && canPayNow && !assistedDocument;
   const invoiceListHref = companyFinanzas ? "/finanzas/facturas-proveedor" : `/proyectos/${projectId}/facturas-proveedor`;
   const showForm = entryMode === "manual" || Boolean(assistedDocument);
   const documentReview = getSupplierInvoiceDocumentReview({
@@ -483,6 +483,22 @@ export function SupplierInvoiceForm({
     );
   }
 
+  async function submitPaidInvoice(create: () => Promise<{ id: string } | { error: string }>) {
+    let result;
+    try {
+      result = await create();
+    } catch {
+      setError("No se pudo confirmar el pago. Reintentá desde este formulario con los mismos datos.");
+      return;
+    }
+    if ("error" in result) { setError(result.error); return; }
+    const uploaded = await uploadAttachmentIfAny(result.id, projectId ?? null);
+    if (uploaded && "error" in uploaded) notifyAttachFailure(uploaded.error, true);
+    rotateExpenseKey();
+    rotatePayNowKey();
+    openDraft(result.id);
+  }
+
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (isBusy() || previewPending || savedDraftId || draftResultUncertain || !showForm) return;
@@ -501,18 +517,26 @@ export function SupplierInvoiceForm({
       setError("Seleccioná el comprobante (A, B, C o E)");
       return;
     }
+    const fd = new FormData(e.currentTarget);
+    const payment = payNow && showPayNow ? {
+      accountId: payAccountId, paymentDate: String(fd.get("paymentDate") || issueDate),
+      payFullBalance: true as const, notes: null, paymentMethod: payMethod || null,
+      reference: String(fd.get("reference") ?? "").trim() || null, idempotencyKey: payNowKey,
+    } : undefined;
+    if (payment && !payment.accountId) { setError("Seleccioná la cuenta de pago"); return; }
+    if (payment && !/^\d{4}-\d{2}-\d{2}$/.test(payment.paymentDate)) { setError("Fecha de pago inválida"); return; }
     if (multipleOrders && projectId) {
       if (!orderReview || !orderSplit || !orderReviewConfirmed) {
         setError("Elegí renglones de al menos dos OC y confirmá el reparto antes de guardar.");
         return;
       }
-      const fields = new FormData(e.currentTarget);
-      void run(() => saveDraft(() => createProjectOrderInvoiceAction(projectId, {
+      const create = () => createProjectOrderInvoiceAction(projectId, {
         idempotencyKey: expenseKey, supplierContactId, issueDate, dueDate, invoiceLetter,
-        notes: String(fields.get("notes") ?? "").trim() || null, iibbPerceptionRate,
+        notes: String(fd.get("notes") ?? "").trim() || null, iibbPerceptionRate,
         lines: receivedLines.map(({ purchaseOrderId, purchaseOrderLineId, quantity }) => ({ purchaseOrderId, purchaseOrderLineId, quantity })),
-        allocations: orderSplit.allocations, reviewedTotal: orderReview.totalAmount,
-      })));
+        allocations: orderSplit.allocations, reviewedTotal: orderReview.totalAmount, payNow: payment,
+      });
+      void run(() => payment ? submitPaidInvoice(create) : saveDraft(create));
       return;
     }
     if (lines.some((l) => !l.description.trim() || !l.quantity || !l.unitPrice)) {
@@ -532,11 +556,6 @@ export function SupplierInvoiceForm({
       setError("Seleccioná la orden de compra o cambiá a costo directo");
       return;
     }
-    if (payNow && showPayNow && !payAccountId) {
-      setError("Seleccioná la cuenta de pago");
-      return;
-    }
-    const fd = new FormData(e.currentTarget);
     const letterPayload = showLetter ? invoiceLetter : null;
     const forceZeroTax = letterPayload === "C" || letterPayload === "E";
     const pricesIncludeTaxPayload = forceZeroTax ? false : pricesIncludeTax;
@@ -565,14 +584,8 @@ export function SupplierInvoiceForm({
         return;
       }
 
-      if (payNow && showPayNow) {
-        const issueDate = fd.get("issueDate") as string;
-        const paymentDate = (fd.get("paymentDate") as string) || issueDate;
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(paymentDate)) {
-          setError("Fecha de pago inválida");
-          return;
-        }
-        const res = await registerProjectApExpenseAction(projectId, {
+      if (payment) {
+        await submitPaidInvoice(() => registerProjectApExpenseAction(projectId, {
           idempotencyKey: expenseKey,
           supplierContactId,
           issueDate,
@@ -589,28 +602,8 @@ export function SupplierInvoiceForm({
             sortOrder: i,
             purchaseOrderLineId: apSpendMode === "DIRECT" ? null : l.purchaseOrderLineId,
           })),
-          payNow: {
-            accountId: payAccountId,
-            paymentDate,
-            payFullBalance: true,
-            notes: null,
-            paymentMethod: payMethod || null,
-            reference: String(fd.get("reference") ?? "").trim() || null,
-            idempotencyKey: payNowKey,
-          },
-        });
-        if ("error" in res) {
-          setError(res.error);
-          return;
-        }
-        const uploadRes = await uploadAttachmentIfAny(res.id, projectId);
-        if (uploadRes && "error" in uploadRes) {
-          notifyAttachFailure(uploadRes.error, true);
-        }
-        rotateExpenseKey();
-        rotatePayNowKey();
-        onSuccess?.();
-        router.push(`/proyectos/${projectId}/facturas-proveedor/${res.id}`);
+          payNow: payment,
+        }));
         return;
       }
 
@@ -957,8 +950,9 @@ export function SupplierInvoiceForm({
               ) : (
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div className="space-y-1 sm:col-span-2">
-                    <Label>Cuenta de pago</Label>
+                    <Label htmlFor="invoice-payment-account">Cuenta de pago</Label>
                     <SearchableCombobox
+                      id="invoice-payment-account"
                       options={treasuryOptions}
                       value={payAccountId}
                       onValueChange={setPayAccountId}

@@ -25,7 +25,7 @@ import {
   withIdempotentCreate,
 } from "../idempotency/idempotency";
 import { canMutateApForScope, canRegisterApPayment } from "./ap-access";
-import { notifyPayableReadyToPay, notifyPaymentConfirmed } from "./ap-notifications.service";
+import { notifyPayableReadyToPay, notifySavedApPayment } from "./ap-notifications.service";
 import { recalcSupplierInvoiceTotals } from "./supplier-invoice-calc.service";
 import { serializeMoneyDecimal, toMoneyDecimal } from "../finance/money-decimal";
 import { assertApInvoicePayee } from "../contact/assert-contact-role";
@@ -274,26 +274,7 @@ async function notifyApExpenseCreated(outcome: ApExpenseOutcome, ctx: ServiceCon
     }
   }
 
-  if (outcome.paymentId) {
-    const payment = await prisma.payment.findUnique({
-      where: { id: outcome.paymentId },
-      include: {
-        account: { select: { name: true } },
-        supplierInvoice: { select: { number: true } },
-      },
-    });
-    if (payment) {
-      await notifyPaymentConfirmed({
-        ctx,
-        supplierInvoiceId: payment.supplierInvoiceId,
-        projectId: payment.projectId,
-        companyId: payment.companyId,
-        invoiceNumber: payment.supplierInvoice.number,
-        amountLabel: `${serializeMoneyDecimal(payment.amount)} ${payment.currency}`,
-        accountName: payment.account.name,
-      });
-    }
-  }
+  if (outcome.paymentId) await notifySavedApPayment(outcome.paymentId, ctx);
 }
 
 /**

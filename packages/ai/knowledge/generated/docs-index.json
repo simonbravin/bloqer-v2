@@ -1,12 +1,12 @@
 {
   "version": "2",
-  "generatedAt": "2026-12-02T23:32:53.597Z",
-  "sourceHash": "4c6d06d1add5bb66b6a635d4540a4a87fcf6d3e5b8b8011ff851d658a8fa1ce7",
+  "generatedAt": "2026-12-03T04:22:24.539Z",
+  "sourceHash": "f0a5aea27c1e37a55f311a3f572f727888d3399a654ddf69be05fbb1c8f8ccfa",
   "sources": [
     {
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
-      "sha256": "95b1fac0d67c9078c9ac9542be81e524f5dcd4690f0b513075576b2502b70453",
-      "bytes": 280073
+      "sha256": "798f1c7db3159fd5e33c2259d7cf97a2fa4b73b98c73b78ab49c3fc2faddfa2e",
+      "bytes": 280443
     },
     {
       "path": "docs/bloqer2.0/00-product/GLOSSARY.md",
@@ -65,8 +65,8 @@
     },
     {
       "path": "docs/bloqer2.0/02-modules/EXPENSES_AND_PAYMENTS.md",
-      "sha256": "d9b927cf0fbdc8ce86ee6edcb50f44caa3fcf483c9071554e7daff369bb33425",
-      "bytes": 12554
+      "sha256": "3f3c3eeec2a0ba579e37a10ad7bbd5cbcaade19de4ed5f7dea3bb87bf400c834",
+      "bytes": 12897
     },
     {
       "path": "docs/bloqer2.0/02-modules/SALES_AND_COLLECTIONS.md",
@@ -2159,7 +2159,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "12. Facturar, cobrar y pagar (nivel proyecto y empresa)",
-      "text": "selección. En **Renglones elegidos** podés reducir la cantidad hasta lo que indica el comprobante. El disponible descuenta las unidades facturadas y las reservadas en otros borradores.\n3. Revisá neto, IVA y alícuota IIBB. En **Reparto de percepción por OC**, ingresá la percepción de cada orden o usá **Aplicar sugerencia** y ajustá los centavos. La suma debe coincidir con la percepción de cabecera. Pulsá **Confirmar reparto** y **Guardar borrador**."
+      "text": "selección. En **Renglones elegidos** podés reducir la cantidad hasta lo que indica el comprobante. El disponible descuenta las unidades facturadas y las reservadas en otros borradores.\n3. Revisá neto, IVA y alícuota IIBB. En **Reparto de percepción por OC**, ingresá la percepción de cada orden o usá **Aplicar sugerencia** y ajustá los centavos. Cuando la suma coincida con la cabecera, pulsá **Confirmar reparto**."
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#259",
@@ -2167,7 +2167,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "12. Facturar, cobrar y pagar (nivel proyecto y empresa)",
-      "text": "4. Abrí la factura guardada desde el listado. **Reparto por orden de compra** muestra cada OC con su neto y percepción. En borrador podés usar **Editar reparto → Guardar reparto**. Después de revisar el desglose, **Emitir factura** genera una sola cuenta por pagar por el total. **Ver C×P** abre esa obligación.\n\n#### Demostración de una factura para dos órdenes\n\nEn la base local de prueba, iniciá sesión y abrí **Ayuda → Factura desde OC → Probar una factura para dos órdenes**. Las dos OC tienen recepciones confirmadas.\n\nCotejá el número de cada OC al revisar el reparto. La compra de referencia usa **OC-1061 y OC-1062**. La copia de anulación usa **OC-1069 y OC-1070**. La columna de cantidad facturada incluye las facturas emitidas para esa línea. Las cantidades en borrador siguen como reserva. Para ver el importe de los egresos necesitás acceso de lectura a Tesorería.\n\n1. Revisá las entregas de **3 de 5** y **1 de 4** unidades. En **Aplicar sugerencia** vas a ver **3,01** y **6,00** de percepción. Podés ingresar **3,00** y **6,01**. Si la suma difiere de **9,01**, la pantalla muestra la diferencia.\n2. Pulsá **Confirmar reparto** y **Guardar borrador**. Anotá el código de factura, sal"
+      "text": "4. Para emitir después, elegí **Guardar borrador**. Al reabrir la factura, **Reparto por orden de compra** muestra el neto y la percepción de cada OC. Podés usar **Editar reparto → Guardar reparto** antes de **Emitir factura**. **Ver C×P** abre la única cuenta por pagar.\n5. Para pagar el total en el momento, activá **Emitir y pagar ahora (egreso de caja)**. Elegí **Cuenta de pago** en ARS y **Fecha de pago**, y pulsá **Emitir y pagar**. En **Ver C×P** comprobá el saldo cero y el pago registrado. Tesorería muestra un egreso por el total de ambas órdenes. Si faltan fondos, podés corregir la cuenta en el formulario. Si se interrumpe la conexión, reintentá desde el mismo formulario con los mismos datos.\n\n#### Demostración de una factura para dos órdenes\n\nEn la base local de prueba, iniciá sesión y abrí **Ayuda → Factura desde OC → Probar una factura para dos órdenes**. Las dos OC tienen recepciones confirmadas.\n\nCotejá el número de cada OC al revisar el reparto. La compra de referencia usa **OC-1061 y OC-1062**. La copia de anulación usa **OC-1069 y OC-1070**. La columna de cantidad facturada incluye las facturas emitidas para esa línea. Las cantidades en borrador siguen como reserva. "
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#260",
@@ -2175,7 +2175,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "12. Facturar, cobrar y pagar (nivel proyecto y empresa)",
-      "text": "í y volvé a abrir el piloto. Vas a encontrar el mismo código y ambos importes. Cada OC muestra su reserva. En ese momento hay cero cuentas por pagar y cero egresos.\n3. Pulsá **Emitir factura**. Finanzas puede cotejar **121,21** y **221,19** de mercadería con IVA contra cada entrega y una sola cuenta por pagar de **351,41**."
+      "text": "Para ver el importe de los egresos necesitás acceso de lectura a Tesorería.\n\n1. Revisá las entregas de **3 de 5** y **1 de 4** unidades. En **Aplicar sugerencia** vas a ver **3,01** y **6,00** de percepción. Podés ingresar **3,00** y **6,01**. Si la suma difiere de **9,01**, la pantalla muestra la diferencia."
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#261",
@@ -2183,7 +2183,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "12. Facturar, cobrar y pagar (nivel proyecto y empresa)",
-      "text": "4. Con permiso de pago, pulsá **Registrar pago de $150,00**. Al reabrir quedan el comprobante, un pago y un egreso. El saldo de la cuenta por pagar es **201,41**.\n5. En **Nota de crédito parcial**, elegí el renglón de la primera OC. Ingresá **1** en **Cantidad a acreditar** y **1,00** en **Percepción a acreditar**. Usá el importe que indica el comprobante. En este ejemplo el borrador muestra neto **33,39**, IVA **7,01** y un total de **41,40**.\n6. Pulsá **Guardar borrador de NC**, salí y volvé a abrir la misma factura. Cotejá el código de la nota, los componentes y el saldo de **201,41**. Al pulsar **Emitir nota de crédito**, el saldo baja a **160,01**. La primera OC muestra **41,40** de crédito aplicado y la segunda **0,00**. Se conservan las cantidades recibidas y facturadas, el pago de **150,00** y su único egreso. Desde **Ver OC** abrí cada orden y cotejá **Facturas vinculadas**. La factura aparece en ambas y la NC en la primera.\n7. En **Nota de débito por diferencia de precio**, cotejá el número de la segunda OC y la unidad ya facturada. Para este ejemplo ingresá **10,00** en **Diferencia neta por unidad**. Pulsá **Guardar borrador de ND**. Salí y volvé a abrir la factura. La "
+      "text": "2. Pulsá **Confirmar reparto** y **Guardar borrador**. Anotá el código de factura, salí y volvé a abrir el piloto. Vas a encontrar el mismo código y ambos importes. Cada OC muestra su reserva. En ese momento hay cero cuentas por pagar y cero egresos.\n3. Pulsá **Emitir factura**. Finanzas puede cotejar **121,21** y **221,19** de mercadería con IVA contra cada entrega y una sola cuenta por pagar de **351,41**.\n4. Con permiso de pago, pulsá **Registrar pago de $150,00**. Al reabrir quedan el comprobante, un pago y un egreso. El saldo de la cuenta por pagar es **201,41**.\n5. En **Nota de crédito parcial**, elegí el renglón de la primera OC. Ingresá **1** en **Cantidad a acreditar** y **1,00** en **Percepción a acreditar**. Usá el importe que indica el comprobante. En este ejemplo el borrador muestra neto **33,39**, IVA **7,01** y un total de **41,40**.\n6. Pulsá **Guardar borrador de NC**, salí y volvé a abrir la misma factura. Cotejá el código de la nota, los componentes y el saldo de **201,41**. Al pulsar **Emitir nota de crédito**, el saldo baja a **160,01**. La primera OC muestra **41,40** de crédito aplicado y la segunda **0,00**. Se conservan las cantidades recibidas y facturadas,"
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#262",
@@ -2191,7 +2191,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "12. Facturar, cobrar y pagar (nivel proyecto y empresa)",
-      "text": "misma ND debe mostrar neto **10,00**, IVA **1,05** y total **11,05**. En este comprobante la percepción adicional es **0,00**.\n8. Pulsá **Emitir nota de débito** y abrí **Ver cuenta por pagar de la nota**. El detalle identifica la ND y su saldo propio de **11,05**. Desde **Ver cuenta por pagar de la factura** cotejá el código de la factura y su saldo de **160,01**. La factura conserva un pago y un egreso de **150,00**. En **Ver OC**, la ND figura en la segunda orden y la NC en la primera. Las cantidades recibidas y facturadas siguen en **3** y **1** unidades."
+      "text": " el pago de **150,00** y su único egreso. Desde **Ver OC** abrí cada orden y cotejá **Facturas vinculadas**. La factura aparece en ambas y la NC en la primera.\n7. En **Nota de débito por diferencia de precio**, cotejá el número de la segunda OC y la unidad ya facturada. Para este ejemplo ingresá **10,00** en **Diferencia neta por unidad**. Pulsá **Guardar borrador de ND**. Salí y volvé a abrir la factura. La misma ND debe mostrar neto **10,00**, IVA **1,05** y total **11,05**. En este comprobante la percepción adicional es **0,00**."
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#263",
@@ -2199,7 +2199,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "12. Facturar, cobrar y pagar (nivel proyecto y empresa)",
-      "text": "Para ensayar la reversión, elegí **Abrir copia para probar la anulación**. La copia tiene sus propias órdenes y comprobantes. Desde la ficha del pago, **Cancelar pago** exige un motivo y anula su egreso. En cada nota, **Anular → Anular comprobante** revierte el crédito de la NC o cancela la cuenta por pagar de la ND. La factura permanece emitida mientras tenga pagos confirmados o notas emitidas.\n\nDesde la ficha de proyecto usá **Editar reparto** para un borrador de factura consolidada. En la demo, **Gestionar notas por renglón** abre las notas de su factura emitida y **Editar en el piloto** abre un borrador de nota. Si otra persona modifica el borrador antes de emitir, volvé a abrirlo y revisá los importes actuales. Si cambió el centavo disponible por otra NC, volvé a guardar la nota y cotejá el total. Las anulaciones de obra requieren que la obra esté activa.\n\nCuando termines las reversiones, abrí la factura de la copia y elegí **Anular** con motivo. Podés consultar las dos cuentas canceladas por su importe histórico y su saldo pendiente de **0,00**. En las órdenes, **Disponible para facturar con IVA** vuelve a mostrar **121,21** y **221,19** por las 3 y 1 unidades recibidas. Conf"
+      "text": "8. Pulsá **Emitir nota de débito** y abrí **Ver cuenta por pagar de la nota**. El detalle identifica la ND y su saldo propio de **11,05**. Desde **Ver cuenta por pagar de la factura** cotejá el código de la factura y su saldo de **160,01**. La factura conserva un pago y un egreso de **150,00**. En **Ver OC**, la ND figura en la segunda orden y la NC en la primera. Las cantidades recibidas y facturadas siguen en **3** y **1** unidades.\n\nPara ensayar la reversión, elegí **Abrir copia para probar la anulación**. La copia tiene sus propias órdenes y comprobantes. Desde la ficha del pago, **Cancelar pago** exige un motivo y anula su egreso. En cada nota, **Anular → Anular comprobante** revierte el crédito de la NC o cancela la cuenta por pagar de la ND. La factura permanece emitida mientras tenga pagos confirmados o notas emitidas.\n\nDesde la ficha de proyecto usá **Editar reparto** para un borrador de factura consolidada. En la demo, **Gestionar notas por renglón** abre las notas de su factura emitida y **Editar en el piloto** abre un borrador de nota. Si otra persona modifica el borrador antes de emitir, volvé a abrirlo y revisá los importes actuales. Si cambió el centavo disponible po"
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#264",
@@ -2207,7 +2207,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "12. Facturar, cobrar y pagar (nivel proyecto y empresa)",
-      "text": "irmá el reparto de **3,00** y **6,01**, elegí **Guardar borrador de reemplazo** y después **Emitir factura**. El nuevo número identifica una sola deuda de **351,41**. **Ver factura anulada** conserva el antecedente."
+      "text": "r otra NC, volvé a guardar la nota y cotejá el total. Las anulaciones de obra requieren que la obra esté activa.\n\nCuando termines las reversiones, abrí la factura de la copia y elegí **Anular** con motivo. Podés consultar las dos cuentas canceladas por su importe histórico y su saldo pendiente de **0,00**. En las órdenes, **Disponible para facturar con IVA** vuelve a mostrar **121,21** y **221,19** por las 3 y 1 unidades recibidas. Confirmá el reparto de **3,00** y **6,01**, elegí **Guardar borrador de reemplazo** y después **Emitir factura**. El nuevo número identifica una sola deuda de **351,41**. **Ver factura anulada** conserva el antecedente."
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#265",
@@ -5000,7 +5000,7 @@
       "title": "Gastos, facturas de compra y pagos",
       "path": "docs/bloqer2.0/02-modules/EXPENSES_AND_PAYMENTS.md",
       "section": "9. Pantallas y vistas necesarias",
-      "text": "- **Adjuntos:** foto/copia de factura en el alta (create-then-upload) y en el detalle (`SUPPLIER_INVOICE`).\n- **Recuperación del adjunto de un borrador nuevo:** si la creación devolvió un ID y falla el archivo, **Reintentar adjunto** reutiliza ese ID; **Abrir borrador** permite continuar desde el detalle. Una respuesta de creación incierta bloquea la repetición en ese formulario y ofrece **Revisar listado**; no equivale a idempotencia persistente de alta.\n- **Refinamiento UX autorizado (19/11/2026):** dentro de la misma alta, elegir **Carga manual** o **Desde un comprobante** cuando la capacidad está disponible. Archivo → revisión de pendientes → **Usar datos y completar** → revisión del formulario y **Guardar borrador**. Los datos ausentes quedan vacíos, incluidos IVA, descuentos e IIBB; el usuario los completa explícitamente (cero cuando corresponda). La selección con/sin IVA no se presume. Se muestran primero las observaciones y un resumen; el detalle completo queda desplegable. El total calculado se muestra recién cuando están completos sus datos. Se confirma la comparación contra el original antes de guardar; editar invalida esa confirmación. No se cambian las reglas financier"
+      "text": "- **Emitir y pagar ahora con varias OC.** Al confirmar el reparto, un usuario con permiso de pago puede emitir y cancelar el saldo total en la misma operación. La factura, la CxP, el pago y el egreso se confirman juntos. Si faltan fondos se revierte la operación completa. Reenviar los mismos datos recupera la factura y el pago originales.\n- **Adjuntos:** foto/copia de factura en el alta (create-then-upload) y en el detalle (`SUPPLIER_INVOICE`).\n- **Recuperación del adjunto de un borrador nuevo:** si la creación devolvió un ID y falla el archivo, **Reintentar adjunto** reutiliza ese ID; **Abrir borrador** permite continuar desde el detalle. Una respuesta de creación incierta bloquea la repetición en ese formulario y ofrece **Revisar listado**; no equivale a idempotencia persistente de alta.\n- **Refinamiento UX autorizado (19/11/2026):** dentro de la misma alta, elegir **Carga manual** o **Desde un comprobante** cuando la capacidad está disponible. Archivo → revisión de pendientes → **Usar datos y completar** → revisión del formulario y **Guardar borrador**. Los datos ausentes quedan vacíos, incluidos IVA, descuentos e IIBB; el usuario los completa explícitamente (cero cuando corresp"
     },
     {
       "id": "02-modules/EXPENSES_AND_PAYMENTS.md#12",
@@ -5008,7 +5008,7 @@
       "title": "Gastos, facturas de compra y pagos",
       "path": "docs/bloqer2.0/02-modules/EXPENSES_AND_PAYMENTS.md",
       "section": "9. Pantallas y vistas necesarias",
-      "text": "as del alta. Moneda/tipo incompatibles, impuestos no representables identificados, líneas fuera de alcance e inconsistencias comprobables continúan bloqueando el prellenado. Ausencia no verificable de impuestos requiere revisión humana explícita, no equivale a ausencia confirmada."
+      "text": "onda). La selección con/sin IVA no se presume. Se muestran primero las observaciones y un resumen; el detalle completo queda desplegable. El total calculado se muestra recién cuando están completos sus datos. Se confirma la comparación contra el original antes de guardar; editar invalida esa confirmación. No se cambian las reglas financieras del alta. Moneda/tipo incompatibles, impuestos no representables identificados, líneas fuera de alcance e inconsistencias comprobables continúan bloqueando el prellenado. Ausencia no verificable de impuestos requiere revisión humana explícita, no equivale a ausencia confirmada."
     },
     {
       "id": "02-modules/EXPENSES_AND_PAYMENTS.md#13",

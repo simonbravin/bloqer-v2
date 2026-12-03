@@ -1337,10 +1337,12 @@ export async function issueSupplierInvoice(
   /** null = corporate; string = that project; omitted = entity scope with normal access checks. */
   projectScopeId?: string | null,
   expectedUpdatedAt?: string,
+  transaction?: Prisma.TransactionClient,
 ): Promise<SupplierInvoiceView> {
   await assertApTenantModule(ctx);
 
-  const invPreview = await prisma.supplierInvoice.findUnique({
+  const db = transaction ?? prisma;
+  const invPreview = await db.supplierInvoice.findUnique({
     where: { id },
     select: {
       tenantId: true,
@@ -1374,7 +1376,7 @@ export async function issueSupplierInvoice(
   });
 
   if (invPreview.purchaseOrderId) {
-    const po = await prisma.purchaseOrder.findUnique({
+    const po = await db.purchaseOrder.findUnique({
       where: { id: invPreview.purchaseOrderId },
       select: { status: true, tenantId: true, projectId: true, supplierContactId: true },
     });
@@ -1398,7 +1400,7 @@ export async function issueSupplierInvoice(
       ? await getCompanyProcurementSettingsForProject(invPreview.projectId, ctx)
       : null;
 
-  const result = await prisma.$transaction(async (tx) => {
+  const writeIssue = async (tx: Prisma.TransactionClient) => {
     if (invPreview.projectId) await lockProjectForOperationalMutation(tx, invPreview.projectId, ctx);
     await tx.$queryRaw`SELECT id FROM companies WHERE id = ${invPreview.companyId} AND "tenantId" = ${ctx.tenantId} FOR NO KEY UPDATE`;
     await assertApTransactionModules(tx, ctx);
@@ -1536,7 +1538,10 @@ export async function issueSupplierInvoice(
     );
 
     return result;
-  }, { maxWait: 10_000, timeout: 30_000 });
+  };
+  // The compound payment completes accounting and notifications after its outer commit.
+  if (transaction) return serializeInvoice(await writeIssue(transaction));
+  const result = await prisma.$transaction(writeIssue, { maxWait: 10_000, timeout: 30_000 });
 
   await ensureDraftJournalFromSupplierInvoice(result.id, ctx);
 

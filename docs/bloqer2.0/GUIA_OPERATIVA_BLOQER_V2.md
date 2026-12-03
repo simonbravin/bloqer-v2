@@ -1652,8 +1652,9 @@ Si el “empleado” es monotributista y te pasa factura C: cargalo como **Prove
 
 1. En **Proyecto → Facturas proveedor → Nueva factura**, elegí el proveedor, la letra y las fechas del comprobante. En **Imputación de costo**, seleccioná **Contra varias OC**. El alta manual trabaja en ARS.
 2. En **Buscar orden de compra**, abrí la primera OC y marcá los renglones recibidos que aparecen en la factura. Elegí la siguiente OC del mismo proveedor y repetí la selección. En **Renglones elegidos** podés reducir la cantidad hasta lo que indica el comprobante. El disponible descuenta las unidades facturadas y las reservadas en otros borradores.
-3. Revisá neto, IVA y alícuota IIBB. En **Reparto de percepción por OC**, ingresá la percepción de cada orden o usá **Aplicar sugerencia** y ajustá los centavos. La suma debe coincidir con la percepción de cabecera. Pulsá **Confirmar reparto** y **Guardar borrador**.
-4. Abrí la factura guardada desde el listado. **Reparto por orden de compra** muestra cada OC con su neto y percepción. En borrador podés usar **Editar reparto → Guardar reparto**. Después de revisar el desglose, **Emitir factura** genera una sola cuenta por pagar por el total. **Ver C×P** abre esa obligación.
+3. Revisá neto, IVA y alícuota IIBB. En **Reparto de percepción por OC**, ingresá la percepción de cada orden o usá **Aplicar sugerencia** y ajustá los centavos. Cuando la suma coincida con la cabecera, pulsá **Confirmar reparto**.
+4. Para emitir después, elegí **Guardar borrador**. Al reabrir la factura, **Reparto por orden de compra** muestra el neto y la percepción de cada OC. Podés usar **Editar reparto → Guardar reparto** antes de **Emitir factura**. **Ver C×P** abre la única cuenta por pagar.
+5. Para pagar el total en el momento, activá **Emitir y pagar ahora (egreso de caja)**. Elegí **Cuenta de pago** en ARS y **Fecha de pago**, y pulsá **Emitir y pagar**. En **Ver C×P** comprobá el saldo cero y el pago registrado. Tesorería muestra un egreso por el total de ambas órdenes. Si faltan fondos, podés corregir la cuenta en el formulario. Si se interrumpe la conexión, reintentá desde el mismo formulario con los mismos datos.
 
 #### Demostración de una factura para dos órdenes
 

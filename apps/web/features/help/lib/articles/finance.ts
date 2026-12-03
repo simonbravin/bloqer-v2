@@ -810,12 +810,13 @@ export const AP_ARTICLES: HelpArticle[] = [
     ],
     steps: [
       "Al crear/emitir, activá Emitir y pagar ahora (egreso de caja) / Pagar ahora.",
+      "En Nueva factura de obra, Contra varias OC también admite el pago total en ARS. Marcá los renglones recibidos de ambas órdenes y confirmá el reparto de percepción antes de elegir la cuenta de pago.",
       "Elegí cuenta y fecha; si el comprobante está en moneda extranjera, ingresá el FX manual del pago (ARS por 1 unidad, hasta 6 decimales). La cuenta debe ser compatible con moneda y empresa de la deuda.",
       "Si no hay fondos suficientes, el sistema bloquea.",
     ],
     effects: ["Devengado + pagado + OUTFLOW; asientos DRAFT de factura y pago."],
-    relatedSlugs: ["pagar-una-cuenta-por-pagar", "por-que-un-pago-se-bloquea"],
-    keywords: ["emitir y pagar", "pagar ahora", "pago inmediato"],
+    relatedSlugs: ["factura-desde-oc", "pagar-una-cuenta-por-pagar", "por-que-un-pago-se-bloquea"],
+    keywords: ["emitir y pagar", "pagar ahora", "pago inmediato", "pago de dos órdenes", "una cuenta saldada"],
     guideRef: "§12.2",
   },
   {

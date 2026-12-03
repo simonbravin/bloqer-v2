@@ -1224,3 +1224,16 @@ Finanzas cargó un PDF sintético en Obra Demo Norte, vinculó sus renglones a *
 Se corrigió el guardado final para que PostgreSQL cierre el ingreso y vincule el original en la misma transacción que la factura. Dos confirmaciones simultáneas devolvieron el mismo borrador en la prueba de integración. La verificación usó Finanzas con almacenamiento de objetos local de prueba.
 
 **Próximo cierre de Q-062.** En **Emitir y pagar ahora**, confirmar una factura consolidada en demo, recuperar el mismo resultado tras un reintento y cotejar una factura, una CxP saldada, un pago y un egreso de Tesorería por el total. Quedan la integración y publicación de los canales nuevos, la verificación autenticada en producción de Ingreso documental y Nueva OC y los demás frentes del §52. El piloto por cuatro áreas de OC-005 está cerrado en §50.
+
+## 60. Emisión y pago inmediato de la factura de dos OC — 03/12/2026
+
+Finanzas usó **Nueva factura → Contra varias OC → Emitir y pagar ahora** desde la obra, con sesión iniciada en la demo local. El alcance aprobado de Q-062 en ARS incluye el alta manual, Ingreso documental con original, emisión, pago, NC parcial, ND por diferencia de precio, anulación y refacturación.
+
+| Evidencia | Resultado |
+|---|---|
+| Navegador de demo y conciliación en PostgreSQL local | **FP-09115** cubre **OC-1077 y OC-1078**. La percepción se repartió en **3,00 y 6,01**. Quedó una CxP por **ARS 351,41**, saldo **0,00**, un pago confirmado y un egreso por **351,41** en la caja de prueba. FP-09108 conservó su saldo de **160,01** y FP-09114 el de **351,41**. |
+| Prueba de integración en PostgreSQL aislado | Dos envíos simultáneos con las mismas claves recuperaron la misma factura. Se cotejaron una cuenta saldada, un pago y un egreso. Con saldo insuficiente quedaron cero facturas, deudas, pagos y egresos. |
+
+**Publicación y aceptación.** La CI y el despliegue de esta entrega se registran en GitHub. La verificación autenticada de Ingreso documental y Nueva OC en el portal requiere una sesión de prueba de producción. La aceptación personal de las áreas sigue su propio recorrido. OC-005 conserva el cierre por cuatro perfiles del §50.
+
+**Siguiente desarrollo.** Q-063, anticipo a proveedor sin factura, empieza por acordar con Finanzas y Tesorería un caso sintético de aplicación y devolución bajo ADR-013. Q-061 mantiene pendiente la definición de la excepción histórica cuando los originales son incompatibles. El resto del plan comprende otros comprobantes y monedas, Obra e IA, comunicaciones, contratos y portal, integraciones y adopción, según §52.
