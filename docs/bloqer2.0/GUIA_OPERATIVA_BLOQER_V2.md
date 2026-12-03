@@ -1044,6 +1044,13 @@ La biblioteca, el detalle y los enlaces directos muestran archivos de la empresa
 
 ---
 
+### 8.5 Registrar y cerrar una observación de obra
+
+1. En la obra, entrá a **Operación → Observaciones → Nueva observación**. Describí qué encontraste, elegí el **Responsable** y presioná **Registrar observación**. El selector ofrece personas activas que pueden cargar información en esa obra y empresa.
+2. El responsable abre la ficha, elige una **Foto o PDF de la resolución** y presiona **Adjuntar evidencia**. Esperá a que aparezca el nombre del archivo en **Evidencia de resolución**. Si hace falta explicar el trabajo, escribí la **Nota de resolución (opcional)** y usá **Guardar nota**.
+3. El jefe abre la misma ficha desde **Observaciones**. Puede ver la foto o abrir el nombre del archivo para cotejar el original. Para cerrar debe haber al menos una foto o un PDF confirmado. Elegí **Cerrar observación**, revisá la evidencia y presioná **Confirmar cierre**. Si cambió durante la revisión, abrí la versión actual antes de confirmar.
+4. Al volver a una observación **Cerrada** podés consultar el responsable, quién la cerró, la fecha y los originales revisados.
+
 ## 9. Compras, materiales y abastecimiento (nivel proyecto)
 
 En obra **no todo pasa por OC**. Tres caminos de egreso:

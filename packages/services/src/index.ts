@@ -159,6 +159,8 @@ export * from "./jobsite-log/jobsite-log-export.service";
 export * from "./jobsite-log/jobsite-log-scheduled-daily.service";
 export * from "./jobsite-log/jobsite-log-notifications.service";
 export * from "./jobsite-log/jobsite-log-access";
+export * from "./jobsite-observations/observation-assignees";
+export * from "./jobsite-observations/jobsite-observation.service";
 export * from "./schedule/schedule-access";
 export * from "./schedule/schedule.service";
 export * from "./schedule/schedule-workspace.service";

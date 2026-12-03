@@ -1,7 +1,7 @@
 # Plan de automatización — primer paquete
 
 > **Fecha de apertura:** 19/11/2026.  
-> **Estado vigente al 03/12/2026.** Compras y Finanzas tienen cierre de desarrollo. El parte por voz y la recuperación del borrador están publicados. G3 incorpora la consulta de pliegos privados por versión y página. [Entregas, pendientes globales y próximo desarrollo (§65)](#busqueda-privada-documentos)
+> **Estado vigente al 03/12/2026.** Compras y Finanzas tienen cierre de desarrollo. El parte por voz, la recuperación en la pestaña y la búsqueda por versión y página están publicados. G4 incorpora observaciones con evidencia de cierre. [Entregas, pendientes globales y próximo cierre (§66)](#observaciones-de-obra)
 > **Origen:** relevamiento «Bloqer: competencia, IA y automatización operativa», 19/11/2026: 40 oportunidades en 10 categorías.  
 > **Relación con otros planes:** complementa el [roadmap técnico](./08-architecture/IMPLEMENTATION_ROADMAP.md) y el [roadmap de Bloqer AI](./BLOQER_AI_ROADMAP.md). Sus etapas P0/P1a son lotes de esta iniciativa; no reemplazan las fases generales 0–5 ni las versiones V1–V4 de AI.
 
@@ -139,7 +139,7 @@ Los identificadores conservan la correspondencia con el relevamiento. **Etapa** 
 | G1 | Obra, planificación y conectividad | Abastecimiento de próximas semanas | P2; extender vínculos de tareas y recepciones existentes | Integrado en #41: fechas, cantidades pendientes, advertencias en móvil y PDF/Excel; §26 |
 | G2 | Obra, planificación y conectividad | Borradores offline acotados | P2; conflicto, dispositivo y revalidación | No seleccionado para este cierre; requiere diseño de conflicto y revalidación |
 | G3 | Obra, planificación y conectividad | Búsqueda documental con citas | Permisos vigentes y selección por versión | Implementada para PDF privados con texto seleccionable. Cada pasaje cita la página física de su original. [§65](#busqueda-privada-documentos) |
-| G4 | Obra, planificación y conectividad | Inspecciones y observaciones | Dominio, permisos y evidencia de cierre por definir | Próximo desarrollo propuesto. [§65](#busqueda-privada-documentos) |
+| G4 | Obra, planificación y conectividad | Inspecciones y observaciones | Responsable con acceso vigente y cierre con foto o PDF confirmado | Circuito implementado. [§66](#observaciones-de-obra) |
 | H1 | Contratos, cliente y cierre de obra | RFI formal | P2/P3; Q-057/D-122 y módulo propio | No seleccionado para este cierre; conserva Q-057/D-122 |
 | H2 | Contratos, cliente y cierre de obra | Cambio de alcance respaldado | P2/P3; contrato, costo/plazo y aprobación separados | No seleccionado para este cierre; requiere contrato y aprobación propios |
 | H3 | Contratos, cliente y cierre de obra | Portal de cliente/subcontratista | P2/P3; un público y permisos propios primero | No seleccionado para este cierre; requiere público y permisos propios |
@@ -1314,3 +1314,17 @@ El capataz puede conservar su relato al volver a grabar o transcribir. Una captu
 **Próximo cierre verificable.** G4, inspecciones y observaciones. Registrar una observación en una obra de demo, asignarle un responsable y comprobar que el jefe puede ver la evidencia de resolución al cerrar esa misma observación. Al definir el circuito se acuerdan los permisos y la evidencia exigida.
 
 **Resto del plan global.** En Comunicaciones quedan entrega real de correo y WhatsApp, periodicidad, otras aprobaciones, agrupación y escalamiento. En Integraciones quedan ingreso documental por correo y la primera API o webhook revocable. En Contratos y portal quedan consultas técnicas, contratos y adendas, portal, dossier y garantías. En adopción quedan capacitación, seguimiento de uso y controles de datos maestros. Respaldo externo y MCP continúan diferidos.
+
+<a id="observaciones-de-obra"></a>
+
+## 66. Obra — observación, responsable y evidencia de resolución
+
+G3 está publicado. El despliegue corresponde al PR #78. La CI verificó la apertura por versión y página con una sesión de prueba aislada. [PR #78](https://github.com/simonbravin/bloqer-v2/pull/78) · [CI de main](https://github.com/simonbravin/bloqer-v2/actions/runs/47179330727)
+
+**G4 implementado.** En Operación → Observaciones, el capataz o el jefe registra y asigna. El responsable aporta la evidencia y el jefe revisa y cierra. Hace falta un original confirmado. La nota es opcional. Un cambio de evidencia durante la revisión requiere volver a cotejarla. La ficha cerrada conserva sus originales. [Guía §8.5](./GUIA_OPERATIVA_BLOQER_V2.md#85-registrar-y-cerrar-una-observación-de-obra) · [D-161](./00-product/DECISION_LOG.md#d-161--cierre-de-observaciones-de-obra-con-evidencia)
+
+**Evidencia local.** En PostgreSQL aislado pasaron 32 casos de Libro de obra y Documentos. Se comprobó la asignación en la empresa y obra correctas, el bloqueo del cierre sin original, un único cierre ante reintentos y el rechazo de una carga que terminó después del cierre. La prueba de navegador recorre la misma ficha en dos sesiones y coteja los bytes del PDF o de la foto sintéticos. La CI ejecuta ese recorrido en escritorio, tablet y teléfono.
+
+**Próximo cierre.** H1, consultas técnicas de obra. El jefe configura el plazo en días corridos. Una consulta enviada y vencida genera un único aviso interno para el jefe y Administración con acceso a la obra. La respuesta y el cierre conservan su historial. [D-162](./00-product/DECISION_LOG.md#d-162--plazo-de-respuesta-y-aviso-interno-de-una-consulta-técnica)
+
+**Pendientes globales.** Continúan la verificación de Ingreso documental y Nueva OC con sesión de prueba en el portal, los cierres de Comunicaciones, Integraciones, Contratos y portal, capacitación, seguimiento de uso y controles de datos maestros detallados en §65. Respaldo externo y MCP siguen diferidos. La OC-005 se reserva a las cuatro áreas.

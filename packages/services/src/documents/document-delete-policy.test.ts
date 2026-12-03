@@ -15,6 +15,7 @@ describe("isStandaloneProjectDocument", () => {
   it("rejects operational attachments", () => {
     for (const t of [
       "JOBSITE_LOG",
+      "JOBSITE_OBSERVATION",
       "CERTIFICATION",
       "SUPPLIER_INVOICE",
       "SALES_INVOICE",

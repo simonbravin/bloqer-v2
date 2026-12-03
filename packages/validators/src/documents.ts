@@ -124,6 +124,7 @@ export const initiateUploadSchema = z
     linkedEntityType: z
       .enum([
         "JOBSITE_LOG",
+        "JOBSITE_OBSERVATION",
         "CERTIFICATION",
         "SUPPLIER_INVOICE",
         "SALES_INVOICE",

@@ -52,7 +52,8 @@ describe("AG-13 document parent and company scopes on isolated SQL", {
   const finance: ServiceContext = { ...owner, actorUserId: randomUUID(), roles: ["PROJECT_FINANCE"] };
   const buyer: ServiceContext = { ...owner, actorUserId: randomUUID(), roles: ["PROCUREMENT"] };
   const sibling: ServiceContext = { ...owner, companyId: companyB, actorUserId: randomUUID(), roles: ["OWNER"] };
-  const actors = [owner, reader, finance, buyer, sibling];
+  const foreman: ServiceContext = { ...owner, actorUserId: randomUUID(), roles: ["SITE_FOREMAN"] };
+  const actors = [owner, reader, finance, buyer, sibling, foreman];
   let verified = false;
 
   async function addDocument(input: {
@@ -98,7 +99,7 @@ describe("AG-13 document parent and company scopes on isolated SQL", {
         id: projectId, tenantId, companyId: null, name: "Obra compartida de prueba", code: "AG13-DOCS", status: "ACTIVE",
         clientContactId: supplierId, country: "AR",
       } });
-      await tx.projectMembership.createMany({ data: [reader, finance, buyer].map(({ actorUserId }) => ({ tenantId, projectId, userId: actorUserId })) });
+      await tx.projectMembership.createMany({ data: [reader, finance, buyer, foreman].map(({ actorUserId }) => ({ tenantId, projectId, userId: actorUserId })) });
       await tx.supplierInvoice.createMany({ data: [
         { id: invoiceA, companyId: companyA, projectId, number: 1 },
         { id: invoiceB, companyId: companyB, projectId, number: 1 },
@@ -115,6 +116,7 @@ describe("AG-13 document parent and company scopes on isolated SQL", {
         await tx.auditLog.deleteMany({ where: { tenantId } });
         await tx.documentAttachment.updateMany({ where: { tenantId }, data: { replacesAttachmentId: null } });
         await tx.documentAttachment.deleteMany({ where: { tenantId } });
+        await tx.jobsiteObservation.deleteMany({ where: { tenantId } });
         await tx.documentFolder.updateMany({ where: { tenantId, kind: "USER" }, data: { parentId: null } });
         await tx.documentFolder.deleteMany({ where: { tenantId } });
         await tx.supplierInvoiceLine.deleteMany({ where: { invoice: { tenantId } } });
@@ -525,6 +527,56 @@ describe("AG-13 document parent and company scopes on isolated SQL", {
       await softDeleteDocument(cancelled.id, owner);
       assert.equal((await getDocumentVersionLinks(original.documentId, owner)).next?.id, successor.id);
       assert.deepEqual((await getDocumentFileBytes(original.documentId, owner)).body, bytes);
+    });
+  });
+
+  it("preserves an observation's confirmed originals and rejects an upload completing after closure", async () => {
+    const { id } = await prisma.jobsiteObservation.create({ data: {
+      tenantId, companyId: companyA, projectId, description: "Revisar encuentro de losa",
+      assigneeUserId: foreman.actorUserId, createdByUserId: owner.actorUserId,
+    } });
+    await withSyntheticStorageObjects(async objects => {
+      const bytes = Buffer.from("%PDF-1.7\nEncuentro de losa revisado.");
+      const input = {
+        projectId, linkedEntityType: "JOBSITE_OBSERVATION" as const, linkedEntityId: id,
+        originalFileName: "losa.pdf", mimeType: "application/pdf" as const,
+        sizeBytes: bytes.length, idempotencyKey: randomUUID(), category: "JOBSITE_EVIDENCE" as const,
+      };
+      await assert.rejects(initiateDocumentUpload(input, owner), denied);
+      await assert.rejects(uploadDocument(input, bytes, owner), denied);
+      await assert.rejects(initiateDocumentUpload({ ...input, originalFileName: "nota.txt", mimeType: "text/plain" }, foreman), { code: "VALIDATION" });
+      const first = await initiateDocumentUpload(input, foreman);
+      const doc = await prisma.documentAttachment.findUniqueOrThrow({ where: { id: first.documentId } });
+      objects.set(doc.storageKey, bytes);
+      await assert.rejects(confirmDocumentUpload(doc.id, owner), denied);
+      await confirmDocumentUpload(doc.id, foreman);
+      const detail = await getDocumentById(doc.id, owner);
+      assert.equal(detail.companyId, companyA);
+      assert.equal(detail.canMutate, false);
+      assert.equal(detail.canDelete, false);
+      assert.deepEqual((await getDocumentFileBytes(doc.id, owner)).body, bytes);
+      await assert.rejects(getDocumentDownloadUrl(doc.id, sibling), denied);
+      await assert.rejects(archiveDocument(doc.id, foreman), denied);
+      await assert.rejects(softDeleteDocument(doc.id, owner), denied);
+      await assert.rejects(initiateDocumentUpload({ ...input, idempotencyKey: randomUUID(), replacesAttachmentId: doc.id }, foreman), { code: "VALIDATION" });
+      const subsequent = await initiateDocumentUpload({ ...input, idempotencyKey: randomUUID() }, foreman);
+      const pending = await prisma.documentAttachment.findUniqueOrThrow({ where: { id: subsequent.documentId } });
+      objects.set(pending.storageKey, bytes);
+      await prisma.jobsiteObservation.update({ where: { id }, data: { closedAt: new Date(), closedByUserId: owner.actorUserId } });
+      await assert.rejects(confirmDocumentUpload(pending.id, foreman), { code: "CONFLICT" });
+      assert.equal((await getDocumentById(pending.id, owner)).status, "UPLOADING");
+      await confirmDocumentUpload(doc.id, foreman);
+      assert.equal((await initiateDocumentUpload(input, foreman)).documentId, doc.id);
+      assert.deepEqual((await getDocumentFileBytes(doc.id, owner)).body, bytes);
+
+      await prisma.tenantModuleSetting.create({ data: { tenantId, moduleKey: "JOBSITE_LOG", isEnabled: false } });
+      try {
+        await assert.rejects(getDocumentDownloadUrl(doc.id, owner), missing);
+        assert.ok(!(await listProjectDocuments(projectId, {}, owner)).some(row => row.id === doc.id));
+        assert.ok(!(await getProjectDocumentDeliveryIndex(projectId, {}, owner)).rows.some(row => row.id === doc.id));
+      } finally {
+        await prisma.tenantModuleSetting.deleteMany({ where: { tenantId, moduleKey: "JOBSITE_LOG" } });
+      }
     });
   });
 });

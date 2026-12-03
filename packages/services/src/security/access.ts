@@ -5,7 +5,7 @@
  * Do not scatter ProjectMembership queries or `role === "OWNER"` checks.
  */
 
-import { prisma, type ProjectAccessMode } from "@bloqer/database";
+import { prisma, type Prisma, type ProjectAccessMode } from "@bloqer/database";
 import { can, type UserRole } from "@bloqer/domain";
 import type { ServiceContext } from "../types";
 import { ServiceError } from "../types";
@@ -280,14 +280,16 @@ export async function filterUserIdsByProjectAccess(
   projectId: string | null | undefined,
   userIds: string[],
   document?: { companyId: string; canView: (roles: UserRole[]) => boolean },
+  db: Prisma.TransactionClient = prisma,
 ): Promise<string[]> {
   if (!projectId || userIds.length === 0) return userIds;
-  const project = await requireProjectInTenant(projectId, tenantId);
-  const mode = await getTenantProjectAccessMode(tenantId);
+  const project = await requireProjectInTenant(projectId, tenantId, db);
+  const mode = db === prisma ? await getTenantProjectAccessMode(tenantId)
+    : (await db.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { projectAccessMode: true } })).projectAccessMode;
 
   const unique = [...new Set(userIds)];
   const [memberships, projectMembers] = await Promise.all([
-    prisma.userMembership.findMany({
+    db.userMembership.findMany({
       where: {
         tenantId,
         status: "ACTIVE",
@@ -298,7 +300,7 @@ export async function filterUserIdsByProjectAccess(
       select: { userId: true, roles: true, companyId: true },
     }),
     mode === "MEMBERSHIP_SCOPED"
-      ? prisma.projectMembership.findMany({
+      ? db.projectMembership.findMany({
           where: { tenantId, projectId, userId: { in: unique } },
           select: { userId: true },
         })
@@ -307,7 +309,7 @@ export async function filterUserIdsByProjectAccess(
   const membershipByUser = new Map(memberships.map((m) => [m.userId, m]));
   const memberSet = new Set(projectMembers.map((m) => m.userId));
   const soleCompanyId = memberships.some((membership) => membership.companyId === null)
-    ? await getSoleActiveCompanyIdForTenant(tenantId) : null;
+    ? await getSoleActiveCompanyIdForTenant(tenantId, db) : null;
 
   return unique.filter((userId) => {
     const membership = membershipByUser.get(userId);

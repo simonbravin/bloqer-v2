@@ -59,6 +59,7 @@ export function buildProjectWorkspaceNavSections(
   const operacion: ProjectWorkspaceNavLink[] = [];
   if (gate.isEnabled("JOBSITE_LOG") && (can(roles, "VIEW", "JOBSITE_LOG") || can(roles, "VIEW", "PROJECTS"))) {
     operacion.push({ label: "Libro de obra", href: `${base}/libro-obra` });
+    operacion.push({ label: "Observaciones", href: `${base}/observaciones` });
   }
   if (gate.isEnabled("CERTIFICATIONS") && can(roles, "VIEW", "CERTIFICATIONS")) {
     operacion.push({ label: "Certificaciones", href: `${base}/certificaciones` });

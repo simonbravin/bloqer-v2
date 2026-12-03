@@ -21,6 +21,11 @@ import {
   listProjectDocuments,
 } from "../documents/document.service";
 import { getMyFieldPendingItems } from "../field/field-pending.service";
+import { listObservationAssignees } from "../jobsite-observations/observation-assignees";
+import {
+  closeJobsiteObservation, createJobsiteObservation, getJobsiteObservation,
+  listJobsiteObservations, saveJobsiteObservationNote,
+} from "../jobsite-observations/jobsite-observation.service";
 import { getProjectProgressReport } from "../reports/project-progress.service";
 import { clearProjectAccessModeCache } from "../security/access";
 import { assertAuditDatabaseIdentity } from "../testing/audit-fixture";
@@ -179,6 +184,7 @@ describe("AG-11 jobsite lifecycle and evidence on isolated SQL", {
         await tx.notification.deleteMany({ where: { tenantId } });
         await tx.auditLog.deleteMany({ where: { tenantId } });
         await tx.documentAttachment.deleteMany({ where: { tenantId } });
+        await tx.jobsiteObservation.deleteMany({ where: { tenantId } });
         await tx.documentFolder.deleteMany({ where: { tenantId } });
         await tx.jobsiteLogProgress.deleteMany({ where: { jobsiteLog: { tenantId } } });
         await tx.jobsiteLogLabor.deleteMany({ where: { jobsiteLog: { tenantId } } });
@@ -208,6 +214,14 @@ describe("AG-11 jobsite lifecycle and evidence on isolated SQL", {
       clearProjectAccessModeCache();
       await prisma.$disconnect();
     }
+  });
+
+  it("offers only responsible users who can contribute to this project and company", async () => {
+    const assignees = await listObservationAssignees(sharedProject, foreman);
+    assert.deepEqual(new Set(assignees.map(person => person.id)), new Set([ownerId, foremanId]));
+    assert.deepEqual((await listObservationAssignees(hiddenProject, owner)).map(person => person.id), [ownerId]);
+    await assert.rejects(listObservationAssignees(sharedProject, reader), denied);
+    await assert.rejects(listObservationAssignees(hiddenProject, foreman), denied);
   });
 
   it("does not list, read, cancel or expose activity from a sister company's part", async () => {
@@ -470,6 +484,69 @@ describe("AG-11 jobsite lifecycle and evidence on isolated SQL", {
       assert.equal(await countConsumptions(), previousConsumptions);
     } finally {
       await prisma.tenantModuleSetting.deleteMany({ where: { tenantId, moduleKey: "INVENTORY" } });
+    }
+  });
+
+  it("closes only the reviewed observation with a confirmed original, once, in its own scope", async () => {
+    const id = randomUUID();
+    const request = { id, projectId: sharedProject, description: "Fijar baranda de la planta alta", assigneeUserId: foremanId };
+    await assert.rejects(createJobsiteObservation({ ...request, assigneeUserId: sisterAdminId }, owner), rejected);
+    await assert.rejects(createJobsiteObservation({ ...request, assigneeUserId: readerId }, owner), rejected);
+    await assert.rejects(createJobsiteObservation(request, reader), denied);
+    const registrations = await Promise.all([createJobsiteObservation(request, foreman), createJobsiteObservation(request, foreman)]);
+    assert.deepEqual(registrations, [{ id }, { id }]);
+    await assert.rejects(createJobsiteObservation({ ...request, description: "Otra baranda" }, foreman), rejected);
+    assert.deepEqual((await listJobsiteObservations(sharedProject, foreman)).map(row => row.id), [id]);
+    assert.deepEqual(await listJobsiteObservations(sharedProject, sister), []);
+    await assert.rejects(getJobsiteObservation(sharedProject, id, sister), denied);
+    await assert.rejects(getJobsiteObservation(hiddenProject, id, foreman), denied);
+
+    const opened = await getJobsiteObservation(sharedProject, id, owner);
+    assert.equal(opened.canClose, true);
+    assert.equal(opened.canEditEvidence, false);
+    await assert.rejects(saveJobsiteObservationNote(sharedProject, id, "Nota ajena", opened.reviewToken, owner), denied);
+    await assert.rejects(closeJobsiteObservation(sharedProject, id, opened.reviewToken, foreman), denied);
+    await saveJobsiteObservationNote(sharedProject, id, "Fijaciones colocadas.", opened.reviewToken, foreman);
+    const noteOnly = await getJobsiteObservation(sharedProject, id, owner);
+    await assert.rejects(closeJobsiteObservation(sharedProject, id, noteOnly.reviewToken, owner), /foto o un PDF/);
+
+    const document = (name: string) => ({
+      tenantId, companyId: companyA, projectId: sharedProject, linkedEntityId: id,
+      linkedEntityType: "JOBSITE_OBSERVATION" as const, mimeType: "image/jpeg", sizeBytes: 120,
+      storageProvider: "R2" as const, status: "ACTIVE" as const, uploadedBy: foremanId,
+      originalFileName: name, fileName: name, storageKey: `${tenantId}/${sharedProject}/${randomUUID()}/${name}`,
+    });
+    // Fixture metadata only. The browser test separately verifies the original file bytes.
+    await prisma.documentAttachment.createMany({ data: [
+      { ...document("pendiente.jpg"), status: "UPLOADING" }, { ...document("otra-empresa.jpg"), companyId: companyB },
+      { ...document("sin-original.jpg"), storageProvider: "PLACEHOLDER" }, { ...document("texto.txt"), mimeType: "text/plain" },
+    ] });
+    assert.deepEqual((await getJobsiteObservation(sharedProject, id, foreman)).files, []);
+    await assert.rejects(closeJobsiteObservation(sharedProject, id, noteOnly.reviewToken, owner), rejected);
+    const proof = await prisma.documentAttachment.create({ data: document("baranda.jpg") });
+    await assert.rejects(closeJobsiteObservation(sharedProject, id, noteOnly.reviewToken, owner), /evidencia cambió/);
+
+    const reviewed = await getJobsiteObservation(sharedProject, id, owner);
+    await saveJobsiteObservationNote(sharedProject, id, null, reviewed.reviewToken, foreman);
+    await assert.rejects(closeJobsiteObservation(sharedProject, id, reviewed.reviewToken, owner), /evidencia cambió/);
+    const finalReview = await getJobsiteObservation(sharedProject, id, owner);
+    assert.equal(finalReview.resolutionNote, null);
+    assert.deepEqual(finalReview.files.map(file => file.id), [proof.id]);
+    await Promise.all([closeJobsiteObservation(sharedProject, id, finalReview.reviewToken, owner),
+      closeJobsiteObservation(sharedProject, id, finalReview.reviewToken, owner)]);
+    const closed = await getJobsiteObservation(sharedProject, id, foreman);
+    assert.ok(closed.closedAt);
+    assert.equal(closed.canEditEvidence, false);
+    assert.equal(closed.closedByName, ownerEmail);
+    assert.deepEqual(closed.files, finalReview.files);
+    await assert.rejects(saveJobsiteObservationNote(sharedProject, id, "Cambio tardío", closed.reviewToken, foreman), rejected);
+    assert.equal(await prisma.auditLog.count({ where: { tenantId, entityId: id, action: "jobsite_observation.closed" } }), 1);
+    const gate = await prisma.tenantModuleSetting.create({ data: { tenantId, moduleKey: "JOBSITE_LOG", isEnabled: false } });
+    try {
+      await assert.rejects(getJobsiteObservation(sharedProject, id, owner), denied);
+      await assert.rejects(closeJobsiteObservation(sharedProject, id, finalReview.reviewToken, owner), denied);
+    } finally {
+      await prisma.tenantModuleSetting.delete({ where: { id: gate.id } });
     }
   });
 });

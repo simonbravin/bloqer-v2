@@ -95,3 +95,7 @@ El Owner eligió conservar la copia local durante la vida de la pestaña. En el 
 El formulario abierto se puede editar sin señal. Una recarga sin conexión permite consultar la copia de esa entrada y volver al portal al reconectar. Sólo la página pública de recuperación se guarda en caché. Para escribir en la obra hay que guardar explícitamente con permisos vigentes. Un alta que perdió la respuesta conserva el contenido y la clave del envío original hasta recuperar el resultado.
 
 Una edición pendiente conserva la versión con que comenzó. Si alguien ya modificó el borrador, se muestran los valores guardados y locales. El operador elige qué campos o listados completos recuperar. La siguiente escritura vuelve a comprobar la versión, los permisos y el estado del parte. [Guía operativa, §8.1](../GUIA_OPERATIVA_BLOQER_V2.md)
+
+## Observaciones con responsable y evidencia (G4)
+
+**Operación → Observaciones** abre las fichas de seguimiento de la obra. El capataz o el jefe registra la descripción y asigna a una persona con permiso vigente de carga. El responsable aporta la evidencia en la obra activa. El jefe coteja al menos una foto o PDF original confirmado, revisa la nota opcional y registra el cierre. La consulta posterior conserva los originales, el responsable y quién cerró la observación y cuándo. [Guía operativa §8.5](../GUIA_OPERATIVA_BLOQER_V2.md#85-registrar-y-cerrar-una-observación-de-obra) · [ADR-029](../08-architecture/ARCHITECTURE_DECISION_RECORDS.md#adr-029--observaciones-de-obra-y-evidencia-de-resolución)

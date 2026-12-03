@@ -1,4 +1,4 @@
-import { prisma } from "@bloqer/database";
+import { prisma, type Prisma } from "@bloqer/database";
 import { OVERVIEW_MODULES, type PermissionModule } from "@bloqer/domain";
 import { ServiceError } from "../types";
 import type { ServiceContext } from "../types";
@@ -10,8 +10,8 @@ import {
 export type { TenantModuleGate } from "./tenant-module-gate";
 export { resolveTenantModuleEnabled, createTenantModuleGate } from "./tenant-module-gate";
 
-export async function getTenantModuleGate(ctx: ServiceContext): Promise<TenantModuleGate> {
-  const rows = await prisma.tenantModuleSetting.findMany({
+export async function getTenantModuleGate(ctx: ServiceContext, db: Pick<Prisma.TransactionClient, "tenantModuleSetting"> = prisma): Promise<TenantModuleGate> {
+  const rows = await db.tenantModuleSetting.findMany({
     where: { tenantId: ctx.tenantId },
     select: { moduleKey: true, isEnabled: true },
   });

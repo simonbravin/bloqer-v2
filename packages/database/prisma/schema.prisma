@@ -648,6 +648,7 @@ model VerificationToken {
 // ─── Tenant & company ─────────────────────────────────────────────────────────
 
 model Tenant {
+  jobsiteObservations JobsiteObservation[]
   supplierAdvances            SupplierAdvance[]
   supplierAdvanceApplications SupplierAdvanceApplication[]
   aiQuotaBucket AiTenantQuotaBucket?
@@ -789,6 +790,7 @@ model PlatformAuditLog {
 }
 
 model Company {
+  jobsiteObservations JobsiteObservation[]
   supplierAdvances SupplierAdvance[]
   documentIntakeItems DocumentIntakeItem[]
   whatsAppConnections WhatsAppConnection[]
@@ -964,6 +966,9 @@ model OverheadAutoPeriodSnapshot {
 // ─── RBAC ─────────────────────────────────────────────────────────────────────
 
 model UserMembership {
+  assignedObservations JobsiteObservation[] @relation("ObservationAssignee")
+  registeredObservations JobsiteObservation[] @relation("ObservationCreator")
+  closedObservations JobsiteObservation[] @relation("ObservationCloser")
   aiQuotaBucket AiUserQuotaBucket?
   id        String           @id @default(uuid())
   userId    String
@@ -1164,6 +1169,7 @@ model SubcontractorProfile {
 // BR-PROJ-003: COMPLETED/CANCELLED projects are read-only.
 
 model Project {
+  jobsiteObservations JobsiteObservation[]
   supplierAdvances SupplierAdvance[]
   @@unique([tenantId, id])
   documentIntakeItems DocumentIntakeItem[]
@@ -3104,6 +3110,31 @@ model SubcontractCertificationLine {
 // BR-JL-002: attachments use `DocumentAttachment` + `linkedEntityType=JOBSITE_LOG` (see documents module).
 // logDate not future (enforced at service layer).
 
+/// G4 / D-161. A closed observation retains the note and all confirmed originals.
+model JobsiteObservation {
+  id              String   @id @default(uuid())
+  tenantId        String
+  companyId       String
+  projectId       String
+  description     String
+  assigneeUserId  String
+  createdByUserId String
+  createdAt       DateTime @default(now())
+  resolutionNote  String?
+  closedAt        DateTime?
+  closedByUserId  String?
+
+  tenant   Tenant          @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  company  Company         @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  project  Project         @relation(fields: [tenantId, projectId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  assignee UserMembership  @relation("ObservationAssignee", fields: [assigneeUserId, tenantId], references: [userId, tenantId], onDelete: Restrict, onUpdate: Restrict)
+  creator  UserMembership  @relation("ObservationCreator", fields: [createdByUserId, tenantId], references: [userId, tenantId], onDelete: Restrict, onUpdate: Restrict)
+  closer   UserMembership? @relation("ObservationCloser", fields: [closedByUserId, tenantId], references: [userId, tenantId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([tenantId, projectId, companyId, createdAt], map: "jobsite_observations_project_list_idx")
+  @@map("jobsite_observations")
+}
+
 model JobsiteLog {
   id           String           @id @default(uuid())
   tenantId     String
@@ -3273,6 +3304,7 @@ enum LinkedEntityType {
   SUBCONTRACT
   SUBCONTRACT_CERTIFICATION
   JOBSITE_LOG
+  JOBSITE_OBSERVATION
   WAREHOUSE_TRANSFER
   SCHEDULED_REPORT
   OTHER

@@ -54,7 +54,7 @@ export const AUDIT_MODULE_ENTITY_TYPES: Record<AuditUiModule, readonly string[]>
   CERTIFICATIONS: ["Certification", "CertificationLine"],
   SUBCONTRACTS: ["Subcontract", "SubcontractCertification"],
   SCHEDULE: ["Schedule", "ScheduleItem"],
-  JOBSITE_LOG: ["JobsiteLog"],
+  JOBSITE_LOG: ["JobsiteLog", "JobsiteObservation"],
   ACCOUNTING: ["JournalEntry", "AccountingAccount", "AccountingMappingRule"],
   PROJECTS: ["Project", "ProjectMembership", "ProjectTeamMember"],
   DIRECTORY: [
@@ -194,6 +194,9 @@ export const AUDIT_ACTION_LABELS_ES: Record<string, string> = {
   SCHEDULE_PROGRESS_SYNCED_FROM_JOBSITE_LOG: "Avance de cronograma sincronizado desde libro de obra",
   // Jobsite log
   JOBSITE_LOG_CREATED: "Parte de obra creado",
+  "jobsite_observation.created": "Observación de obra registrada",
+  "jobsite_observation.note_saved": "Nota de resolución guardada",
+  "jobsite_observation.closed": "Observación de obra cerrada",
   JOBSITE_LOG_UPDATED: "Parte de obra actualizado",
   JOBSITE_LOG_SUBMITTED: "Parte de obra enviado",
   JOBSITE_LOG_APPROVED: "Parte de obra aprobado",
