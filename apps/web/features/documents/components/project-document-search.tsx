@@ -14,6 +14,7 @@ export function ProjectDocumentSearch({ projectId }: { projectId: string }) {
   const [result, setResult] = useState<{ indexedDocuments: number; hits: DocumentPageHit[] } | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [ready, setReady] = useState(false);
   const sequence = useRef(0);
   function clearResults() {
     sequence.current++;
@@ -22,6 +23,7 @@ export function ProjectDocumentSearch({ projectId }: { projectId: string }) {
     setBusy(false);
   }
   useEffect(() => {
+    setReady(true);
     // Restored tabs must run a fresh authorized search before displaying private text.
     const clearWhenHidden = () => { if (document.hidden) clearResults(); };
     const onRestore = (event: PageTransitionEvent) => { if (event.persisted) clearResults(); };
@@ -51,14 +53,16 @@ export function ProjectDocumentSearch({ projectId }: { projectId: string }) {
     }
   }
   return <div className="max-w-3xl space-y-5">
-    <form onSubmit={search} className="space-y-3 rounded-lg border bg-card p-4">
-      <Label htmlFor="document-question">¿Qué necesitás encontrar?</Label>
-      <Input id="document-question" minLength={2} maxLength={300} required value={question} onChange={e => { clearResults(); setQuestion(e.target.value); }} />
-      <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={archived} onChange={e => { clearResults(); setArchived(e.target.checked); }} />
-        Incluir versiones archivadas
-      </label>
-      <Button type="submit" disabled={busy || question.trim().length < 2}>{busy ? "Buscando…" : "Buscar pasajes"}</Button>
+    <form onSubmit={search} className="rounded-lg border bg-card p-4">
+      <fieldset disabled={!ready} className="min-w-0 space-y-3">
+        <Label htmlFor="document-question">¿Qué necesitás encontrar?</Label>
+        <Input id="document-question" minLength={2} maxLength={300} required value={question} onChange={e => { clearResults(); setQuestion(e.target.value); }} />
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={archived} onChange={e => { clearResults(); setArchived(e.target.checked); }} />
+          Incluir versiones archivadas
+        </label>
+        <Button type="submit" disabled={busy || question.trim().length < 2}>{busy ? "Buscando…" : "Buscar pasajes"}</Button>
+      </fieldset>
     </form>
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     {result && <section aria-label="Resultados de la búsqueda" className="space-y-3">
