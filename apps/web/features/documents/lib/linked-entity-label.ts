@@ -13,6 +13,8 @@ const LINKED_ENTITY_LABELS: Record<string, string> = {
   JOBSITE_LOG: "un parte de libro de obra",
   JOBSITE_OBSERVATION: "una observación de obra",
   RFI: "una consulta técnica",
+  CONTRACT: "un contrato de cliente",
+  ADDENDUM: "una adenda",
   WAREHOUSE_TRANSFER: "un traslado de depósito",
   SCHEDULED_REPORT: "un reporte programado",
   OTHER: "otro documento operativo",
@@ -28,5 +30,6 @@ export function linkedDocumentDeleteBlockedReason(
 ): string | undefined {
   const label = linkedEntityTypeLabelEs(linkedEntityType);
   if (!label) return undefined;
+  if (linkedEntityType === "CONTRACT" || linkedEntityType === "ADDENDUM") return "El PDF contractual se conserva como original.";
   return `Este archivo está ligado a ${label} y no se puede eliminar. Archiválo si no querés verlo.`;
 }

@@ -269,3 +269,7 @@ La regularización histórica D-158 vincula el borrador de reemplazo con la fact
 ### Consultas técnicas de obra (H1)
 
 `Project.rfiResponseDays` conserva el plazo de respuesta en días corridos. `Rfi` tiene tenant, empresa y obra obligatorios y guarda la fecha de vencimiento comprometida al enviar. Las relaciones con empresa, obra, autor y destinatario incluyen el tenant. La base exige un único destinatario, una membresía interna o un contacto. Cerrar requiere una respuesta o un motivo excepcional. Los originales usan `DocumentAttachment.linkedEntityType = RFI`. El historial, las campanas de vencimiento y la ficha aplican el mismo alcance de autorización. [ADR-030](./ARCHITECTURE_DECISION_RECORDS.md#adr-030--consulta-técnica-y-vencimiento-por-obra)
+
+### Contratos y adendas de cliente por obra
+
+`Contract` conserva cliente, monto, moneda y fechas del acuerdo original. `Addendum` pertenece al mismo tenant, empresa y obra que su contrato. Registra autor, aprobación, firma, fecha pactada y los valores anteriores y posteriores. Los documentos firmados quedan vinculados a la versión de evidencia de cada instrumento. La consulta de condiciones filtra por fecha de efecto. [ADR-031](./ARCHITECTURE_DECISION_RECORDS.md#adr-031--contrato-original-y-adendas-firmadas-de-cliente)

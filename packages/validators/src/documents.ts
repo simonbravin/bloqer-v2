@@ -28,6 +28,10 @@ export const ALLOWED_MIME_TYPES = [
 
 export type AllowedMimeType = typeof ALLOWED_MIME_TYPES[number];
 
+export function isContractDocumentLink(type: string | null | undefined): type is "CONTRACT" | "ADDENDUM" {
+  return type === "CONTRACT" || type === "ADDENDUM";
+}
+
 /** Extra `accept` tokens for file inputs (MIME alone is unreliable for CAD). */
 export const DOCUMENT_UPLOAD_EXTENSION_ACCEPT = [".dwg", ".dxf"] as const;
 
@@ -126,6 +130,8 @@ export const initiateUploadSchema = z
         "JOBSITE_LOG",
         "JOBSITE_OBSERVATION",
         "RFI",
+        "CONTRACT",
+        "ADDENDUM",
         "CERTIFICATION",
         "SUPPLIER_INVOICE",
         "SALES_INVOICE",
@@ -143,6 +149,14 @@ export const initiateUploadSchema = z
     replacesAttachmentId: z.string().guid().optional().nullable(),
   })
   .superRefine((data, ctx) => {
+    if (isContractDocumentLink(data.linkedEntityType)) {
+      if (data.mimeType !== "application/pdf") {
+        ctx.addIssue({ code: "custom", path: ["mimeType"], message: "Seleccioná el original en formato PDF." });
+      }
+      if (data.replacesAttachmentId) {
+        ctx.addIssue({ code: "custom", path: ["replacesAttachmentId"], message: "Cada original contractual se conserva por separado." });
+      }
+    }
     if (data.linkedEntityType && !data.linkedEntityId) {
       ctx.addIssue({
         code:    "custom",

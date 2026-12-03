@@ -232,3 +232,7 @@ La revisión posterior del circuito de observaciones de obra, con su migración,
 
 - [Informe](./2026-11-05-ux-ui-integral.md) y [registro estructurado](./2026-11-05-ux-ui-integral.json). Diez grupos corregidos en navegación, formularios, tablas, reportes y accesibilidad.
 - La matriz amplia incluyó 65 escenarios y 227 visitas en escritorio, tablet y teléfono. Pasaron 42 comprobaciones de interacción, 2.793 pruebas generales, tipos, lint y compilación. El lote de UX/UI queda verificado localmente.
+
+## Contratos de cliente y primera adenda — 03/12/2026
+
+La revisión de H2 cubre la separación entre autor y aprobador también al editar, la concurrencia de firmas, las condiciones efectivas por fecha y la lectura de originales después de un cambio de empresa o rol. Las pruebas de PostgreSQL usan bases locales independientes. El recorrido de obra y el estado de publicación figuran en el [cierre H2](../../PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md#contrato-y-primera-adenda).

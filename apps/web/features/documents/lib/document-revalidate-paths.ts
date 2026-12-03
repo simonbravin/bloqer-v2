@@ -24,6 +24,13 @@ export function documentRevalidatePaths(params: {
     return paths;
   }
   switch (linkedEntityType) {
+    case "CONTRACT":
+    case "ADDENDUM": {
+      paths.push(`/proyectos/${projectId}/contratos`);
+      const contractId = linkedEntityType === "CONTRACT" ? linkedEntityId : relatedEntityId;
+      if (contractId) paths.push(`/proyectos/${projectId}/contratos/${contractId}`);
+      break;
+    }
     case "RFI":
       paths.push(`/proyectos/${projectId}/consultas-tecnicas/${linkedEntityId}`);
       break;

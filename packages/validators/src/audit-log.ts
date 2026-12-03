@@ -1,22 +1,7 @@
 import { z } from "zod";
+import { AUDIT_UI_MODULES } from "@bloqer/domain";
 
-export const auditUiModuleSchema = z.enum([
-  "PROCUREMENT",
-  "AP",
-  "AR",
-  "TREASURY",
-  "INVENTORY",
-  "BUDGET",
-  "CERTIFICATIONS",
-  "SUBCONTRACTS",
-  "SCHEDULE",
-  "JOBSITE_LOG",
-  "ACCOUNTING",
-  "PROJECTS",
-  "DIRECTORY",
-  "CONFIGURATION",
-  "DOCUMENTS",
-]);
+export const auditUiModuleSchema = z.enum(AUDIT_UI_MODULES);
 
 const dateOnlySchema = z
   .string()

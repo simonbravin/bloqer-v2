@@ -103,6 +103,15 @@ test("only active RFIS with read permission exposes the project inquiry inbox", 
     .some(s => s.items.some(i => i.href === href)), false);
 });
 
+test("project contract navigation requires the enabled contract module and current read permission", () => {
+  const href = "/proyectos/proj-1/contratos";
+  const gate: TenantModuleGate = { isEnabled: (module) => module === "CONTRACTS" };
+  const area = buildProjectWorkspaceNavSections("proj-1", gate, ["PROJECT_MANAGER"]).find(s => s.title === "Operación");
+  assert.ok(area?.items.some(item => item.href === href));
+  assert.equal(buildProjectWorkspaceNavSections("proj-1", gate, ["SITE_FOREMAN"]).flatMap(s => s.items).some(i => i.href === href), false);
+  assert.equal(buildProjectWorkspaceNavSections("proj-1", { isEnabled: () => false }, ["ADMIN"]).flatMap(s => s.items).some(i => i.href === href), false);
+});
+
 test("disabled PROJECTS removes overview and documents without hiding enabled operational modules", () => {
   const gate: TenantModuleGate = { isEnabled: (module) => module !== "PROJECTS" };
   const sections = buildProjectWorkspaceNavSections("proj-1", gate, ["OWNER"]);

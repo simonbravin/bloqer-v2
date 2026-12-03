@@ -94,6 +94,7 @@ export function canAccessProjectLayout(
     (enabled("INVENTORY") && can(roles, "VIEW", "INVENTORY")) ||
     (enabled("JOBSITE_LOG") && can(roles, "VIEW", "JOBSITE_LOG")) ||
     (enabled("RFIS") && can(roles, "VIEW", "RFIS")) ||
+    (enabled("CONTRACTS") && can(roles, "VIEW", "CONTRACTS")) ||
     (enabled("BUDGETS") && can(roles, "VIEW", "BUDGETS")) ||
     (enabled("CERTIFICATIONS") && can(roles, "VIEW", "CERTIFICATIONS"))
   );

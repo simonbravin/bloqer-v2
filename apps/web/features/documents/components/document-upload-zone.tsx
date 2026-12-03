@@ -20,6 +20,7 @@ type BaseProps = {
   /** Picker guidance only; normal attachment validation still applies to dropped/camera files. */
   fileInputAccept?: string;
   formatsHint?: string;
+  allowCamera?: boolean;
 };
 
 type SingleFileProps = BaseProps & {
@@ -244,7 +245,7 @@ export function DocumentUploadZone(props: DocumentUploadZoneProps) {
           acceptIncoming(multiple ? picked : picked.slice(0, 1));
         }}
       />
-      <input
+      {props.allowCamera !== false && <input
         ref={cameraInputRef}
         type="file"
         className="sr-only"
@@ -253,9 +254,9 @@ export function DocumentUploadZone(props: DocumentUploadZoneProps) {
         disabled={disabled}
         tabIndex={-1}
         onChange={(e) => acceptIncoming(Array.from(e.target.files ?? []).slice(0, 1))}
-      />
+      />}
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-        <Button
+        {props.allowCamera !== false && <Button
           type="button"
           variant="outline"
           className="min-h-11 md:min-h-9 md:hidden"
@@ -267,7 +268,7 @@ export function DocumentUploadZone(props: DocumentUploadZoneProps) {
         >
           <Camera className="mr-2 h-4 w-4" aria-hidden />
           Tomar foto
-        </Button>
+        </Button>}
         <Button
           type="button"
           variant="outline"

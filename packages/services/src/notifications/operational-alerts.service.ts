@@ -497,7 +497,7 @@ export async function runStaleUploadingDocumentsAlert(
       status: "UPLOADING",
       AND: [
         optionalAlertProjectScope(ctx),
-        { OR: [{ linkedEntityType: null }, { linkedEntityType: { not: "JOBSITE_OBSERVATION" } }] },
+        { OR: [{ linkedEntityType: null }, { linkedEntityType: { notIn: ["JOBSITE_OBSERVATION", "CONTRACT", "ADDENDUM"] } }] },
       ],
       createdAt: { lt: threshold },
     },

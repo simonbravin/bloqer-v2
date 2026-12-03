@@ -92,6 +92,7 @@ jobs:
           pnpm --filter @bloqer/services exec node --import tsx --test src/contact/contact.audit.live.test.ts
           pnpm --filter @bloqer/services exec node --import tsx --test src/notifications/notification-digest-recovery.live.test.ts
           pnpm --filter @bloqer/services exec node --import tsx --test src/notifications/rfi-overdue.live.test.ts
+          pnpm --filter @bloqer/services exec node --import tsx --test src/contracts/contract-lifecycle.live.test.ts
           pnpm --filter @bloqer/services exec node --import tsx --test src/ap/document-intake.live.test.ts
           pnpm --filter @bloqer/services exec node --import tsx --test src/procurement/purchase-order-closure.live.test.ts
           pnpm --filter @bloqer/services exec node --import tsx --test src/ai/ai-quota.live.test.ts

@@ -161,6 +161,7 @@ export * from "./jobsite-log/jobsite-log-notifications.service";
 export * from "./jobsite-log/jobsite-log-access";
 export * from "./jobsite-observations/observation-assignees";
 export * from "./jobsite-observations/jobsite-observation.service";
+export * from "./contracts/contract.service";
 export * from "./rfis/rfi.service";
 export { canViewRfi, canEditRfi, canSuperviseRfi } from "./rfis/rfi-access";
 export * from "./schedule/schedule-access";

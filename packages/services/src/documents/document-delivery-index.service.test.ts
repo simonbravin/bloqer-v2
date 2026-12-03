@@ -29,13 +29,17 @@ function fixture(count = 27) {
     } },
     "@bloqer/domain": { can: () => state.allowed },
     "@bloqer/validators": { listProjectDocumentsSchema: z.object({ category: z.enum(["PLAN", "OTHER"]).optional() }) },
-    "../company-scope": { companyScopeFilter: () => ({ companyId: "company" }), isCrossCompany: (companyId: string) => companyId !== "company" },
+    "../company-scope": { companyScopeFilter: () => ({ companyId: "company" }) },
     "../security/access": { requireProjectAccess: async () => { if (!state.projectAllowed) throw new ServiceError("FORBIDDEN", "Sin acceso"); return { id: "project", tenantId: "tenant", companyId: "company" }; } },
     "../types": { ServiceError },
     "../user/resolve-user-display-names": { resolveUserDisplayNames: async () => { state.lookups++; return new Map([["author", "Responsable"]]); } },
     "./document-link-scope": {
-      canViewDocumentByLink: () => true,
-      resolveDocumentLinkScopes: async (input: typeof rows) => input.map((doc) => ({ doc, scope: { companyId: doc.companyId } })),
+      resolveReadableProjectDocumentScopes: async (input: typeof rows, project: { id: string }, actor: typeof ctx) => {
+        assert.equal(project.id, "project");
+        assert.equal(actor, ctx);
+        return input.filter(doc => doc.companyId === actor.companyId)
+          .map(doc => ({ doc, scope: { companyId: doc.companyId } }));
+      },
     },
     "./document-delivery-index-pure": deliveryPure,
   };

@@ -648,6 +648,8 @@ model VerificationToken {
 // ─── Tenant & company ─────────────────────────────────────────────────────────
 
 model Tenant {
+  contracts Contract[]
+  addenda Addendum[]
   rfis Rfi[]
   jobsiteObservations JobsiteObservation[]
   supplierAdvances            SupplierAdvance[]
@@ -791,6 +793,8 @@ model PlatformAuditLog {
 }
 
 model Company {
+  contracts Contract[]
+  addenda Addendum[]
   rfis Rfi[]
   jobsiteObservations JobsiteObservation[]
   supplierAdvances SupplierAdvance[]
@@ -968,6 +972,11 @@ model OverheadAutoPeriodSnapshot {
 // ─── RBAC ─────────────────────────────────────────────────────────────────────
 
 model UserMembership {
+  preparedContracts Contract[] @relation("ContractAuthor")
+  activatedContracts Contract[] @relation("ContractActivator")
+  preparedAddenda Addendum[] @relation("AddendumAuthor")
+  approvedAddenda Addendum[] @relation("AddendumApprover")
+  signedAddenda Addendum[] @relation("AddendumSigner")
   raisedRfis Rfi[] @relation("RfiRaisedBy")
   receivedRfis Rfi[] @relation("RfiRaisedTo")
   assignedObservations JobsiteObservation[] @relation("ObservationAssignee")
@@ -1054,6 +1063,7 @@ model AuditLog {
 // BR-DIR-001: tax_id unique per tenant when non-null (Postgres allows multiple NULLs in unique index).
 
 model Contact {
+  clientContracts Contract[]
   receivedRfis Rfi[]
   @@unique([tenantId, id])
   supplierAdvances SupplierAdvance[]
@@ -1175,6 +1185,8 @@ model SubcontractorProfile {
 // BR-PROJ-003: COMPLETED/CANCELLED projects are read-only.
 
 model Project {
+  contracts Contract[]
+  addenda Addendum[]
   rfis Rfi[]
   rfiResponseDays Int?
   jobsiteObservations JobsiteObservation[]
@@ -3118,6 +3130,101 @@ model SubcontractCertificationLine {
 // BR-JL-002: attachments use `DocumentAttachment` + `linkedEntityType=JOBSITE_LOG` (see documents module).
 // logDate not future (enforced at service layer).
 
+enum ContractType {
+  CLIENT
+  SUPPLIER
+  SUBCONTRACTOR
+}
+
+enum ContractStatus {
+  DRAFT
+  ACTIVE
+  EXPIRED
+  CANCELLED
+}
+
+enum AddendumStatus {
+  DRAFT
+  IN_REVIEW
+  APPROVED
+  SIGNED
+  CANCELLED
+}
+
+/// H2: legal original independent of budgets, certification and cash.
+model Contract {
+  id                String         @id @default(uuid())
+  tenantId          String
+  companyId         String
+  projectId         String
+  clientContactId   String
+  type              ContractType   @default(CLIENT)
+  status            ContractStatus @default(DRAFT)
+  baseAmount        Decimal        @db.Decimal(18, 4)
+  currency          String         @db.VarChar(3)
+  startDate         DateTime       @db.Date
+  endDate           DateTime       @db.Date
+  originalDocumentId String?
+  createdByUserId   String
+  activatedByUserId String?
+  activatedAt       DateTime?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  company  Company @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  project  Project @relation(fields: [tenantId, projectId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  client   Contact @relation(fields: [tenantId, clientContactId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  original DocumentAttachment? @relation("ContractOriginal", fields: [tenantId, companyId, projectId, originalDocumentId], references: [tenantId, companyId, projectId, id], onDelete: Restrict, onUpdate: Restrict)
+  author   UserMembership @relation("ContractAuthor", fields: [createdByUserId, tenantId], references: [userId, tenantId], onDelete: Restrict, onUpdate: Restrict)
+  activator UserMembership? @relation("ContractActivator", fields: [activatedByUserId, tenantId], references: [userId, tenantId], onDelete: Restrict, onUpdate: Restrict)
+  addenda Addendum[]
+
+  @@unique([tenantId, companyId, projectId, id], map: "contracts_scope_id_key")
+  @@index([tenantId, projectId, companyId, createdAt], map: "contracts_project_list_idx")
+  @@map("contracts")
+}
+
+model Addendum {
+  id                  String         @id @default(uuid())
+  tenantId            String
+  companyId           String
+  projectId           String
+  contractId          String
+  status              AddendumStatus @default(DRAFT)
+  reason              String
+  amountDelta         Decimal        @db.Decimal(18, 4)
+  effectiveDate       DateTime       @db.Date
+  newEndDate          DateTime?      @db.Date
+  originalDocumentId  String?
+  createdByUserId     String
+  approvedByUserId    String?
+  approvedAt          DateTime?
+  signedByUserId      String?
+  signedAt            DateTime?
+  /// Deterministic tie-break for adendas signed with the same effective date.
+  signedSequence      Int?
+  beforeAmount        Decimal?       @db.Decimal(18, 4)
+  afterAmount         Decimal?       @db.Decimal(18, 4)
+  beforeEndDate       DateTime?      @db.Date
+  afterEndDate        DateTime?      @db.Date
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  company   Company  @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  project   Project  @relation(fields: [tenantId, projectId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  contract  Contract @relation(fields: [tenantId, companyId, projectId, contractId], references: [tenantId, companyId, projectId, id], onDelete: Restrict, onUpdate: Restrict)
+  original  DocumentAttachment? @relation("AddendumOriginal", fields: [tenantId, companyId, projectId, originalDocumentId], references: [tenantId, companyId, projectId, id], onDelete: Restrict, onUpdate: Restrict)
+  author    UserMembership @relation("AddendumAuthor", fields: [createdByUserId, tenantId], references: [userId, tenantId], onDelete: Restrict, onUpdate: Restrict)
+  approver  UserMembership? @relation("AddendumApprover", fields: [approvedByUserId, tenantId], references: [userId, tenantId], onDelete: Restrict, onUpdate: Restrict)
+  signer    UserMembership? @relation("AddendumSigner", fields: [signedByUserId, tenantId], references: [userId, tenantId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([contractId, signedSequence], map: "addenda_signed_sequence_key")
+  @@index([tenantId, companyId, projectId, contractId, status, effectiveDate], map: "addenda_contract_effect_idx")
+  @@map("addenda")
+}
+
 enum RfiStatus {
   DRAFT
   SUBMITTED
@@ -3338,6 +3445,8 @@ enum DocumentStatus {
 }
 
 enum LinkedEntityType {
+  CONTRACT
+  ADDENDUM
   DOCUMENT_INTAKE_ITEM
   PROJECT
   BUDGET
@@ -3458,6 +3567,9 @@ model DocumentFolder {
 }
 
 model DocumentAttachment {
+  contractOriginals Contract[] @relation("ContractOriginal")
+  addendumOriginals Addendum[] @relation("AddendumOriginal")
+  @@unique([tenantId, companyId, projectId, id], map: "document_attachments_scope_id_key")
   documentIntakeSource DocumentIntakeItem?
   whatsAppDeliveries WhatsAppDelivery[]
   id               String            @id @default(uuid())

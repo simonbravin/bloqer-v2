@@ -16,6 +16,8 @@ describe("isStandaloneProjectDocument", () => {
     for (const t of [
       "JOBSITE_LOG",
       "JOBSITE_OBSERVATION",
+      "CONTRACT",
+      "ADDENDUM",
       "CERTIFICATION",
       "SUPPLIER_INVOICE",
       "SALES_INVOICE",

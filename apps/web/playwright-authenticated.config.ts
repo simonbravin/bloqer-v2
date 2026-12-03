@@ -10,6 +10,8 @@ if (!process.env.E2E_USER_EMAIL || !process.env.E2E_USER_PASSWORD || !process.en
 const server = publicSmoke.webServer;
 if (!server || Array.isArray(server)) throw new Error("Expected the isolated public smoke server.");
 const baseURL = "http://127.0.0.1:3101";
+// NODE_OPTIONS parses backslashes as escapes inside a quoted path on Windows.
+const fixtureTransport = resolve(__dirname, "e2e/fixtures/intake-storage-transport.cjs").replaceAll("\\", "/");
 const databaseURL = new URL("postgresql://bloqer_ci@127.0.0.1:5432/bloqer_ci_pilot");
 databaseURL.password = process.env.CI_PILOT_POSTGRES_PASSWORD;
 const voicePilot = process.env.BLOQER_RUN_LIVE_JOBSITE_PILOT === "1";
@@ -49,7 +51,7 @@ export default defineConfig({
       DATABASE_URL: databaseURL.toString(),
       DIRECT_URL: databaseURL.toString(),
       // The multi-OC intake test stores and verifies its synthetic original on loopback.
-      NODE_OPTIONS: [process.env.NODE_OPTIONS, `--require="${resolve(__dirname, "e2e/fixtures/intake-storage-transport.cjs")}"`].filter(Boolean).join(" "),
+      NODE_OPTIONS: [process.env.NODE_OPTIONS, `--require="${fixtureTransport}"`].filter(Boolean).join(" "),
       R2_ACCOUNT_ID: "00000000000000000000000000000000",
       R2_ACCESS_KEY_ID: "isolated-browser-fixture",
       R2_SECRET_ACCESS_KEY: "isolated-browser-fixture-not-a-real-secret",

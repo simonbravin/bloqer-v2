@@ -473,14 +473,8 @@
 ### Q-057 — Módulo Contract / Addendum / ChangeOrder (entidades legales)
 
 - **Categoría:** Contratos / presupuesto
-- **Estado:** ABIERTA — diferida
-- **Contexto:** docs de dominio mencionan `Contract`, adendas legales y change orders; en Prisma hoy solo existe `Budget.parentBudgetId` (adenda/fase económica). No hay tablas ni services de contrato comercial.
-- **Impacto si no se resuelve:** no se implementa el flujo documental cliente↔obra más allá del budget hijo; riesgo de inventar entidades si se “completa” el audit sin decisión.
-- **Opciones identificadas:**
-  1. Modelar `Contract` + `Addendum` + `ChangeOrder` como módulo propio (migración + estados).
-  2. Seguir solo con **budget complementario** (`parentBudgetId`) como adenda económica (status quo operativo).
-  3. Contratos fuera de Bloqer (PDF externo) + budget hijo interno.
-- **Recomendación inicial:** opción 2 hasta priorizar fase de contratos; no inventar el módulo en código.
+- **Resuelta para el contrato de cliente por obra y sus adendas.** El 03/12/2026 el Owner aprobó que el jefe de obra prepare la adenda, que otro usuario con rol Administrador o Propietario la apruebe y que el PDF firmado por las partes respalde el cambio desde la fecha pactada. Se conservan el original, el motivo, la diferencia con signo en la moneda original, el nuevo fin cuando corresponda y los valores antes y después. El presupuesto complementario conserva su aprobación propia. [D-163](./DECISION_LOG.md#d-163--adenda-al-contrato-de-cliente-por-obra)
+- **Sigue abierto** el alcance operativo de las órdenes de cambio formales, los contratos con proveedores o subcontratistas y las correcciones excepcionales de instrumentos ya firmados.
 
 ---
 

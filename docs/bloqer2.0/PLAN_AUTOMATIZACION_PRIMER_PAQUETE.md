@@ -1,7 +1,7 @@
 # Plan de automatización — primer paquete
 
 > **Fecha de apertura:** 19/11/2026.  
-> **Estado vigente al 03/12/2026.** Compras y Finanzas tienen cierre de desarrollo. Obra incorpora el parte por voz recuperable en la pestaña, búsqueda privada por página, observaciones con evidencia y consultas técnicas con plazo por obra. [Entregas, pendientes globales y próximo cierre (§67)](#consultas-tecnicas-de-obra)
+> **Estado vigente al 03/12/2026.** Compras y Finanzas tienen cierre de desarrollo. Obra cuenta con parte por voz, búsqueda privada por página, observaciones y consultas técnicas. El siguiente corte incorpora el contrato de cliente y el efecto de la primera adenda sobre monto y plazo. [Entregas, pendientes globales y próximo cierre (§68)](#contrato-y-primera-adenda)
 > **Origen:** relevamiento «Bloqer: competencia, IA y automatización operativa», 19/11/2026: 40 oportunidades en 10 categorías.  
 > **Relación con otros planes:** complementa el [roadmap técnico](./08-architecture/IMPLEMENTATION_ROADMAP.md) y el [roadmap de Bloqer AI](./BLOQER_AI_ROADMAP.md). Sus etapas P0/P1a son lotes de esta iniciativa; no reemplazan las fases generales 0–5 ni las versiones V1–V4 de AI.
 
@@ -141,7 +141,7 @@ Los identificadores conservan la correspondencia con el relevamiento. **Etapa** 
 | G3 | Obra, planificación y conectividad | Búsqueda documental con citas | Permisos vigentes y selección por versión | Implementada para PDF privados con texto seleccionable. Cada pasaje cita la página física de su original. [§65](#busqueda-privada-documentos) |
 | G4 | Obra, planificación y conectividad | Inspecciones y observaciones | Responsable con acceso vigente y cierre con foto o PDF confirmado | Circuito implementado. [§66](#observaciones-de-obra) |
 | H1 | Contratos, cliente y cierre de obra | Consulta técnica formal | Pregunta, destinatario, respuesta, cierre y vencimiento de D-162 | Flujo implementado. [§67](#consultas-tecnicas-de-obra) |
-| H2 | Contratos, cliente y cierre de obra | Cambio de alcance respaldado | P2/P3; contrato, costo/plazo y aprobación separados | No seleccionado para este cierre; requiere contrato y aprobación propios |
+| H2 | Contratos, cliente y cierre de obra | Cambio de alcance respaldado | Contrato original, aprobación por otra persona, PDF firmado y monto o plazo con vigencia pactada | Primera entrega para contratos de cliente por obra. [§68](#contrato-y-primera-adenda) |
 | H3 | Contratos, cliente y cierre de obra | Portal de cliente/subcontratista | P2/P3; un público y permisos propios primero | No seleccionado para este cierre; requiere público y permisos propios |
 | H4 | Contratos, cliente y cierre de obra | Dossier de entrega y garantías | P2/P3; respaldo existente y faltantes explícitos | Índice documental integrado en #41 (§26); garantías y cierre contractual completo fuera del alcance |
 | I1 | Integraciones, APIs y ecosistema | Email y conexiones documentales | Después del ingreso web validado; conectores con alcance acotado | Diferido por el Owner |
@@ -1346,3 +1346,25 @@ G3 está publicado. El despliegue corresponde al PR #78. La CI verificó la aper
 **Pendientes globales.** Compras y Finanzas tienen cierre de desarrollo. Falta comprobar Ingreso documental y Nueva OC con una sesión de prueba en el portal. La OC-005 está reservada a Compras, Depósito, Finanzas y Tesorería. Comunicaciones conserva entrega efectiva de correo y WhatsApp, periodicidad, más aprobaciones, agrupación y escalamiento. Integraciones conserva el ingreso documental por correo y la primera API o webhook revocable. En Contratos y portal quedan H2 contratos y adendas, H3 portal con permisos por actor y H4 dossier y garantías. En adopción quedan capacitación por rol, seguimiento de uso y controles de datos maestros. El respaldo externo y MCP siguen diferidos.
 
 **Próximo cierre verificable.** H2. Registrar un contrato original en demo y tramitar una primera adenda con respaldo, aprobación y efecto identificable sobre el monto o el plazo. Cotejar el original y la versión aprobada con el historial del cambio. El alcance contractual y las facultades de aprobación se definen antes de persistirlos en Q-057.
+
+<a id="contrato-y-primera-adenda"></a>
+
+## 68. Contrato de cliente por obra y primera adenda
+
+**Decisión del Owner.** El jefe prepara la adenda. La aprueba un Administrador o Propietario distinto del autor. Registrar la firma de ambas partes con el PDF confirmado permite aplicar el cambio desde la fecha pactada. El historial conserva los originales, motivo, diferencia de monto con signo, vencimiento y valores antes y después. El presupuesto complementario conserva su circuito. [D-163](./00-product/DECISION_LOG.md#d-163--adenda-al-contrato-de-cliente-por-obra) · [Guía §6.4](./GUIA_OPERATIVA_BLOQER_V2.md#64-registrar-el-contrato-de-cliente-y-su-primera-adenda)
+
+**Demo local firmada.** En Obra Demo Norte, de Bloqer Demo Construcciones, el jefe preparó el contrato **9006618D** de Cliente Demo SA y su primera adenda **97A76BDF**, para ampliar el frente norte. El Propietario abrió ese mismo expediente desde otra sesión, aprobó la propuesta y registró el PDF con firmas simuladas. El jefe volvió a abrir la ficha y descargó los dos originales. Sus huellas SHA‑256 coincidieron con los documentos persistidos. Expedientes `13fa278b-0ea7-4f81-a82b-3ea99006618d` y `7a73dff7-d73d-48b9-b110-d5c397a76bdf`. [Recorrido autenticado](../../apps/web/e2e/authenticated-smoke/project-contract-addendum.spec.ts)
+
+| Momento en la ficha | Monto vigente | Fin vigente |
+|---|---:|---|
+| Activación del contrato | ARS 12.000.000,00 | 31/12/2026 |
+| Aprobación interna de la adenda | ARS 12.000.000,00 | 31/12/2026 |
+| Firma registrada con vigencia del 03/12/2026 | ARS 12.850.000,25 | 15/01/2027 |
+
+La variación fue **+ARS 850.000,25 y 15 días**. El presupuesto de la obra mantuvo el mismo contenido antes y después, con dos certificaciones y 19 movimientos de caja en ambos cortes. La app compilada mostró las condiciones y el historial en escritorio, tablet y teléfono. Los PDF sintéticos y las capturas quedaron en la evidencia local. Resta publicar y comprobar H2 en producción con sesión de prueba.
+
+**Integridad en PostgreSQL local.** Pasaron las 23 pruebas SQL de Contratos y Documentos. Bloqer rechazó la autoaprobación del creador y de un Administrador que había editado las condiciones. Un revisor que solo devolvió el borrador pudo aprobar la corrección del autor. Se comprobaron redondeo al centavo en una reducción, firma con vigencia futura, dos propuestas concurrentes, cancelación de un trámite pendiente al vencer el contrato y acceso a los PDF tras retirar permisos. La migración aditiva se aplicó a las bases locales de demo y auditoría. [Ciclo contractual](../../packages/services/src/contracts/contract-lifecycle.live.test.ts) · [Originales y permisos](../../packages/services/src/documents/document-access-audit.live.test.ts)
+
+**Desarrollo global restante.** Quedan la publicación de esta entrega, el origen operativo de un cambio de alcance y su vínculo con la adenda, H3 portal con permisos por actor y H4 dossier final y garantías. Las órdenes de cambio formales, otras contrapartes y las correcciones excepcionales de instrumentos ya firmados conservan alcance pendiente en Q-057. En Compras y Finanzas falta la verificación autenticada de Ingreso documental y Nueva OC en producción. La OC-005 queda reservada para las cuatro áreas. Comunicaciones conserva entrega efectiva de correo y WhatsApp, periodicidad, aprobaciones, agrupación y escalamiento. Integraciones conserva el ingreso documental por correo y la primera API o webhook revocable. En adopción quedan capacitación, seguimiento de uso y controles de datos maestros. El respaldo externo y MCP siguen diferidos.
+
+**Próximo cierre verificable.** Publicar el contrato de cliente y las adendas, comprobar la migración y abrir la ficha con una cuenta de prueba autorizada. Para el siguiente desarrollo, vincular una consulta técnica de H1 con la orden de cambio y la adenda resultante, de modo que el jefe pueda seguir desde el pedido hasta el instrumento firmado. La autoridad y los efectos de la orden de cambio requieren su propia definición en Q-057.
