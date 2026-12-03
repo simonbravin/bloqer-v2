@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Page, TestInfo } from "@playwright/test";
+import type { Locator, Page, TestInfo } from "@playwright/test";
 import { signInAs } from "../fixtures/jobsite-log-draft";
 import { expect, test } from "./fixtures";
 
@@ -14,14 +14,18 @@ function dueAfterThreeDays(instant: Date) {
   return date.toISOString().slice(0, 10);
 }
 
+async function attachCapture(surface: Locator, info: TestInfo, name: string) {
+  const path = info.outputPath(name + ".png");
+  await surface.screenshot({ path, animations: "disabled" });
+  await info.attach(name, { path, contentType: "image/png" });
+}
+
 async function capture(page: Page, info: TestInfo, name: string) {
   const surface = page.locator(".shell-page").last();
   const fits = await surface.evaluate(el => el.scrollWidth <= el.clientWidth + 1 &&
     el.getBoundingClientRect().right <= window.innerWidth + 1);
   expect(fits).toBe(true);
-  const path = info.outputPath(name + ".png");
-  await surface.screenshot({ path, animations: "disabled" });
-  await info.attach(name, { path, contentType: "image/png" });
+  await attachCapture(surface, info, name);
 }
 
 test("el capataz envía una consulta y el jefe responde y cierra el mismo expediente", async ({ page, browser, baseURL }, info) => {
@@ -66,7 +70,11 @@ test("el capataz envía una consulta y el jefe responde y cierra el mismo expedi
 
     await manager.getByRole("link", { name: "Agenda de vencimientos", exact: true }).click();
     await expect(manager.getByRole("link", { name: title, exact: true })).toBeVisible();
-    await manager.getByRole("link", { name: "Entrada", exact: true }).click();
+    const trays = manager.getByRole("navigation", { name: "Bandejas de consultas técnicas" });
+    const entry = trays.getByRole("link", { name: "Entrada", exact: true });
+    await entry.click();
+    await expect(entry).toHaveAttribute("aria-current", "page");
+    await expect(trays.locator('[aria-current="page"]')).toHaveCount(1);
     const incoming = manager.getByRole("link", { name: title, exact: true });
     await expect(incoming).toBeVisible();
     await capture(manager, info, "bandeja-de-entrada");
@@ -88,7 +96,8 @@ test("el capataz envía una consulta y el jefe responde y cierra el mismo expedi
     const history = page.getByRole("region", { name: "Historial" });
     await expect(history.getByText("Respuesta registrada", { exact: true })).toBeVisible();
     await expect(history.getByText("Consulta técnica cerrada", { exact: true })).toBeVisible();
-    const download = await history.getByRole("link", { name: "Exportar historial" }).getAttribute("href");
+    const exportLink = history.getByRole("link", { name: "Exportar historial" });
+    const download = await exportLink.getAttribute("href");
     const csv = await page.request.get(download!);
     expect(csv.status()).toBe(200);
     expect(csv.headers()["content-type"]).toContain("text/csv");
@@ -96,5 +105,11 @@ test("el capataz envía una consulta y el jefe responde y cierra el mismo expedi
     expect(report).toContain(title);
     expect(report).toContain(answer);
     await capture(page, info, "consulta-cerrada");
+    await history.scrollIntoViewIfNeeded();
+    const closedEvent = history.getByRole("listitem").filter({ hasText: "Consulta técnica cerrada" });
+    await expect(closedEvent.getByText(/Jefe de obra Demo/)).toBeInViewport();
+    await expect(exportLink).toBeInViewport();
+    await exportLink.click({ trial: true });
+    await attachCapture(history, info, "historial-cerrado");
   } finally { await managerContext.close(); }
 });
