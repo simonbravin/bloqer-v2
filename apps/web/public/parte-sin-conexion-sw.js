@@ -4,7 +4,7 @@ const cacheName = "bloqer-jobsite-shell-v1";
 
 self.addEventListener("install", event => {
   event.waitUntil((async () => {
-    const response = await fetch(shell, { cache: "reload", credentials: "omit", redirect: "error" });
+    const response = await fetch(shell, { cache: "no-store", credentials: "omit", redirect: "error" });
     if (!response.ok || !response.headers.get("content-type")?.includes("text/html")) throw new Error("Offline shell unavailable");
     const cache = await caches.open(cacheName);
     await cache.put(shell, response);

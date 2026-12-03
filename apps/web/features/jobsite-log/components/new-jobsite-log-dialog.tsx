@@ -111,7 +111,7 @@ export function NewJobsiteLogDialog({
         if (next) {
           const url = new URL(window.location.href);
           url.searchParams.set("create", "1");
-          window.history.replaceState(window.history.state, "", url);
+          window.history.replaceState(null, "", url);
           setOpen(true);
         }
         else closeDialog();

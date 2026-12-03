@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
   <title>Parte diario sin conexión · Bloqer</title>
   <style>
     :root { color-scheme: light dark; font-family: system-ui, sans-serif }
@@ -74,8 +74,24 @@
         }
       };
     } catch { /* El navegador puede restringir los mensajes entre pestañas. */ }
-    document.getElementById("retry").addEventListener("click", () => location.reload());
-    window.addEventListener("online", () => location.reload(), { once: true });
+    let checking = false;
+    async function reconnect() {
+      if (checking) return;
+      checking = true;
+      try {
+        // A network interface can report online before the portal is reachable.
+        for (const delay of [0, 500, 1500]) {
+          if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+          try {
+            const reachable = await fetch("/parte-sin-conexion.html", { method: "HEAD", cache: "no-store", credentials: "omit", redirect: "error" });
+            if (reachable.ok) { location.reload(); return; }
+          } catch { /* Keep the visible copy until a request reaches the portal. */ }
+        }
+        statusText.textContent = "Todavía no se pudo conectar con la obra. Probá Reintentar conexión cuando vuelva la señal.";
+      } finally { checking = false; }
+    }
+    document.getElementById("retry").addEventListener("click", reconnect);
+    window.addEventListener("online", reconnect);
   </script>
 </body>
 </html>
