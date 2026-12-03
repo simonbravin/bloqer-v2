@@ -213,6 +213,7 @@ function EntityDocumentMobileList({
 }
 
 export type EntityDocumentsLink =
+  | { type: "RFI"; id: string }
   | { type: "JOBSITE_LOG"; id: string }
   | { type: "CERTIFICATION"; id: string }
   | { type: "SUPPLIER_INVOICE"; id: string }
@@ -259,6 +260,13 @@ function getPanelPaths(scope: EntityDocumentsPanelScope, linkedEntity: EntityDoc
   const projectId = scope.projectId;
 
   switch (linkedEntity.type) {
+    case "RFI":
+      return {
+        afterUploadPath: `/proyectos/${projectId}/consultas-tecnicas/${linkedEntity.id}`,
+        emptyMessage: "Esta consulta todavía no tiene adjuntos.",
+        defaultCategory: "TECHNICAL",
+        uploadHint: "Plano, foto o documento de la consulta técnica",
+      };
     case "JOBSITE_LOG": {
       const p = `/proyectos/${projectId}/libro-obra/${linkedEntity.id}`;
       return {

@@ -24,6 +24,9 @@ export function documentRevalidatePaths(params: {
     return paths;
   }
   switch (linkedEntityType) {
+    case "RFI":
+      paths.push(`/proyectos/${projectId}/consultas-tecnicas/${linkedEntityId}`);
+      break;
     case "JOBSITE_OBSERVATION":
       paths.push(`/proyectos/${projectId}/observaciones/${linkedEntityId}`);
       break;

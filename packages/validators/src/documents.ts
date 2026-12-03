@@ -125,6 +125,7 @@ export const initiateUploadSchema = z
       .enum([
         "JOBSITE_LOG",
         "JOBSITE_OBSERVATION",
+        "RFI",
         "CERTIFICATION",
         "SUPPLIER_INVOICE",
         "SALES_INVOICE",

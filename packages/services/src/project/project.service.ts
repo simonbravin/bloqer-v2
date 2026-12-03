@@ -46,7 +46,7 @@ export {
 } from "./project-operational-guard";
 export { requireProjectInTenant, type ProjectTenantScope } from "./require-project-in-tenant";
 
-export type ProjectWithClient = Omit<Project, "allowApprovedBudgetEconomicEdits"> & {
+export type ProjectWithClient = Omit<Project, "allowApprovedBudgetEconomicEdits" | "rfiResponseDays"> & {
   allowApprovedBudgetEconomicEdits?: boolean;
   client: Pick<Contact, "id" | "legalName" | "fantasyName">;
 };
@@ -93,6 +93,7 @@ export function canAccessProjectLayout(
     (enabled("SUBCONTRACTS") && can(roles, "VIEW", "SUBCONTRACTS")) ||
     (enabled("INVENTORY") && can(roles, "VIEW", "INVENTORY")) ||
     (enabled("JOBSITE_LOG") && can(roles, "VIEW", "JOBSITE_LOG")) ||
+    (enabled("RFIS") && can(roles, "VIEW", "RFIS")) ||
     (enabled("BUDGETS") && can(roles, "VIEW", "BUDGETS")) ||
     (enabled("CERTIFICATIONS") && can(roles, "VIEW", "CERTIFICATIONS"))
   );

@@ -35,6 +35,7 @@ import {
 } from "../tenant-modules/tenant-module.service";
 import { canMutateJobsiteLogAsContributor } from "../jobsite-log/jobsite-log-access";
 import { lockObservationForEvidence, requireOpenObservationAssignee } from "../jobsite-observations/observation-access";
+import { canAttachRfi, lockRfiForAttachment } from "../rfis/rfi-access";
 import { assertProjectAllowsBudgetPlanning, lockProjectForBudgetPlanning, lockProjectForOperationalMutation } from "../project/project-operational-guard";
 import { requireProjectAccess } from "../security/access";
 import { assertOptimisticRowUpdate } from "../finance/optimistic-lock";
@@ -287,11 +288,13 @@ async function lockDocumentUploadProject(
   ctx: ServiceContext,
   link?: UploadLink,
 ): Promise<void> {
-  if (link?.linkedEntityType === "JOBSITE_OBSERVATION") {
-    if (!projectId || !companyId || !link.linkedEntityId) throw new ServiceError("NOT_FOUND", "Observación de obra no encontrada.");
+  if (link?.linkedEntityType === "JOBSITE_OBSERVATION" || link?.linkedEntityType === "RFI") {
+    if (!projectId || !companyId || !link.linkedEntityId) throw new ServiceError("NOT_FOUND", "Registro de obra no encontrado.");
     const project = await lockProjectForOperationalMutation(tx, projectId, ctx);
     if (project.companyId && project.companyId !== companyId) throw new ServiceError("CONFLICT", "La obra cambió de empresa.");
-    await lockObservationForEvidence(tx, { id: link.linkedEntityId, companyId, projectId }, ctx);
+    const scope = { id: link.linkedEntityId, companyId, projectId };
+    if (link.linkedEntityType === "RFI") await lockRfiForAttachment(tx, scope, ctx);
+    else await lockObservationForEvidence(tx, scope, ctx);
     return;
   }
   if (!projectId) return;
@@ -338,6 +341,22 @@ async function resolveDocumentUploadPlan(
       throw new ServiceError("VALIDATION", "Adjuntá una foto o un PDF original desde la observación.");
     }
     await checkObservationUpload(linkedEntityId, target, ctx, input.idempotencyKey);
+  } else if (linkedEntityType === "RFI") {
+    if (input.replacesAttachmentId) throw new ServiceError("VALIDATION", "Conservá el original y adjuntá el nuevo archivo a la consulta.");
+    if (!can(ctx.roles, "EDIT", "RFIS")) throw new ServiceError("FORBIDDEN", "Sin permiso para adjuntar a esta consulta.");
+    const rfi = await prisma.rfi.findFirst({
+      where: { id: linkedEntityId, tenantId: ctx.tenantId, projectId: target.projectId!, companyId: target.companyId! },
+      select: { status: true, raisedByUserId: true, raisedToUserId: true },
+    });
+    if (!rfi) throw new ServiceError("NOT_FOUND", "Consulta técnica no encontrada.");
+    if (!canAttachRfi(rfi, ctx)) {
+      const confirmed = input.idempotencyKey && await prisma.documentAttachment.findFirst({
+        where: { tenantId: ctx.tenantId, companyId: target.companyId, projectId: target.projectId, uploadedBy: ctx.actorUserId,
+          idempotencyKey: input.idempotencyKey, linkedEntityType: "RFI", linkedEntityId, status: "ACTIVE", storageProvider: "R2" },
+        select: { id: true },
+      });
+      if (!confirmed) throw new ServiceError("FORBIDDEN", "La consulta no admite adjuntos de este usuario en su estado actual.");
+    }
   } else if (!canMutateDocumentByLink(linkedEntityType, ctx.roles, target.projectId)) {
     throw new ServiceError("FORBIDDEN", "Sin permisos para adjuntar archivos a esta entidad");
   }
@@ -404,7 +423,7 @@ async function notifyDocumentUploadConfirmed(
   ctx: ServiceContext,
 ): Promise<void> {
   let scopedRecipients: string[];
-  if (doc.linkedEntityType === "JOBSITE_OBSERVATION") return;
+  if (doc.linkedEntityType === "JOBSITE_OBSERVATION" || doc.linkedEntityType === "RFI") return;
   let companyId = doc.companyId;
   try {
     const recipients = await resolveNotificationAudience({
@@ -629,7 +648,7 @@ async function uploadResponse(doc: DocumentAttachment, configured: boolean, crea
   if (configured && doc.status === "UPLOADING" && doc.storageProvider === "R2") {
     assertDocumentStorageObject(doc);
     const sign = () => getPresignedPutUrl(doc.storageKey, doc.mimeType, doc.sizeBytes, 300);
-    uploadUrl = doc.linkedEntityType === "JOBSITE_OBSERVATION"
+    uploadUrl = doc.linkedEntityType === "JOBSITE_OBSERVATION" || doc.linkedEntityType === "RFI"
       ? await prisma.$transaction(async tx => {
         await lockDocumentUploadProject(tx, doc.projectId, doc.companyId, ctx, doc);
         return sign();
@@ -773,6 +792,10 @@ export async function confirmDocumentUpload(
       throw new ServiceError("FORBIDDEN", "Solo el responsable puede confirmar su evidencia.");
     }
     if (!isInlineDocumentPreviewMime(doc.mimeType) || doc.replacesAttachmentId) throw new ServiceError("VALIDATION", "La evidencia debe ser una foto o un PDF original.");
+  } else if (doc.linkedEntityType === "RFI") {
+    if (doc.uploadedBy !== ctx.actorUserId || !can(ctx.roles, "EDIT", "RFIS")) {
+      throw new ServiceError("FORBIDDEN", "Solo quien inició la carga puede confirmar este adjunto.");
+    }
   } else if (!canMutateDocumentByLink(doc.linkedEntityType, ctx.roles, doc.projectId)) {
     throw new ServiceError("FORBIDDEN", "Sin permisos para confirmar subida");
   }
@@ -1308,6 +1331,7 @@ function linkedEntityTypeToPermissionModule(linkedEntityType: string | null): Pe
   const t = linkedEntityType ?? "PROJECT";
   if (t === "PROJECT") return "PROJECTS";
   if (t === "JOBSITE_LOG" || t === "JOBSITE_OBSERVATION") return "JOBSITE_LOG";
+  if (t === "RFI") return "RFIS";
   if (t === "CERTIFICATION") return "CERTIFICATIONS";
   if (t === "SUPPLIER_INVOICE" || t === "DOCUMENT_INTAKE_ITEM") return "AP";
   if (t === "SALES_INVOICE") return "AR";

@@ -18,6 +18,7 @@ export const KNOWLEDGE_DOC_INCLUDE = [
   "02-modules/INVENTORY.md",
   "02-modules/PROJECT_SCHEDULING.md",
   "02-modules/JOBSITE_LOG.md",
+  "02-modules/RFIS.md",
   "02-modules/CERTIFICATIONS.md",
   "02-modules/SUBCONTRACTS.md",
   "02-modules/EXPENSES_AND_PAYMENTS.md",

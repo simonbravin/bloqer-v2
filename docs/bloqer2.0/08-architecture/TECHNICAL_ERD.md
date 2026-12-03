@@ -265,3 +265,7 @@ La regularización histórica D-158 vincula el borrador de reemplazo con la fact
 ### Factura consolidada del piloto Q-062
 
 `SupplierInvoiceOrderAllocation` relaciona la factura con cada OC de origen. La clave primaria es `(tenantId, invoiceId, purchaseOrderId)`. Ambas referencias compuestas incluyen el tenant y `perceptionAmount` guarda la percepción asignada a dos decimales. Los renglones y las recepciones conservan sus referencias originales. `Payable.supplierInvoiceId` sigue siendo único. [ADR-027](./ARCHITECTURE_DECISION_RECORDS.md#adr-027--orígenes-y-percepción-de-una-factura-consolidada-en-el-piloto-q-062)
+
+### Consultas técnicas de obra (H1)
+
+`Project.rfiResponseDays` conserva el plazo de respuesta en días corridos. `Rfi` tiene tenant, empresa y obra obligatorios y guarda la fecha de vencimiento comprometida al enviar. Las relaciones con empresa, obra, autor y destinatario incluyen el tenant. La base exige un único destinatario, una membresía interna o un contacto. Cerrar requiere una respuesta o un motivo excepcional. Los originales usan `DocumentAttachment.linkedEntityType = RFI`. El historial, las campanas de vencimiento y la ficha aplican el mismo alcance de autorización. [ADR-030](./ARCHITECTURE_DECISION_RECORDS.md#adr-030--consulta-técnica-y-vencimiento-por-obra)

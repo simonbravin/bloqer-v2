@@ -383,7 +383,7 @@ En **Políticas → Notificaciones**, **Hora mínima del resumen** ofrece las ho
 
 - Acciones jerárquicas: **VER < EDITAR < APROBAR** sobre cada módulo.
 - **Ruta:** `/configuracion/permisos` muestra la matriz de permisos. **Es una vista de solo lectura** (informativa); no se editan asignaciones desde ahí. Un banner lo aclara y remite a **Equipo** para asignar roles. Los grupos de módulos empiezan **replegados**; abrí el que quieras consultar.
-- En la matriz, algunos módulos aparecen como **no disponibles en esta versión** (p. ej. contratos formales, órdenes de cambio, RFIs, impuestos dedicados): no hay pantallas operativas. **Conciliación bancaria** y **cierre de períodos** **sí** están operativos (ver §4.2 y §15.3).
+- La matriz identifica como **no disponibles en esta versión** los contratos formales, las órdenes de cambio y los impuestos dedicados. Las consultas técnicas se abren desde la obra (§8.6). Para conciliación bancaria y cierre de períodos, ver §4.2 y §15.3.
 - La autorización se aplica **también en el backend** (servicios), no solo en la interfaz.
 
 <!-- capture:07 matriz-de-permisos-solo-lectura -->
@@ -712,7 +712,7 @@ Al entrar a la obra, el sidebar muestra (según permisos y módulos):
 |---------|----------------------------------|
 | Resumen | Resumen → `/proyectos/[id]` |
 | Planificación | Presupuesto → `/presupuestos` · Cronograma → `/cronograma` · **EDT y costos** → `/control-costos` · Reportes → `/reportes` |
-| Operación | Libro de obra → `/libro-obra` · Certificaciones → `/certificaciones` · **Materiales** → `/materiales` · **Mano de obra** → `/mano-obra` · **Equipos** → `/equipos` · Inventario → `/inventario` · Consumos → `/consumos` · Documentos → `/documentos` |
+| Operación | Libro de obra → `/libro-obra` · Observaciones → `/observaciones` · Consultas técnicas → `/consultas-tecnicas` · Certificaciones → `/certificaciones` · **Materiales** → `/materiales` · **Mano de obra** → `/mano-obra` · **Equipos** → `/equipos` · Inventario → `/inventario` · Consumos → `/consumos` · Documentos → `/documentos` |
 | Compras | **Tablero de compras** → `/compras` · **Solicitudes de compra** → `/solicitudes-compra` · **Órdenes de compra** → `/ordenes-compra` · **Recepciones** → `/recepciones` · **Subcontratos** → `/subcontratos` |
 | Finanzas del proyecto | **Tablero de finanzas** → `/finanzas` · Flujo de caja → `/flujo-caja` · CxP → `/cuentas-por-pagar` · CxC → `/cuentas-por-cobrar` · Facturas proveedor → `/facturas-proveedor` · Facturas emitidas → `/facturas` |
 | Administración | Configuración → `/editar` (datos de la obra + **Equipo de obra** al final) |
@@ -1050,6 +1050,14 @@ La biblioteca, el detalle y los enlaces directos muestran archivos de la empresa
 2. El responsable abre la ficha, elige una **Foto o PDF de la resolución** y presiona **Adjuntar evidencia**. Esperá a que aparezca el nombre del archivo en **Evidencia de resolución**. Si hace falta explicar el trabajo, escribí la **Nota de resolución (opcional)** y usá **Guardar nota**.
 3. El jefe abre la misma ficha desde **Observaciones**. Puede ver la foto o abrir el nombre del archivo para cotejar el original. Para cerrar debe haber al menos una foto o un PDF confirmado. Elegí **Cerrar observación**, revisá la evidencia y presioná **Confirmar cierre**. Si cambió durante la revisión, abrí la versión actual antes de confirmar.
 4. Al volver a una observación **Cerrada** podés consultar el responsable, quién la cerró, la fecha y los originales revisados.
+
+### 8.6 Enviar, responder y cerrar una consulta técnica
+
+1. Entrá a **Operación → Consultas técnicas**. Antes del primer envío, el jefe abre **Plazo de respuesta**, indica los **Días corridos** y elige **Guardar plazo**. Cero días significa que vence el día del envío. Cambiar el plazo aplica a los envíos futuros.
+2. En **Nueva consulta**, completá **Asunto**, **Pregunta** y **Destinatario**. Podés indicar la prioridad. Elegí **Guardar borrador** para conservar el trabajo. En la ficha podés editarlo, adjuntar el plano o documento de referencia y elegir **Enviar consulta**. Ahí queda registrada la fecha de vencimiento.
+3. Buscá la consulta en **Entrada**, **Salida** o **Todas**. La **Agenda de vencimientos** permite revisar los compromisos de la obra. Si una consulta enviada sigue sin respuesta después de su fecha, la revisión diaria genera un único aviso en la campana del jefe y de Administración con acceso a esa obra.
+4. Si sos el destinatario interno, abrí la consulta, escribí la **Respuesta** y elegí **Registrar respuesta**. Para un contacto externo, el jefe registra la respuesta recibida por el canal acordado con ese contacto. El alta del destinatario en Bloqer registra a quién se dirigió la pregunta.
+5. El jefe elige **Cerrar consulta** y **Confirmar cierre**. Si todavía espera respuesta y debe cerrar el trámite, usa **Cerrar sin respuesta**, consigna el **Motivo del cierre sin respuesta** y confirma. **Historial** y **Exportar historial** permiten cotejar la pregunta, el vencimiento y qué hizo cada persona.
 
 ## 9. Compras, materiales y abastecimiento (nivel proyecto)
 
@@ -2160,7 +2168,7 @@ flowchart LR
 | **Contabilidad: sin auto-POST** | Los asientos **sí** se crean en `DRAFT` solos (D-061); hay que **Contabilizar** a mano. Stock/consumos aún **sin** auto-DRAFT. Hay **cierre mensual operativo** (§15.3); **no** hay cierre de ejercicio GL ni numeración correlativa. Reportes gerenciales ≠ AFIP. |
 | **Conciliación bancaria** | **Implementada** (manual + CSV/OFX, §4.2). **No** hay conexión API directa con el banco (integración futura). |
 | **Contratos, adendas y órdenes de cambio** | Entidades formales Contract/CO no implementadas (Q-057). Adenda operativa = presupuesto hijo con `parentBudgetId` (UI **Crear adenda / fase**). |
-| **RFIs** | No implementados. |
+| **Respuesta de un contacto externo** | El jefe registra en la consulta técnica la respuesta recibida por el canal acordado con el contacto (§8.6). El acceso directo de clientes corresponde al futuro portal. |
 | **Multi‑moneda en tesorería** | Cobros, pagos y transferencias exigen misma moneda. Contabilidad: bloques por moneda sin consolidación FX. |
 | **Valuación de inventario** | Sin política FIFO/promedio configurable; por eso el costeo de stock no auto-asienta aún. |
 | **Impuestos / retenciones** | IVA por línea + **Percepción IIBB** a nivel documento (alícuota editable, default 3% sobre neto [D-112]); otras retenciones manuales, sin módulo dedicado. |

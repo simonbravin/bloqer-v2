@@ -86,6 +86,25 @@ try {
       'jobsite_observations_createdByUserId_tenantId_fkey', 'jobsite_observations_closedByUserId_tenantId_fkey')
   ) AS ready`;
   if (!observations?.ready) throw new Error("Jobsite observation schema is incomplete");
+  const [rfis] = await db.$queryRaw`SELECT EXISTS (
+    SELECT 1 FROM public._prisma_migrations
+    WHERE migration_name = '20261203210000_project_rfis' AND finished_at IS NOT NULL AND rolled_back_at IS NULL
+  ) AND EXISTS (
+    SELECT 1 FROM pg_enum WHERE enumtypid = to_regtype('public."LinkedEntityType"') AND enumlabel = 'RFI'
+  ) AND EXISTS (
+    SELECT 1 FROM pg_enum WHERE enumtypid = to_regtype('public."NotificationType"') AND enumlabel = 'RFI_OVERDUE'
+  ) AND EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conrelid = to_regclass('public.projects') AND convalidated AND conname = 'projects_rfi_response_days_check'
+  ) AND EXISTS (
+    SELECT 1 FROM pg_index WHERE indexrelid = to_regclass('public.rfis_due_date_idx') AND indisvalid AND indisready
+  ) AND (
+    SELECT count(*) = 10 FROM pg_constraint WHERE conrelid = to_regclass('public.rfis') AND convalidated
+      AND conname IN ('rfis_content_check','rfis_recipient_check','rfis_due_date_check','rfis_resolution_check',
+        'rfis_tenantId_fkey','rfis_tenantId_companyId_fkey','rfis_tenantId_projectId_fkey',
+        'rfis_raisedByUserId_tenantId_fkey','rfis_raisedToUserId_tenantId_fkey','rfis_tenantId_raisedToContactId_fkey')
+  ) AS ready`;
+  if (!rfis?.ready) throw new Error("Project RFI schema is incomplete");
+  console.log(`[vercel-migrate] RFI response deadlines, scope constraints and notification type verified (${migration.target})`);
   console.log(`[vercel-migrate] Jobsite observations, evidence link and scope constraints verified (${migration.target})`);
   console.log(`[vercel-migrate] Private document search pages and index verified (${migration.target})`);
   console.log(`[vercel-migrate] Supplier finance migrations verified (${migration.target}): ${supplierMigrations.join(", ")}`);

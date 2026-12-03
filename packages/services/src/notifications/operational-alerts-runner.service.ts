@@ -2,6 +2,7 @@ import type { PermissionModule } from "@bloqer/domain";
 import type { ServiceContext } from "../types";
 import { ServiceError } from "../types";
 import { getTenantModuleGate } from "../tenant-modules/tenant-module.service";
+import { runOverdueRfisAlert } from "./rfi-overdue-alert.service";
 import {
   runApprovedCertificationsWithoutInvoiceAlert,
   runNegativeStockAlert,
@@ -27,6 +28,7 @@ export const OPERATIONAL_ALERT_TYPES = [
   "purchaseOrderDeliveryOverdue",
   "purchaseRequestNeededByOverdue",
   "purchaseOrderReceivedWithoutInvoice",
+  "overdueRfis",
 ] as const;
 
 export type OperationalAlertType = (typeof OPERATIONAL_ALERT_TYPES)[number];
@@ -41,6 +43,7 @@ const SOURCE_MODULES: Record<OperationalAlertType, PermissionModule[]> = {
   purchaseOrderDeliveryOverdue: ["PROCUREMENT"],
   purchaseRequestNeededByOverdue: ["PROCUREMENT"],
   purchaseOrderReceivedWithoutInvoice: ["PROCUREMENT", "AP"],
+  overdueRfis: ["RFIS", "NOTIFICATIONS"],
 };
 
 export function isOperationalAlertType(v: string): v is OperationalAlertType {
@@ -91,6 +94,8 @@ async function dispatchOperationalAlert(
     return { checkedCount: 0, createdCount: 0, skippedCount: 0, errors: [] };
   }
   switch (alertType) {
+    case "overdueRfis":
+      return runOverdueRfisAlert(ctx);
     case "overdueReceivables":
       return runOverdueReceivablesAlert(ctx);
     case "overduePayables":

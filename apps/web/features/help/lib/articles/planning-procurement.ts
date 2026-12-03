@@ -463,6 +463,28 @@ export const PLANNING_ARTICLES: HelpArticle[] = [
     guideRef: "§8.5",
   },
   {
+    slug: "gestionar-consulta-tecnica",
+    title: "Enviar, responder y cerrar una consulta técnica",
+    summary: "Registrá una pregunta de obra, su destinatario y la respuesta con una fecha de vencimiento.",
+    intents: ["equipo-obra", "documentos-obra"],
+    modules: ["proyectos"],
+    level: "project",
+    typicalRoles: ["Capataz", "Jefe de obra", "Administración"],
+    where: { menu: "Operación → Consultas técnicas" },
+    hrefs: [{ kind: "project", suffix: "/consultas-tecnicas", label: "Consultas técnicas" }],
+    steps: [
+      "Como jefe, abrí Plazo de respuesta, completá Días corridos y elegí Guardar plazo. Cero días vence el día del envío.",
+      "En Nueva consulta completá Asunto, Pregunta y Destinatario. Con Guardar borrador podés seguir más tarde, adjuntar los originales y elegir Enviar consulta.",
+      "Buscá la ficha en Entrada, Salida o Todas. Consultá la Agenda de vencimientos para revisar fechas. Respondé desde la ficha con Registrar respuesta. Si elegiste un contacto externo, el jefe registra la respuesta recibida.",
+      "Como jefe, elegí Cerrar consulta y Confirmar cierre. Si sigue sin respuesta, usá Cerrar sin respuesta y escribí el motivo. Revisá los actores y fechas en Historial o descargalos con Exportar historial.",
+    ],
+    effects: ["El envío fija el vencimiento. Si pasa esa fecha y sigue pendiente, el control diario deja un único aviso interno para el jefe y Administración con acceso."],
+    pitfalls: ["Antes del primer envío el jefe tiene que definir el plazo.", "Una consulta dirigida a un contacto externo requiere coordinar la entrega por el canal habitual."],
+    relatedSlugs: ["asignar-equipo-de-obra", "cerrar-observacion-de-obra", "ver-y-descargar-documento"],
+    keywords: ["RFI", "consulta técnica", "pregunta al cliente", "dirección de obra", "respuesta", "vencimiento", "plazo por obra", "cerrar sin respuesta"],
+    guideRef: "§8.6",
+  },
+  {
     slug: "ver-y-descargar-documento",
     title: "Ver y descargar un documento",
     summary:

@@ -27,6 +27,10 @@ import {
   listJobsiteObservations, saveJobsiteObservationNote,
 } from "../jobsite-observations/jobsite-observation.service";
 import { getProjectProgressReport } from "../reports/project-progress.service";
+import {
+  createProjectRfi, getProjectRfi, getProjectRfiWorkspace, rfiDueDate,
+  setProjectRfiResponseDays, transitionProjectRfi, updateProjectRfiDraft,
+} from "../rfis/rfi.service";
 import { clearProjectAccessModeCache } from "../security/access";
 import { assertAuditDatabaseIdentity } from "../testing/audit-fixture";
 import { ServiceError, type ServiceContext } from "../types";
@@ -184,6 +188,7 @@ describe("AG-11 jobsite lifecycle and evidence on isolated SQL", {
         await tx.notification.deleteMany({ where: { tenantId } });
         await tx.auditLog.deleteMany({ where: { tenantId } });
         await tx.documentAttachment.deleteMany({ where: { tenantId } });
+        await tx.rfi.deleteMany({ where: { tenantId } });
         await tx.jobsiteObservation.deleteMany({ where: { tenantId } });
         await tx.documentFolder.deleteMany({ where: { tenantId } });
         await tx.jobsiteLogProgress.deleteMany({ where: { jobsiteLog: { tenantId } } });
@@ -548,5 +553,84 @@ describe("AG-11 jobsite lifecycle and evidence on isolated SQL", {
     } finally {
       await prisma.tenantModuleSetting.delete({ where: { id: gate.id } });
     }
+  });
+
+  it("freezes each RFI due date, attributes the answer and serializes draft, answer and closure", async () => {
+    const id = randomUUID();
+    const full = { id, projectId: sharedProject, subject: "Anclaje del frente norte", description: "Confirmar la profundidad.",
+      raisedToUserId: foremanId };
+    assert.deepEqual((await getProjectRfiWorkspace(sharedProject, owner)).recipients, []);
+    const form = await getProjectRfiWorkspace(sharedProject, foreman, { includeRecipients: true, includeRows: false });
+    assert.ok(form.recipients.some(person => person.id === contactId && person.kind === "CONTACT"));
+    assert.ok(!form.recipients.some(person => person.id === sisterAdminId || person.id === readerId));
+    await assert.rejects(createProjectRfi({ ...full, raisedToUserId: sisterAdminId }, owner), rejected);
+    await assert.rejects(createProjectRfi(full, reader), denied);
+    await Promise.all([createProjectRfi(full, owner), createProjectRfi(full, owner)]);
+    assert.equal(await prisma.rfi.count({ where: { tenantId, id } }), 1);
+    const draft = await getProjectRfi(sharedProject, id, owner);
+    await assert.rejects(getProjectRfi(sharedProject, id, sister), denied);
+    await assert.rejects(getProjectRfi(hiddenProject, id, foreman), denied);
+    await assert.rejects(transitionProjectRfi(sharedProject, id, { action: "submit", expectedVersion: draft.version }, owner), /configurar el plazo/);
+    await assert.rejects(setProjectRfiResponseDays(sharedProject, 2, foreman, null), denied);
+    await setProjectRfiResponseDays(sharedProject, 0, owner, null);
+    await assert.rejects(setProjectRfiResponseDays(sharedProject, 7, owner, null), /plazo cambió/);
+    assert.equal(rfiDueDate(1, "America/Argentina/Buenos_Aires", new Date("2026-03-01T01:30:00Z")).toISOString().slice(0, 10), "2026-03-01");
+    const edited = { ...full, description: "Confirmar anclaje y profundidad." };
+    await updateProjectRfiDraft(sharedProject, id, edited, draft.version, owner);
+    await assert.rejects(transitionProjectRfi(sharedProject, id, { action: "submit", expectedVersion: draft.version }, owner), rejected);
+    assert.deepEqual(await createProjectRfi(full, owner), { id });
+    const current = await getProjectRfi(sharedProject, id, owner);
+    const submit = { action: "submit" as const, expectedVersion: current.version };
+    await transitionProjectRfi(sharedProject, id, submit, owner);
+    await setProjectRfiResponseDays(sharedProject, 10, owner, 0);
+    const sent = await getProjectRfi(sharedProject, id, foreman);
+    assert.equal(sent.dueDate, today);
+    assert.equal(sent.responseDays, 0);
+    assert.equal(sent.isOverdue, false);
+    assert.equal(sent.canAnswer, true);
+    const answer = { action: "answer" as const, response: "Perforación de 25 cm.", expectedVersion: sent.version };
+    await assert.rejects(transitionProjectRfi(sharedProject, id, answer, owner), denied);
+    await Promise.all([transitionProjectRfi(sharedProject, id, answer, foreman), transitionProjectRfi(sharedProject, id, answer, foreman)]);
+    const answered = await getProjectRfi(sharedProject, id, owner);
+    assert.equal(answered.response, answer.response);
+    await assert.rejects(transitionProjectRfi(sharedProject, id, { action: "cancel", expectedVersion: answered.version }, owner), rejected);
+    const close = { action: "close" as const, expectedVersion: answered.version };
+    await transitionProjectRfi(sharedProject, id, close, owner);
+    await transitionProjectRfi(sharedProject, id, close, owner);
+    assert.deepEqual(await transitionProjectRfi(sharedProject, id, submit, owner), { id });
+    const closed = await getProjectRfi(sharedProject, id, reader);
+    assert.equal(closed.status, "CLOSED");
+    assert.equal(closed.canAttach, false);
+    assert.deepEqual(closed.history.map(item => item.action),
+      ["rfi.created", "rfi.updated", "rfi.submitted", "rfi.answered", "rfi.closed"]);
+  });
+
+  it("limits contact selection, exceptional closure and cancellation to their proper RFI transitions", async () => {
+    const otherContact = await prisma.contact.create({ data: { tenantId, legalName: "Contacto de otra obra de demo" } });
+    const create = { id: randomUUID(), projectId: sharedProject, subject: "Junta de dilatación", description: "Definir ubicación", raisedToContactId: contactId };
+    await assert.rejects(createProjectRfi({ ...create, raisedToContactId: otherContact.id }, foreman), rejected);
+    const options = await getProjectRfiWorkspace(sharedProject, owner, { includeRecipients: true, includeRows: false });
+    assert.ok(options.recipients.some(value => value.id === otherContact.id));
+    const settings = await getProjectRfiWorkspace(sharedProject, owner);
+    await setProjectRfiResponseDays(sharedProject, 3, owner, settings.responseDays);
+    async function sentContactRfi() {
+      const { id } = await createProjectRfi({ ...create, id: randomUUID() }, foreman);
+      const draft = await getProjectRfi(sharedProject, id, foreman);
+      await transitionProjectRfi(sharedProject, id, { action: "submit", expectedVersion: draft.version }, foreman);
+      return getProjectRfi(sharedProject, id, foreman);
+    }
+    const sent = await sentContactRfi();
+    const answer = { action: "answer" as const, expectedVersion: sent.version, response: "La dirección confirmó el eje A." };
+    await assert.rejects(transitionProjectRfi(sharedProject, sent.id, answer, foreman), denied);
+    await transitionProjectRfi(sharedProject, sent.id, answer, owner);
+    const another = await sentContactRfi();
+    await assert.rejects(transitionProjectRfi(sharedProject, another.id, { action: "close", expectedVersion: another.version }, owner), /motivo/);
+    const reason = "La dirección sustituyó el plano.";
+    await transitionProjectRfi(sharedProject, another.id, { action: "close", reason, expectedVersion: another.version }, owner);
+    assert.equal((await getProjectRfi(sharedProject, another.id, reader)).closureWithoutResponseReason, reason);
+    const last = await createProjectRfi({ ...create, id: randomUUID() }, foreman);
+    const draft = await getProjectRfi(sharedProject, last.id, foreman);
+    await transitionProjectRfi(sharedProject, last.id, { action: "cancel", expectedVersion: draft.version }, foreman);
+    assert.equal((await getProjectRfi(sharedProject, last.id, reader)).status, "CANCELLED");
   });
 });
