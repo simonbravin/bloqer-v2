@@ -9,13 +9,14 @@ export async function withIntakeOriginal(context: BrowserContext, baseURL: strin
   const app = new URL(baseURL);
   if (app.hostname !== "127.0.0.1" || process.env.CI !== "true") throw new Error("Se requiere la demo local.");
   const port = Number(app.port) + 10000;
-  let objectPath: string | null = null;
+  const objects = new Map<string, string>();
   const server = createServer(async (req, res) => {
     try {
-      if (new URL(req.url!, app).pathname !== objectPath || !["HEAD", "GET"].includes(req.method!)) {
+      const savedFile = objects.get(new URL(req.url!, app).pathname);
+      if (!savedFile || !["HEAD", "GET"].includes(req.method!)) {
         res.writeHead(404).end(); return;
       }
-      const body = await readFile(file);
+      const body = await readFile(savedFile);
       const range = /^bytes=(\d+)-(\d+)$/.exec(req.headers.range ?? "");
       const start = range ? Number(range[1]) : 0;
       const end = range ? Math.min(Number(range[2]), body.length - 1) : body.length - 1;
@@ -34,15 +35,17 @@ export async function withIntakeOriginal(context: BrowserContext, baseURL: strin
         "Access-Control-Allow-Headers": "Content-Type,If-None-Match" };
       if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
       if (request.method() === "PUT") {
-        if (objectPath) return route.fulfill({ status: 412, headers });
+        if (objects.has(path)) return route.fulfill({ status: 412, headers });
         const body = request.postDataBuffer();
         if (!body || request.headers()["if-none-match"] !== "*") return route.fulfill({ status: 400, headers });
-        await writeFile(file, body);
-        objectPath = path;
+        const savedFile = objects.size ? `${file}.${objects.size + 1}` : file;
+        await writeFile(savedFile, body);
+        objects.set(path, savedFile);
         return route.fulfill({ status: 200, headers });
       }
-      if (request.method() !== "GET" || path !== objectPath) return route.fulfill({ status: 404, headers });
-      return route.fulfill({ contentType: "application/pdf", headers, body: await readFile(file) });
+      const savedFile = objects.get(path);
+      if (request.method() !== "GET" || !savedFile) return route.fulfill({ status: 404, headers });
+      return route.fulfill({ contentType: "application/pdf", headers, body: await readFile(savedFile) });
     });
     await run();
   } finally {

@@ -717,6 +717,7 @@ model Tenant {
   jobsiteLogs                 JobsiteLog[]
   warehouseTransfers          WarehouseTransfer[]
   documentAttachments         DocumentAttachment[]
+  documentSearchPages         DocumentSearchPage[]
   documentFolders             DocumentFolder[]
   notifications               Notification[]
   emailDeliveryLogs           EmailDeliveryLog[]
@@ -3413,6 +3414,7 @@ model DocumentAttachment {
   folder  DocumentFolder?  @relation(fields: [folderId], references: [id], onDelete: Restrict)
   replacesAttachment DocumentAttachment? @relation("DocumentRevisions", fields: [tenantId, replacesAttachmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict, map: "document_attachments_revision_tenant_fkey")
   revisions DocumentAttachment[] @relation("DocumentRevisions")
+  searchPages DocumentSearchPage[]
 
   @@unique([tenantId, id])
   @@index([tenantId, replacesAttachmentId])
@@ -3421,6 +3423,20 @@ model DocumentAttachment {
   @@index([tenantId, linkedEntityType, linkedEntityId])
   @@index([tenantId, status])
   @@map("document_attachments")
+}
+
+/// Opt-in G3 search. Each confirmed attachment is an immutable file revision (D-146).
+model DocumentSearchPage {
+  tenantId   String
+  documentId String
+  pageNumber Int
+  text       String @db.Text
+
+  tenant   Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  document DocumentAttachment @relation(fields: [tenantId, documentId], references: [tenantId, id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@id([tenantId, documentId, pageNumber])
+  @@map("document_search_pages")
 }
 
 // ─── In-app notifications (Phase 8A) ──────────────────────────────────────────

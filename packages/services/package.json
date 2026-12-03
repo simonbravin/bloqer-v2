@@ -5,6 +5,7 @@
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
+    "./document-search": "./src/documents/document-search.service.ts",
     "./notification-digest-schedule": "./src/notifications/notification-digest-schedule.ts",
     "./certification-measurement-pure": "./src/certification/certification-measurement-pure.ts",
     ".": "./src/index.ts",
@@ -47,6 +48,7 @@
     "@bloqer/validators": "workspace:*",
     "bcryptjs": "^3.0.3",
     "file-type": "^21.3.4",
+    "pdfjs-dist": "4.10.38",
     "server-only": "^0.0.1",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
     "zod": "^4.6.7"

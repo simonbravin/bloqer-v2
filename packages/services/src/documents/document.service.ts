@@ -4,6 +4,7 @@ import {
   buildStorageKey,
   putObject,
   getObjectBytes,
+  getObjectStream,
   getObjectByteRange,
   getPresignedPutUrl,
   getPresignedGetUrl,
@@ -944,6 +945,13 @@ export async function verifyStoredDocument(id: string, ctx: ServiceContext) {
 }
 
 async function readVerifiedDocument(id: string, ctx: ServiceContext): Promise<DocumentFileBytes & { checksumVerified: boolean }> {
+  const doc = await readableStoredDocument(id, ctx);
+  const { body } = await getObjectBytes(doc.storageKey);
+  const checksumVerified = verifyDocumentBytes(body, doc.sizeBytes, doc.contentSha256);
+  return { body, checksumVerified, mimeType: doc.mimeType, originalFileName: doc.originalFileName, sizeBytes: doc.sizeBytes };
+}
+
+async function readableStoredDocument(id: string, ctx: ServiceContext) {
   const doc = await prisma.documentAttachment.findUnique({ where: { id } });
   if (!doc || doc.tenantId !== ctx.tenantId) throw new ServiceError("NOT_FOUND", "Documento no encontrado");
   if (!canViewDocumentByLink(doc.linkedEntityType, ctx.roles, doc.projectId)) {
@@ -964,15 +972,33 @@ async function readVerifiedDocument(id: string, ctx: ServiceContext): Promise<Do
   if (!Number.isSafeInteger(doc.sizeBytes) || doc.sizeBytes <= 0 || doc.sizeBytes > MAX_SIZE_BYTES) {
     throw new ServiceError("CONFLICT", "El tamaño registrado del archivo no es válido");
   }
-  const { body } = await getObjectBytes(doc.storageKey);
-  const checksumVerified = verifyDocumentBytes(body, doc.sizeBytes, doc.contentSha256);
-  return {
-    body,
-    checksumVerified,
-    mimeType: doc.mimeType,
-    originalFileName: doc.originalFileName,
-    sizeBytes: doc.sizeBytes,
-  };
+  return doc;
+}
+
+export async function openDocumentPdfStream(id: string, ctx: ServiceContext, rangeHeader: string | null) {
+  const doc = await readableStoredDocument(id, ctx);
+  if (doc.mimeType !== "application/pdf") throw new ServiceError("NOT_FOUND", "PDF no encontrado");
+  let range: { start: number; end: number } | undefined;
+  if (rangeHeader !== null) {
+    const parts = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader);
+    const first = parts?.[1], last = parts?.[2];
+    const start = first ? Number(first) : Math.max(0, doc.sizeBytes - Number(last));
+    const end = first && last ? Math.min(Number(last), doc.sizeBytes - 1) : doc.sizeBytes - 1;
+    if ((!first && !last) || !Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start > end) {
+      return { status: 416 as const, size: doc.sizeBytes };
+    }
+    range = { start, end };
+  }
+  const object = await getObjectStream(doc.storageKey, range);
+  const size = doc.sizeBytes;
+  const expectedLength = range ? range.end - range.start + 1 : size;
+  const contentRange = range ? "bytes " + range.start + "-" + range.end + "/" + size : undefined;
+  if (object.length !== expectedLength || (range && object.contentRange !== contentRange)) {
+    await object.body.cancel();
+    throw new ServiceError("CONFLICT", "El tamaño del original no coincide con el registrado.");
+  }
+  return { status: range ? 206 as const : 200 as const, body: object.body, size, contentRange, length: expectedLength,
+    disposition: buildContentDispositionHeader("inline", doc.originalFileName) };
 }
 
 async function changeDocumentStatus(
@@ -994,6 +1020,7 @@ async function changeDocumentStatus(
       data: { status },
     });
     assertOptimisticRowUpdate(flipped.count, "El documento ya fue modificado. Recargá e intentá de nuevo.");
+    if (status === "DELETED") await tx.documentSearchPage.deleteMany({ where: { tenantId: ctx.tenantId, documentId: doc.id } });
     await log({
       tenantId: ctx.tenantId,
       actorUserId: ctx.actorUserId,

@@ -1,4 +1,5 @@
 export { prisma } from "./client";
+export { rankDocumentSearchPages } from "./repositories/document-search.repository";
 export * from "./repositories/supplier-quote-invitation.repository";
 export * from "./repositories/project-progress.repository";
 export * from "./repositories/purchase-order-document.repository";

@@ -32,6 +32,7 @@ type ChatMessage = {
 };
 
 type BloqerAiChatProps = {
+  canSearchDocuments: boolean;
   enabled: boolean;
   currentProjectId?: string | null;
 };
@@ -84,15 +85,15 @@ function withoutTrailingEmptyTurn(messages: ChatMessage[]): ChatMessage[] {
   return messages.slice(0, -1);
 }
 
-export function BloqerAiChat({ enabled, currentProjectId }: BloqerAiChatProps) {
+export function BloqerAiChat({ enabled, currentProjectId, canSearchDocuments }: BloqerAiChatProps) {
   const pathname = usePathname();
   const projectId = currentProjectId ?? projectIdFromPath(pathname);
   // A different project (including company scope) must not inherit conversation data.
   // Unmounting also aborts an in-flight response before the new context can send.
-  return <BloqerAiChatSession key={projectId ?? "company"} enabled={enabled} currentProjectId={projectId} />;
+  return <BloqerAiChatSession key={projectId ?? "company"} enabled={enabled} currentProjectId={projectId} canSearchDocuments={canSearchDocuments} />;
 }
 
-function BloqerAiChatSession({ enabled, currentProjectId }: BloqerAiChatProps) {
+function BloqerAiChatSession({ enabled, currentProjectId, canSearchDocuments }: BloqerAiChatProps) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const quota = useAiQuotaCooldown();
@@ -332,6 +333,11 @@ function BloqerAiChatSession({ enabled, currentProjectId }: BloqerAiChatProps) {
                 Ayuda del producto y datos autorizados (solo lectura). El historial vive
                 solo en esta sesión y se reinicia al cambiar de obra o empresa.
               </SheetDescription>
+              {resolvedProjectId && canSearchDocuments && (
+                <a className="mt-2 inline-block text-sm text-primary underline" href={`/proyectos/${resolvedProjectId}/documentos/buscar`}>
+                  Consultar documentos de esta obra
+                </a>
+              )}
             </div>
           </SheetHeader>
 

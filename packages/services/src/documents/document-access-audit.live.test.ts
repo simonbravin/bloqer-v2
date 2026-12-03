@@ -8,6 +8,7 @@ import { clearProjectAccessModeCache } from "../security/access";
 import { assertAuditDatabaseIdentity } from "../testing/audit-fixture";
 import { withSyntheticStorageObjects, withSyntheticStorageSigning } from "../testing/storage-signing-fixture";
 import { getDocumentVersionLinks } from "./document-versions.service";
+import { getDocumentPageCitation, searchProjectDocumentPages, setDocumentSearchIncluded } from "./document-search.service";
 import { buildProjectDocumentDeliveryExport, getProjectDocumentDeliveryIndex } from "./document-delivery-index.service";
 import { ServiceError, type ServiceContext } from "../types";
 import { createDocumentFolder, listProjectDocumentFolders, moveDocumentFolder } from "./document-folder.service";
@@ -130,6 +131,34 @@ describe("AG-13 document parent and company scopes on isolated SQL", {
     } finally {
       clearProjectAccessModeCache();
       await prisma.$disconnect();
+    }
+  });
+
+  it("rechecks a copied citation and the search after the same reader loses project membership", async () => {
+    const shared = await addDocument({ projectId, companyId: companyA, linkedEntityType: "PROJECT", linkedEntityId: projectId });
+    const restricted = await addDocument({ projectId, companyId: companyA, linkedEntityType: "SUPPLIER_INVOICE", linkedEntityId: invoiceA });
+    const ids = [shared.id, restricted.id];
+    const membership = { tenantId, projectId, userId: reader.actorUserId };
+    try {
+      await prisma.documentAttachment.updateMany({ where: { tenantId, id: { in: ids } }, data: { storageProvider: "R2" } });
+      await prisma.documentSearchPage.createMany({ data: ids.map(documentId => ({
+        tenantId, documentId, pageNumber: 2, text: "Junta hidroexpansiva vertical.",
+      })) });
+      const query = () => searchProjectDocumentPages(projectId, "¿Dónde se coloca la junta hidroexpansiva?", false, reader);
+      const citation = () => getDocumentPageCitation(projectId, shared.id, 2, reader);
+      assert.deepEqual((await query()).hits.map(hit => [hit.documentId, hit.pageNumber]), [[shared.id, 2]]);
+      assert.equal((await citation()).text, "Junta hidroexpansiva vertical.");
+      await assert.rejects(getDocumentPageCitation(projectId, restricted.id, 2, reader), denied);
+      await assert.rejects(setDocumentSearchIncluded(projectId, shared.id, false, reader), denied);
+      await prisma.projectMembership.delete({ where: { tenantId_projectId_userId: membership } });
+      const inaccessible = (err: unknown) => denied(err) || missing(err);
+      await assert.rejects(query(), inaccessible);
+      await assert.rejects(citation(), inaccessible);
+      assert.equal((await getDocumentPageCitation(projectId, shared.id, 2, owner)).text, "Junta hidroexpansiva vertical.");
+      await assert.rejects(getDocumentPageCitation(projectId, shared.id, 2, sibling), inaccessible);
+    } finally {
+      await prisma.projectMembership.upsert({ where: { tenantId_projectId_userId: membership }, create: membership, update: {} });
+      await prisma.documentAttachment.deleteMany({ where: { tenantId, id: { in: ids } } });
     }
   });
 

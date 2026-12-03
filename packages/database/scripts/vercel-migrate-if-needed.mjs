@@ -60,6 +60,17 @@ try {
   const quota = await verifyAiQuotaDeploymentSchema(db);
   const allocations = await verifyInvoiceAllocationDeploymentSchema(db);
   const supplierMigrations = await verifySupplierFinanceDeploymentSchema(db);
+  const [documentSearch] = await db.$queryRaw`SELECT EXISTS (
+    SELECT 1 FROM public._prisma_migrations
+    WHERE migration_name = '20261203170000_private_document_search_pages' AND finished_at IS NOT NULL AND rolled_back_at IS NULL
+  ) AND EXISTS (
+    SELECT 1 FROM pg_index WHERE indexrelid = to_regclass('public.document_search_pages_spanish_gin') AND indisready AND indisvalid
+  ) AND EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conrelid = to_regclass('public.document_search_pages')
+    AND conname = 'document_search_pages_tenantId_documentId_fkey' AND convalidated
+  ) AS ready`;
+  if (!documentSearch?.ready) throw new Error("Private document search schema is incomplete");
+  console.log(`[vercel-migrate] Private document search pages and index verified (${migration.target})`);
   console.log(`[vercel-migrate] Supplier finance migrations verified (${migration.target}): ${supplierMigrations.join(", ")}`);
   console.log(`[vercel-migrate] Invoice order allocations verified (${migration.target}): ${JSON.stringify(allocations)}`);
   console.log(`[vercel-migrate] AI quota schema verified (${migration.target}): ${JSON.stringify(quota)}`);

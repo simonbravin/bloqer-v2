@@ -118,6 +118,9 @@ export default async function DocumentosPage({ params, searchParams }: PageProps
         actions={
           <>
             <Button asChild variant="outline" className="min-h-11">
+              <a href={`/proyectos/${id}/documentos/buscar`}>Buscar en documentos</a>
+            </Button>
+            <Button asChild variant="outline" className="min-h-11">
               <a href={`/proyectos/${id}/documentos/indice-entrega`}>Índice de entrega</a>
             </Button>
             <Suspense fallback={null}>
