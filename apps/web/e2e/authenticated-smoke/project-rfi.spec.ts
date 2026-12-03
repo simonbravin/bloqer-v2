@@ -52,7 +52,7 @@ test("el capataz envía una consulta y el jefe responde y cierra el mismo expedi
     await page.getByRole("button", { name: "Guardar borrador" }).click();
     await expect(page).toHaveURL(new RegExp(inbox + "/[0-9a-f-]{36}$"), { timeout: 90_000 });
     const detail = page.url();
-    await expect(page.getByRole("heading", { name: "Adjuntos" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: "Adjuntos", exact: true })).toBeVisible();
     await expect(page.getByRole("status").filter({ hasText: /^Borrador$/ })).toBeVisible();
     await page.getByRole("button", { name: "Enviar consulta", exact: true }).click();
     const beforeSubmit = new Date();
