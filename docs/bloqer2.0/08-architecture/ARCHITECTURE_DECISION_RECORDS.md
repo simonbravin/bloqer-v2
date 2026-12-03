@@ -460,3 +460,15 @@ Guardar y emitir comprueban obra, empresa, proveedor, moneda, partida y cobertur
 Aprobada el 03/12/2026, decisión D-160. PDF.js extrae en el servidor el texto seleccionable del original confirmado. Cada fila de `document_search_pages` tiene tenant explícito, versión de `DocumentAttachment`, número de página física y texto. La clave compuesta impide cruzar tenants y la inclusión se confirma en una transacción para todas las páginas. La migración crea el índice vacío. La consulta léxica usa búsqueda de texto de PostgreSQL en español sobre versiones autorizadas. El pasaje y su referencia salen de la misma fila.
 
 Cada cita verifica nuevamente el acceso al documento, su inclusión y la existencia de la página. La descarga citada transmite el original privado desde Bloqer, con soporte para rangos. Las versiones archivadas se consultan mediante un filtro explícito. Al retirar o eliminar una versión se purgan sus páginas derivadas. La aplicación mantiene consulta y resultados en la memoria de la vista. El contenido del cliente permanece dentro del almacenamiento de Bloqer y su base de datos. [Módulo de documentos](../02-modules/DOCUMENTS.md)
+
+## ADR-029 — Observaciones de obra y evidencia de resolución
+
+Aprobada el 03/12/2026 en D-161. La observación tiene identidad propia en la obra. El jefe puede volver a abrir la misma ficha y los originales revisados después del cierre.
+
+La ficha conserva tenant, empresa, obra, descripción, responsable, autor y fecha del registro. La fecha y el autor de cierre se completan juntos. Para el alta se reutiliza un identificador de intento, de manera que una respuesta perdida se pueda recuperar. Cada operación comprueba el módulo Libro de obra, el acceso actual a la empresa y a la obra y los permisos de carga o supervisión. La lista de responsables usa las membresías y los permisos efectivos.
+
+La resolución reúne la nota y los originales confirmados de Documentos vinculados a esa observación. El jefe puede abrir esos originales al revisar. Si la evidencia cambia durante la revisión, se le muestra la nueva versión antes de cerrar. El cierre conserva la resolución que vio el jefe y permite volver a consultarla con el acceso vigente a esa obra.
+
+El jefe debe revisar al menos una foto o PDF de resolución confirmado. La nota es opcional. [Q-102](../00-product/OPEN_QUESTIONS.md#q-102--evidencia-de-cierre-de-una-observación-de-obra-g4)
+
+La auditoría registra el alta, el guardado de la nota y el cierre en la misma transacción que el cambio. El cierre asocia los identificadores de los archivos revisados. El texto de la nota permanece en la ficha de la obra.

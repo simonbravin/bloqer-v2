@@ -29,5 +29,9 @@ describe("documentRevalidatePaths", () => {
       linkedEntityId: "jl-1",
     });
     assert.ok(log.includes("/proyectos/p1/libro-obra/jl-1"));
+    const observation = documentRevalidatePaths({
+      projectId: "p1", documentId: "d1", linkedEntityType: "JOBSITE_OBSERVATION", linkedEntityId: "obs-1",
+    });
+    assert.ok(observation.includes("/proyectos/p1/observaciones/obs-1"));
   });
 });

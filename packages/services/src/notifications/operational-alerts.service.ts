@@ -493,8 +493,11 @@ export async function runStaleUploadingDocumentsAlert(
     where: {
       tenantId: ctx.tenantId,
       ...companyScopeFilter(ctx),
-      ...optionalAlertProjectScope(ctx),
       status: "UPLOADING",
+      AND: [
+        optionalAlertProjectScope(ctx),
+        { OR: [{ linkedEntityType: null }, { linkedEntityType: { not: "JOBSITE_OBSERVATION" } }] },
+      ],
       createdAt: { lt: threshold },
     },
     select: {

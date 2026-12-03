@@ -49,6 +49,7 @@ const PATH_SEGMENT_LABELS: Record<string, string> = {
   cronograma: "Cronograma",
   "control-costos": "EDT y costos",
   "libro-obra": "Libro de obra",
+  observaciones: "Observaciones",
   certificaciones: "Certificaciones",
   documentos: "Documentos",
   "solicitudes-compra": "Solicitudes de compra",

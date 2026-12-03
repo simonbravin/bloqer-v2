@@ -70,6 +70,23 @@ try {
     AND conname = 'document_search_pages_tenantId_documentId_fkey' AND convalidated
   ) AS ready`;
   if (!documentSearch?.ready) throw new Error("Private document search schema is incomplete");
+  const [observations] = await db.$queryRaw`SELECT EXISTS (
+    SELECT 1 FROM public._prisma_migrations
+    WHERE migration_name = '20261203190000_jobsite_observations' AND finished_at IS NOT NULL AND rolled_back_at IS NULL
+  ) AND EXISTS (
+    SELECT 1 FROM pg_enum WHERE enumtypid = to_regtype('public."LinkedEntityType"') AND enumlabel = 'JOBSITE_OBSERVATION'
+  ) AND EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conrelid = to_regclass('public.jobsite_observations')
+    AND conname = 'jobsite_observations_closure_check' AND convalidated
+  ) AND (
+    SELECT count(*) = 6 FROM pg_constraint WHERE conrelid = to_regclass('public.jobsite_observations')
+    AND contype = 'f' AND convalidated
+    AND conname IN ('jobsite_observations_tenantId_fkey', 'jobsite_observations_tenantId_companyId_fkey',
+      'jobsite_observations_tenantId_projectId_fkey', 'jobsite_observations_assigneeUserId_tenantId_fkey',
+      'jobsite_observations_createdByUserId_tenantId_fkey', 'jobsite_observations_closedByUserId_tenantId_fkey')
+  ) AS ready`;
+  if (!observations?.ready) throw new Error("Jobsite observation schema is incomplete");
+  console.log(`[vercel-migrate] Jobsite observations, evidence link and scope constraints verified (${migration.target})`);
   console.log(`[vercel-migrate] Private document search pages and index verified (${migration.target})`);
   console.log(`[vercel-migrate] Supplier finance migrations verified (${migration.target}): ${supplierMigrations.join(", ")}`);
   console.log(`[vercel-migrate] Invoice order allocations verified (${migration.target}): ${JSON.stringify(allocations)}`);

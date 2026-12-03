@@ -2258,3 +2258,11 @@ El 03/12/2026 el Owner incluyó facturas A/B/C/E y notas de crédito y débito v
 ## D-160 — Inclusión explícita por versión en la búsqueda documental de obra
 
 El 03/12/2026 el Owner aprobó que quien puede editar un documento elija qué PDF incluir. Cada versión conserva su texto por página física en PostgreSQL con el tenant y el vínculo al original. Tanto una búsqueda como la apertura de una cita requieren el acceso vigente a la empresa, obra y entidad vinculada. Retirar una versión elimina sus páginas del índice y conserva el PDF. [Decisión técnica ADR-028](../08-architecture/ARCHITECTURE_DECISION_RECORDS.md#adr-028--búsqueda-privada-por-página-de-pdf)
+
+## D-161 — Cierre de observaciones de obra con evidencia
+
+El 03/12/2026 el Owner aprobó el registro y la asignación en obra, la carga de la resolución por el responsable y la revisión por el jefe. Cerrar exige al menos una foto o PDF original confirmado. La nota es opcional. El jefe conserva la evidencia que revisó, su identidad y la fecha del cierre. [ADR-029](../08-architecture/ARCHITECTURE_DECISION_RECORDS.md#adr-029--observaciones-de-obra-y-evidencia-de-resolución)
+
+## D-162 — Plazo de respuesta y aviso interno de una consulta técnica
+
+El 03/12/2026 el Owner eligió que el jefe configure el plazo de respuesta en días corridos por obra. Al formalizar la consulta se calcula su vencimiento con el plazo vigente. La fecha se conserva para poder revisar el compromiso asumido. Al vencer una consulta que sigue enviada y pendiente de respuesta, corresponde un único aviso interno al jefe y a Administración con acceso vigente a esa obra. La respuesta, el cierre excepcional con motivo y la cancelación siguen las transiciones documentadas. [Consultas técnicas](../02-modules/RFIS.md) · [Estados](../01-domain/STATE_MACHINES.md#16-rfi-request-for-information)

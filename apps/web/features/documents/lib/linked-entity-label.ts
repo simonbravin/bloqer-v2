@@ -11,6 +11,7 @@ const LINKED_ENTITY_LABELS: Record<string, string> = {
   SUBCONTRACT: "un subcontrato",
   SUBCONTRACT_CERTIFICATION: "una certificación de subcontrato",
   JOBSITE_LOG: "un parte de libro de obra",
+  JOBSITE_OBSERVATION: "una observación de obra",
   WAREHOUSE_TRANSFER: "un traslado de depósito",
   SCHEDULED_REPORT: "un reporte programado",
   OTHER: "otro documento operativo",

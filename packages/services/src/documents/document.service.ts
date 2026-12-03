@@ -33,7 +33,9 @@ import {
   getTenantModuleGate,
   type TenantModuleGate,
 } from "../tenant-modules/tenant-module.service";
-import { assertProjectAllowsBudgetPlanning, lockProjectForBudgetPlanning } from "../project/project-operational-guard";
+import { canMutateJobsiteLogAsContributor } from "../jobsite-log/jobsite-log-access";
+import { lockObservationForEvidence, requireOpenObservationAssignee } from "../jobsite-observations/observation-access";
+import { assertProjectAllowsBudgetPlanning, lockProjectForBudgetPlanning, lockProjectForOperationalMutation } from "../project/project-operational-guard";
 import { requireProjectAccess } from "../security/access";
 import { assertOptimisticRowUpdate } from "../finance/optimistic-lock";
 import {
@@ -154,7 +156,7 @@ export type DocumentAttachmentView = {
   uploadedByName?:  string;
   createdAt:        string;
   updatedAt:        string;
-  /** Server-computed: archive/restore/delete/confirm allowed for this row given `linkedEntityType` + roles. */
+  /** Generic document management actions. Observation uploads authorize their assigned contributor separately. */
   canMutate:        boolean;
   /**
    * Soft-delete (or cancel UPLOADING). Library docs (`PROJECT`) only;
@@ -251,14 +253,47 @@ type DocumentUploadPlan = {
   storageKey: string;
   linkedEntityType: LinkedEntityType;
   linkedEntityId: string;
+  category: InitiateUploadInput["category"];
 };
+
+type UploadLink = Pick<DocumentAttachment, "linkedEntityType" | "linkedEntityId">;
+
+/** A confirmed upload can acknowledge its own retry after closure. Any new write still takes the parent lock. */
+async function checkObservationUpload(
+  id: string | null, scope: Pick<DocumentLinkScope, "projectId" | "companyId">, ctx: ServiceContext, replayKey?: string | null,
+): Promise<void> {
+  const { projectId, companyId } = scope;
+  if (!id || !projectId || !companyId) throw new ServiceError("NOT_FOUND", "Observación no encontrada.");
+  const observation = await prisma.jobsiteObservation.findFirst({
+    where: { id, projectId, companyId, tenantId: ctx.tenantId },
+    select: { assigneeUserId: true, closedAt: true, project: { select: { status: true } } },
+  });
+  if (!observation) throw new ServiceError("NOT_FOUND", "Observación no encontrada.");
+  if (observation.project.status !== "ACTIVE") throw new ServiceError("CONFLICT", "La obra debe estar activa para aportar evidencia.");
+  if (observation.closedAt && observation.assigneeUserId === ctx.actorUserId && replayKey) {
+    const saved = await prisma.documentAttachment.findFirst({ where: {
+      tenantId: ctx.tenantId, projectId, companyId, idempotencyKey: replayKey, uploadedBy: ctx.actorUserId,
+      linkedEntityType: "JOBSITE_OBSERVATION", linkedEntityId: id, status: "ACTIVE", storageProvider: "R2",
+    }, select: { id: true } });
+    if (saved) return; // The caller still compares the saved upload intent.
+  }
+  requireOpenObservationAssignee(observation, ctx);
+}
 
 async function lockDocumentUploadProject(
   tx: Prisma.TransactionClient,
   projectId: string | null,
   companyId: string | null,
   ctx: ServiceContext,
+  link?: UploadLink,
 ): Promise<void> {
+  if (link?.linkedEntityType === "JOBSITE_OBSERVATION") {
+    if (!projectId || !companyId || !link.linkedEntityId) throw new ServiceError("NOT_FOUND", "Observación de obra no encontrada.");
+    const project = await lockProjectForOperationalMutation(tx, projectId, ctx);
+    if (project.companyId && project.companyId !== companyId) throw new ServiceError("CONFLICT", "La obra cambió de empresa.");
+    await lockObservationForEvidence(tx, { id: link.linkedEntityId, companyId, projectId }, ctx);
+    return;
+  }
   if (!projectId) return;
   const current = await lockProjectForBudgetPlanning(tx, projectId, ctx);
   if (current.companyId !== null && current.companyId !== companyId) {
@@ -297,7 +332,13 @@ async function resolveDocumentUploadPlan(
     }
   }
 
-  if (!canMutateDocumentByLink(linkedEntityType, ctx.roles, target.projectId)) {
+  if (linkedEntityType === "JOBSITE_OBSERVATION") {
+    if (!canMutateJobsiteLogAsContributor(ctx.roles)) throw new ServiceError("FORBIDDEN", "Sin permiso para aportar evidencia.");
+    if (!isInlineDocumentPreviewMime(input.mimeType) || input.replacesAttachmentId) {
+      throw new ServiceError("VALIDATION", "Adjuntá una foto o un PDF original desde la observación.");
+    }
+    await checkObservationUpload(linkedEntityId, target, ctx, input.idempotencyKey);
+  } else if (!canMutateDocumentByLink(linkedEntityType, ctx.roles, target.projectId)) {
     throw new ServiceError("FORBIDDEN", "Sin permisos para adjuntar archivos a esta entidad");
   }
   assertLinkedEntityTenantModuleEnabled(await getTenantModuleGate(ctx), linkedEntityType);
@@ -322,6 +363,7 @@ async function resolveDocumentUploadPlan(
     storageKey: buildStorageKey(ctx.tenantId, target.projectId, id, input.originalFileName),
     linkedEntityType,
     linkedEntityId,
+    category: linkedEntityType === "JOBSITE_OBSERVATION" ? "JOBSITE_EVIDENCE" : input.category ?? "OTHER",
   };
 }
 
@@ -362,6 +404,7 @@ async function notifyDocumentUploadConfirmed(
   ctx: ServiceContext,
 ): Promise<void> {
   let scopedRecipients: string[];
+  if (doc.linkedEntityType === "JOBSITE_OBSERVATION") return;
   let companyId = doc.companyId;
   try {
     const recipients = await resolveNotificationAudience({
@@ -496,7 +539,7 @@ export async function uploadDocument(
       payloadsMatch,
       create: async () => {
         const row = await prisma.$transaction(async (tx) => {
-          await lockDocumentUploadProject(tx, plan.anchorProjectId, plan.companyId, ctx);
+          await lockDocumentUploadProject(tx, plan.anchorProjectId, plan.companyId, ctx, plan);
           const previous = await lockRevisionPredecessor(tx, input.replacesAttachmentId, {
             id: plan.id, projectId: plan.anchorProjectId, companyId: plan.companyId,
             linkedEntityType: plan.linkedEntityType, linkedEntityId: plan.linkedEntityId,
@@ -514,7 +557,7 @@ export async function uploadDocument(
               sizeBytes:        input.sizeBytes,
               storageProvider:  provider,
               storageKey:       plan.storageKey,
-              category:         input.category ?? "OTHER",
+              category:         plan.category,
               description:      input.description ?? null,
               status:           "ACTIVE",
               linkedEntityType: plan.linkedEntityType,
@@ -576,7 +619,7 @@ function uploadIntentMatches(
     (row.companyId === null || row.companyId === plan.companyId) &&
     row.folderId === folderId && row.originalFileName === input.originalFileName &&
     row.mimeType === input.mimeType && row.sizeBytes === input.sizeBytes &&
-    row.category === (input.category ?? "OTHER") && row.description === (input.description ?? null) &&
+    row.category === plan.category && row.description === (input.description ?? null) &&
     row.linkedEntityType === plan.linkedEntityType && row.linkedEntityId === plan.linkedEntityId;
 }
 
@@ -585,7 +628,13 @@ async function uploadResponse(doc: DocumentAttachment, configured: boolean, crea
   let uploadUrl: string | null = null;
   if (configured && doc.status === "UPLOADING" && doc.storageProvider === "R2") {
     assertDocumentStorageObject(doc);
-    uploadUrl = await getPresignedPutUrl(doc.storageKey, doc.mimeType, doc.sizeBytes, 300);
+    const sign = () => getPresignedPutUrl(doc.storageKey, doc.mimeType, doc.sizeBytes, 300);
+    uploadUrl = doc.linkedEntityType === "JOBSITE_OBSERVATION"
+      ? await prisma.$transaction(async tx => {
+        await lockDocumentUploadProject(tx, doc.projectId, doc.companyId, ctx, doc);
+        return sign();
+      })
+      : await sign();
   }
   return {
     documentId: doc.id,
@@ -659,7 +708,7 @@ export async function initiateDocumentUpload(
     payloadsMatch,
     create: async () => {
       const row = await prisma.$transaction(async (tx) => {
-        await lockDocumentUploadProject(tx, plan.anchorProjectId, plan.companyId, ctx);
+        await lockDocumentUploadProject(tx, plan.anchorProjectId, plan.companyId, ctx, plan);
         await lockRevisionPredecessor(tx, input.replacesAttachmentId, {
           id: plan.id, projectId: plan.anchorProjectId, companyId: plan.companyId,
           linkedEntityType: plan.linkedEntityType, linkedEntityId: plan.linkedEntityId,
@@ -677,7 +726,7 @@ export async function initiateDocumentUpload(
             sizeBytes: input.sizeBytes,
             storageProvider: provider,
             storageKey: plan.storageKey,
-            category: input.category ?? "OTHER",
+            category: plan.category,
             description: input.description ?? null,
             status,
             linkedEntityType: plan.linkedEntityType,
@@ -719,7 +768,12 @@ export async function confirmDocumentUpload(
   }
   const gate = await getTenantModuleGate(ctx);
   assertLinkedEntityTenantModuleEnabled(gate, doc.linkedEntityType);
-  if (!canMutateDocumentByLink(doc.linkedEntityType, ctx.roles, doc.projectId)) {
+  if (doc.linkedEntityType === "JOBSITE_OBSERVATION") {
+    if (doc.uploadedBy !== ctx.actorUserId || !canMutateJobsiteLogAsContributor(ctx.roles)) {
+      throw new ServiceError("FORBIDDEN", "Solo el responsable puede confirmar su evidencia.");
+    }
+    if (!isInlineDocumentPreviewMime(doc.mimeType) || doc.replacesAttachmentId) throw new ServiceError("VALIDATION", "La evidencia debe ser una foto o un PDF original.");
+  } else if (!canMutateDocumentByLink(doc.linkedEntityType, ctx.roles, doc.projectId)) {
     throw new ServiceError("FORBIDDEN", "Sin permisos para confirmar subida");
   }
   const companyId = await requireDocumentLinkAccess(doc, ctx);
@@ -743,6 +797,9 @@ export async function confirmDocumentUpload(
     throw new ServiceError("CONFLICT", "Solo se confirman subidas al almacenamiento R2");
   }
 
+  if (doc.linkedEntityType === "JOBSITE_OBSERVATION") {
+    await checkObservationUpload(doc.linkedEntityId, doc, ctx);
+  }
   assertDocumentStorageObject(doc);
 
   let contentLength: number | undefined;
@@ -793,7 +850,7 @@ export async function confirmDocumentUpload(
 
   // Atomic transition: only one concurrent confirm wins and notifies.
   const activated = await prisma.$transaction(async (tx) => {
-    await lockDocumentUploadProject(tx, doc.projectId, companyId, ctx);
+    await lockDocumentUploadProject(tx, doc.projectId, companyId, ctx, doc);
     if (intake) {
       await tx.$queryRaw`SELECT id FROM companies WHERE id = ${intake.companyId} AND "tenantId" = ${ctx.tenantId} FOR NO KEY UPDATE`;
       await tx.$queryRaw`SELECT id FROM document_intake_items WHERE id = ${intake.id} AND "tenantId" = ${ctx.tenantId} FOR UPDATE`;
@@ -1250,7 +1307,7 @@ async function getOwned(id: string, ctx: ServiceContext, gate: TenantModuleGate)
 function linkedEntityTypeToPermissionModule(linkedEntityType: string | null): PermissionModule {
   const t = linkedEntityType ?? "PROJECT";
   if (t === "PROJECT") return "PROJECTS";
-  if (t === "JOBSITE_LOG") return "JOBSITE_LOG";
+  if (t === "JOBSITE_LOG" || t === "JOBSITE_OBSERVATION") return "JOBSITE_LOG";
   if (t === "CERTIFICATION") return "CERTIFICATIONS";
   if (t === "SUPPLIER_INVOICE" || t === "DOCUMENT_INTAKE_ITEM") return "AP";
   if (t === "SALES_INVOICE") return "AR";

@@ -15,6 +15,7 @@ describe("linkedEntityTypeLabelEs", () => {
     assert.equal(linkedEntityTypeLabelEs("SUPPLIER_INVOICE"), "una factura de proveedor");
     assert.equal(linkedEntityTypeLabelEs("PROCUREMENT_QUOTE"), "una cotización");
     assert.equal(linkedEntityTypeLabelEs("JOBSITE_LOG"), "un parte de libro de obra");
+    assert.equal(linkedEntityTypeLabelEs("JOBSITE_OBSERVATION"), "una observación de obra");
   });
 });
 

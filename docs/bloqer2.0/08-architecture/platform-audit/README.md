@@ -228,5 +228,7 @@ Base limpia b05fa722, posterior a la entrega AG-07. [Informe](./2026-11-05-ag-08
 
 ## Auditoría integral de UX/UI del 05/11/2026
 
+La revisión posterior del circuito de observaciones de obra, con su migración, permisos, casos SQL y recorrido de escritorio y móvil, está en el [cierre G4 del plan de automatización](../../PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md#observaciones-de-obra).
+
 - [Informe](./2026-11-05-ux-ui-integral.md) y [registro estructurado](./2026-11-05-ux-ui-integral.json). Diez grupos corregidos en navegación, formularios, tablas, reportes y accesibilidad.
 - La matriz amplia incluyó 65 escenarios y 227 visitas en escritorio, tablet y teléfono. Pasaron 42 comprobaciones de interacción, 2.793 pruebas generales, tipos, lint y compilación. El lote de UX/UI queda verificado localmente.

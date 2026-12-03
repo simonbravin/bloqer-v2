@@ -5,7 +5,7 @@
  */
 
 import { prisma } from "@bloqer/database";
-import type { ProjectStatus } from "@bloqer/database";
+import type { Prisma, ProjectStatus } from "@bloqer/database";
 import { ServiceError } from "../types";
 
 export type ProjectTenantScope = {
@@ -27,8 +27,9 @@ const PROJECT_TENANT_SCOPE_SELECT = {
 export async function requireProjectInTenant(
   projectId: string,
   tenantId: string,
+  db: Pick<Prisma.TransactionClient, "project"> = prisma,
 ): Promise<ProjectTenantScope> {
-  const project = await prisma.project.findUnique({
+  const project = await db.project.findUnique({
     where: { id: projectId },
     select: PROJECT_TENANT_SCOPE_SELECT,
   });
