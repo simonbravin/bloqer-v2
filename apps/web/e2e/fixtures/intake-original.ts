@@ -28,6 +28,23 @@ export async function withIntakeOriginal(context: BrowserContext | BrowserContex
   });
   await new Promise<void>((resolve, reject) => server.once("error", reject).listen(port, "127.0.0.1", resolve));
   const pattern = `https://${bucket}/**`;
+  const inlineDownload = (url: URL) => url.origin === app.origin &&
+    /^\/api\/documents\/[0-9a-f-]{36}\/download$/.test(url.pathname) && url.searchParams.get("disposition") === "inline";
+  // Playwright routes only the initial request in a redirect chain. Authorize the
+  // image with the real portal before serving the exact object from the fake bucket.
+  const serveAuthorizedImage = async (route: Route) => {
+    if (route.request().resourceType() !== "image") return route.continue();
+    const response = await route.fetch({ maxRedirects: 0 });
+    const location = response.headers().location;
+    if (response.status() === 302 && location) {
+      const target = new URL(location, app);
+      const saved = target.origin === `https://${bucket}` ? objects.get(target.pathname) : undefined;
+      if (saved) return route.fulfill({
+        contentType: saved.mimeType, headers: { "Cache-Control": "no-store" }, body: await readFile(saved.file),
+      });
+    }
+    return route.fulfill({ response });
+  };
   const serveObject = async (route: Route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
@@ -49,9 +66,11 @@ export async function withIntakeOriginal(context: BrowserContext | BrowserContex
   };
   try {
     await Promise.all(contexts.map(ctx => ctx.route(pattern, serveObject)));
+    await Promise.all(contexts.map(ctx => ctx.route(inlineDownload, serveAuthorizedImage)));
     await run();
   } finally {
     await Promise.all(contexts.map(ctx => ctx.unroute(pattern, serveObject)));
+    await Promise.all(contexts.map(ctx => ctx.unroute(inlineDownload, serveAuthorizedImage)));
     await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
   }
 }

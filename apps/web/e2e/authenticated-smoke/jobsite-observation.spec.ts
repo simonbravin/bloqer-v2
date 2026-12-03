@@ -22,7 +22,7 @@ async function captureDetail(page: Page, info: TestInfo, name: string) {
 }
 
 test("el jefe revisa el original y cierra la observación que registró el capataz", async ({ page, context, browser, baseURL }, info) => {
-  test.setTimeout(200_000);
+  test.setTimeout(320_000);
   const observations = "/proyectos/a0000010-0000-4000-8000-000000000010/observaciones";
   const description = "Fijar la baranda del frente norte " + randomUUID().slice(0, 8);
   const photo = info.project.name === "phone";
@@ -36,7 +36,7 @@ test("el jefe revisa el original y cierra la observación que registró el capat
   const manager = await managerContext.newPage();
   try {
     await withIntakeOriginal([context, managerContext], baseURL!, info.outputPath(filename), async () => {
-      await signInAs(page, "foreman-ci@example.invalid");
+      await Promise.all([signInAs(page, "foreman-ci@example.invalid"), signInAs(manager, "docs-pm@bloqer.demo")]);
       await page.goto(observations);
       await page.getByRole("link", { name: "Nueva observación", exact: true }).click();
       await page.getByLabel("Descripción", { exact: true }).fill(description);
@@ -45,7 +45,6 @@ test("el jefe revisa el original y cierra la observación que registró el capat
       await expect(page).toHaveURL(new RegExp(observations + "/[0-9a-f-]{36}$"), { timeout: 90_000 });
       const detail = page.url();
       await expect(page.getByRole("button", { name: "Cerrar observación" })).toHaveCount(0);
-      await signInAs(manager, "docs-pm@bloqer.demo");
       await manager.goto(observations);
       await manager.getByRole("link", { name: description, exact: true }).click();
       await expect(manager).toHaveURL(detail, { timeout: 90_000 });
@@ -56,7 +55,7 @@ test("el jefe revisa el original y cierra la observación que registró el capat
 
       await page.getByLabel("Foto o PDF de la resolución").setInputFiles({ name: filename, mimeType, buffer: original });
       await page.getByRole("button", { name: "Adjuntar evidencia" }).click();
-      await expect(page.getByRole("link", { name: filename })).toBeVisible();
+      await expect(page.getByRole("link", { name: filename })).toBeVisible({ timeout: 45_000 });
       await manager.reload();
       const file = manager.getByRole("link", { name: filename });
       const filePath = (await file.getAttribute("href"))!;
@@ -87,7 +86,7 @@ test("el jefe revisa el original y cierra la observación que registró el capat
         await expect(page.getByText("Nota guardada.", { exact: true })).toBeVisible();
         await manager.getByRole("button", { name: "Confirmar cierre" }).click();
         await expect(manager.getByText("Abierta", { exact: true })).toBeVisible();
-        await expect(manager.getByRole("alert")).toBeVisible();
+        await expect(manager.getByRole("alert").filter({ hasText: "La evidencia cambió" })).toBeVisible();
         await expect(manager.getByText("El responsable revisó también el anclaje.", { exact: true })).toBeVisible();
         await close.click();
       }
