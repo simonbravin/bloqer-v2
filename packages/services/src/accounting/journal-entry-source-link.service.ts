@@ -104,6 +104,16 @@ export async function getJournalEntrySourceLink(
         noAccessHint: null,
       };
     }
+    case "SUPPLIER_ADVANCE_APPLICATION": {
+      const application = await prisma.supplierAdvanceApplication.findFirst({
+        where: { id: sourceId, tenantId: ctx.tenantId, supplierAdvance: { tenantId: ctx.tenantId, companyId } },
+        include: { supplierAdvance: { select: { projectId: true, currency: true } } },
+      });
+      const label = "Aplicación de anticipo a proveedor";
+      if (!application || !(await canViewJournalSource(ctx, "AP", application.supplierAdvance.projectId))) return hiddenSource(label);
+      return { kindLabel: label, detail: fmtMoneyAr(application.amount, application.supplierAdvance.currency),
+        href: `/proyectos/${application.supplierAdvance.projectId}/anticipos-proveedor#${application.supplierAdvanceId}`, noAccessHint: null };
+    }
     case "PAYMENT": {
       const p = await prisma.payment.findFirst({
         where: { id: sourceId, tenantId: ctx.tenantId },

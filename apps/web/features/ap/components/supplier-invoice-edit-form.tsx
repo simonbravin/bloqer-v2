@@ -39,7 +39,7 @@ import { SearchableCombobox } from "@/components/ui/searchable-combobox";
 import { CONTACT_PICKER_SEARCH_PLACEHOLDER, SEARCHABLE_NONE, toSearchableOptions } from "@/lib/searchable-options";
 import { useOperationalAction } from "@/hooks/use-operational-action";
 import { SupplierFiscalReferenceFields } from "./supplier-fiscal-reference-fields";
-import type { IntakeFiscalReference } from "@bloqer/validators";
+import { americasCurrencyCodeSchema, type IntakeFiscalReference } from "@bloqer/validators";
 import { ManualFxField } from "@/features/finance/components/manual-fx-field";
 
 interface Props {
@@ -89,6 +89,7 @@ export function SupplierInvoiceEditForm({
   const [purchaseOrderId, setPurchaseOrderId] = useState<string | null>(invoice.purchaseOrderId ?? null);
   const payeeLocked =
     Boolean(invoice.subcontractCertificationId) ||
+    Boolean(invoice.replacesSupplierInvoiceId && !invoice.purchaseOrderId) ||
     invoice.documentKind === "CREDIT_NOTE" ||
     invoice.documentKind === "DEBIT_NOTE";
   const certificationLocked = Boolean(invoice.subcontractCertificationId);
@@ -96,7 +97,7 @@ export function SupplierInvoiceEditForm({
     invoice.documentKind === "CREDIT_NOTE" || invoice.documentKind === "DEBIT_NOTE";
   const isCreditNote = invoice.documentKind === "CREDIT_NOTE";
   /** Auto drafts from OC/receipt must keep AGAINST_PO + same payee (server also enforces). */
-  const lockedFromPurchaseOrder = isSupplierInvoiceLockedFromPurchaseOrder(
+  const lockedFromPurchaseOrder = Boolean(invoice.replacesSupplierInvoiceId && invoice.purchaseOrderId) || isSupplierInvoiceLockedFromPurchaseOrder(
     invoice.internalNotes,
     invoice.notes,
   );
@@ -344,7 +345,7 @@ export function SupplierInvoiceEditForm({
       return;
     }
     const payload = {
-      ...(invoice.documentKind === "INVOICE" && invoice.currency === "ARS" ? { fiscalReference } : {}),
+      ...(americasCurrencyCodeSchema.safeParse(invoice.currency).success ? { fiscalReference } : {}),
       fxRate: invoice.currency === "ARS" ? undefined : fxRate,
       supplierContactId: supplierLocked ? invoice.supplierContactId : supplierContactId,
       issueDate:       fd.get("issueDate") as string,
@@ -391,7 +392,9 @@ export function SupplierInvoiceEditForm({
     });
   }
 
-  const classHint = certificationLocked
+  const classHint = invoice.replacesSupplierInvoiceId
+    ? "Reemplazo histórico. Conservá el proveedor y la compra vinculados y cotejá las fechas y los renglones con el original."
+    : certificationLocked
     ? "Vinculada a certificación de subcontrato."
     : isFiscalNote
       ? "Nota vinculada a la factura de referencia; el proveedor no se cambia."
@@ -404,7 +407,7 @@ export function SupplierInvoiceEditForm({
   return (
     <div className="rounded-lg border bg-card p-5 sm:p-6">
       <form onSubmit={handleSubmit} className="space-y-4">
-        {invoice.documentKind === "INVOICE" && invoice.currency === "ARS" ? <section className="space-y-3 rounded-lg border p-4">
+        {americasCurrencyCodeSchema.safeParse(invoice.currency).success ? <section className="space-y-3 rounded-lg border p-4">
           <h2 className="font-semibold">Referencia del comprobante del proveedor</h2>
           <p className="text-xs text-muted-foreground">Opcional, distinta del número interno. Cambiar un componente exige volver a confirmar.</p>
           <SupplierFiscalReferenceFields value={fiscalReference} onChange={setFiscalReference} />

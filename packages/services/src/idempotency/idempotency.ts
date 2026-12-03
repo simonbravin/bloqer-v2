@@ -348,6 +348,16 @@ type PayNowReplayInput = SettlementReplayInput & {
   idempotencyKey?: string;
 };
 
+/** Records a pay-now request satisfied entirely by advances, where no Payment exists to match. */
+export function advanceCoveredPaymentFingerprint(input: PayNowReplayInput): string {
+  return sha256Hex(Buffer.from(JSON.stringify([
+    input.accountId, input.paymentDate, input.idempotencyKey?.toLowerCase() ?? null,
+    input.payFullBalance || input.amount == null ? null : moneyFingerprint(input.amount),
+    input.fxRate == null ? null : serializeFxRateDecimal(input.fxRate),
+    input.paymentMethod ?? null, input.reference ?? null, input.notes ?? null,
+  ])));
+}
+
 type CollectNowReplayInput = SettlementReplayInput & {
   accountId: string;
   collectionDate: string;
@@ -472,6 +482,7 @@ function documentFinancialReplayMatches(
 
 export function registerApExpenseReplayMatches(
   existing: {
+    coveredPaymentFingerprint?: string;
     status: string;
     supplierContactId: string;
     projectId: string | null;
@@ -535,6 +546,9 @@ export function registerApExpenseReplayMatches(
   const pricesIncludeTax = forceZeroTax ? false : Boolean(input.pricesIncludeTax);
   if (!invoiceLinesReplayMatch(existing.lines, input.lines, { forceZeroTax, pricesIncludeTax, kind: "ap" })) {
     return false;
+  }
+  if (existing.coveredPaymentFingerprint) {
+    return !!input.payNow && existing.coveredPaymentFingerprint === advanceCoveredPaymentFingerprint(input.payNow);
   }
   const immediatePayment = pickSameTransactionRow(existing.createdAt, existing.payments) ?? null;
   if (input.payNow) {

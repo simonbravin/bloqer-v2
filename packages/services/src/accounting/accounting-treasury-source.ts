@@ -17,6 +17,13 @@ export async function loadTreasuryJournalMovement(
   if (movement.account.tenantId !== tenantId || movement.account.currency !== movement.currency) return null;
   if (!movement.amount.greaterThan(0)) return null;
   if (movement.companyId && movement.account.companyId && movement.companyId !== movement.account.companyId) return null;
+  if (movement.sourceType === "SUPPLIER_ADVANCE") {
+    if (!movement.sourceId || !movement.companyId || !movement.projectId || !["INFLOW", "OUTFLOW"].includes(movement.type)) return null;
+    const advance = await db.supplierAdvance.findFirst({ where: { id: movement.sourceId, tenantId,
+      companyId: movement.companyId, projectId: movement.projectId, accountId: movement.accountId,
+      currency: movement.currency, cancelledAt: null }, select: { id: true } });
+    if (!advance) return null;
+  }
   return movement;
 }
 

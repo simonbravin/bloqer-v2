@@ -109,6 +109,7 @@ function deriveObligationSettlement(
     invoice.status !== "ISSUED" ||
     invoice.documentKind !== document.kind ||
     invoice.purchaseOrderId !== null ||
+    (payable.advanceAppliedAmount && !payable.advanceAppliedAmount.isZero()) ||
     invoice.referencedSupplierInvoiceId !== (document.kind === "INVOICE" ? null : source.invoiceId)
   )
     return bad();

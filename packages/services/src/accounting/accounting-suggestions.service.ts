@@ -30,6 +30,7 @@ import {
 import { ensureIibbPerceptionCoaAccounts } from "./ensure-iibb-coa-accounts";
 import { assertCanViewJournalSource } from "./accounting-source-access";
 import { loadTreasuryJournalMovement, loadTreasuryJournalTransfer } from "./accounting-treasury-source";
+import { ensureDraftJournalsFromInvoiceAdvances } from "./supplier-advance-journal.service";
 
 async function resolveActiveGlAccountId(
   tenantId: string,
@@ -128,7 +129,9 @@ function buildTwoLineDraftInput(params: {
   };
 }
 
-function movementToEventType(m: { type: string }): AccountingMappingEventType {
+function movementToEventType(m: { type: string; sourceType: string }): AccountingMappingEventType {
+  if (m.sourceType === "SUPPLIER_ADVANCE" && m.type === "INFLOW") return "SUPPLIER_ADVANCE_REFUNDED";
+  if (m.sourceType === "SUPPLIER_ADVANCE" && m.type === "OUTFLOW") return "SUPPLIER_ADVANCE_DISBURSED";
   if (m.type === "INFLOW") return "TREASURY_INFLOW";
   if (m.type === "OUTFLOW") return "TREASURY_OUTFLOW";
   if (m.type === "TRANSFER_IN" || m.type === "TRANSFER_OUT") return "TREASURY_TRANSFER";
@@ -330,7 +333,7 @@ export async function suggestJournalFromTreasuryMovement(
 
   const input = buildTwoLineDraftInput({
     companyId,
-    projectId: null,
+    projectId: mov.sourceType === "SUPPLIER_ADVANCE" ? mov.projectId : null,
     entryDate,
     description: `Asiento sugerido — tesorería: ${mov.description.slice(0, 200)}`,
     reference: `MOV-${mov.id.slice(0, 8)}`,
@@ -523,7 +526,23 @@ export async function generateDraftJournalFromSuggestion(
       await assertOptionalCompanyFilter(ctx, input.companyId, pay.companyId);
       return suggestJournalFromPayment(input.sourceId, ctx);
     }
+    case "SUPPLIER_ADVANCE_APPLIED": {
+      const application = await prisma.supplierAdvanceApplication.findFirst({
+        where: { id: input.sourceId, tenantId: ctx.tenantId, reversedAt: null, payable: { tenantId: ctx.tenantId } },
+        select: { payable: { select: { supplierInvoiceId: true, projectId: true, companyId: true } } },
+      });
+      if (!application) throw new ServiceError("NOT_FOUND", "Aplicación de anticipo no encontrada.");
+      const { companyId, projectId, supplierInvoiceId } = application.payable;
+      await assertOptionalCompanyFilter(ctx, input.companyId, companyId);
+      await assertCanViewJournalSource(ctx, "AP", projectId);
+      await ensureDraftJournalsFromInvoiceAdvances(supplierInvoiceId, ctx);
+      const entry = await getJournalEntryBySourceIfNotCancelled(ctx, { companyId, sourceType: "SUPPLIER_ADVANCE_APPLICATION", sourceId: input.sourceId });
+      if (!entry) throw noRuleError("aplicación de anticipo");
+      return entry;
+    }
     case "TREASURY_INFLOW":
+    case "SUPPLIER_ADVANCE_DISBURSED":
+    case "SUPPLIER_ADVANCE_REFUNDED":
     case "TREASURY_OUTFLOW": {
       const mov = await prisma.accountMovement.findFirst({
         where: { id: input.sourceId, tenantId: ctx.tenantId },

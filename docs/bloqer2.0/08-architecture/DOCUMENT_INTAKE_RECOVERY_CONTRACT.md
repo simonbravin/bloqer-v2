@@ -1,5 +1,10 @@
 # A1/A4 — Ingreso documental y recuperación del borrador AP
 
+## Extensión fiscal aprobada el 03/12/2026
+
+La revisión v3 admite facturas A/B/C/E y notas de crédito o débito vinculadas a la factura emitida del mismo ámbito, proveedor, moneda y letra. Persiste la moneda y el FX manual en la revisión, crea el comprobante con esos valores y adopta el original en la misma transacción. Los borradores v1/v2 siguen interpretándose como facturas ARS. La referencia revisada se compara por tipo fiscal, CUIT, letra, punto y número. Para una nota sobre una factura consolidada se conserva el renglón de origen y se aplican los límites y el reparto de Q-062. La lectura asistida requiere original verificado y confirmación humana. El operador completa el tipo de cambio y elige la factura y los renglones.
+
+
 **Estado: APROBADO — D-154 / ADR-024.** Fecha: 30/11/2026. El Owner indicó «ok procede» después del alcance concreto A1/A4: lotes, revisión, coincidencias y recuperación entre dispositivos. Resuelve Q-093/Q-094. El lenguaje condicional que sigue conserva la propuesta aceptada; la disponibilidad se acredita mediante pruebas y publicación de la implementación.
 
 ## 1. Resultado propuesto y alcance

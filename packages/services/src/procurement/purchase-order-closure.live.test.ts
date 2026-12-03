@@ -4,7 +4,9 @@ import { after, before, describe, it } from "node:test";
 import { prisma } from "@bloqer/database";
 import { createTreasuryAccountSchema } from "@bloqer/validators";
 import { getPayableBySupplierInvoiceId } from "../ap/payable.service";
-import { createPayment, listPaymentsByPayable } from "../ap/payment.service";
+import { cancelPayment, createPayment, listPaymentsByPayable } from "../ap/payment.service";
+import { prepareSupplierInvoiceReplacement, previewSupplierInvoiceReplacementDraft } from "../ap/supplier-invoice-replacement.service";
+import { getAccountBalance } from "../treasury/balance.service";
 import { getDocumentFileBytes, listEntityDocuments, uploadDocument } from "../documents/document.service";
 import { assertAuditDatabaseIdentity } from "../testing/audit-fixture";
 import { withSyntheticStorageObjects } from "../testing/storage-signing-fixture";
@@ -17,7 +19,7 @@ import { createPurchaseReceipt, cancelPurchaseReceipt, confirmPurchaseReceipt, l
 import { listProcurementQuotesForRequest } from "./procurement-quote.service";
 import { previewPurchaseOrderClosure, previewPurchaseOrderReopening, closePurchaseOrderBalance, reopenPurchaseOrderBalance, getPurchaseOrderClosureHistory } from "./purchase-order-closure.service";
 import { createSupplierInvoiceDraftFromPurchaseOrder } from "../ap/supplier-invoice-from-po.service";
-import { getSupplierInvoiceById, issueSupplierInvoice, updateSupplierInvoice } from "../ap/supplier-invoice.service";
+import { cancelSupplierInvoice, createSupplierInvoice, getSupplierInvoiceById, issueSupplierInvoice, updateSupplierInvoice } from "../ap/supplier-invoice.service";
 import { buildPurchaseOrderDocument } from "./purchase-order-document.service";
 import { loadPurchaseOrderClosureProjection } from "./purchase-order-closure-read";
 import { getProjectSupplierReport } from "../reports/project-supplier-report.service";
@@ -112,6 +114,8 @@ describe("D-155 closure on disposable SQL", { skip: process.env.BLOQER_AUDIT_LIV
     await assert.rejects(createPurchaseReceipt({ purchaseOrderId: po.id, receiptDate: "2026-11-30", idempotencyKey: randomUUID(), lines: [{ purchaseOrderLineId: po.lines[0]!.id, quantityReceived: "1" }] }, owner), { code: "CONFLICT" });
     await reopen(po.id);
     assert.equal((await getProjectSupplierReport(projectId, { currency: "ARS" }, owner)).totals.expectedExposure, "1000.00");
+    await assert.rejects(cancelPurchaseReceipt(receipt!.id, owner), /unidades facturadas sin recepción/);
+    await cancelSupplierInvoice(invoice.id, finance, projectId, "Apunte de prueba incorrecto por encima de lo recibido");
     await cancelPurchaseReceipt(receipt!.id, owner);
     assert.equal((await getPurchaseOrderById(po.id, owner)).lines[0]!.receivedQuantity, "0.0000");
   });
@@ -210,6 +214,81 @@ describe("D-155 closure on disposable SQL", { skip: process.env.BLOQER_AUDIT_LIV
     assert.equal(await prisma.payment.count({ where: { tenantId, accountId: bank.id } }), 0);
     assert.equal(await prisma.accountMovement.count({ where: { tenantId, accountId: bank.id } }), 0);
     assert.deepEqual(await documentedPurchases(), beforeStatement);
+  });
+
+  it("Q-061: Compras and Finanzas reverse a documented price error once and preserve the receipt, original file and cash", async () => {
+    const budget = await prisma.budget.create({ data: { tenantId, companyId, projectId, versionNumber: 610, name: "Corrección histórica", status: "CLOSED" } });
+    const wbs = await prisma.wbsNode.create({ data: { budgetId: budget.id, type: "ITEM", code: "610", name: "Ítem de prueba" } });
+    const { po, receipt } = await fixture("4");
+    const orderLineId = po.lines[0]!.id;
+    await prisma.purchaseOrderLine.update({ where: { id: orderLineId }, data: { wbsNodeId: wbs.id } });
+    const draft = await createSupplierInvoiceDraftFromPurchaseOrder({ projectId, purchaseOrderId: po.id, basis: "received" }, finance);
+    await updateSupplierInvoice(draft.id, { invoiceLetter: "C", iibbPerceptionRate: "0",
+      lines: draft.lines.map(line => ({ ...line, costType: "MATERIAL" as const, unitPrice: "9.99" })) }, finance, projectId);
+    const original = await issueSupplierInvoice(draft.id, finance, projectId);
+    const payable = await getPayableBySupplierInvoiceId(original.id, finance, projectId);
+    assert.equal(payable!.balanceDue, "39.96");
+    const account = await createTreasuryAccount(createTreasuryAccountSchema.parse({ name: "Caja corrección Q-061", type: "BANK", currency: "ARS", openingBalance: "200" }), treasurer);
+    const opening = await prisma.accountMovement.findFirstOrThrow({ where: { tenantId, accountId: account.id, sourceType: "OPENING_BALANCE" } });
+    const paymentDate = new Date(Math.max(opening.movementDate.getTime(), original.issueDate.getTime())).toISOString().slice(0, 10);
+    const payment = await createPayment({ payableId: payable!.id, accountId: account.id, amount: "10.01", paymentDate,
+      paymentMethod: "BANK_TRANSFER", reference: "Q061-ERROR", idempotencyKey: randomUUID() }, treasurer, projectId);
+    const reviewed = { expectedVersion: original.updatedAt.toISOString(), reason: "Precio transcripto incorrectamente", evidence: `RC-${receipt!.number} y factura de prueba 0001-00610` };
+    await withSyntheticStorageObjects(async () => {
+      const bytes = Buffer.from("%PDF-1.7\nQ-061 factura original 4 x 10");
+      const file = await uploadDocument({ projectId, linkedEntityType: "SUPPLIER_INVOICE", linkedEntityId: original.id,
+        originalFileName: "q061-factura.pdf", category: "INVOICE", mimeType: "application/pdf", sizeBytes: bytes.length, idempotencyKey: randomUUID() }, bytes, finance);
+      await assert.rejects(prepareSupplierInvoiceReplacement(original.id, projectId, reviewed, warehouse), { code: "FORBIDDEN" });
+      await assert.rejects(prepareSupplierInvoiceReplacement(original.id, projectId, reviewed, buyer), /pagos confirmados/);
+      await assert.rejects(cancelPurchaseReceipt(receipt!.id, buyer), /unidades facturadas sin recepción/);
+      assert.equal((await getAccountBalance(account.id)).toFixed(2), "189.99");
+      await cancelPayment(payment.id, treasurer, projectId, "Apunte registrado por error, sin transferencia real");
+      await assert.rejects(prepareSupplierInvoiceReplacement(original.id, projectId, { ...reviewed, existingDraftNumber: 2147483000, expectedDraftVersion: original.updatedAt.toISOString() }, buyer), { code: "NOT_FOUND" });
+      assert.equal((await getSupplierInvoiceById(original.id, finance, projectId)).status, "ISSUED");
+      const [first, retry] = await Promise.all([prepareSupplierInvoiceReplacement(original.id, projectId, reviewed, buyer),
+        prepareSupplierInvoiceReplacement(original.id, projectId, reviewed, finance)]);
+      assert.equal(first.id, retry.id);
+      await assert.rejects(prepareSupplierInvoiceReplacement(original.id, projectId, { ...reviewed, evidence: "Otro remito" }, buyer), { code: "CONFLICT" });
+      const next = await getSupplierInvoiceById(first.id, finance, projectId);
+      assert.equal(next.originalInvoice?.id, original.id);
+      const predecessor = await getSupplierInvoiceById(original.id, buyer, projectId);
+      assert.equal(predecessor.replacementInvoice?.id, next.id);
+      assert.equal(predecessor.totalAmount, "39.96");
+      assert.equal(predecessor.status, "CANCELLED");
+      assert.deepEqual((await getDocumentFileBytes(file.documentId, buyer)).body, bytes);
+      assert.equal((await getPayableBySupplierInvoiceId(original.id, finance, projectId))?.status, "CANCELLED");
+      const corrected = await updateSupplierInvoice(next.id, { lines: next.lines.map(line => ({ ...line, costType: "MATERIAL" as const, unitPrice: "10.00" })) }, finance, projectId);
+      await assert.rejects(issueSupplierInvoice(next.id, finance, projectId, next.updatedAt.toISOString()), { code: "CONFLICT" });
+      await issueSupplierInvoice(next.id, finance, projectId, corrected.updatedAt.toISOString());
+      assert.equal((await prepareSupplierInvoiceReplacement(original.id, projectId, reviewed, buyer)).id, next.id);
+      assert.equal((await getPayableBySupplierInvoiceId(next.id, finance, projectId))?.balanceDue, "40.00");
+      assert.equal(await prisma.payable.count({ where: { tenantId, supplierInvoice: { purchaseOrderId: po.id }, status: { not: "CANCELLED" } } }), 1);
+      assert.equal(await prisma.auditLog.count({ where: { tenantId, entityId: next.id, action: "supplier_invoice.replacement_prepared" } }), 1);
+      assert.equal((await prisma.purchaseOrderLine.findUniqueOrThrow({ where: { id: orderLineId } })).receivedQuantity.toFixed(4), "4.0000");
+      assert.equal((await getAccountBalance(account.id)).toFixed(2), "200.00");
+      // A subsequent documented correction may adopt an already reviewed draft.
+      const issued = await getSupplierInvoiceById(next.id, finance, projectId);
+      const isoDate = issued.issueDate.toISOString().slice(0, 10);
+      const followUp = { reason: "Corrección con borrador ya preparado", evidence: "Revisión documentada 610-B", expectedVersion: issued.updatedAt.toISOString() };
+      const closed = await prisma.period.create({ data: { tenantId, companyId, periodKey: isoDate.slice(0, 7), startDate: issued.issueDate, endDate: issued.issueDate, status: "CLOSED" } });
+      try {
+        await assert.rejects(prepareSupplierInvoiceReplacement(next.id, projectId, followUp, finance), /cerrado/i);
+      } finally {
+        await prisma.period.delete({ where: { id: closed.id } });
+      }
+      const existing = await createSupplierInvoice({ projectId, supplierContactId: supplierId, purchaseOrderId: po.id, currency: "ARS",
+        issueDate: isoDate, dueDate: issued.dueDate.toISOString().slice(0, 10), invoiceLetter: "C", iibbPerceptionRate: "0",
+        lines: issued.lines.map(line => ({ ...line, costType: "MATERIAL" as const })) }, finance);
+      const preview = await previewSupplierInvoiceReplacementDraft(next.id, projectId, existing.number, buyer);
+      assert.equal(preview.total, "40.00");
+      await updateSupplierInvoice(existing.id, { notes: "Cotejado nuevamente" }, finance, projectId);
+      const select = { ...followUp, existingDraftNumber: existing.number, expectedDraftVersion: preview.version };
+      await assert.rejects(prepareSupplierInvoiceReplacement(next.id, projectId, select, buyer), /borrador cambió/i);
+      assert.equal((await getSupplierInvoiceById(next.id, finance, projectId)).status, "ISSUED");
+      const current = await previewSupplierInvoiceReplacementDraft(next.id, projectId, existing.number, buyer);
+      assert.equal((await prepareSupplierInvoiceReplacement(next.id, projectId, { ...select, expectedDraftVersion: current.version }, buyer)).id, existing.id);
+      assert.equal((await getSupplierInvoiceById(existing.id, finance, projectId)).originalInvoice?.id, next.id);
+    });
   });
 
   it("preserves the receipt and invoice originals through closure and reopening across purchasing roles", async t => {

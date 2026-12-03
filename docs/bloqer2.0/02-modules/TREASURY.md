@@ -15,6 +15,7 @@ Confundir banco, contabilidad y obligaciones pendientes; necesidad de ver **caja
 
 ## 5. Datos que produce (outputs)
 - **AccountMovement** confirmados; saldos por cuenta y consolidados ARS.
+- **Anticipo a proveedor por OC (D-157).** La entrega crea un egreso en la cuenta elegida. La devolución genera un ingreso efectivo en esa cuenta, con su fecha, moneda y referencia. Finanzas ve el saldo por proveedor y moneda en Cuentas por pagar. La aplicación a la factura reduce el anticipo y la obligación, con un asiento propio y sin un nuevo movimiento de caja.
 - Proyección integrando AR/AP ([`../03-finance/CASHFLOW_PROJECTION.md`](../03-finance/CASHFLOW_PROJECTION.md)).
 
 ## 6. Entidades principales

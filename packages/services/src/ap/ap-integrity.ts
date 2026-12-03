@@ -197,8 +197,9 @@ export async function assertApInvoiceParents(
 }
 
 type PayableScope = InvoiceScope & { supplierInvoiceId: string; currency: string; originalAmount: Prisma.Decimal;
-  paidAmount?: Prisma.Decimal; creditedAmount?: Prisma.Decimal };
-type InvoiceFinancialScope = InvoiceScope & { id: string; currency: string; totalAmount: Prisma.Decimal; status: string; documentKind: string };
+  paidAmount?: Prisma.Decimal; creditedAmount?: Prisma.Decimal; advanceAppliedAmount?: Prisma.Decimal };
+type InvoiceFinancialScope = InvoiceScope & { id: string; currency: string; totalAmount: Prisma.Decimal; status: string; documentKind: string;
+  purchaseOrderId?: string | null; orderAllocations?: { purchaseOrderId: string }[] };
 
 export function assertApPayableMatchesInvoice(payable: PayableScope, invoice: InvoiceFinancialScope | null, requireIssued = true): void {
   if (!invoice || invoice.id !== payable.supplierInvoiceId || invoice.tenantId !== payable.tenantId ||
@@ -209,8 +210,14 @@ export function assertApPayableMatchesInvoice(payable: PayableScope, invoice: In
     throw new ServiceError("CONFLICT", "La cuenta por pagar y su factura tienen relaciones o importes inconsistentes");
   }
   const paid = payable.paidAmount ?? new Prisma.Decimal(0), credited = payable.creditedAmount ?? new Prisma.Decimal(0);
+  const advanced = payable.advanceAppliedAmount ?? new Prisma.Decimal(0);
+  if (advanced.gt(0) && (!invoice.projectId || invoice.documentKind !== "INVOICE" ||
+      (invoice.purchaseOrderId === null && invoice.orderAllocations?.length === 0))) {
+    throw new ServiceError("CONFLICT", "Los anticipos solo pueden aplicarse a una factura de su orden de compra.");
+  }
   if (!payable.originalAmount.isFinite() || !payable.originalAmount.greaterThan(0) || !paid.isFinite() || !credited.isFinite() ||
-      paid.lessThan(0) || credited.lessThan(0) || payable.originalAmount.minus(paid).minus(credited).lessThanOrEqualTo(new Prisma.Decimal(OBLIGATION_OPEN_BALANCE_EPSILON).negated())) {
+      !advanced.isFinite() || advanced.lt(0) || paid.lessThan(0) || credited.lessThan(0) ||
+      payable.originalAmount.minus(paid).minus(credited).minus(advanced).lessThanOrEqualTo(new Prisma.Decimal(OBLIGATION_OPEN_BALANCE_EPSILON).negated())) {
     throw new ServiceError("CONFLICT", "La cuenta por pagar tiene importes o saldo inconsistentes");
   }
 }

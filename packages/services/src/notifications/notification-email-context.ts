@@ -506,7 +506,7 @@ async function appendSupplierInvoiceFields(
       supplierContactId: true,
       purchaseOrder: { select: { ...scopedSourceSelect, number: true, supplierContactId: true } },
       supplierContact: { select: { legalName: true, fantasyName: true } },
-      payable: { select: { ...obligationSelect, supplierContactId: true } },
+      payable: { select: { ...obligationSelect, supplierContactId: true, advanceAppliedAmount: true } },
     },
   });
   if (!inv) return;
@@ -520,7 +520,7 @@ async function appendSupplierInvoiceFields(
   pushField(fields, "Total", moneyLabel(inv.totalAmount, inv.currency));
   if (inv.payable && sameSourceScope(inv, inv.payable) &&
     inv.supplierContactId === inv.payable.supplierContactId && inv.currency === inv.payable.currency) {
-    const balance = normalizeObligationBalanceDue(computeObligationBalanceDue(inv.payable.originalAmount, inv.payable.paidAmount, inv.payable.creditedAmount));
+    const balance = normalizeObligationBalanceDue(computeObligationBalanceDue(inv.payable.originalAmount, inv.payable.paidAmount, inv.payable.creditedAmount, inv.payable.advanceAppliedAmount));
     pushField(fields, "Saldo", moneyLabel(balance, inv.currency));
     pushField(fields, "Vencimiento", formatEmailCalendarDate(inv.payable.dueDate));
   } else {

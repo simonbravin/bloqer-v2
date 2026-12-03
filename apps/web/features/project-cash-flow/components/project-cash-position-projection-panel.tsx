@@ -106,7 +106,7 @@ export function ProjectCashPositionProjectionPanel({ projectId, report, active, 
               <h4 className="text-sm font-medium">{row.currency}</h4>
               <KpiStatGrid title={null} columns={4}>
                 <KpiStatCard label="Cobros recibidos hasta la fecha" value={inflowsAvailable ? formatMoneyAmount(row.collectionsReceived, row.currency) : "—"} tone="success" />
-                <KpiStatCard label="Pagos realizados hasta la fecha" value={outflowsAvailable ? formatMoneyAmount(row.paymentsMade, row.currency) : "—"} tone="danger" />
+                <KpiStatCard label="Pagos y anticipos netos hasta la fecha" value={outflowsAvailable ? formatMoneyAmount(row.paymentsMade, row.currency) : "—"} tone="danger" />
                 <KpiStatCard label="Cuentas por cobrar (vencimiento ≤ fecha)" value={inflowsAvailable ? formatMoneyAmount(row.receivablesDue, row.currency) : "—"} helper={inflowsAvailable ? `${row.receivableOpenCount} documento(s) abierto(s)` : undefined} />
                 <KpiStatCard label="Cuentas por pagar (vencimiento ≤ fecha)" value={outflowsAvailable ? formatMoneyAmount(row.payablesDue, row.currency) : "—"} helper={outflowsAvailable ? `${row.payableOpenCount} documento(s) abierto(s)` : undefined} />
               </KpiStatGrid>

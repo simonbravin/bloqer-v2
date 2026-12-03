@@ -80,6 +80,16 @@ const supplierInvoiceLineSchema = z.object({
 
 const calendarDate = z.string().date("Ingresá una fecha válida");
 
+export const prepareSupplierInvoiceReplacementSchema = z.object({
+  expectedVersion: z.string().datetime(),
+  reason: z.string().trim().min(1, "Indicá el motivo de la corrección.").max(1000),
+  evidence: z.string().trim().min(1, "Identificá el original que respalda la corrección.").max(500),
+  existingDraftNumber: z.number().int().min(1).max(2147483647).optional(),
+  expectedDraftVersion: z.string().datetime().optional(),
+}).strict().refine(data => Boolean(data.existingDraftNumber) === Boolean(data.expectedDraftVersion),
+  { message: "Revisá la versión actual del borrador de reemplazo antes de confirmarlo." });
+export type PrepareSupplierInvoiceReplacementInput = z.infer<typeof prepareSupplierInvoiceReplacementSchema>;
+
 /** projectId null/omit = company-level AP (Phase 16B). Project routes must still pass projectId from URL. */
 export const createSupplierInvoiceSchema = z.object({
   projectId:         z.string().guid().optional().nullable(),

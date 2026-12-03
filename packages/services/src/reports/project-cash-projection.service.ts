@@ -130,6 +130,7 @@ export async function getProjectCashProjectionReport(
             originalAmount: true,
             paidAmount: true,
             creditedAmount: true,
+            advanceAppliedAmount: true,
           },
         })
       : Promise.resolve([]),
@@ -162,7 +163,7 @@ export async function getProjectCashProjectionReport(
 
     let payCount = 0;
     for (const p of payables.filter((x) => x.currency === cur)) {
-      const balance = normalizeObligationBalanceDue(computeObligationBalanceDue(p.originalAmount, p.paidAmount, p.creditedAmount));
+      const balance = normalizeObligationBalanceDue(computeObligationBalanceDue(p.originalAmount, p.paidAmount, p.creditedAmount, p.advanceAppliedAmount));
       if (balance.lessThanOrEqualTo(0)) continue;
       const key = projectionBucketKey(p.dueDate, range.dateFrom, range.dateTo);
       if (!key) continue;

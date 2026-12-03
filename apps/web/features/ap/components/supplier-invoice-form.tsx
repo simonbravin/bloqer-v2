@@ -938,7 +938,7 @@ export function SupplierInvoiceForm({
               Emitir y pagar ahora (egreso de caja)
             </label>
             <p className="text-xs text-muted-foreground">
-              Emite la factura, crea la cuenta por pagar y registra el pago total en la misma operación.
+              Emite la factura, aplica los anticipos de sus órdenes de compra y paga el saldo pendiente.
               Sin esta opción se guarda como borrador.
             </p>
             {payNow && (

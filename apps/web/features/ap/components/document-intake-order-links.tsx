@@ -46,7 +46,7 @@ export function DocumentIntakeOrderLinks({ projectId, review, orders, codes, amo
       </select>
     </label>
     <p className="text-sm text-muted-foreground">Elegí la recepción que corresponde al renglón. Si ya cargaste sus importes, se conservan. Para un renglón vacío se proponen los valores de la OC.</p>
-    <ReceivedOrderOptions projectId={projectId} supplierId={invoice.supplierContactId ?? ""} orders={orders}>
+    <ReceivedOrderOptions projectId={projectId} supplierId={invoice.supplierContactId ?? ""} orders={orders} currency={review.version === 3 ? review.currency : "ARS"}>
       {origin => <div key={origin.purchaseOrderLineId} className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-2 text-sm">
         <span>{origin.description} · Disponible {formatQtyDisplay(origin.available)} · Precio neto {formatUnitPriceFromString(origin.unitPrice)}</span>
         <Button type="button" size="sm" variant="outline" disabled={invoice.lines.some(line => line.purchaseOrderLineId === origin.purchaseOrderLineId)}
@@ -59,7 +59,7 @@ export function DocumentIntakeOrderLinks({ projectId, review, orders, codes, amo
         onClick={() => onChange(withIntakeOrderLines(review, invoice.lines.map((row, i) => i === index ? withoutIntakeOrder(row) : row)))}>Desvincular</Button>}
     </li>)}</ul>
     {amounts.totals && amounts.totals.origins.length >= 2 ? <InvoiceOrderShareFields origins={amounts.totals.origins}
-      header={amounts.totals.iibbPerceptionAmount} currency="ARS" values={amounts.values} onChange={values => onChange({
+      header={amounts.totals.iibbPerceptionAmount} currency={review.version === 3 ? review.currency : "ARS"} values={amounts.values} onChange={values => onChange({
         ...review, orderAllocations: review.orderAllocations.map(row => ({ ...row, perceptionAmount: (values[row.purchaseOrderId] ?? "").replace(",", ".") })),
       })} /> : <p className="text-sm text-muted-foreground">Completá los importes y vinculá cada renglón con una recepción de al menos dos OC para repartir la percepción.</p>}
   </section>;

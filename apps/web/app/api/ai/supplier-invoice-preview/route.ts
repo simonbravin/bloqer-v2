@@ -61,13 +61,14 @@ export async function POST(req: Request) {
   }
   try {
     const form = await readFormData(req);
-    if ([...form.keys()].some((key) => key !== "file" && key !== "projectId") ||
-      form.getAll("file").length !== 1 || form.getAll("projectId").length > 1) {
+    if ([...form.keys()].some((key) => key !== "file" && key !== "projectId" && key !== "intakeId") ||
+      form.getAll("file").length !== 1 || form.getAll("projectId").length > 1 || form.getAll("intakeId").length > 1) {
       throw new ServiceError("VALIDATION", "El formulario del comprobante es inválido.");
     }
     const file = form.get("file");
     const project = form.get("projectId");
-    if (!(file instanceof File) || (project !== null && typeof project !== "string")) {
+    const intake = form.get("intakeId");
+    if (!(file instanceof File) || (project !== null && typeof project !== "string") || (intake !== null && typeof intake !== "string")) {
       throw new ServiceError("VALIDATION", "Seleccioná un comprobante válido.");
     }
     const preview = await previewSupplierInvoiceDocument({
@@ -75,6 +76,7 @@ export async function POST(req: Request) {
       mimeType: file.type,
       bytes: new Uint8Array(await file.arrayBuffer()),
       signal: req.signal,
+      ...(typeof intake === "string" ? { intakeId: intake } : {}),
     }, ctx);
     return Response.json({ preview }, { headers });
   } catch (error) {

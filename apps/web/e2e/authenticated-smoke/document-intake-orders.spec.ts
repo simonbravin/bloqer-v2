@@ -120,3 +120,75 @@ test("Finanzas conserva el original y el reparto de dos OC, y emite una sola CxP
     }, null, 2) });
   });
 });
+
+test("Ingreso documental fiscal en USD conserva el original y el FX de una factura y sus dos notas", async ({ page, context, baseURL }, info) => {
+  test.skip(info.project.name !== "desktop", "Un juego de comprobantes por ejecución en la demo local.");
+  const issued: { code: string; url: string; amount: string }[] = [];
+  for (const [index, kind] of ["Factura", "Nota de crédito", "Nota de débito"].entries()) {
+    const document = await context.newPage();
+    const price = ["100", "10", "5"][index]!;
+    const filename = `Demo documental USD ${kind}.pdf`;
+    await document.setContent(`<h1>${kind} C · Prueba en USD</h1><p>Servicio demo: 1 × USD ${price}. Sin IVA. Percepción IIBB: 3%.</p>`);
+    const bytes = await document.pdf();
+    await document.close();
+    await withIntakeOriginal(context, baseURL!, info.outputPath(`fiscal-${index}.pdf`), async () => {
+      if (!issued.length) {
+        await page.goto("/login?callbackUrl=%2Fingreso-documental");
+        await page.getByLabel("Email", { exact: true }).fill("finance-ci@example.invalid");
+        await page.getByLabel("Contraseña", { exact: true }).fill(process.env.E2E_USER_PASSWORD!);
+        await page.getByRole("button", { name: "Iniciar sesión", exact: true }).click();
+      } else await page.goto("/ingreso-documental");
+      await expect(page).toHaveURL(url => url.pathname === "/ingreso-documental", { timeout: 90_000 });
+      await page.locator('input[type="file"]').setInputFiles({ name: filename, mimeType: "application/pdf", buffer: bytes });
+      await page.getByRole("link", { name: "Abrir ingreso", exact: true }).click({ timeout: 60_000 });
+      await expect(page.getByRole("heading", { name: filename })).toBeVisible();
+      const intakeURL = page.url();
+      if (index) {
+        await page.getByLabel("Tipo de comprobante", { exact: true }).click();
+        await page.getByRole("option", { name: kind, exact: true }).click();
+      }
+      await page.getByLabel("Moneda del comprobante", { exact: true }).click();
+      await page.getByRole("option", { name: /^USD/ }).click();
+      const rate = page.getByLabel("Tipo de cambio · ARS por 1 USD", { exact: true });
+      await rate.fill("1234,567891");
+      await rate.press("Tab");
+      await page.getByLabel("Proveedor o empleado", { exact: true }).click();
+      await page.getByRole("option", { name: /Proveedor Demo/i }).first().click();
+      if (index) {
+        await page.getByLabel("Buscar por número de factura", { exact: true }).fill(issued[0]!.code);
+        await page.getByLabel("Factura emitida del proveedor", { exact: true }).click();
+        await page.getByRole("option", { name: issued[0]!.code, exact: true }).click();
+      }
+      await page.getByLabel("Letra del comprobante", { exact: true }).click();
+      await page.getByRole("option", { name: "Factura C", exact: true }).click();
+      await page.getByLabel("Fecha de emisión", { exact: true }).fill("2026-12-03");
+      await page.getByLabel("Vencimiento", { exact: true }).fill("2026-12-31");
+      await page.getByLabel("Descripción", { exact: true }).fill(`Prueba fiscal USD · ${kind}`);
+      const amount = page.getByLabel("P. unit.", { exact: true });
+      await amount.fill(price); await amount.press("Tab");
+      await page.getByRole("button", { name: "Guardar revisión", exact: true }).click();
+      await expect(page.getByRole("status")).toContainText("Revisión guardada", { timeout: 45_000 });
+      await page.reload();
+      await expect(rate).toHaveValue(/1\.?234,567891/);
+      if (index) await expect(page.getByLabel("Factura emitida del proveedor", { exact: true })).toContainText(issued[0]!.code);
+      expect((await readOriginal(page)).sha256).toBe(createHash("sha256").update(bytes).digest("hex"));
+      await page.getByRole("checkbox", { name: /Revisé los datos guardados/ }).check();
+      await page.getByRole("button", { name: "Crear borrador", exact: true }).click();
+      const open = index ? "Abrir nota existente" : "Abrir factura existente";
+      await page.getByRole("link", { name: open, exact: true }).click({ timeout: 60_000 });
+      const code = await page.getByRole("heading", { name: /^(FP|ND|NC)-/, level: 1 }).innerText();
+      const issue = `Emitir ${kind.toLowerCase()}`;
+      await page.getByRole("button", { name: issue, exact: true }).click();
+      await page.getByRole("alertdialog").getByRole("button", { name: issue, exact: true }).click();
+      await expect(page.getByRole("button", { name: issue, exact: true })).toHaveCount(0);
+      issued.push({ code, url: page.url(), amount: ["103,00", "10,30", "5,15"][index]! });
+      if (index !== 1) await expect(page.getByText(/Saldo pendiente:/)).toContainText(issued[index]!.amount);
+      await page.goto(intakeURL);
+      await expect(page.getByRole("link", { name: open, exact: true })).toHaveAttribute("href", new URL(issued[index]!.url).pathname);
+      expect((await readOriginal(page)).sha256).toBe(createHash("sha256").update(bytes).digest("hex"));
+    });
+  }
+  await page.goto(issued[0]!.url);
+  await expect(page.getByText(/Saldo pendiente:/)).toContainText("92,70");
+  await info.attach("facturas-y-notas-USD", { contentType: "application/json", body: JSON.stringify(issued) });
+});

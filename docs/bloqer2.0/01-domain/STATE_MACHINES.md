@@ -456,7 +456,7 @@ stateDiagram-v2
 
 ## 12. Payable (Cuenta por Pagar)
 
-> Idéntica máquina que Receivable, pero del lado de proveedor.
+La CxP deriva su saldo del importe original menos pagos, créditos de NC y anticipos de la compra aplicados al emitir (D-157). La cancelación y la antigüedad conservan los estados del modelo de obligaciones.
 
 ```mermaid
 stateDiagram-v2
@@ -1126,3 +1126,9 @@ stateDiagram-v2
 ```
 
 PurchaseOrder conserva CONFIRMED/PARTIALLY_RECEIVED y cantidades originales/recibidas; no se agrega CLOSED. Guards, permisos y transiciones: [contrato aprobado](../08-architecture/PURCHASE_ORDER_PARTIAL_CLOSE_CONTRACT.md).
+
+## Anticipo a proveedor y aplicación por OC (Q-063)
+
+Finanzas o Tesorería registra un anticipo confirmado asociado a una OC. Conserva el egreso, proveedor, empresa, obra, moneda y cuenta. El saldo disponible se calcula como importe original menos aplicaciones vigentes y devoluciones efectivas. Al emitir la factura de la misma compra se aplica hasta el menor entre el saldo del anticipo y la deuda atribuible a esa OC. La aplicación conserva la CxP y la fecha. Una factura de otra compra deja disponible el anticipo. La devolución registra un ingreso en la cuenta de origen y disminuye el saldo disponible. La consulta del proveedor agrupa por moneda y permite identificar cada OC.
+
+Una aplicación revertida conserva importe, autor, fecha y motivo. Anular un anticipo registrado por error requiere deshacer antes sus aplicaciones y devoluciones. Los controles de período, conciliación y asiento contabilizado rigen la reversión del movimiento. Una devolución efectiva tiene su propio ingreso bancario. El saldo cero se deriva de los importes registrados.

@@ -11,7 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { PayableStatusBadge } from "./payable-status-badge";
 import { formatDate } from "@/lib/format";
-import { formatMoneyAmount } from "@/lib/format-money";
+import { formatMoneyAmount, isPositiveMoneyAmount } from "@/lib/format-money";
 import { cn } from "@/lib/utils";
 
 function urgencyBadgeVariant(
@@ -64,6 +64,12 @@ export function PayableFieldCard({
         <dd className="text-right tabular-nums">{formatMoneyAmount(row.originalAmount, row.currency)}</dd>
         <dt className="text-muted-foreground">Pagado</dt>
         <dd className="text-right tabular-nums">{formatMoneyAmount(row.paidAmount, row.currency)}</dd>
+        {row.advanceAppliedAmount && isPositiveMoneyAmount(row.advanceAppliedAmount) && (
+          <>
+            <dt className="text-muted-foreground">Anticipo aplicado</dt>
+            <dd className="text-right tabular-nums">{formatMoneyAmount(row.advanceAppliedAmount, row.currency)}</dd>
+          </>
+        )}
         <dt className="font-medium">Saldo</dt>
         <dd className="text-right font-semibold tabular-nums">
           {formatMoneyAmount(row.balanceDue, row.currency)}

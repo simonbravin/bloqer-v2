@@ -4,9 +4,9 @@ import { revalidatePath } from "next/cache";
 import { buildTenantServiceContext } from "@/lib/tenant-service-context";
 import { revalidateOperationalFinancePaths } from "@/lib/revalidate-project-paths";
 import { prepareDocumentIntake, recoverDocumentIntake, getDocumentIntake, resumeDocumentIntakeUpload,
-  confirmDocumentIntakeSource, saveDocumentIntakeReview, finalizeDocumentIntake,
+  confirmDocumentIntakeSource, saveDocumentIntakeReview, finalizeDocumentIntake, listIntakeParentInvoices, getIntakeParentInvoice,
   setDocumentIntakeDiscarded, previewDocumentIntakeMatches, getDocumentDownloadUrl, ServiceError } from "@bloqer/services";
-import type { DocumentIntakeReview, PrepareDocumentIntakeInput } from "@bloqer/validators";
+import type { DocumentIntakeReview, IntakeParentSearch, PrepareDocumentIntakeInput } from "@bloqer/validators";
 
 async function context() {
   const ctx = await buildTenantServiceContext();
@@ -30,6 +30,12 @@ export async function recoverIntakeAction(key: string) {
 }
 export async function getIntakeAction(id: string) {
   return execute(async () => getDocumentIntake(id, await context()));
+}
+export async function intakeNoteParentsAction(id: string, input: IntakeParentSearch) {
+  return execute(async () => listIntakeParentInvoices(id, input, await context()));
+}
+export async function intakeNoteParentAction(id: string, parentId: string) {
+  return execute(async () => getIntakeParentInvoice(id, parentId, await context()));
 }
 export async function resumeIntakeUploadAction(id: string) {
   return execute(async () => resumeDocumentIntakeUpload(id, await context()));

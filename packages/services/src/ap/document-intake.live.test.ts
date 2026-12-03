@@ -1,16 +1,19 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
-import { prisma } from "@bloqer/database";
-import type { DocumentIntakeReview } from "@bloqer/validators";
+import { prisma, type Payable } from "@bloqer/database";
+import type { DocumentIntakeFiscalReview, DocumentIntakeReview } from "@bloqer/validators";
 import { assertAuditDatabaseIdentity } from "../testing/audit-fixture";
 import { withSyntheticStorageObjects } from "../testing/storage-signing-fixture";
 import { clearProjectAccessModeCache } from "../security/access";
 import { getDocumentFileBytes } from "../documents/document.service";
-import { updateSupplierInvoice } from "./supplier-invoice.service";
+import { issueSupplierInvoice, updateSupplierInvoice } from "./supplier-invoice.service";
+import { issueSupplierCreditNote, issueSupplierDebitNote } from "./credit-debit-note.service";
+import { outstandingPayableBalance } from "../finance/obligation-balance";
 import { prepareDocumentIntake, saveDocumentIntakeReview, getDocumentIntake, recoverDocumentIntake,
   finalizeDocumentIntake, setDocumentIntakeDiscarded, resumeDocumentIntakeUpload,
-  confirmDocumentIntakeSource, previewDocumentIntakeMatches, listDocumentIntakes } from "./document-intake.service";
+  confirmDocumentIntakeSource, previewDocumentIntakeMatches, listDocumentIntakes, listIntakeParentInvoices,
+  assertDocumentIntakeReadingSource } from "./document-intake.service";
 import type { ServiceContext } from "../types";
 
 describe("D-154 durable intake on disposable SQL", { skip: process.env.BLOQER_AUDIT_LIVE !== "1", concurrency: false }, () => {
@@ -53,6 +56,9 @@ describe("D-154 durable intake on disposable SQL", { skip: process.env.BLOQER_AU
         await tx.documentIntakeItem.deleteMany({ where: { tenantId } });
         await tx.documentAttachment.deleteMany({ where: { tenantId } });
         await tx.documentFolder.deleteMany({ where: { tenantId } });
+        await tx.payableCreditApplication.deleteMany({ where: { tenantId } });
+        await tx.payable.deleteMany({ where: { tenantId } });
+        await tx.journalEntry.deleteMany({ where: { tenantId } });
         await tx.supplierInvoiceLine.deleteMany({ where: { invoice: { tenantId } } });
         await tx.supplierInvoice.deleteMany({ where: { tenantId } });
         await tx.purchaseOrder.deleteMany({ where: { tenantId } });
@@ -226,6 +232,86 @@ describe("D-154 durable intake on disposable SQL", { skip: process.env.BLOQER_AU
     assert.ok(!JSON.stringify(saved.reviewLabels).includes("PRIVATE"));
   });
 
+
+  it("fiscal intake retains the original, manual FX and separate AP effects for ARS and USD invoices, credits and debits", async () => {
+    await withSyntheticStorageObjects(async objects => {
+      for (const currency of ["ARS", "USD"] as const) {
+        let parentId: string | null = null;
+        const chosenCurrency = currency === "ARS" ? "USD" : "ARS";
+        const voucher = currency === "ARS" ? "278621" : "278622";
+        for (const kind of ["INVOICE", "CREDIT_NOTE", "DEBIT_NOTE"] as const) {
+          const bytes = Buffer.from(`%PDF-1.7\nSYNTHETIC ${kind} ${currency} ${tenantId}\n%%EOF`);
+          const source = { originalFileName: `${kind}-${currency}.pdf`, mimeType: "application/pdf" as const, sizeBytes: bytes.length,
+            sha256: createHash("sha256").update(bytes).digest("hex") };
+          const intake = await prepareDocumentIntake({ idempotencyKey: randomUUID(), source }, finance);
+          const attachment = await prisma.documentAttachment.findUniqueOrThrow({ where: { id: intake.source!.id } });
+          objects.set(attachment.storageKey, bytes);
+          await confirmDocumentIntakeSource(intake.id, finance);
+          await assertDocumentIntakeReadingSource(intake.id, null, source.mimeType, bytes, finance);
+          await assert.rejects(assertDocumentIntakeReadingSource(intake.id, null, source.mimeType, Buffer.from("wrong"), finance), { code: "CONFLICT" });
+          const data = review(voucher);
+          const fiscal: DocumentIntakeFiscalReview = { ...data, version: 3, documentKind: kind, parentInvoiceId: parentId, currency,
+            fxRate: currency === "ARS" ? "1" : kind === "INVOICE" ? "1234.567891" : "1235.123456",
+            invoice: { ...data.invoice, invoiceLetter: currency === "ARS" ? "A" : "B", pricesIncludeTax: kind === "CREDIT_NOTE",
+              lines: [{ ...data.invoice.lines[0]!, quantity: kind === "DEBIT_NOTE" ? "2" : "1", taxRate: "21",
+                unitPrice: kind === "INVOICE" ? "100" : kind === "CREDIT_NOTE" ? "12.10" : "2.50" }] } };
+          if (parentId) {
+            const filters = { supplierContactId: supplierId, currency, page: 1, search: "" };
+            const parents = await listIntakeParentInvoices(intake.id, filters, finance);
+            assert.ok(parents.rows.some(row => row.id === parentId));
+            const other = await listIntakeParentInvoices(intake.id, { ...filters, currency: chosenCurrency }, finance);
+            assert.ok(!other.rows.some(row => row.id === parentId));
+            await assert.rejects(saveDocumentIntakeReview({ id: intake.id, expectedVersion: 0, review: { ...fiscal, currency: chosenCurrency } }, finance), { code: "CONFLICT" });
+          }
+          const incomplete = await saveDocumentIntakeReview({ id: intake.id, expectedVersion: 0, review: { ...fiscal, fxRate: "" } }, finance);
+          await assert.rejects(finalizeDocumentIntake({ id: intake.id, expectedVersion: incomplete.reviewVersion }, finance), { code: "VALIDATION" });
+          const saved = await saveDocumentIntakeReview({ id: intake.id, expectedVersion: incomplete.reviewVersion, review: fiscal }, finance);
+          assert.deepEqual((await getDocumentIntake(intake.id, colleague)).review, saved.review);
+          const result = await finalizeDocumentIntake({ id: intake.id, expectedVersion: saved.reviewVersion }, finance);
+          assert.equal((await finalizeDocumentIntake({ id: intake.id, expectedVersion: saved.reviewVersion }, colleague)).invoiceId, result.invoiceId);
+          assert.equal(result.warnings?.matches.length, 0);
+          const draft = await prisma.supplierInvoice.findUniqueOrThrow({ where: { id: result.invoiceId } });
+          assert.equal(draft.documentKind, kind); assert.equal(draft.referencedSupplierInvoiceId, parentId);
+          assert.equal(draft.currency, currency); assert.equal(draft.fxRate.toFixed(6), currency === "ARS" ? "1.000000" : fiscal.fxRate);
+          assert.equal(draft.fiscalVoucherNumber, voucher); assert.equal(draft.status, "DRAFT");
+          assert.equal(await prisma.payable.count({ where: { supplierInvoiceId: draft.id } }), 0);
+          const linked = await prisma.documentAttachment.findUniqueOrThrow({ where: { id: attachment.id } });
+          assert.equal(linked.linkedEntityId, draft.id); assert.equal(linked.contentSha256, source.sha256);
+          assert.deepEqual((await getDocumentFileBytes(attachment.id, finance)).body, bytes);
+          await updateSupplierInvoice(draft.id, { fiscalReference: { ...fiscal.fiscalReference, text: "REF revisada" } }, finance);
+          if (kind === "INVOICE") {
+            parentId = draft.id;
+            await issueSupplierInvoice(draft.id, finance, null);
+          } else if (kind === "CREDIT_NOTE") {
+            await issueSupplierCreditNote(draft.id, finance, null);
+            assert.equal(await prisma.payable.count({ where: { supplierInvoiceId: draft.id } }), 0);
+          } else {
+            await issueSupplierDebitNote(draft.id, finance, null);
+            const debit = await prisma.payable.findUniqueOrThrow({ where: { supplierInvoiceId: draft.id } });
+            assert.equal(debit.currency, currency); assert.equal(outstandingPayableBalance(debit).toFixed(2), "6.05");
+          }
+          const principal: Payable = await prisma.payable.findUniqueOrThrow({ where: { supplierInvoiceId: parentId! } });
+          assert.equal(principal.originalAmount.toFixed(2), "121.00");
+          assert.equal(outstandingPayableBalance(principal).toFixed(2), kind === "INVOICE" ? "121.00" : "108.90");
+          assert.equal(principal.currency, currency);
+        }
+      }
+      for (const letter of ["C", "E"] as const) {
+        const intake = await prepareDocumentIntake({ idempotencyKey: randomUUID() }, finance);
+        const data = review();
+        const fiscal: DocumentIntakeFiscalReview = { ...data, version: 3, documentKind: "INVOICE", currency: "USD", fxRate: "1200",
+          invoice: { ...data.invoice, invoiceLetter: letter } };
+        const saved = await saveDocumentIntakeReview({ id: intake.id, expectedVersion: 0, review: fiscal }, finance);
+        const result = await finalizeDocumentIntake({ id: intake.id, expectedVersion: saved.reviewVersion }, finance);
+        const draft = await prisma.supplierInvoice.findUniqueOrThrow({ where: { id: result.invoiceId } });
+        assert.equal(draft.invoiceLetter, letter); assert.equal(draft.taxAmount.toFixed(2), "0.00"); assert.equal(draft.totalAmount.toFixed(2), "20.25");
+        const issued = await issueSupplierInvoice(draft.id, finance, null);
+        assert.equal(issued.status, "ISSUED"); assert.equal(issued.taxAmount, "0.00"); assert.equal(issued.amountArs, "24300.00");
+        const debt = await prisma.payable.findUniqueOrThrow({ where: { supplierInvoiceId: issued.id } });
+        assert.equal(debt.currency, "USD"); assert.equal(outstandingPayableBalance(debt).toFixed(2), "20.25");
+      }
+    });
+  });
 
   it("verifies original bytes, resumes as another actor, and adopts the same document atomically", async () => {
     await withSyntheticStorageObjects(async objects => {

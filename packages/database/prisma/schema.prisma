@@ -97,6 +97,7 @@ enum JournalEntryStatus {
 }
 
 enum JournalEntrySourceType {
+  SUPPLIER_ADVANCE_APPLICATION
   MANUAL
   SALES_INVOICE
   SALES_CREDIT_NOTE
@@ -117,6 +118,9 @@ enum JournalEntrySourceType {
 
 /// Drives `AccountingMappingRule.eventType` — which operational event selects the rule.
 enum AccountingMappingEventType {
+  SUPPLIER_ADVANCE_DISBURSED
+  SUPPLIER_ADVANCE_REFUNDED
+  SUPPLIER_ADVANCE_APPLIED
   COLLECTION_CONFIRMED
   PAYMENT_CONFIRMED
   TREASURY_INFLOW
@@ -349,6 +353,7 @@ enum BankStatementLineDirection {
 }
 
 enum AccountMovementSourceType {
+  SUPPLIER_ADVANCE
   COLLECTION
   INTERNAL_TRANSFER
   MANUAL_ADJUSTMENT
@@ -643,6 +648,8 @@ model VerificationToken {
 // ─── Tenant & company ─────────────────────────────────────────────────────────
 
 model Tenant {
+  supplierAdvances            SupplierAdvance[]
+  supplierAdvanceApplications SupplierAdvanceApplication[]
   aiQuotaBucket AiTenantQuotaBucket?
   aiUserQuotaBuckets AiUserQuotaBucket[]
   purchaseOrderClosures PurchaseOrderClosure[]
@@ -781,6 +788,7 @@ model PlatformAuditLog {
 }
 
 model Company {
+  supplierAdvances SupplierAdvance[]
   documentIntakeItems DocumentIntakeItem[]
   whatsAppConnections WhatsAppConnection[]
   whatsAppRecipients WhatsAppRecipient[]
@@ -1036,6 +1044,7 @@ model AuditLog {
 // BR-DIR-001: tax_id unique per tenant when non-null (Postgres allows multiple NULLs in unique index).
 
 model Contact {
+  supplierAdvances SupplierAdvance[]
   whatsAppRecipients WhatsAppRecipient[]
   quoteInvitations ProcurementQuoteInvitation[]
   id           String        @id @default(uuid())
@@ -1154,6 +1163,7 @@ model SubcontractorProfile {
 // BR-PROJ-003: COMPLETED/CANCELLED projects are read-only.
 
 model Project {
+  supplierAdvances SupplierAdvance[]
   @@unique([tenantId, id])
   documentIntakeItems DocumentIntakeItem[]
   whatsAppDeliveries WhatsAppDelivery[]
@@ -1861,6 +1871,7 @@ model JournalEntryLine {
 // Balance is NEVER manually edited — always derived from movements.
 
 model TreasuryAccount {
+  supplierAdvances SupplierAdvance[]
   id             String                @id @default(uuid())
   tenantId       String
   companyId      String?
@@ -2127,6 +2138,10 @@ model SupplierInvoice {
   documentKind      FiscalDocumentKind    @default(INVOICE)
   /// Required for CREDIT_NOTE / DEBIT_NOTE — must reference an ISSUED INVOICE ([BR-NC-001]).
   referencedSupplierInvoiceId String?
+  /// D-158: immutable chain of reviewed historical corrections, distinct from fiscal notes.
+  replacesSupplierInvoiceId String?
+  replacementReason         String? @db.VarChar(1000)
+  replacementEvidence       String? @db.VarChar(500)
   /// Letra de comprobante A/B/C/E del comprobante recibido ([D-084]).
   invoiceLetter     InvoiceLetter?
   issueDate         DateTime              @db.Date
@@ -2162,6 +2177,8 @@ model SupplierInvoice {
   purchaseOrder               PurchaseOrder?            @relation(fields: [purchaseOrderId], references: [id])
   subcontractCertification    SubcontractCertification? @relation(fields: [subcontractCertificationId], references: [id])
   referencedSupplierInvoice   SupplierInvoice?          @relation("SupplierInvoiceCreditDebitOf", fields: [referencedSupplierInvoiceId], references: [id])
+  replacesSupplierInvoice     SupplierInvoice?          @relation("SupplierInvoiceHistoricalReplacement", fields: [tenantId, replacesSupplierInvoiceId], references: [tenantId, id], onDelete: NoAction, onUpdate: NoAction)
+  replacementSupplierInvoice  SupplierInvoice?          @relation("SupplierInvoiceHistoricalReplacement")
   orderAllocations            SupplierInvoiceOrderAllocation[]
   creditDebitNotes            SupplierInvoice[]         @relation("SupplierInvoiceCreditDebitOf")
   lines                       SupplierInvoiceLine[]
@@ -2171,6 +2188,7 @@ model SupplierInvoice {
   creditApplicationAsNote     PayableCreditApplication?
 
   @@unique([tenantId, companyId, documentKind, number])
+  @@unique([tenantId, replacesSupplierInvoiceId], map: "supplier_invoices_one_historical_replacement")
   @@index([tenantId, projectId])
   @@index([tenantId, status])
   @@index([tenantId, supplierContactId])
@@ -2236,10 +2254,12 @@ model SupplierInvoiceLine {
 }
 
 // BR-AP-002: Payable created from issued SupplierInvoice INVOICE or DEBIT_NOTE (1:1).
-// BR-AP-004: status derived from balanceDue = original − paid − credited — service layer.
+// BR-AP-004 / D-157: balanceDue = original − paid − credited − advanceAppliedAmount.
 // OVERDUE computed on read if dueDate passed and balanceDue > 0 (same as ReceivableStatus / D5).
 // D-115: creditedAmount from PayableCreditApplication (NC); paidAmount = treasury only.
 model Payable {
+  advanceAppliedAmount Decimal @default(0) @db.Decimal(18, 4)
+  advanceApplications  SupplierAdvanceApplication[]
   id                String        @id @default(uuid())
   tenantId          String
   companyId         String
@@ -2268,10 +2288,74 @@ model Payable {
   payments           Payment[]
   creditApplications PayableCreditApplication[]
 
+  @@unique([tenantId, id])
+
   @@index([tenantId, projectId])
   @@index([tenantId, supplierContactId, dueDate])
   @@index([tenantId, status])
   @@map("payables")
+}
+
+model SupplierAdvance {
+  id                 String    @id @default(uuid())
+  tenantId           String
+  companyId          String
+  projectId          String
+  purchaseOrderId    String
+  supplierContactId  String
+  accountId          String
+  paymentDate        DateTime  @db.Date
+  currency           String
+  fxRate             Decimal   @db.Decimal(18, 6)
+  amount             Decimal   @db.Decimal(18, 4)
+  amountArs          Decimal   @db.Decimal(18, 4)
+  appliedAmount      Decimal   @default(0) @db.Decimal(18, 4)
+  refundedAmount     Decimal   @default(0) @db.Decimal(18, 4)
+  idempotencyKey     String    @db.VarChar(36)
+  notes              String?
+  createdBy          String
+  updatedBy          String
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  cancelledAt        DateTime?
+  cancelledBy        String?
+  cancellationReason String?
+
+  tenant          Tenant                     @relation(fields: [tenantId], references: [id])
+  company         Company                    @relation(fields: [companyId], references: [id])
+  project         Project                    @relation(fields: [projectId], references: [id])
+  purchaseOrder   PurchaseOrder              @relation(fields: [tenantId, purchaseOrderId], references: [tenantId, id])
+  supplierContact Contact                    @relation(fields: [supplierContactId], references: [id])
+  account         TreasuryAccount            @relation(fields: [accountId], references: [id])
+  applications    SupplierAdvanceApplication[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, idempotencyKey])
+  @@index([tenantId, purchaseOrderId, paymentDate])
+  @@index([tenantId, companyId, supplierContactId, currency])
+  @@map("supplier_advances")
+}
+
+model SupplierAdvanceApplication {
+  id                String    @id @default(uuid())
+  tenantId          String
+  supplierAdvanceId String
+  payableId         String
+  applicationDate   DateTime  @db.Date
+  amount            Decimal   @db.Decimal(18, 4)
+  createdAt         DateTime  @default(now())
+  createdBy         String
+  reversedAt        DateTime?
+  reversedBy        String?
+  reversalReason    String?
+
+  tenant          Tenant          @relation(fields: [tenantId], references: [id])
+  supplierAdvance SupplierAdvance @relation(fields: [tenantId, supplierAdvanceId], references: [tenantId, id])
+  payable         Payable         @relation(fields: [tenantId, payableId], references: [tenantId, id])
+
+  @@unique([supplierAdvanceId, payableId])
+  @@index([tenantId, payableId])
+  @@map("supplier_advance_applications")
 }
 
 /// Non-cash application of a supplier CREDIT_NOTE onto a Payable ([D-115] / BR-NC-003).
@@ -2576,6 +2660,7 @@ model ProcurementQuoteLine {
 }
 
 model PurchaseOrder {
+  supplierAdvances SupplierAdvance[]
   closures PurchaseOrderClosure[]
   @@unique([tenantId, companyId, projectId, id])
   whatsAppDeliveries WhatsAppDelivery[]

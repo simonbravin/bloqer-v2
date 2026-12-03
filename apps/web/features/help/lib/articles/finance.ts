@@ -2,6 +2,29 @@ import type { HelpArticle } from "../types";
 
 export const SUBCONTRACT_AR_ARTICLES: HelpArticle[] = [
   {
+    slug: "anticipo-a-proveedor-por-oc",
+    title: "Anticipar a un proveedor y devolver el saldo",
+    summary: "Registrá una entrega sin factura en su OC, consultá cuánto se aplicó al emitir y devolvé el sobrante a la cuenta de origen.",
+    intents: ["anticipo", "pagar-cxp", "orden-compra"],
+    modules: ["finanzas", "tesoreria", "compras"],
+    level: "both",
+    typicalRoles: ["Finanzas", "Tesorería"],
+    permissionHint: "Para operar necesitás acceso a la obra activa y permiso para registrar pagos.",
+    where: { menu: "Obra → Facturas proveedor → Anticipos a proveedores. Finanzas → Cuentas por pagar → Estado de anticipos por proveedor." },
+    hrefs: [{ kind: "project", suffix: "/anticipos-proveedor", label: "Anticipos de la obra" },
+      { kind: "company", path: "/finanzas/anticipos-proveedor", label: "Estado por proveedor" }],
+    steps: [
+      "Elegí la OC y la cuenta de origen en su moneda. Cargá la entrega efectiva, fecha e importe. En moneda extranjera ingresá el tipo de cambio manual.",
+      "Emití la factura de esa compra. Revisá Anticipo aplicado y Saldo en la CxP. Emitir y pagar ahora registra sólo la diferencia que quede.",
+      "Cuando el proveedor devuelva el sobrante, abrí Devolver saldo. Ingresá la fecha, el importe y la referencia bancaria. El ingreso vuelve a la cuenta de origen.",
+      "Abrí el estado por proveedor para consultar entregas, aplicaciones, devoluciones y saldo de cada obra. Los totales se agrupan por empresa y moneda.",
+    ],
+    pitfalls: ["Ante un apunte equivocado, abrí Movimientos de tesorería → Corregir movimiento y explicá el motivo. Revisá conciliaciones, período y asientos antes de revertir."],
+    keywords: ["anticipo proveedor", "adelanto por OC", "cuenta puente", "aplicación automática", "devolver anticipo", "estado de cuenta proveedor"],
+    relatedSlugs: ["gasto-de-obra-sin-oc", "emitir-y-pagar-ahora"],
+    guideRef: "Anticipos a proveedores · D-157",
+  },
+  {
     slug: "crear-un-subcontrato",
     title: "Crear un subcontrato",
     summary: "Paquete de ejecución con subcontratista del Directorio. No es una OC.",

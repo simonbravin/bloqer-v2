@@ -37,6 +37,7 @@ export function isSourcedJournalEntry(entry: {
 const AR_AP_JOURNAL_SOURCES = new Set<JournalEntrySourceType>([
   "PAYMENT", "COLLECTION", "SALES_INVOICE", "SALES_CREDIT_NOTE", "SALES_DEBIT_NOTE",
   "SUPPLIER_INVOICE", "SUPPLIER_CREDIT_NOTE", "SUPPLIER_DEBIT_NOTE",
+  "SUPPLIER_ADVANCE_APPLICATION",
 ]);
 
 /** D-061/D-063: an operational cancellation cannot leave a new/postable AR/AP journal. */
@@ -49,6 +50,15 @@ export async function assertArApJournalSourceCurrent(
   if (entry.sourceType === "PAYMENT") {
     const source = await tx.payment.findFirst({ where, select: { status: true, amount: true, currency: true, projectId: true } });
     if (source?.status === "CONFIRMED") return source;
+  } else if (entry.sourceType === "SUPPLIER_ADVANCE_APPLICATION") {
+    const application = await tx.supplierAdvanceApplication.findFirst({
+      where: { id: entry.sourceId, tenantId: entry.tenantId, reversedAt: null,
+        payable: { companyId: entry.companyId, tenantId: entry.tenantId, supplierInvoice: { status: "ISSUED" } },
+        supplierAdvance: { companyId: entry.companyId, tenantId: entry.tenantId, cancelledAt: null } },
+      include: { payable: { select: { currency: true, projectId: true } }, supplierAdvance: { select: { currency: true, projectId: true } } },
+    });
+    if (application && application.payable.currency === application.supplierAdvance.currency &&
+        application.payable.projectId === application.supplierAdvance.projectId) return { ...application.payable, amount: application.amount };
   } else if (entry.sourceType === "COLLECTION") {
     const source = await tx.collection.findFirst({ where, select: { status: true, amount: true, currency: true, projectId: true } });
     if (source?.status === "CONFIRMED") return source;
@@ -101,7 +111,7 @@ export async function assertJournalOperationalSourceCurrent(
     const expectedType = sourceType === "TREASURY_INFLOW" ? "INFLOW" : sourceType === "TREASURY_OUTFLOW" ? "OUTFLOW" : null;
     if (movement && (movement.companyId ?? movement.account.companyId) === companyId &&
         (expectedType ? movement.type === expectedType : movement.sourceType === "MANUAL_ADJUSTMENT")) {
-      assertJournalMatchesOrigin({ ...movement, projectId: null }, entry);
+      assertJournalMatchesOrigin({ ...movement, projectId: movement.sourceType === "SUPPLIER_ADVANCE" ? movement.projectId : null }, entry);
       return;
     }
   } else return;

@@ -11,8 +11,8 @@ import { toSearchableOptions } from "@/lib/searchable-options";
 import type { ReceivedInvoiceLine } from "../lib/project-order-invoice";
 import type { POOption } from "./supplier-invoice-form";
 
-export function ReceivedOrderOptions({ projectId, supplierId, orders, children }: {
-  projectId: string; supplierId: string; orders: POOption[];
+export function ReceivedOrderOptions({ projectId, supplierId, orders, children, currency = "ARS" }: {
+  projectId: string; supplierId: string; orders: POOption[]; currency?: string;
   children: (line: ReceivedInvoiceLine) => ReactNode;
 }) {
   const [orderId, setOrderId] = useState("");
@@ -26,7 +26,7 @@ export function ReceivedOrderOptions({ projectId, supplierId, orders, children }
     void getPurchaseOrderInvoiceDraftPreviewAction(projectId, orderId).then(preview => {
       if (!current) return;
       if ("error" in preview) { setResult({ orderId, lines: [], error: preview.error }); return; }
-      if (preview.supplierContactId !== supplierId || preview.currency !== "ARS" || preview.summary.unlinkedInvoiceCount) {
+      if (preview.supplierContactId !== supplierId || preview.currency !== currency || preview.summary.unlinkedInvoiceCount) {
         setResult({ orderId, lines: [], error: "Revisá el proveedor, la moneda y los vínculos de las facturas previas de esta OC." }); return;
       }
       const candidates = preview.lines.flatMap(line => line.purchaseOrderLineId && line.wbsNodeId
@@ -34,7 +34,7 @@ export function ReceivedOrderOptions({ projectId, supplierId, orders, children }
       setResult({ orderId, lines: candidates });
     }).catch(() => { if (current) setResult({ orderId, lines: [], error: "No se pudieron cargar los renglones recibidos." }); });
     return () => { current = false; };
-  }, [projectId, orderId, code, supplierId, attempt]);
+  }, [projectId, orderId, code, supplierId, currency, attempt]);
   const loaded = result?.orderId === orderId ? result : null;
   return <div className="space-y-3">
     {supplierId && orders.length >= 2 ? <>

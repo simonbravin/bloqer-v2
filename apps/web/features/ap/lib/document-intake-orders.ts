@@ -1,4 +1,4 @@
-import type { DocumentIntakeLine, DocumentIntakeOrderReview, DocumentIntakeReview } from "@bloqer/validators";
+import { intakeHasOrderAllocations, type DocumentIntakeLine, type DocumentIntakeOrderReview, type DocumentIntakeReview } from "@bloqer/validators";
 import { reviewOrderShares, reviewReceivedLines } from "./project-order-invoice";
 
 export function withoutIntakeOrder(line: DocumentIntakeLine) {
@@ -9,10 +9,10 @@ export function withoutIntakeOrder(line: DocumentIntakeLine) {
 }
 
 export function withIntakeOrderLines(review: DocumentIntakeReview, lines: DocumentIntakeLine[]): DocumentIntakeOrderReview {
-  const previous = new Map(review.version === 2 ? review.orderAllocations.map(row => [row.purchaseOrderId, row.perceptionAmount]) : []);
+  const previous = new Map(intakeHasOrderAllocations(review) ? review.orderAllocations.map(row => [row.purchaseOrderId, row.perceptionAmount]) : []);
   const ids = new Set(lines.flatMap(row => row.purchaseOrderId && row.purchaseOrderLineId ? [row.purchaseOrderId] : []));
   return {
-    ...review, version: 2, invoice: { ...review.invoice, purchaseOrderId: null, lines },
+    ...(review.version === 3 ? review : { version: 2 as const, fiscalReference: review.fiscalReference }), invoice: { ...review.invoice, purchaseOrderId: null, lines },
     orderAllocations: [...ids].map(purchaseOrderId => ({ purchaseOrderId, perceptionAmount: previous.get(purchaseOrderId) ?? "" })),
   };
 }

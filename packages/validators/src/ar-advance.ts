@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { moneyAmountString, optionalFxRateString } from "./money";
+import { moneyAmountString, optionalFxRateString, positiveMoneyAmountString } from "./money";
+import { americasCurrencyCodeSchema } from "./tenant-settings";
 import { collectNowSchema } from "./sales-invoice";
 import { idempotencyKeySchema } from "./idempotency";
 
@@ -19,15 +20,25 @@ export const registerArAdvanceSchema = z.object({
 
 export type RegisterArAdvanceInput = z.infer<typeof registerArAdvanceSchema>;
 
-/** Phase 2 — pago anticipado a proveedor sin factura (cuenta puente). Validación de entrada; implementación pendiente de schema. */
+/** A supplier advance belongs to a specific purchase and its treasury account. */
 export const registerSupplierAdvanceSchema = z.object({
   projectId: z.string().guid(),
+  purchaseOrderId: z.string().guid(),
   supplierContactId: z.string().guid(),
-  paymentDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  paymentDate: z.string().date(),
   accountId: z.string().guid(),
-  currency: z.string().length(3).default("ARS"),
-  amount: moneyAmountString,
-  notes: z.string().optional().nullable(),
-});
+  currency: americasCurrencyCodeSchema,
+  fxRate: optionalFxRateString,
+  amount: positiveMoneyAmountString,
+  notes: z.string().trim().max(2000).optional().nullable(),
+  idempotencyKey: idempotencyKeySchema,
+}).strict();
 
 export type RegisterSupplierAdvanceInput = z.infer<typeof registerSupplierAdvanceSchema>;
+
+export const refundSupplierAdvanceSchema = z.object({
+  refundDate: z.string().date(), amount: positiveMoneyAmountString, fxRate: optionalFxRateString,
+  reference: z.string().trim().min(1, "Ingresá la referencia de la devolución.").max(160),
+  idempotencyKey: idempotencyKeySchema,
+}).strict();
+export type RefundSupplierAdvanceInput = z.infer<typeof refundSupplierAdvanceSchema>;

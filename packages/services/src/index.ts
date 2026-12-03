@@ -110,6 +110,7 @@ export {
   canRegisterApPayment,
 } from "./ap/ap-access";
 export * from "./ap/supplier-invoice.service";
+export * from "./ap/supplier-invoice-replacement.service";
 export { createProjectOrderInvoice, updateProjectInvoiceOrderShares } from "./ap/project-order-invoice.service";
 export * from "./ap/credit-debit-note.service";
 export * from "./ap/supplier-invoice-from-po.service";
@@ -220,6 +221,7 @@ export * from "./ar/register-ar-sale.service";
 export * from "./ar/register-ar-advance.service";
 export * from "./ar/register-ar-income.service";
 export * from "./ap/register-supplier-advance.service";
+export * from "./ap/supplier-advance-statement.service";
 export * from "./finance/payable-list-filters";
 export * from "./project-finance/project-finance-dashboard.service";
 export * from "./project-finance/project-cost-composition.service";

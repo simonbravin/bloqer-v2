@@ -788,7 +788,7 @@ export const CONCEPTS_REPORTS_ARTICLES: HelpArticle[] = [
       "Contratos/CO formales no; adenda operativa = presupuesto hijo.",
       "Sin RFIs, 2FA, nómina/liquidación de haberes, valuación FIFO de stock.",
       "Multi-moneda: misma moneda por operación; sin consolidación FX.",
-      "Anticipo a proveedor: sin CTA en UI. Documentos sin R2 = badge PLACEHOLDER.",
+      "Los documentos sin almacenamiento de originales configurado figuran como PLACEHOLDER.",
       "Roles fijos; sin techos «solo su proyecto» por membresía aún.",
     ],
     pitfalls: [

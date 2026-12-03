@@ -107,8 +107,8 @@ async function nextSupplierDocumentNumber(
   return (maxNum._max.number ?? 0) + 1;
 }
 
-async function loadIssuedParentInvoice(parentId: string, ctx: ServiceContext) {
-  const parent = await prisma.supplierInvoice.findUnique({
+async function loadIssuedParentInvoice(parentId: string, ctx: ServiceContext, db: Prisma.TransactionClient = prisma) {
+  const parent = await db.supplierInvoice.findUnique({
     where: { id: parentId },
     include: {
       payable: true,
@@ -155,17 +155,19 @@ type CreateNoteFromInvoiceInput = {
     discountPct?: string;
     sortOrder?: number;
     wbsNodeId?: string | null;
+    costAnalysisLineId?: string | null;
     costType?: CostCategory | null;
   }>;
 };
 
-async function createNoteDraft(
+export async function createNoteDraft(
   kind: "CREDIT_NOTE" | "DEBIT_NOTE",
   input: CreateNoteFromInvoiceInput,
   ctx: ServiceContext,
+  reviewed?: { tx: Prisma.TransactionClient; fxRate: string; iibbPerceptionRate: string; pricesIncludeTax: boolean },
 ): Promise<SupplierInvoiceView> {
   await assertApTenantModule(ctx);
-  const parent = await loadIssuedParentInvoice(input.parentSupplierInvoiceId, ctx);
+  const parent = await loadIssuedParentInvoice(input.parentSupplierInvoiceId, ctx, reviewed?.tx);
   if (!canMutateApForScope(ctx.roles, parent.projectId)) {
     throw new ServiceError("FORBIDDEN", "Sin permisos para crear notas de crédito/débito");
   }
@@ -181,6 +183,7 @@ async function createNoteDraft(
         parent.payable.originalAmount,
         parent.payable.paidAmount,
         parent.payable.creditedAmount,
+        parent.payable.advanceAppliedAmount,
       ),
     );
     if (!balance.greaterThan(0)) {
@@ -198,7 +201,7 @@ async function createNoteDraft(
   const parentId = parent.id;
   const parentProjectId = parent.projectId;
   const parentCompanyId = parent.companyId;
-  const created = await prisma.$transaction(async (tx) => {
+  const writeDraft = async (tx: Prisma.TransactionClient) => {
     if (parentProjectId) await lockProjectForOperationalMutation(tx, parentProjectId, ctx);
     await tx.$queryRaw`SELECT id FROM companies WHERE id = ${parentCompanyId} AND "tenantId" = ${ctx.tenantId} FOR NO KEY UPDATE`;
     await assertApTransactionModules(tx, ctx);
@@ -212,7 +215,7 @@ async function createNoteDraft(
       if (!parent.payable || parent.payable.status === "CANCELLED") throw new ServiceError("CONFLICT", "La factura no tiene cuenta por pagar activa");
       assertApPayableMatchesInvoice(parent.payable, parent);
       const balance = normalizeObligationBalanceDue(computeObligationBalanceDue(
-        parent.payable.originalAmount, parent.payable.paidAmount, parent.payable.creditedAmount,
+        parent.payable.originalAmount, parent.payable.paidAmount, parent.payable.creditedAmount, parent.payable.advanceAppliedAmount,
       ));
       if (!balance.greaterThan(0)) {
         throw new ServiceError("CONFLICT", "La factura ya no tiene saldo pendiente para una NC.");
@@ -238,12 +241,12 @@ async function createNoteDraft(
         issueDate,
         dueDate,
         currency: parent.currency,
-        fxRate: parent.fxRate,
+        fxRate: reviewed ? new Prisma.Decimal(reviewed.fxRate) : parent.fxRate,
         invoiceLetter: parent.invoiceLetter,
         // NC amount is the credit to apply (gross). Do not inherit parent IIBB or the
         // partial/dialog amount is silently inflated by recalcSupplierInvoiceTotals.
         iibbPerceptionRate:
-          kind === "CREDIT_NOTE" ? new Prisma.Decimal(0) : parent.iibbPerceptionRate,
+          reviewed ? new Prisma.Decimal(reviewed.iibbPerceptionRate) : kind === "CREDIT_NOTE" ? new Prisma.Decimal(0) : parent.iibbPerceptionRate,
         notes: input.notes ?? null,
         createdBy: ctx.actorUserId,
         updatedBy: ctx.actorUserId,
@@ -258,6 +261,7 @@ async function createNoteDraft(
       discountPct: Prisma.Decimal;
       sortOrder: number;
       wbsNodeId: string | null;
+      costAnalysisLineId?: string | null;
       costType: CostCategory | null;
     }>;
 
@@ -269,8 +273,9 @@ async function createNoteDraft(
         taxRate: new Prisma.Decimal(l.taxRate ?? "0"),
         discountPct: new Prisma.Decimal(l.discountPct ?? "0"),
         sortOrder: l.sortOrder ?? i,
-        wbsNodeId: l.wbsNodeId ?? parent.lines[0]?.wbsNodeId ?? null,
-        costType: l.costType ?? parent.lines[0]?.costType ?? null,
+        wbsNodeId: l.wbsNodeId ?? (reviewed ? null : parent.lines[0]?.wbsNodeId ?? null),
+        costType: l.costType ?? (reviewed ? null : parent.lines[0]?.costType ?? null),
+        costAnalysisLineId: l.costAnalysisLineId ?? null,
       }));
     } else if (kind === "CREDIT_NOTE" && parent.payable) {
       const balance = normalizeObligationBalanceDue(
@@ -278,6 +283,7 @@ async function createNoteDraft(
           parent.payable.originalAmount,
           parent.payable.paidAmount,
           parent.payable.creditedAmount,
+          parent.payable.advanceAppliedAmount,
         ),
       );
       const firstLine = parent.lines[0];
@@ -307,10 +313,12 @@ async function createNoteDraft(
     }
 
     await assertSupplierInvoiceLinesWbs(parent.projectId, sourceLines, ctx.tenantId, tx);
+    await assertSupplierInvoiceLinesApu(parent.projectId, sourceLines, ctx.tenantId, tx);
     assertNonnegativeInvoiceTaxes({ taxAmount: new Prisma.Decimal(0), iibbPerceptionRate: note.iibbPerceptionRate,
       iibbPerceptionAmount: new Prisma.Decimal(0), lines: sourceLines });
     for (const [index, line] of sourceLines.entries()) {
-      const { lineSubtotal, lineTax, lineTotal } = resolveInvoiceLineMoney({ quantity: line.quantity,
+      const { unitPriceNet, lineSubtotal, lineTax, lineTotal } = resolveInvoiceLineMoney({ quantity: line.quantity,
+        pricesIncludeTax: reviewed?.pricesIncludeTax,
         unitPrice: line.unitPrice, taxRate: line.taxRate, discountPct: line.discountPct,
         previous: !input.lines && kind === "DEBIT_NOTE" ? parent.lines[index] : undefined });
       await tx.supplierInvoiceLine.create({
@@ -318,7 +326,7 @@ async function createNoteDraft(
           invoiceId: note.id,
           description: line.description,
           quantity: line.quantity,
-          unitPrice: line.unitPrice,
+          unitPrice: unitPriceNet,
           taxRate: line.taxRate,
           discountPct: line.discountPct,
           lineSubtotal,
@@ -328,7 +336,7 @@ async function createNoteDraft(
           wbsNodeId: line.wbsNodeId,
           costType: line.costType,
           purchaseOrderLineId: null,
-          costAnalysisLineId: null,
+          costAnalysisLineId: line.costAnalysisLineId ?? null,
         },
       });
     }
@@ -341,6 +349,7 @@ async function createNoteDraft(
           parent.payable.originalAmount,
           parent.payable.paidAmount,
           parent.payable.creditedAmount,
+          parent.payable.advanceAppliedAmount,
         ),
       );
       const refreshed = await tx.supplierInvoice.findUniqueOrThrow({ where: { id: note.id } });
@@ -377,7 +386,8 @@ async function createNoteDraft(
     );
 
     return full;
-  }, { maxWait: 10_000, timeout: 30_000 });
+  };
+  const created = reviewed ? await writeDraft(reviewed.tx) : await prisma.$transaction(writeDraft, { maxWait: 10_000, timeout: 30_000 });
 
   return mapNoteView(created);
 }
@@ -464,11 +474,26 @@ export async function saveConsolidatedSupplierPriceDebit(parentId: string, proje
     { kind: "DEBIT_NOTE", ...parseApInput(consolidatedPriceDebitSchema, raw) }, ctx);
 }
 
-async function saveConsolidatedCorrection(parentId: string, projectId: string, input: ConsolidatedCorrection, ctx: ServiceContext) {
+type ReviewedNoteHeader = { tx: Prisma.TransactionClient; issueDate: string; dueDate: string; fxRate: string; notes: string };
+
+export async function createReviewedConsolidatedNote(parentId: string, projectId: string, input: ConsolidatedCorrection,
+  ctx: ServiceContext, header: ReviewedNoteHeader) {
+  const validated = input.kind === "CREDIT_NOTE"
+    ? { kind: input.kind, ...parseApInput(consolidatedCreditLineSchema, { sourceInvoiceLineId: input.sourceInvoiceLineId,
+      quantity: input.quantity, perception: input.perception, idempotencyKey: input.idempotencyKey, expectedVersion: null }) }
+    : { kind: input.kind, ...parseApInput(consolidatedPriceDebitSchema, { sourceInvoiceLineId: input.sourceInvoiceLineId,
+      unitPriceDifference: input.unitPriceDifference, idempotencyKey: input.idempotencyKey, expectedVersion: null }) };
+  const id = await saveConsolidatedCorrection(parentId, projectId, validated, ctx, header);
+  const note = await header.tx.supplierInvoice.findUniqueOrThrow({ where: { id },
+    include: { lines: { orderBy: { sortOrder: "asc" } }, supplierContact: { select: { legalName: true, fantasyName: true } } } });
+  return mapNoteView(note);
+}
+
+async function saveConsolidatedCorrection(parentId: string, projectId: string, input: ConsolidatedCorrection, ctx: ServiceContext, reviewed?: ReviewedNoteHeader) {
   await assertApTenantModule(ctx);
   if (!canMutateApForScope(ctx.roles, projectId)) throw new ServiceError("FORBIDDEN", "Sin permisos para registrar notas de proveedor.");
   await assertProjectAllowsOperationalMutation(projectId, ctx);
-  return prisma.$transaction(async tx => {
+  const writeCorrection = async (tx: Prisma.TransactionClient) => {
     await lockProjectForOperationalMutation(tx, projectId, ctx);
     const parent = await tx.supplierInvoice.findFirst({ where: { id: parentId, tenantId: ctx.tenantId, projectId,
       ...(ctx.companyId ? { companyId: ctx.companyId } : {}) }, include: consolidatedParentInclude });
@@ -477,6 +502,7 @@ async function saveConsolidatedCorrection(parentId: string, projectId: string, i
     await assertApTransactionModules(tx, ctx);
     assertConsolidatedNoteParent(parent, ctx);
     const existing = await tx.supplierInvoice.findFirst({ where: { tenantId: ctx.tenantId, idempotencyKey: input.idempotencyKey }, include: { lines: true } });
+    if (reviewed && existing) throw new ServiceError("CONFLICT", "La referencia de este ingreso ya pertenece a otro comprobante.");
     if (existing && (existing.documentKind !== input.kind || existing.referencedSupplierInvoiceId !== parent.id ||
         existing.companyId !== parent.companyId || existing.projectId !== projectId || existing.supplierContactId !== parent.supplierContactId ||
         existing.currency !== parent.currency || existing.lines.length !== 1)) {
@@ -497,7 +523,7 @@ async function saveConsolidatedCorrection(parentId: string, projectId: string, i
       : await prepareConsolidatedCredit(tx, parent, source.id, new Prisma.Decimal(input.quantity), new Prisma.Decimal(input.perception), existing?.id);
     if (input.kind === "CREDIT_NOTE") {
       const debt = parent.payable!;
-      const available = normalizeObligationBalanceDue(computeObligationBalanceDue(debt.originalAmount, debt.paidAmount, debt.creditedAmount));
+      const available = normalizeObligationBalanceDue(computeObligationBalanceDue(debt.originalAmount, debt.paidAmount, debt.creditedAmount, debt.advanceAppliedAmount));
       if (prepared.total.gt(available)) throw new ServiceError("CONFLICT", "La nota supera el saldo pendiente de la cuenta por pagar.");
     }
     if (existing && same) {
@@ -520,8 +546,10 @@ async function saveConsolidatedCorrection(parentId: string, projectId: string, i
       const number = await nextSupplierDocumentNumber(tx, { tenantId: ctx.tenantId, companyId: parent.companyId, documentKind: input.kind });
       const created = await tx.supplierInvoice.create({ data: { ...fields, tenantId: ctx.tenantId, companyId: parent.companyId,
         projectId, supplierContactId: parent.supplierContactId, number, documentKind: input.kind,
-        referencedSupplierInvoiceId: parent.id, invoiceLetter: parent.invoiceLetter, issueDate: productCalendarDateUtc(),
-        dueDate: parent.dueDate, currency: parent.currency, fxRate: parent.fxRate, iibbPerceptionRate: 0,
+        referencedSupplierInvoiceId: parent.id, invoiceLetter: parent.invoiceLetter,
+        issueDate: reviewed ? new Date(reviewed.issueDate) : productCalendarDateUtc(),
+        dueDate: reviewed ? new Date(reviewed.dueDate) : parent.dueDate, currency: parent.currency,
+        fxRate: reviewed ? new Prisma.Decimal(reviewed.fxRate) : parent.fxRate, iibbPerceptionRate: 0, notes: reviewed?.notes,
         idempotencyKey: input.idempotencyKey, createdBy: ctx.actorUserId, lines: { create: prepared.line } } });
       id = created.id;
     }
@@ -532,7 +560,8 @@ async function saveConsolidatedCorrection(parentId: string, projectId: string, i
         purchaseOrderId: prepared.orderId, quantity: prepared.line.quantity.toString(), unitPrice: prepared.line.unitPrice.toString(),
         perception: serializeMoneyDecimal(prepared.perception), total: serializeMoneyDecimal(prepared.total) }, tx });
     return id;
-  }, { maxWait: 10000, timeout: 30000 });
+  };
+  return reviewed ? writeCorrection(reviewed.tx) : prisma.$transaction(writeCorrection, { maxWait: 10000, timeout: 30000 });
 }
 
 export async function createSupplierCreditNoteFromInvoice(
@@ -649,6 +678,7 @@ export async function issueSupplierCreditNote(
         parent.payable.originalAmount,
         parent.payable.paidAmount,
         parent.payable.creditedAmount,
+        parent.payable.advanceAppliedAmount,
       ),
     );
     if (refreshed.totalAmount.greaterThan(balanceDue)) {
@@ -679,11 +709,13 @@ export async function issueSupplierCreditNote(
       parent.payable.originalAmount,
       parent.payable.paidAmount,
       parent.payable.creditedAmount.plus(refreshed.totalAmount),
+      parent.payable.advanceAppliedAmount,
     );
     const newStatus = resolveObligationStoredStatus(
       parent.payable.paidAmount,
       parent.payable.originalAmount,
       newCredited,
+      parent.payable.advanceAppliedAmount,
     );
 
     await tx.payableCreditApplication.create({
@@ -705,6 +737,7 @@ export async function issueSupplierCreditNote(
         tenantId: ctx.tenantId,
         paidAmount: parent.payable.paidAmount,
         creditedAmount: parent.payable.creditedAmount,
+        advanceAppliedAmount: parent.payable.advanceAppliedAmount,
         status: { not: "CANCELLED" },
       },
       data: {
@@ -1004,6 +1037,7 @@ export async function cancelSupplierCreditNote(
       payable.paidAmount,
       payable.originalAmount,
       newCredited,
+      payable.advanceAppliedAmount,
     );
 
     const appFlip = await tx.payableCreditApplication.updateMany({
@@ -1018,6 +1052,7 @@ export async function cancelSupplierCreditNote(
         tenantId: ctx.tenantId,
         paidAmount: payable.paidAmount,
         creditedAmount: payable.creditedAmount,
+        advanceAppliedAmount: payable.advanceAppliedAmount,
         status: { not: "CANCELLED" },
       },
       data: {

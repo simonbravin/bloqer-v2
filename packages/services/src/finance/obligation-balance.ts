@@ -5,15 +5,15 @@ const ZERO = new Prisma.Decimal(0);
 
 /**
  * Balance due on Receivable/Payable ([D-115]):
- * `originalAmount − paidAmount − creditedAmount`
- * `paidAmount` = treasury only; `creditedAmount` = applied CREDIT_NOTE totals.
+ * Cash payments, credit notes and supplier advances remain separate amounts.
  */
 export function computeObligationBalanceDue(
   originalAmount: Prisma.Decimal,
   paidAmount: Prisma.Decimal,
   creditedAmount: Prisma.Decimal = ZERO,
+  advanceAppliedAmount: Prisma.Decimal = ZERO,
 ): Prisma.Decimal {
-  return originalAmount.minus(paidAmount).minus(creditedAmount);
+  return originalAmount.minus(paidAmount).minus(creditedAmount).minus(advanceAppliedAmount);
 }
 
 /** MONEY_MODEL / D-053: saldo &lt; 0.01 (polvo sub-centavo) se trata como saldado.
@@ -25,9 +25,10 @@ export function normalizeObligationBalanceDue(balanceDue: Prisma.Decimal): Prism
 /** A cancelled payable keeps its face value for audit and has no outstanding debt. */
 export function outstandingPayableBalance(payable: {
   status: string; originalAmount: Prisma.Decimal; paidAmount: Prisma.Decimal; creditedAmount: Prisma.Decimal;
+  advanceAppliedAmount?: Prisma.Decimal;
 }): Prisma.Decimal {
   if (payable.status === "CANCELLED") return ZERO;
-  return normalizeObligationBalanceDue(computeObligationBalanceDue(payable.originalAmount, payable.paidAmount, payable.creditedAmount));
+  return normalizeObligationBalanceDue(computeObligationBalanceDue(payable.originalAmount, payable.paidAmount, payable.creditedAmount, payable.advanceAppliedAmount));
 }
 
 /**
@@ -38,10 +39,11 @@ export function effectiveObligationPaidAfterPayment(
   originalAmount: Prisma.Decimal,
   newPaidAmount: Prisma.Decimal,
   creditedAmount: Prisma.Decimal = ZERO,
+  advanceAppliedAmount: Prisma.Decimal = ZERO,
 ): Prisma.Decimal {
-  const balance = originalAmount.minus(newPaidAmount).minus(creditedAmount);
+  const balance = computeObligationBalanceDue(originalAmount, newPaidAmount, creditedAmount, advanceAppliedAmount);
   if (!hasOpenObligationBalance(balance)) {
-    return originalAmount.minus(creditedAmount);
+    return originalAmount.minus(creditedAmount).minus(advanceAppliedAmount);
   }
   return newPaidAmount;
 }
@@ -54,10 +56,11 @@ export function effectiveObligationCreditedAfterCredit(
   originalAmount: Prisma.Decimal,
   paidAmount: Prisma.Decimal,
   newCreditedAmount: Prisma.Decimal,
+  advanceAppliedAmount: Prisma.Decimal = ZERO,
 ): Prisma.Decimal {
-  const balance = originalAmount.minus(paidAmount).minus(newCreditedAmount);
+  const balance = computeObligationBalanceDue(originalAmount, paidAmount, newCreditedAmount, advanceAppliedAmount);
   if (!hasOpenObligationBalance(balance)) {
-    return originalAmount.minus(paidAmount);
+    return originalAmount.minus(paidAmount).minus(advanceAppliedAmount);
   }
   return newCreditedAmount;
 }

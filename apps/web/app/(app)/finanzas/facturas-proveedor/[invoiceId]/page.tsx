@@ -1,6 +1,6 @@
 import { SupplierInvoiceFiscalReference } from "@/features/ap/components/supplier-invoice-fiscal-reference";
 import { formatDate } from "@/lib/format";
-import { formatMoneyAmount, formatQtyFromString, formatRatePctFromString, formatUnitPriceFromString } from "@/lib/format-money";
+import { formatMoneyAmount, formatQtyFromString, formatRatePctFromString, formatUnitPriceFromString, isPositiveMoneyAmount } from "@/lib/format-money";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import {
@@ -342,6 +342,9 @@ export default async function FinanzasFacturaProveedorDetailPage({
               <span className="font-semibold tabular-nums">
                 {formatMoneyAmount(payable.balanceDue, payable.currency)}
               </span>
+              {isPositiveMoneyAmount(payable.advanceAppliedAmount)
+                ? ` · Anticipo aplicado: ${formatMoneyAmount(payable.advanceAppliedAmount, payable.currency)}`
+                : null}
               {Number(payable.creditedAmount) > 0
                 ? ` · Créditos NC: ${formatMoneyAmount(payable.creditedAmount, payable.currency)}`
                 : null}

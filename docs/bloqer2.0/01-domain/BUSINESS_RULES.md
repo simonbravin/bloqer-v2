@@ -344,10 +344,9 @@ Cada regla tiene un ID `BR-<área>-NNN`. Citala así: `[BR-CERT-002]`.
 - **Origen:** [D-009].
 
 ### BR-AR-002 — Estado se deriva del saldo
-- **Regla:** el `status` de Receivable/Payable se calcula sobre
-  `balanceDue = originalAmount − paidAmount − creditedAmount` ([D-115], dust [D-053]):
-  - `OPEN` si `balanceDue > 0`, `paidAmount = 0`, `creditedAmount = 0` y no vencida.
-  - `PARTIAL` si `balanceDue > 0` y (`paidAmount > 0` o `creditedAmount > 0`).
+- **Regla.** El saldo de Receivable descuenta pagos y créditos por NC del importe original (D-115). En Payable se descuenta además el anticipo aplicado a la obligación (D-157). El redondeo se rige por D-053.
+  - `OPEN` si queda saldo, todavía no hubo pagos ni aplicaciones y está dentro del plazo.
+  - `PARTIAL` si queda saldo después de un pago, nota de crédito o anticipo aplicado.
   - `PAID` si `balanceDue = 0` (tras dust).
   - `OVERDUE` si vencida y `balanceDue > 0` (derivado en lectura / job).
   - `CANCELLED` si anulada.

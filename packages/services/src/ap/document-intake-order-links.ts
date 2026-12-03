@@ -1,5 +1,5 @@
 import type { DocumentIntakeItem, Prisma } from "@bloqer/database";
-import { createProjectOrderInvoiceSchema, invoiceOrderSharesSchema, reviewedOrderLineAmountsSchema, reviewedOrderRateSchema,
+import { createProjectOrderInvoiceSchema, invoiceOrderSharesSchema, reviewedOrderLineAmountsSchema, reviewedOrderRateSchema, intakeCurrency,
   type DocumentIntakeOrderReview } from "@bloqer/validators";
 import { ServiceError } from "../types";
 import { parseApInput } from "./ap-input";
@@ -26,7 +26,7 @@ export async function checkIntakeOrderLinks(tx: Prisma.TransactionClient, item: 
   const origins = await tx.purchaseOrderLine.findMany({
     where: { id: { in: links.map(line => line.purchaseOrderLineId!) }, purchaseOrder: {
       tenantId: item.tenantId, companyId: item.companyId, projectId: item.projectId,
-      supplierContactId: review.invoice.supplierContactId, currency: "ARS", id: { in: orderIds },
+      supplierContactId: review.invoice.supplierContactId, currency: intakeCurrency(review), id: { in: orderIds },
     } },
     select: { id: true, purchaseOrderId: true, wbsNodeId: true, costAnalysisLineId: true, costType: true },
   });

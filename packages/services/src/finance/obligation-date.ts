@@ -62,11 +62,12 @@ export function deriveObligationDisplayStatus(
   asOf: Date = productCalendarDateUtc(),
   paidAmount?: Prisma.Decimal,
   creditedAmount?: Prisma.Decimal,
+  advanceAppliedAmount?: Prisma.Decimal,
 ): ObligationDisplayStatus {
   if (storedStatus === "CANCELLED") return "CANCELLED";
   if (storedStatus === "PAID") return "PAID";
   if (!hasOpenObligationBalance(balanceDue)) return "PAID";
   if (isObligationOverdue(dueDate, asOf)) return "OVERDUE";
-  if (paidAmount?.greaterThan(0) || creditedAmount?.greaterThan(0)) return "PARTIAL";
+  if (paidAmount?.greaterThan(0) || creditedAmount?.greaterThan(0) || advanceAppliedAmount?.greaterThan(0)) return "PARTIAL";
   return "OPEN";
 }
