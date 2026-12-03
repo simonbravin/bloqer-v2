@@ -1,10 +1,10 @@
-import { admitAiRequest } from "../ai/ai-quota.service";
 import { z } from "zod";
 import {
-  createAiProviderFromEnv, getBloqerAiEnv, getPurchaseRequestTranscriptionModel, isJobsiteLogPreviewEnabled,
+  AiProviderError, createAiProviderFromEnv, getBloqerAiEnv, getPurchaseRequestTranscriptionModel, isJobsiteLogPreviewEnabled,
   JOBSITE_LOG_PREVIEW_MAX_BYTES, prepareJobsiteLogProposal, validateJobsiteLogNarrative,
   type AiProvider, type JobsiteLogPhotoMime,
 } from "@bloqer/ai";
+import { admitAiRequest } from "../ai/ai-quota.service";
 import { validateAudioPreview } from "../ai/audio-input";
 import { resolveActiveCompanyId } from "../company/company.service";
 import { isCrossCompany } from "../company-scope";
@@ -58,6 +58,17 @@ function boundedSignal(signal: AbortSignal | undefined, timeoutMs: number): Abor
   return signal ? AbortSignal.any([signal, timeout]) : timeout;
 }
 
+function validateNarrativeInput(text: string): string {
+  try {
+    return validateJobsiteLogNarrative(text);
+  } catch (error) {
+    if (error instanceof AiProviderError && error.code === "BAD_REQUEST") {
+      throw new ServiceError("VALIDATION", error.message);
+    }
+    throw error;
+  }
+}
+
 export async function transcribeJobsiteLogAudio(input: {
   projectId: string; bytes: Uint8Array; mimeType: string; signal?: AbortSignal;
 }, ctx: ServiceContext, deps: Dependencies = defaults): Promise<string> {
@@ -71,14 +82,17 @@ export async function transcribeJobsiteLogAudio(input: {
   signal.throwIfAborted();
   const transcript = await provider.transcribeAudio({ model: deps.transcriptionModel(), bytes: input.bytes, mimeType, signal });
   signal.throwIfAborted();
-  return validateJobsiteLogNarrative(transcript);
+  if (!transcript.trim()) {
+    throw new ServiceError("VALIDATION", "No se reconoció voz en el audio. Podés grabar otro relato o escribirlo.");
+  }
+  return validateNarrativeInput(transcript);
 }
 
 export async function previewJobsiteLogText(input: {
   projectId: string; text: string; signal?: AbortSignal;
 }, ctx: ServiceContext, deps: Dependencies = defaults) {
   await authorize(input.projectId, ctx, deps);
-  const text = validateJobsiteLogNarrative(input.text);
+  const text = validateNarrativeInput(input.text);
   const config = deps.config();
   input.signal?.throwIfAborted();
   await deps.admit(ctx);

@@ -85,6 +85,7 @@ export default async function EditarParteObraPage({ params }: PageProps) {
         subtitle={formatDateLong(log.logDate)}
       />
       <JobsiteLogForm
+        key={log.id}
         projectId={projectId}
         companyId={companyId}
         wbsOptions={wbsRaw.map((n) => ({
@@ -114,6 +115,7 @@ export default async function EditarParteObraPage({ params }: PageProps) {
         cancelHref={detailHref}
         submitLabel="Guardar cambios"
         defaultValues={{
+          reviewedVersion: log.updatedAt.toISOString(),
           logDate: new Date(log.logDate).toISOString().split("T")[0]!,
           title: log.title ?? "",
           workFront: log.workFront ?? "",

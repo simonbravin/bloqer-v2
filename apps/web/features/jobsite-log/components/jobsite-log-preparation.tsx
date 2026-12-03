@@ -8,8 +8,10 @@ import { Label } from "@/components/ui/label";
 import { AutoGrowTextarea } from "@/components/ui/auto-grow-textarea";
 import { useAiQuotaCooldown } from "@/lib/use-ai-quota-cooldown";
 import { useLocalAudioRecorder } from "@/lib/use-local-audio-recorder";
+import { jobsiteLogNotesFit } from "../lib/jobsite-log-proposal";
 
 const acceptedFileTypes = ["audio/webm", "audio/mp4", "audio/x-m4a", "audio/wav", "audio/x-wav", "image/jpeg", "image/png", "image/webp"];
+const maxNarrativeLength = 8000;
 
 type Props = {
   projectId: string;
@@ -25,7 +27,7 @@ export function JobsiteLogPreparation({ projectId, onApply, onManual, onPendingC
   const [fileUrl, setFileUrl] = useState<string | null>(null);
   const [text, setText] = useState("");
   const [audioReview, setAudioReview] = useState<{ transcript?: string } | null>(null);
-  const [prepared, setPrepared] = useState<{ proposal: JobsiteLogProposal; source: "text" | "photo" } | null>(null);
+  const [prepared, setPrepared] = useState<{ proposal: JobsiteLogProposal; source: "text" | "photo"; editNotes: boolean } | null>(null);
   const [reviewed, setReviewed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -46,6 +48,7 @@ export function JobsiteLogPreparation({ projectId, onApply, onManual, onPendingC
   const { recording, startRecording, stopRecording, cancelRecording } = useLocalAudioRecorder({
     generation, busyRef, markBusy, onStart: () => { player.current?.pause(); setError(null); },
     onFile: replaceFile, onError: setError, subject: "relato",
+    keepPreviousOnInterruption: Boolean(file),
   });
   function cancelRequest() {
     generation.current += 1; request.current?.abort(); request.current = null; cancelRecording(); markBusy(false);
@@ -107,7 +110,8 @@ export function JobsiteLogPreparation({ projectId, onApply, onManual, onPendingC
           setAudioReview(null);
         }
       } else if (kind !== "audio" && data?.proposal) {
-        setPrepared({ proposal: data.proposal, source: kind }); setReviewed(false);
+        setPrepared({ proposal: data.proposal, source: kind, editNotes: !jobsiteLogNotesFit(data.proposal.generalNotes) });
+        setReviewed(false);
       } else {
         throw new Error("La respuesta quedó incompleta. Podés reintentar o continuar manualmente.");
       }
@@ -121,6 +125,7 @@ export function JobsiteLogPreparation({ projectId, onApply, onManual, onPendingC
   }
 
   const hasContent = proposal && Object.values(proposal).some((value) => Boolean(value));
+  const notesTooLong = prepared?.editNotes && !jobsiteLogNotesFit(prepared.proposal.generalNotes);
   return (
     <section className="space-y-4 rounded-lg border p-4" aria-label="Preparar parte">
       <div className="space-y-1">
@@ -147,7 +152,7 @@ export function JobsiteLogPreparation({ projectId, onApply, onManual, onPendingC
       </div>
       <div className="space-y-2">
         <Label htmlFor={`${id}-text`}>Relato del día (revisá la transcripción si usaste audio)</Label>
-        <AutoGrowTextarea id={`${id}-text`} maxLength={8000} value={text} disabled={busy} onChange={(event) => {
+        <AutoGrowTextarea id={`${id}-text`} maxLength={maxNarrativeLength} value={text} disabled={busy} onChange={(event) => {
           cancelRequest(); updateNarrative(event.target.value);
         }} />
         {audioReview && <section aria-labelledby={`${id}-transcript`} className="space-y-2 rounded-md border p-3">
@@ -172,14 +177,30 @@ export function JobsiteLogPreparation({ projectId, onApply, onManual, onPendingC
             <div key={label}><dt className="font-medium">{label}</dt><dd className="whitespace-pre-wrap break-words">{value ?? "Completar en el formulario"}</dd></div>
           ))}
         </dl>
-        <p className="whitespace-pre-wrap break-words text-sm">{proposal.generalNotes ?? "Sin notas identificadas. Completalas en el formulario."}</p>
+        {prepared?.editNotes ? <div className="space-y-2">
+          <Label htmlFor={`${id}-notes`}>Notas generales propuestas</Label>
+          <AutoGrowTextarea id={`${id}-notes`} maxLength={maxNarrativeLength} value={proposal.generalNotes ?? ""} disabled={busy}
+            aria-describedby={notesTooLong ? `${id}-notes-limit` : undefined}
+            onChange={(event) => {
+              const notes = event.target.value;
+              setPrepared({ ...prepared, proposal: { ...proposal, generalNotes: notes.trim() ? notes : null } });
+              setReviewed(false);
+            }} />
+          {notesTooLong && <p id={`${id}-notes-limit`} className="text-sm text-destructive">Acortá las notas propuestas para que entren en el parte.</p>}
+        </div> : <p className="whitespace-pre-wrap break-words text-sm">{proposal.generalNotes ?? "Sin notas identificadas. Completalas en el formulario."}</p>}
         <p className="text-sm text-muted-foreground">La foto sólo aporta texto legible. Completá manualmente avances, cuadrillas, materiales e incidencias; no se crean movimientos ni se aprueba el parte.</p>
         {!hasContent && <p className="text-sm">No se identificaron datos explícitos. Podés continuar manualmente.</p>}
-        <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={reviewed} disabled={busy || !hasContent} onChange={(event) => setReviewed(event.target.checked)} />Revisé la propuesta con el relato o la foto original.</label>
-        <Button type="button" disabled={busy || audioReview !== null || !reviewed || !hasContent} onClick={() => { cancelRequest(); onApply(proposal, sourcePhoto); }}>Usar propuesta</Button>
+        <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={reviewed} disabled={busy || !hasContent || notesTooLong} onChange={(event) => setReviewed(event.target.checked)} />Revisé la propuesta con el relato o la foto original.</label>
+        <Button type="button" disabled={busy || audioReview !== null || !reviewed || !hasContent || notesTooLong} onClick={() => { cancelRequest(); onApply(proposal, sourcePhoto); }}>Usar propuesta</Button>
       </div>}
       <p className="text-sm text-muted-foreground">La propuesta y el audio son temporales. La foto original quedará disponible para adjuntarla por separado. El parte se guarda sólo al elegir Crear parte en el formulario.</p>
-      <Button type="button" variant="outline" onClick={() => { cancelRequest(); onManual(sourcePhoto, text); }}>Continuar manualmente</Button>
+      <Button type="button" variant="outline" onClick={() => {
+        if (!jobsiteLogNotesFit(text)) {
+          setError("Acortá el relato para que entre en las notas generales. Tu texto se conserva acá.");
+          return;
+        }
+        cancelRequest(); onManual(sourcePhoto, text);
+      }}>Continuar manualmente</Button>
     </section>
   );
 }

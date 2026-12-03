@@ -55,11 +55,13 @@ test("same-origin requests from the configured public application work behind an
   const route = fixture();
   const origin = "https://portal.bloqer.test";
   assert.equal((await route.POST(json(undefined, { Origin: origin, "Sec-Fetch-Site": "same-origin" }))).status, 200);
+  assert.equal((await route.POST(json(undefined, { Origin: origin }))).status, 200);
   for (const fetchSite of ["cross-site", "same-site", "none"]) {
     assert.equal((await route.POST(json(undefined, { Origin: origin, "Sec-Fetch-Site": fetchSite }))).status, 403);
   }
   assert.equal((await route.POST(json(undefined, { Origin: "https://other.test", "Sec-Fetch-Site": "same-origin" }))).status, 403);
-  assert.equal(route.state.calls.length, 1);
+  assert.equal((await route.POST(json(undefined, { Origin: "https://other.test" }))).status, 403);
+  assert.equal(route.state.calls.length, 2);
 });
 test("jobsite HTTP rejects unknown scope, duplicate fields, invalid kind and bounded streamed bodies", async () => {
   const route = fixture();

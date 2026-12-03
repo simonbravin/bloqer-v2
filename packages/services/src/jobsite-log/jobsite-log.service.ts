@@ -426,6 +426,7 @@ async function lockCurrentJobsiteLog(
   tx: Prisma.TransactionClient,
   existing: JobsiteLog,
   ctx: ServiceContext,
+  reviewedVersion = existing.updatedAt.toISOString(),
 ): Promise<JobsiteLog> {
   const project = await lockProjectForOperationalMutation(tx, existing.projectId, ctx);
   await tx.$queryRaw`SELECT id FROM jobsite_logs WHERE id = ${existing.id} AND "tenantId" = ${ctx.tenantId} FOR UPDATE`;
@@ -433,7 +434,7 @@ async function lockCurrentJobsiteLog(
     where: { id: existing.id, tenantId: ctx.tenantId, projectId: existing.projectId },
   });
   if (!current || current.status !== existing.status ||
-    current.updatedAt.getTime() !== existing.updatedAt.getTime()) {
+    current.updatedAt.toISOString() !== reviewedVersion) {
     throw new ServiceError("CONFLICT", "El parte cambió. Recargá e intentá de nuevo.");
   }
   assertJobsiteLogCompany(current.companyId, ctx);
@@ -1205,6 +1206,7 @@ export async function updateJobsiteLog(
   id: string,
   input: UpdateJobsiteLogInput,
   ctx: ServiceContext,
+  reviewedVersion?: string,
 ): Promise<JobsiteLogView> {
   await assertJobsiteLogTenantModule(ctx);
   if (!canMutateJobsiteLogAsContributor(ctx.roles)) {
@@ -1227,7 +1229,7 @@ export async function updateJobsiteLog(
 
   const result = await prisma.$transaction(
     async (tx) => {
-      const current = await lockCurrentJobsiteLog(tx, existing, ctx);
+      const current = await lockCurrentJobsiteLog(tx, existing, ctx, reviewedVersion);
       const updatedFields = {
         title: input.title !== undefined ? input.title : current.title,
         workFront: input.workFront !== undefined ? input.workFront : current.workFront,
@@ -1257,6 +1259,8 @@ export async function updateJobsiteLog(
           ...updatedFields,
           logDate: input.logDate ? new Date(input.logDate) : current.logDate,
           updatedBy: ctx.actorUserId,
+          // Keep the edit version distinct even if two writes fall in the same millisecond.
+          updatedAt: new Date(Math.max(Date.now(), current.updatedAt.getTime() + 1)),
         },
       });
       // Full replacement of children

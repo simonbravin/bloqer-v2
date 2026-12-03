@@ -38,7 +38,7 @@ export async function POST(req: Request) {
   const origin = req.headers.get("origin");
   const fetchSite = req.headers.get("sec-fetch-site");
   // Behind a reverse proxy, Next can see an internal URL for a same-origin browser request.
-  const fromPublicApp = fetchSite === "same-origin" && origin === getPublicAppBaseUrl();
+  const fromPublicApp = (fetchSite === null || fetchSite === "same-origin") && origin === getPublicAppBaseUrl();
   if (fetchSite === "cross-site" || (origin && origin !== new URL(req.url).origin && !fromPublicApp)) {
     return Response.json({ error: "Origen no permitido." }, { status: 403, headers });
   }

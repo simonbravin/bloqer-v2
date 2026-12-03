@@ -6,6 +6,10 @@ Este registro permite retomar la auditoría global de Bloqer o revisar un área 
 
 **AG-00 a AG-13 publicadas.** [Publicación AG-13](./2026-11-05-ag-13-publication.md), PR #11 y Production `f3b76b37`. [AG-14 cerrada localmente](./2026-11-05-ag-14-cross-regression.md). La revisión integral de UX/UI queda pendiente.
 
+## Revisión del parte diario por voz — 03/12/2026
+
+El PR #75 llegó a producción. La auditoría posterior corrigió localmente diez defectos de edición, guardado y grabación. El caso más grave permitía reemplazar el trabajo ya guardado por otro operador. [Informe de la auditoría](./2026-12-03-parte-diario-voz.md) · [Cierre del piloto y pendientes](../../PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md#cierre-parte-voz)
+
 ## Revisión de Compras y Finanzas — 02/12/2026
 
 La [auditoría de la factura de proveedor con varias OC](./2026-12-02-factura-multi-oc.md) abarca servicios financieros, informes y pantallas que consumen el piloto. Las correcciones están en la rama de trabajo. El [plan de continuidad](../../PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md#57-auditoría-de-la-factura-para-varias-oc--02122026) registra el próximo cierre de desarrollo.

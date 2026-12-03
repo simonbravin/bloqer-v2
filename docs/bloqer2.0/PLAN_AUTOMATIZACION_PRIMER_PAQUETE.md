@@ -1,7 +1,7 @@
 # Plan de automatización — primer paquete
 
 > **Fecha de apertura:** 19/11/2026.  
-> **Estado vigente al 01/12/2026:** cierre/reapertura de OC publicado en PR #55, `main c675d4e`; CI #705/#706 y Vercel aprobados. Resultado y restante actualizado en [§42](#42-cierre-publicado-y-siguiente-contrato--01122026). Cuota compartida IA: contrato aprobado D-156, implementación y validación en PR #56 / §43. Las secciones anteriores conservan el historial.
+> **Estado vigente al 03/12/2026.** El parte diario por voz está publicado y el piloto técnico está cerrado. La auditoría posterior tiene diez correcciones locales listas para publicar. [Corte actual, pendientes globales y próximo desarrollo (§63)](#cierre-parte-voz)
 > **Origen:** relevamiento «Bloqer: competencia, IA y automatización operativa», 19/11/2026: 40 oportunidades en 10 categorías.  
 > **Relación con otros planes:** complementa el [roadmap técnico](./08-architecture/IMPLEMENTATION_ROADMAP.md) y el [roadmap de Bloqer AI](./BLOQER_AI_ROADMAP.md). Sus etapas P0/P1a son lotes de esta iniciativa; no reemplazan las fases generales 0–5 ni las versiones V1–V4 de AI.
 
@@ -1268,3 +1268,18 @@ El capataz puede conservar su relato al volver a grabar o transcribir. Una captu
 **Próximo cierre verificable.** En la obra de prueba, el capataz dicta un relato desde su dispositivo, lo corrige y guarda. El jefe registra el mismo ID, la fecha y las tareas. La aceptación corresponde a ambos operadores. Cuando esté disponible la sesión de prueba del portal, verificar Ingreso documental y Nueva OC con esa cuenta. OC-005 sigue reservada para Compras, Depósito, Finanzas y Tesorería.
 
 **Pendientes globales.** En Obra faltan la recuperación del borrador después de perder la conexión o recargar, la resolución de conflictos, la búsqueda privada con permisos y las inspecciones. En Comunicaciones faltan entrega real de correo y WhatsApp, periodicidad, agrupación y escalamiento. Siguen el ingreso documental por correo, una API o webhook revocable, las consultas técnicas, contratos y adendas, portal, dossier y garantías. Restan capacitación, aceptación de operadores y controles de datos maestros. El respaldo externo y MCP están diferidos.
+
+<a id="cierre-parte-voz"></a>
+
+## 63. Cierre del parte diario por voz y auditoría del guardado — 03/12/2026
+
+| Entrega | Estado y evidencia |
+|---|---|
+| Parte diario por voz | **Cerrado y publicado.** En la demo documentada en §62 el perfil de capataz revisó la transcripción y guardó un borrador. El perfil de jefe de obra abrió el mismo ID y cotejó fecha y tareas. El PR #75 se integró en `main` como `1ec7e5d`. Vercel confirmó producción a las **10:35 ART** y el login público respondió HTTP 200. Pasó la CI de `main`, incluida la prueba autenticada sobre PostgreSQL descartable. [PR #75](https://github.com/simonbravin/bloqer-v2/pull/75) · [CI de main](https://github.com/simonbravin/bloqer-v2/actions/runs/47116519953) · [Despliegue de producción](https://vercel.com/simons-projects-6be5b5cc/bloqer-v2-web/7H5ptWAvtFvzBsxJHncVZ7133EeC) |
+| Primer uso en obra | El Owner confirmó que los operadores todavía no hicieron el recorrido y dio por suficiente el cierre técnico. Las observaciones del primer uso con clientes entran en el seguimiento habitual. |
+| Auditoría del parte | **Corregida y verificada localmente.** Una corrección crítica protege las ediciones guardadas por otro operador. Siete medias cubren pérdida de trabajo, reintentos, notas largas, origen de la solicitud y grabación. Dos leves mejoran los diagnósticos. Pasaron 62 casos web, 7 de servicio y uno de edición con dos usuarios en PostgreSQL aislado. El siguiente corte de publicación es el commit y push de este lote. [Hallazgos y evidencia](./08-architecture/platform-audit/2026-12-03-parte-diario-voz.md) |
+| Compras y Finanzas | Q-061, Q-062, Q-063 y los comprobantes fiscales en ARS y USD tienen el cierre de §§60–62. La OC-005 de demo sigue reservada para Compras, Depósito, Finanzas y Tesorería con el resultado de §50. El contenido de Ingreso documental y Nueva OC en producción queda por comprobar con la cuenta de prueba. La CI omitió el trabajo externo que usa esa credencial. |
+
+**Próximo desarrollo.** Recuperar el borrador del parte al recargar o volver a conectarse. El cierre será recuperar el relato, la fecha y las tareas en la misma obra y guardarlos una sola vez. Si ya existe una edición más reciente, el operador debe poder cotejarla antes de aplicar sus cambios.
+
+**Resto del plan global.** En Obra quedan también la resolución de conflictos de sincronización, la búsqueda sobre documentos privados con permisos y las inspecciones. En Comunicaciones quedan la entrega de correo y WhatsApp, periodicidad, otras aprobaciones, agrupación y escalamiento. En Integraciones siguen el ingreso documental por correo y la primera API o webhook revocable. En Contratos y portal siguen las consultas técnicas, contratos y adendas, el portal, dossier y garantías. Adopción incluye capacitación, seguimiento del uso por las áreas y controles de datos maestros. El respaldo externo y MCP continúan diferidos.

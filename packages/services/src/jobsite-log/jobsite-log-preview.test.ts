@@ -65,7 +65,9 @@ test("feature, role, module, project and company guards precede every provider r
 });
 test("size, MIME, byte mismatch, invalid narrative and cancellation stop before AI", async () => {
   const f = fixture();
-  for (const text of ["", "x".repeat(8001)]) await assert.rejects(previewJobsiteLogText({ projectId, text }, ctx, f.deps));
+  for (const text of ["", "x".repeat(8001)]) {
+    await assert.rejects(previewJobsiteLogText({ projectId, text }, ctx, f.deps), { code: "VALIDATION" });
+  }
   await assert.rejects(transcribeJobsiteLogAudio({ projectId, bytes: wav, mimeType: "image/png" }, ctx, f.deps));
   for (const [bytes, mimeType] of [[new Uint8Array(), "image/jpeg"], [new Uint8Array(3 * 1024 * 1024 + 1), "image/png"], [new Uint8Array([1]), "application/pdf"]] as const) {
     await assert.rejects(previewJobsiteLogPhoto({ projectId, bytes, mimeType }, ctx, f.deps));
@@ -74,6 +76,14 @@ test("size, MIME, byte mismatch, invalid narrative and cancellation stop before 
   await assert.rejects(previewJobsiteLogText({ projectId, text: "Relato", signal: AbortSignal.abort() }, ctx, f.deps));
   assert.equal(f.calls(), 0);
 });
+test("an audio without recognizable speech returns an actionable validation error", async () => {
+  const f = fixture();
+  f.provider.transcribeAudio = async () => "  ";
+  await assert.rejects(transcribeJobsiteLogAudio({ projectId, bytes: wav, mimeType: "audio/wav" }, ctx, f.deps), {
+    code: "VALIDATION", message: /No se reconoció voz/,
+  });
+});
+
 test("a late provider response after cancellation is discarded", async () => {
   const f = fixture(); const controller = new AbortController();
   f.provider.transcribeAudio = async () => { controller.abort(); return "No aplicar"; };

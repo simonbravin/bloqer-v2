@@ -226,6 +226,22 @@ describe("AG-11 jobsite lifecycle and evidence on isolated SQL", {
     assert.equal((await getJobsiteLogById(hiddenPartId, owner)).status, "DRAFT");
   });
 
+  it("keeps the newer draft and its crew when a second editor saves the version they opened earlier", async () => {
+    const initial = await createJobsiteLog(input(), foreman);
+    const version = initial.updatedAt.toISOString();
+    const firstEdit = updateJobsiteLogSchema.parse({
+      title: "Frente sur", labor: [{ workersCount: 4, crewDescription: "Turno tarde" }],
+    });
+    const saved = await updateJobsiteLog(initial.id, firstEdit, owner, version);
+    const staleEdit = updateJobsiteLogSchema.parse({ title: "Frente norte", labor: [] });
+    await assert.rejects(updateJobsiteLog(initial.id, staleEdit, foreman, version), { code: "CONFLICT" });
+    const reopened = await getJobsiteLogById(initial.id, foreman);
+    assert.equal(reopened.updatedAt.toISOString(), saved.updatedAt.toISOString());
+    assert.equal(reopened.title, "Frente sur");
+    assert.equal(reopened.labor[0]?.crewDescription, "Turno tarde");
+    assert.equal(reopened.labor[0]?.workersCount, 4);
+  });
+
   it("replays equivalent work hours and rejects changed crew notes under the same key", async () => {
     const request = input();
     const created = await createJobsiteLog(request, foreman);
