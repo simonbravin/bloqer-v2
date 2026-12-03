@@ -456,7 +456,7 @@ stateDiagram-v2
 
 ## 12. Payable (Cuenta por Pagar)
 
-> Idéntica máquina que Receivable, pero del lado de proveedor.
+La CxP deriva su saldo del importe original menos pagos, créditos de NC y anticipos de la compra aplicados al emitir (D-157). La cancelación y la antigüedad conservan los estados del modelo de obligaciones.
 
 ```mermaid
 stateDiagram-v2

@@ -1,7 +1,7 @@
 {
   "version": "2",
-  "generatedAt": "2026-12-03T11:30:51.983Z",
-  "sourceHash": "4dbf8ef608bd401749fccfba532064baf5acc05238431084f22323195ac5888c",
+  "generatedAt": "2026-12-03T11:34:29.593Z",
+  "sourceHash": "2f5692f8430007e4f45dbb0fa6d97994e66655e966956342f0706f2c9cbffbef",
   "sources": [
     {
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
@@ -80,8 +80,8 @@
     },
     {
       "path": "docs/bloqer2.0/03-finance/ACCOUNTS_PAYABLE.md",
-      "sha256": "9e8ee511dabd71adb95857c8cbacc9b3ab9676753437f762d2c9590d6f440fc5",
-      "bytes": 3397
+      "sha256": "5352b4d5d85db44b687e5ab104c2e459454a7b2fb1b74a8fde6192b50b2c9423",
+      "bytes": 3481
     },
     {
       "path": "docs/bloqer2.0/03-finance/ACCOUNTS_RECEIVABLE.md",
@@ -5544,7 +5544,7 @@
       "title": "Cuentas por pagar (AP)",
       "path": "docs/bloqer2.0/03-finance/ACCOUNTS_PAYABLE.md",
       "section": "Estados y aging",
-      "text": "## Estados y aging\nIgual patrón que Receivable. Saldo: `balanceDue = originalAmount − paidAmount − creditedAmount` ([D-115]). La etiqueta **Saldada** (`PAID`) puede combinar pagos y créditos NC; no acredita por sí sola una salida de caja. Las consultas derivan la presentación sin regularizar importes históricos ni cambiar el ciclo documental `DRAFT/ISSUED/CANCELLED` de la factura."
+      "text": "## Estados y aging\nEl saldo exigible de una CxP se calcula como `balanceDue = originalAmount − paidAmount − creditedAmount − advanceAppliedAmount` (D-115 y D-157). **Saldada** (`PAID`) indica saldo cero. Pagos, notas de crédito y anticipos aplicados quedan identificados por separado. El depósito inicial del anticipo y su devolución se consultan en Tesorería. La factura conserva su propio ciclo documental `DRAFT/ISSUED/CANCELLED`."
     },
     {
       "id": "03-finance/ACCOUNTS_PAYABLE.md#5",
@@ -5576,7 +5576,7 @@
       "title": "Cuentas por pagar (AP)",
       "path": "docs/bloqer2.0/03-finance/ACCOUNTS_PAYABLE.md",
       "section": "Reportes",
-      "text": "## Reportes\nAging AP, proyección egresos ([`CASHFLOW_PROJECTION.md`](./CASHFLOW_PROJECTION.md)). Totales por moneda, sin sumar ARS con USD. Detalle y CSV distinguen original, pagos, crédito NC y saldo; proyecciones usan ese saldo neto."
+      "text": "## Reportes\nAging AP y proyección de egresos presentan totales por moneda. El detalle y el CSV distinguen importe original, pagos, crédito por NC, anticipo aplicado y saldo exigible. Las proyecciones usan ese saldo neto. [Proyección de caja](./CASHFLOW_PROJECTION.md)"
     },
     {
       "id": "03-finance/ACCOUNTS_PAYABLE.md#9",

@@ -2254,7 +2254,7 @@ model SupplierInvoiceLine {
 }
 
 // BR-AP-002: Payable created from issued SupplierInvoice INVOICE or DEBIT_NOTE (1:1).
-// BR-AP-004: status derived from balanceDue = original − paid − credited — service layer.
+// BR-AP-004 / D-157: balanceDue = original − paid − credited − advanceAppliedAmount.
 // OVERDUE computed on read if dueDate passed and balanceDue > 0 (same as ReceivableStatus / D5).
 // D-115: creditedAmount from PayableCreditApplication (NC); paidAmount = treasury only.
 model Payable {
