@@ -1,7 +1,7 @@
 # Plan de automatización — primer paquete
 
 > **Fecha de apertura:** 19/11/2026.  
-> **Estado vigente al 03/12/2026.** Compras y Finanzas tienen cierre de desarrollo. La auditoría del parte por voz está publicada. El siguiente corte implementa la recuperación del parte en la misma pestaña y el cotejo de versiones. [Entregas, pendientes globales y próximo desarrollo (§64)](#recuperacion-parte-pestana)
+> **Estado vigente al 03/12/2026.** Compras y Finanzas tienen cierre de desarrollo. El parte por voz y la recuperación del borrador están publicados. G3 incorpora la consulta de pliegos privados por versión y página. [Entregas, pendientes globales y próximo desarrollo (§65)](#busqueda-privada-documentos)
 > **Origen:** relevamiento «Bloqer: competencia, IA y automatización operativa», 19/11/2026: 40 oportunidades en 10 categorías.  
 > **Relación con otros planes:** complementa el [roadmap técnico](./08-architecture/IMPLEMENTATION_ROADMAP.md) y el [roadmap de Bloqer AI](./BLOQER_AI_ROADMAP.md). Sus etapas P0/P1a son lotes de esta iniciativa; no reemplazan las fases generales 0–5 ni las versiones V1–V4 de AI.
 
@@ -138,8 +138,8 @@ Los identificadores conservan la correspondencia con el relevamiento. **Etapa** 
 | F4 | Dirección, finanzas y análisis | Escenarios de caja | P2/P3; supuestos separados del saldo real | Integrado en #41: vencidas desde hoy y futuras desde vencimiento, Q-098/D-150; CI y publicación en §26 |
 | G1 | Obra, planificación y conectividad | Abastecimiento de próximas semanas | P2; extender vínculos de tareas y recepciones existentes | Integrado en #41: fechas, cantidades pendientes, advertencias en móvil y PDF/Excel; §26 |
 | G2 | Obra, planificación y conectividad | Borradores offline acotados | P2; conflicto, dispositivo y revalidación | No seleccionado para este cierre; requiere diseño de conflicto y revalidación |
-| G3 | Obra, planificación y conectividad | Búsqueda documental con citas | P2/P3; permisos, versiones, página e índice propios | No seleccionado para este cierre; ayuda AI no equivale a búsqueda de archivos privados |
-| G4 | Obra, planificación y conectividad | Inspecciones y observaciones | P2/P3; dominio y evidencia de cierre por definir | No seleccionado para este cierre; dominio y evidencia de cierre por definir |
+| G3 | Obra, planificación y conectividad | Búsqueda documental con citas | Permisos vigentes y selección por versión | Implementada para PDF privados con texto seleccionable. Cada pasaje cita la página física de su original. [§65](#busqueda-privada-documentos) |
+| G4 | Obra, planificación y conectividad | Inspecciones y observaciones | Dominio, permisos y evidencia de cierre por definir | Próximo desarrollo propuesto. [§65](#busqueda-privada-documentos) |
 | H1 | Contratos, cliente y cierre de obra | RFI formal | P2/P3; Q-057/D-122 y módulo propio | No seleccionado para este cierre; conserva Q-057/D-122 |
 | H2 | Contratos, cliente y cierre de obra | Cambio de alcance respaldado | P2/P3; contrato, costo/plazo y aprobación separados | No seleccionado para este cierre; requiere contrato y aprobación propios |
 | H3 | Contratos, cliente y cierre de obra | Portal de cliente/subcontratista | P2/P3; un público y permisos propios primero | No seleccionado para este cierre; requiere público y permisos propios |
@@ -1298,3 +1298,19 @@ El capataz puede conservar su relato al volver a grabar o transcribir. Una captu
 **Próximo cierre verificable.** G3, búsqueda en documentos privados de una obra. Un usuario con acceso obtiene una respuesta con referencia a la versión y la página del documento. Al perder el permiso, la búsqueda y la apertura de esa referencia respetan el cambio.
 
 **Pendientes del plan global.** Después de G3 quedan las inspecciones y observaciones con responsable y evidencia de cierre. En Comunicaciones quedan la entrega real de correo y WhatsApp, periodicidad, otras aprobaciones, agrupación y escalamiento. En Integraciones quedan el ingreso documental por correo y la primera API o webhook revocable. En Contratos y portal quedan las consultas técnicas, contratos y adendas, portal, dossier y garantías. Siguen la capacitación, el seguimiento de uso y los controles de datos maestros. El respaldo externo y MCP permanecen diferidos.
+
+<a id="busqueda-privada-documentos"></a>
+
+## 65. Obra e IA — búsqueda privada en pliegos por versión y página
+
+| Entrega | Estado y evidencia |
+|---|---|
+| G2, parte diario | La recuperación en la misma pestaña y la conciliación de ediciones llegaron a producción el 03/12. [PR #77](https://github.com/simonbravin/bloqer-v2/pull/77) |
+| G3, desarrollo | El Owner aprobó la inclusión individual de cada revisión. Quien edita el PDF puede incorporarlo o retirarlo. La consulta devuelve pasajes del original y abre la página física correspondiente. El filtro de archivados permite cotejar versiones. El índice se crea vacío y requiere PDF con texto seleccionable. [Guía §8.4](./GUIA_OPERATIVA_BLOQER_V2.md) |
+| G3, permisos en PostgreSQL local | El mismo lector accedió a la página antes de retirar su asignación. Al perder acceso a la obra, se bloquearon tanto la búsqueda como la cita guardada. El propietario siguió consultando el original y el lector nunca recibió el pasaje de una factura restringida. |
+| G3, recorrido en demo | **Verificado en Chromium y PostgreSQL locales.** La página 2 del pliego sintético indicó **24 mm** en la revisión vigente y **18 mm** en la archivada. Los bytes del PDF y la lectura parcial coincidieron con el archivo subido. Al retirar la vigente, su cita devolvió 404 y la anterior conservó su PDF. El recorrido autenticado forma parte de la CI. [PR #78](https://github.com/simonbravin/bloqer-v2/pull/78) |
+| Compras y Finanzas | Q-061, Q-062, Q-063 y comprobantes en ARS/USD tienen cierre de desarrollo. La comprobación de Ingreso documental y Nueva OC dentro del portal depende de la sesión de prueba. OC-005 sigue reservada a Compras, Depósito, Finanzas y Tesorería. |
+
+**Próximo cierre verificable.** G4, inspecciones y observaciones. Registrar una observación en una obra de demo, asignarle un responsable y comprobar que el jefe puede ver la evidencia de resolución al cerrar esa misma observación. Al definir el circuito se acuerdan los permisos y la evidencia exigida.
+
+**Resto del plan global.** En Comunicaciones quedan entrega real de correo y WhatsApp, periodicidad, otras aprobaciones, agrupación y escalamiento. En Integraciones quedan ingreso documental por correo y la primera API o webhook revocable. En Contratos y portal quedan consultas técnicas, contratos y adendas, portal, dossier y garantías. En adopción quedan capacitación, seguimiento de uso y controles de datos maestros. Respaldo externo y MCP continúan diferidos.

@@ -993,6 +993,12 @@ La copia corresponde a tu cuenta, empresa y obra en esa pestaña. Guardá los ca
 
 ### 8.4 Procedimiento — Documentos de obra
 
+**Consultar un pliego por su contenido.** Quien puede editar el archivo abre el detalle de la versión y elige **Incluir en la búsqueda**. Cuando aparece la cantidad de páginas, entrá en **Documentos → Buscar en documentos**, escribí tu pregunta y elegí **Buscar pasajes**. Dentro de una obra, **Preguntale a Bloqer → Consultar documentos de esta obra** lleva al mismo buscador.
+
+Cada pasaje indica el archivo, la fecha de la versión y la página física, contando la carátula. Abrí la cita y elegí **Abrir página en el PDF original** para cotejarla. Para consultar una revisión anterior incluida, marcá **Incluir versiones archivadas**. Cada revisión requiere su propia inclusión. **Retirar de la búsqueda** quita sus páginas y desactiva sus citas. La biblioteca conserva el original. La obra, empresa y entidad vinculada determinan quién puede consultar cada fuente.
+
+El PDF debe tener texto seleccionable. Si está protegido o contiene solo imágenes, quien edita la documentación puede subir una versión que se pueda leer e incluirla.
+
 **Índice de entrega:** desde **Documentos → Índice de entrega** (`/proyectos/[id]/documentos/indice-entrega`) consultá los archivos autorizados de la obra. Filtrá por nombre/descripción, categoría y **Activos / Archivados / Activos y archivados**. La vista muestra 25 archivos por página, el autor, la fecha/hora de registro y las revisiones anterior/siguiente que podés consultar. **Abrir archivo** lleva al detalle; **Descargar original** está disponible cuando hay una carga confirmada registrada.
 
 Si no hay resultados, cambiá la búsqueda o usá **Limpiar filtros**. Vuelve a la primera página de **Activos**, sin búsqueda ni categoría.

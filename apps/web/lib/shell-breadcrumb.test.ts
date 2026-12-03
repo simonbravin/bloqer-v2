@@ -20,6 +20,12 @@ function routeFromFile(file: string): string {
   return "/" + file.replaceAll("\\", "/").split("/").slice(1, -1).filter((part) => !part.startsWith("(")).join("/");
 }
 
+test("a PDF page links back to its named revision", () => {
+  const detail = `/proyectos/${uuid}/documentos/${uuid}`;
+  const items = resolveAppShellBreadcrumbs(`${detail}/paginas/2`, { tenantName: "Empresa", tailLabel: "Pliego.pdf" });
+  assert.deepEqual(items.slice(-2), [{ label: "Pliego.pdf", href: detail }, { label: "Página 2" }]);
+});
+
 function appPages(directory = "app"): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
     const path = join(directory, entry.name);

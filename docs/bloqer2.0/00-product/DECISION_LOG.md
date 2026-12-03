@@ -2254,3 +2254,7 @@ El 03/12/2026 el Owner eligió la reversión y reemplazo trazables por Finanzas 
 ## D-159 — Comprobantes fiscales y monedas de Ingreso documental
 
 El 03/12/2026 el Owner incluyó facturas A/B/C/E y notas de crédito y débito vinculadas a la factura de origen, en las monedas habilitadas. El tipo de cambio es manual en moneda extranjera, expresado en ARS por unidad. El piloto cubre ARS y USD. El original y el vínculo fiscal deben sobrevivir al guardado, la reapertura y la creación del borrador.
+
+## D-160 — Inclusión explícita por versión en la búsqueda documental de obra
+
+El 03/12/2026 el Owner aprobó que quien puede editar un documento elija qué PDF incluir. Cada versión conserva su texto por página física en PostgreSQL con el tenant y el vínculo al original. Tanto una búsqueda como la apertura de una cita requieren el acceso vigente a la empresa, obra y entidad vinculada. Retirar una versión elimina sus páginas del índice y conserva el PDF. [Decisión técnica ADR-028](../08-architecture/ARCHITECTURE_DECISION_RECORDS.md#adr-028--búsqueda-privada-por-página-de-pdf)

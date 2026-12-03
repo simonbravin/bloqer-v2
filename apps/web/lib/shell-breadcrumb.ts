@@ -138,6 +138,12 @@ export function resolveAppShellBreadcrumbs(
     const isLast = i === segments.length - 1;
     acc += `/${seg}`;
 
+    // A citation is a single destination inside the selected file revision.
+    if (seg === "paginas" && segments[i - 2] === "documentos" && i === segments.length - 2) {
+      items.push({ label: `Página ${segments[i + 1]}` });
+      break;
+    }
+
     if (seg === "dashboard") {
       items.push({ label: "Inicio", href: isLast ? undefined : acc });
       continue;

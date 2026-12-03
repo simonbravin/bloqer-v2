@@ -1,4 +1,5 @@
 import type { PermissionModule } from "@bloqer/domain";
+import { canViewProjectDocuments } from "@bloqer/services";
 import type { Session } from "next-auth";
 import type { TenantContext } from "@/lib/tenant";
 import { ShellLayout } from "./shell-layout";
@@ -59,7 +60,7 @@ export function AppLayout({
     >
       {children}
       {tenantCtx ? (
-        <BloqerAiLauncher key={JSON.stringify([user?.id, tenantCtx.tenantId, tenantCtx.companyId, [...roles].sort()])} />
+        <BloqerAiLauncher canSearchDocuments={canViewProjectDocuments(roles)} key={JSON.stringify([user?.id, tenantCtx.tenantId, tenantCtx.companyId, [...roles].sort()])} />
       ) : null}
     </ShellLayout>
   );

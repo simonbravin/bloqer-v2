@@ -170,6 +170,16 @@ export async function getObjectBytes(storageKey: string): Promise<{
   };
 }
 
+/** Forward a private original through the application without exposing a signed URL. */
+export async function getObjectStream(storageKey: string, range?: { start: number; end: number }) {
+  const { client, bucket } = createS3Client();
+  const result = await client.send(new GetObjectCommand({
+    Bucket: bucket, Key: storageKey, ...(range && { Range: "bytes=" + range.start + "-" + range.end }),
+  }));
+  if (!result.Body) throw new Error("Empty object body");
+  return { body: result.Body.transformToWebStream(), length: result.ContentLength, contentRange: result.ContentRange };
+}
+
 /** Range GET for MIME sniff on confirm without pulling the whole object through the function. */
 export async function getObjectByteRange(
   storageKey: string,
