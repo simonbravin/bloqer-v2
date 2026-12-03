@@ -169,6 +169,7 @@ const operations: Operation[] = [
   { name: "AP draft create", run: () => createSupplierInvoice(expenseInput, ctx) },
   { name: "AP draft edit", run: () => updateSupplierInvoice(documentId, { notes: "Synthetic" }, ctx) },
   { name: "AP issue", run: () => issueSupplierInvoice(documentId, ctx) },
+  { name: "AP invoice cancellation", run: () => cancelSupplierInvoice(documentId, ctx, undefined, "Synthetic lifecycle correction") },
   { name: "PO invoice", run: () => createSupplierInvoiceDraftFromPurchaseOrder({ projectId, purchaseOrderId: documentId, basis: "received" }, ctx) },
   { name: "AP quick register", run: () => registerApExpense(registerApExpenseSchema.parse({ ...expenseInput, idempotencyKey }), ctx) },
   { name: "payment", run: () => createPayment({ payableId: documentId, accountId: companyId, paymentDate: date, amount: "10", idempotencyKey, reference: null }, ctx) },
@@ -186,9 +187,13 @@ const operations: Operation[] = [
 ];
 
 describe("AG-03 financial mutations serialize with the project lifecycle (no database)", { concurrency: false }, () => {
-  for (const [name, cancel] of [["AR", cancelSalesCreditNote], ["AP", cancelSupplierCreditNote]] as const) {
+  for (const [name, cancel] of [
+    ["AR credit cancellation", cancelSalesCreditNote],
+    ["AP credit cancellation", cancelSupplierCreditNote],
+    ["AP invoice cancellation", cancelSupplierInvoice],
+  ] as const) {
     for (const status of ["DRAFT", "ON_HOLD", "COMPLETED", "CANCELLED"] as const) {
-      it(`${name} credit cancellation rejects ${status} Project during preflight without a transaction`, async (t) => {
+      it(`${name} rejects ${status} Project during preflight without a transaction`, async (t) => {
         const { state } = setup(t);
         stub(t, prisma.project, "findUnique", async () => ({ id: projectId, tenantId, companyId, country: "AR", status }));
         await assert.rejects(() => cancel(documentId, ctx, undefined, "Synthetic correction"),
@@ -219,7 +224,6 @@ describe("AG-03 financial mutations serialize with the project lifecycle (no dat
 
   for (const [name, run] of [
     ["AR invoice cancellation", () => cancelSalesInvoice(documentId, ctx)],
-    ["AP invoice cancellation", () => cancelSupplierInvoice(documentId, ctx)],
     ["payment cancellation", () => cancelPayment(documentId, ctx, undefined, "Synthetic lifecycle reversal")],
     ["collection cancellation", () => cancelCollection(documentId, ctx, undefined, "Synthetic lifecycle reversal")],
   ] as const) {

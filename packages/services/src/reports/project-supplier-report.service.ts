@@ -10,6 +10,7 @@ import { ServiceContext, ServiceError } from "../types";
 import { requireProjectAccess } from "../security/access";
 import { validateResourceVarianceDates } from "../resources/resource-variance-filters";
 import { parseFilterDate } from "./report-month";
+import { getInvoiceOrderAccrual, invoiceOrderAccrualSelect } from "./invoice-order-accrual";
 import { buildSupplierDeliveryEvidence, type SupplierDeliveryEvidence } from "./supplier-delivery-evidence";
 export type { SupplierDeliveryEvidence } from "./supplier-delivery-evidence";
 import {
@@ -124,8 +125,8 @@ export async function getProjectSupplierReport(
           select: {
             id: true,
             issueDate: true,
-            companyId: true, currency: true, subtotal: true, documentKind: true,
-            purchaseOrderId: true,
+            ...invoiceOrderAccrualSelect,
+            purchaseOrder: { select: { tenantId: true, companyId: true, projectId: true, supplierContactId: true, currency: true } },
             referencedSupplierInvoice: { select: { tenantId: true, projectId: true, companyId: true, supplierContactId: true, purchaseOrderId: true } },
             supplierContact: { select: { id: true, legalName: true, fantasyName: true } },
             payable: {
@@ -216,6 +217,10 @@ export async function getProjectSupplierReport(
       const origin = inv.referencedSupplierInvoice;
       const validOrigin = origin?.tenantId === ctx.tenantId && origin.projectId === projectId &&
         origin.companyId === inv.companyId && origin.supplierContactId === inv.supplierContact.id;
+      const order = inv.purchaseOrder;
+      const validOrder = order?.tenantId === ctx.tenantId && order.projectId === projectId &&
+        order.companyId === inv.companyId && order.supplierContactId === inv.supplierContactId && order.currency === inv.currency;
+      const orderId = validOrder ? inv.purchaseOrderId : validOrigin ? origin.purchaseOrderId : null;
       return {
         id: inv.id,
         supplierContactId: inv.supplierContact.id,
@@ -223,7 +228,7 @@ export async function getProjectSupplierReport(
         issueDate: inv.issueDate,
         netAmount: inv.subtotal.mul(inv.documentKind === "CREDIT_NOTE" ? -1 : 1),
         paidAmount: paid,
-        purchaseOrderId: inv.purchaseOrderId ?? (validOrigin ? origin.purchaseOrderId : null),
+        netByOrder: getInvoiceOrderAccrual(inv, orderId),
         countsAsInvoice: inv.documentKind === "INVOICE",
       };
     }),

@@ -44,7 +44,7 @@ describe("buildProjectSupplierReport", () => {
           issueDate: new Date("2026-02-10"),
           netAmount: d(4000),
           paidAmount: d(1000),
-          purchaseOrderId: "po-a1",
+          netByOrder: new Map([["po-a1", d(4000)]]),
         },
         {
           id: "inv-c",
@@ -53,7 +53,7 @@ describe("buildProjectSupplierReport", () => {
           issueDate: new Date("2026-03-01"),
           netAmount: d(2500),
           paidAmount: d(0),
-          purchaseOrderId: null,
+          netByOrder: new Map(),
         },
       ],
       payables: [

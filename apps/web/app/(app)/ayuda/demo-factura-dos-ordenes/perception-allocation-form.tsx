@@ -36,6 +36,7 @@ export function PerceptionAllocationForm({ orders, perception, pilot, pilotCase 
 
   function replaceAmounts(next: Record<string, string>) {
     revision.current += 1;
+    setError("");
     setReview(null);
     setAmounts(next);
   }
@@ -50,7 +51,10 @@ export function PerceptionAllocationForm({ orders, perception, pilot, pilotCase 
   }
 
   const issued = saved?.status === "ISSUED";
-  const changed = !saved || orders.some((o, i) => (amounts[o.orderId] ?? "").replace(",", ".") !== saved.shares[i]);
+  const changed = !saved || orders.some((order, i) => {
+    const amount = review?.valid ? review.orders[i]!.perception : (amounts[order.orderId] ?? "").trim().replace(",", ".");
+    return amount !== saved.shares[i];
+  });
   return (
     <section aria-labelledby="demo-allocation-heading" className="space-y-3">
       <h2 id="demo-allocation-heading" className="text-lg font-semibold">Reparto de la percepción</h2>
@@ -86,11 +90,13 @@ export function PerceptionAllocationForm({ orders, perception, pilot, pilotCase 
               {pending ? "Comprobando…" : "Confirmar reparto"}
             </Button>
             {pilot && <Button type="button" variant="outline" disabled={pending || !review?.valid || !changed}
-              onClick={() => record({ action: "save", input: submitted(), version: saved?.version ?? null })}>Guardar borrador</Button>}
+              onClick={() => record({ action: "save", input: submitted(), version: saved?.version ?? null, afterCancellationId: pilot.cancelled[0]?.id ?? null })}>
+              {!saved && pilot.cancelled.length ? "Guardar borrador de reemplazo" : "Guardar borrador"}
+            </Button>}
             {saved && <Button type="button" disabled={pending || changed}
               onClick={() => record({ action: "issue", id: saved.id, version: saved.version })}>Emitir factura</Button>}
           </div>}
-          {issued && pilot?.canPay && saved.paymentCount === 0 && <Button type="button" disabled={pending}
+          {issued && pilot?.canPay && saved.paymentCount === 0 && !saved.hasPilotPayment && <Button type="button" disabled={pending}
             onClick={() => record({ action: "pay", id: saved.id, version: saved.version })}>Registrar pago de $150,00</Button>}
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <div role="status" aria-live="polite" aria-atomic="true" className="space-y-2 text-sm">
@@ -98,10 +104,10 @@ export function PerceptionAllocationForm({ orders, perception, pilot, pilotCase 
               <div className="rounded-lg border bg-muted/40 p-3">
                 <p className="font-semibold">Reparto confirmado en esta simulación.</p>
                 <dl className="mt-2 space-y-1">
-                  {review.orders.map((order) => (
+                  {orders.map((order, i) => (
                     <div key={order.orderId} className="flex flex-wrap justify-between gap-x-3">
                       <dt>Total asignado a {order.code}</dt>
-                      <dd className="font-medium tabular-nums">{formatMoneyAmount(order.allocatedTotal!, "ARS")}</dd>
+                      <dd className="font-medium tabular-nums">{formatMoneyAmount(review.orders[i]!.allocatedTotal!, "ARS")}</dd>
                     </div>
                   ))}
                 </dl>

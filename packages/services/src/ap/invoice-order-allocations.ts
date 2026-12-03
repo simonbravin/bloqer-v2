@@ -11,12 +11,18 @@ type Line = { purchaseOrderLineId?: string | null; wbsNodeId?: string | null; qu
 
 export const orderAllocationInclude = {
   select: { tenantId: true, purchaseOrderId: true, perceptionAmount: true, purchaseOrder: {
-    select: { id: true, tenantId: true, companyId: true, projectId: true, supplierContactId: true, currency: true },
+    select: { id: true, number: true, tenantId: true, companyId: true, projectId: true, supplierContactId: true, currency: true },
   } },
 } as const;
 
 export function invoicesForPurchaseOrder(tenantId: string, purchaseOrderId: string): Prisma.SupplierInvoiceWhereInput {
   return { OR: [{ purchaseOrderId }, { orderAllocations: { some: { tenantId, purchaseOrderId } } }] };
+}
+
+export function assertReviewedIssueVersion(updatedAt: Date, expectedVersion: string | undefined, consolidated: boolean): void {
+  if (expectedVersion ? updatedAt.toISOString() !== expectedVersion : consolidated) {
+    throw new ServiceError("CONFLICT", "Volvé a abrir el comprobante y revisá su versión actual antes de emitir.");
+  }
 }
 
 export function assertAllocationOrigins(scope: Scope, rows: Array<{ tenantId: string; purchaseOrderId: string; purchaseOrder: Scope & { id: string } }>): void {
@@ -58,11 +64,15 @@ export async function assertConsolidatedCoverage(tx: Prisma.TransactionClient, s
   if (ids.length < 2 || new Set(ids).size !== ids.length || !scope.projectId || scope.purchaseOrderId) {
     throw new ServiceError("VALIDATION", "Una factura consolidada requiere al menos dos órdenes distintas y un origen por renglón.");
   }
-  const settings = await tx.tenantModuleSetting.findMany({ where: { tenantId: scope.tenantId }, select: { moduleKey: true, isEnabled: true } });
+  await assertOrderAllocationModules(tx, scope.tenantId);
+  return assertReceiptCoverage(tx, scope, ids, lines, excludeInvoiceId);
+}
+
+export async function assertOrderAllocationModules(tx: Prisma.TransactionClient, tenantId: string) {
+  const settings = await tx.tenantModuleSetting.findMany({ where: { tenantId }, select: { moduleKey: true, isEnabled: true } });
   const gate = createTenantModuleGate(new Map(settings.map(row => [row.moduleKey, row.isEnabled])));
   assertTenantModuleEnabledWithGate(gate, "AP");
   assertTenantModuleEnabledWithGate(gate, "PROCUREMENT");
-  return assertReceiptCoverage(tx, scope, ids, lines, excludeInvoiceId);
 }
 
 /** A single-order writer must respect reservations from a consolidated draft or invoice, too. */
@@ -73,8 +83,12 @@ export async function assertRemainingSharedCoverage(tx: Prisma.TransactionClient
   if (active) await assertReceiptCoverage(tx, scope, [scope.purchaseOrderId], lines, excludeInvoiceId);
 }
 
+export async function lockBillingOrders(tx: Prisma.TransactionClient, tenantId: string, ids: string[]) {
+  await tx.$queryRaw`SELECT id FROM purchase_orders WHERE "tenantId" = ${tenantId} AND id = ANY(${ids}::text[]) ORDER BY id FOR UPDATE`;
+}
+
 async function assertReceiptCoverage(tx: Prisma.TransactionClient, scope: Scope, ids: string[], lines: Line[], excludeInvoiceId?: string) {
-  await tx.$queryRaw`SELECT id FROM purchase_orders WHERE "tenantId" = ${scope.tenantId} AND id IN (${Prisma.join(ids)}) ORDER BY id FOR UPDATE`;
+  await lockBillingOrders(tx, scope.tenantId, ids);
   const orders = await tx.purchaseOrder.findMany({ where: { id: { in: ids }, tenantId: scope.tenantId }, include: {
     ...procurementOrderParentScopeInclude, lines: { include: procurementOrderLineScopeInclude },
     receipts: { where: { status: "CONFIRMED" }, include: { lines: true } },

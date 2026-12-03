@@ -117,11 +117,12 @@ export async function updateCompanySupplierInvoiceAction(
 
 export async function issueCompanySupplierInvoiceAction(
   invoiceId: string,
+  expectedVersion?: string,
 ): Promise<{ ok: true } | { error: string }> {
   const ctx = await getCtx();
   try {
     await getCompanySupplierInvoiceById(invoiceId, ctx);
-    await issueSupplierInvoice(invoiceId, ctx, null);
+    await issueSupplierInvoice(invoiceId, ctx, null, expectedVersion);
     revalidateCompanyApPaths(invoiceId);
     return { ok: true };
   } catch (err) {
@@ -196,11 +197,12 @@ export async function createCompanySupplierDebitNoteFromInvoiceAction(
 
 export async function issueCompanySupplierCreditNoteAction(
   invoiceId: string,
+  expectedVersion?: string,
 ): Promise<{ ok: true } | { error: string }> {
   const ctx = await getCtx();
   try {
     const note = await getCompanySupplierInvoiceById(invoiceId, ctx);
-    await issueSupplierCreditNote(invoiceId, ctx, null);
+    await issueSupplierCreditNote(invoiceId, ctx, null, expectedVersion);
     revalidateCompanyApPaths(invoiceId, note.referencedSupplierInvoiceId
       ? [`${FIN_LIST}/${note.referencedSupplierInvoiceId}`]
       : undefined);
@@ -212,11 +214,12 @@ export async function issueCompanySupplierCreditNoteAction(
 
 export async function issueCompanySupplierDebitNoteAction(
   invoiceId: string,
+  expectedVersion?: string,
 ): Promise<{ ok: true } | { error: string }> {
   const ctx = await getCtx();
   try {
     await getCompanySupplierInvoiceById(invoiceId, ctx);
-    await issueSupplierDebitNote(invoiceId, ctx, null);
+    await issueSupplierDebitNote(invoiceId, ctx, null, expectedVersion);
     revalidateCompanyApPaths(invoiceId);
     return { ok: true };
   } catch (err) {

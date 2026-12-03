@@ -1157,3 +1157,83 @@ Finanzas puede guardar, reabrir y emitir en demo una NC que identifica el rengl�
 | Conciliar | Se mantienen un pago, un egreso de 150,00 y las entregas de 3 y 1 unidades. El reintento de emisión conserva una sola aplicación. |
 
 **Próximo cierre.** La ND sobre un renglón de la misma factura debe identificar una sola OC y abrir su propia CxP. Después quedan la anulación de la factura consolidada y los canales habituales de carga. Los pendientes de los demás frentes siguen en §52. OC-005 conserva el cierre por los cuatro perfiles. [Criterios y alcance del piloto](./08-architecture/SUPPLIER_INVOICE_MULTI_PO_PROPOSAL.md)
+
+## 55. Nota de débito por diferencia de precio en la segunda OC — 02/12/2026
+
+La demo continúa sobre FP-09108 con su pago y la NC parcial del §54. El ajuste usa una unidad ya facturada de OC-1062, una diferencia neta de 10,00, su IVA de 1,05 y percepción adicional de 0,00.
+
+| Control | Criterio de cierre |
+|---|---|
+| Guardar y reabrir la ND | Mismo código, origen OC-1062, total 11,05. La CxP original sigue en 160,01. |
+| Emitir y consultar las deudas | Una CxP propia de la ND por 11,05 y la CxP de FP-09108 por 160,01. Saldo conjunto de 171,06. |
+| Conciliar las órdenes y Tesorería | La factura figura en ambas OC, la NC en OC-1061 y la ND en OC-1062. Se mantienen las entregas de 3 y 1 unidades y el único egreso de 150,00. |
+| Reintentar la operación | La misma intención conserva una ND y una CxP. |
+
+**Evidencia local autenticada.** Finanzas guardó y reabrió **ND-00001** en la demo y la emitió en **OC-1062**. Desde el navegador se abrieron dos cuentas por pagar diferentes con saldos de **11,05** y **160,01**. La consulta de solo lectura sobre FP-09108 y sus notas confirmó dos deudas, un pago, un egreso de 150,00 y entregas de 3 y 1 unidades. El recorrido también se comprobó en escritorio, tableta y celular con las compras sintéticas de cada tamaño.
+
+**Próximo cierre.** Ensayar la anulación en otra compra sintética con la misma secuencia de documentos. Comprobar los bloqueos por pago y notas vigentes, y la restitución de coberturas de ambas OC. Queda pendiente habilitar la factura consolidada en los canales habituales. Los demás frentes globales están en §52 y el piloto OC-005 por perfiles está cerrado en §50. [Caso de aceptación](./08-architecture/SUPPLIER_INVOICE_MULTI_PO_PROPOSAL.md)
+
+## 56. Anulación y refacturación de una compra con dos OC — 02/12/2026
+
+Finanzas ensayó la anulación en la base local de demo. La copia **FP-09109** usa las órdenes **OC-1069** y **OC-1070**. La compra de referencia **FP-09108** conserva su saldo de **160,01** y su ND mantiene una deuda propia de **11,05**.
+
+| Paso comprobado en la copia | Saldo exigible de FP-09109 | Saldo exigible de ND-00005 | Caja |
+|---|---:|---:|---|
+| Pago y notas vigentes | 160,01 | 11,05 | Un egreso de 150,00 |
+| Cancelar el pago | 310,01 | 11,05 | El egreso figura cancelado |
+| Anular NC-00005 | 351,41 | 11,05 | Cero egresos vigentes |
+| Anular ND-00005 | 351,41 | 0,00 | Cero egresos vigentes |
+| Anular FP-09109 | 0,00 | 0,00 | Cero egresos vigentes |
+
+**Compras.** Las órdenes conservaron sus recepciones de 3 y 1 unidades. La anulación liberó 121,21 y 221,19 de cobertura con IVA. Finanzas volvió a confirmar el reparto de percepción de 3,00 y 6,01 y emitió **FP-09110**. Las mismas unidades quedaron cubiertas una vez y la única deuda vigente de la copia es **351,41**.
+
+**Evidencia.** El navegador autenticado comprobó el bloqueo por pago y por notas, la reversión con motivo y los enlaces a las dos cuentas canceladas. La prueba sobre PostgreSQL descartable comprobó también que la NC sola bloquea la anulación, el reintento conserva una sola anulación, los movimientos de stock se mantienen y un segundo borrador que reclama las mismas unidades se rechaza. Una consulta de solo lectura cotejó en la demo los documentos, movimientos y saldos de la copia y de la referencia. El piloto por perfiles de OC-005 conserva su cierre en §50.
+
+**Próximo cierre.** En la pantalla habitual **Proyecto → Facturas proveedor → Nueva factura**, seleccionar las dos órdenes del mismo proveedor y sus renglones recibidos, guardar y reabrir el reparto manual y emitir una única CxP por el total. Seguir con Ingreso documental y la emisión con pago. Los pendientes globales se mantienen en §52. [Caso de aceptación](./08-architecture/SUPPLIER_INVOICE_MULTI_PO_PROPOSAL.md)
+
+## 57. Auditoría de la factura para varias OC — 02/12/2026
+
+La revisión de código corrigió el compromiso por renglón de OC en los informes, la emisión de versiones desactualizadas, la rectificación del centavo residual de la NC y la anulación en obras de solo lectura. En el piloto se corrigieron los orígenes que se muestran al operador, las cantidades efectivamente emitidas, el permiso de Tesorería y la actualización de las vistas. El lote está en la rama de trabajo, pendiente de commit y publicación. [Hallazgos y alcance](./08-architecture/platform-audit/2026-12-02-factura-multi-oc.md)
+
+El piloto de la OC-005 por las cuatro áreas está cerrado (§50). La factura de dos OC llegó hasta anulación y refacturación en demo (§§53–56). El próximo desarrollo es **Nueva factura** desde el proyecto. Su cierre requiere elegir renglones recibidos de ambas órdenes, conservar al reabrir el reparto manual de **3,00 y 6,01** y emitir una sola cuenta por pagar de **351,41**. Le siguen Ingreso documental y Emitir y pagar ahora. El resto del plan global sigue en §52.
+
+## 58. Nueva factura desde la obra para varias OC — 02/12/2026
+
+Finanzas creó **FP-09113** en **Obra Demo Norte → Facturas proveedor → Nueva factura**. Eligió las 3 unidades recibidas de **OC-1073** y la unidad recibida de **OC-1074**. La sugerencia de percepción fue **3,01** y **6,00**. El formulario bloqueó el exceso de un centavo y permitió confirmar el reparto manual de **3,00** y **6,01**.
+
+| Momento | Reparto por OC | Cuenta por pagar |
+|---|---|---|
+| Borrador guardado | 3,00 y 6,01 | Ninguna |
+| Reapertura desde OC-1073 | El editor recuperó los dos importes guardados | Ninguna |
+| Factura emitida | 9,01 de percepción, 300,34 de neto y 42,06 de IVA | Una cuenta abierta por 351,41, sin pagos |
+
+La verificación se hizo con el usuario de Finanzas y registros sintéticos. Se abrió la cuenta desde la factura y se cotejaron en PostgreSQL el número de obligaciones, su saldo y las cantidades por orden. Las nueve correcciones de §57 se publicaron en el [PR #71](https://github.com/simonbravin/bloqer-v2/pull/71).
+
+**Próximo cierre.** Desde **Ingreso documental**, conservar un original, vincular sus renglones a dos OC y recuperar el mismo reparto al reabrir la revisión. Al finalizar debe quedar una factura y, al emitirla, una sola cuenta por pagar. Después sigue **Emitir y pagar ahora**, con un pago y un egreso vinculados a esa cuenta. La verificación autenticada en producción y los demás pendientes globales están en §52.
+
+## 59. Ingreso documental de obra para dos OC — 02/12/2026
+
+Finanzas cargó un PDF sintético en Obra Demo Norte, vinculó sus renglones a **OC-1075** (3 unidades) y **OC-1076** (1 unidad), y emitió **FP-09114**. El commit de Nueva factura de §58 está [publicado en GitHub](https://github.com/simonbravin/bloqer-v2/commit/48ff80287a506295a02ef52d9a65a0c99b6001a9).
+
+| Qué se comprobó en la demo local | Resultado |
+|---|---|
+| Original | El navegador cargó y descargó el mismo PDF de 46.058 bytes. Coincidió el SHA-256 al cargar, al reabrir y después de emitir. El mismo adjunto quedó en la factura. |
+| Revisión y borrador | Se guardó una revisión con un centavo de más y quedó bloqueada la creación del borrador. Finanzas corrigió la percepción a **3,00 y 6,01**, guardó, reabrió y recuperó ambos importes y la descripción del comprobante. El editor de la factura mostró el mismo reparto. |
+| Emisión | El borrador tenía cero cuentas por pagar. Al emitir se abrió **una CxP por ARS 351,41**. En PostgreSQL se cotejaron el neto de 300,34, el IVA de 42,06, la percepción de 9,01 y cero pagos. |
+
+Se corrigió el guardado final para que PostgreSQL cierre el ingreso y vincule el original en la misma transacción que la factura. Dos confirmaciones simultáneas devolvieron el mismo borrador en la prueba de integración. La verificación usó Finanzas con almacenamiento de objetos local de prueba.
+
+**Próximo cierre de Q-062.** En **Emitir y pagar ahora**, confirmar una factura consolidada en demo, recuperar el mismo resultado tras un reintento y cotejar una factura, una CxP saldada, un pago y un egreso de Tesorería por el total. Quedan la integración y publicación de los canales nuevos, la verificación autenticada en producción de Ingreso documental y Nueva OC y los demás frentes del §52. El piloto por cuatro áreas de OC-005 está cerrado en §50.
+
+## 60. Emisión y pago inmediato de la factura de dos OC — 03/12/2026
+
+Finanzas usó **Nueva factura → Contra varias OC → Emitir y pagar ahora** desde la obra, con sesión iniciada en la demo local. El alcance aprobado de Q-062 en ARS incluye el alta manual, Ingreso documental con original, emisión, pago, NC parcial, ND por diferencia de precio, anulación y refacturación.
+
+| Evidencia | Resultado |
+|---|---|
+| Navegador de demo y conciliación en PostgreSQL local | **FP-09115** cubre **OC-1077 y OC-1078**. La percepción se repartió en **3,00 y 6,01**. Quedó una CxP por **ARS 351,41**, saldo **0,00**, un pago confirmado y un egreso por **351,41** en la caja de prueba. FP-09108 conservó su saldo de **160,01** y FP-09114 el de **351,41**. |
+| Prueba de integración en PostgreSQL aislado | Dos envíos simultáneos con las mismas claves recuperaron la misma factura. Se cotejaron una cuenta saldada, un pago y un egreso. Con saldo insuficiente quedaron cero facturas, deudas, pagos y egresos. |
+
+**Publicación y aceptación.** La CI y el despliegue de esta entrega se registran en GitHub. La verificación autenticada de Ingreso documental y Nueva OC en el portal requiere una sesión de prueba de producción. La aceptación personal de las áreas sigue su propio recorrido. OC-005 conserva el cierre por cuatro perfiles del §50.
+
+**Siguiente desarrollo.** Q-063, anticipo a proveedor sin factura, empieza por acordar con Finanzas y Tesorería un caso sintético de aplicación y devolución bajo ADR-013. Q-061 mantiene pendiente la definición de la excepción histórica cuando los originales son incompatibles. El resto del plan comprende otros comprobantes y monedas, Obra e IA, comunicaciones, contratos y portal, integraciones y adopción, según §52.

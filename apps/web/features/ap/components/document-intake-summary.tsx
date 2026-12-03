@@ -30,7 +30,9 @@ export function DocumentIntakeSummary({ item }: { item: DocumentIntakeView }) {
       <Detail label="Moneda" value="ARS" />
       <Detail label="Los precios incluyen IVA" value={invoice.pricesIncludeTax ? "Sí" : "No"} />
       <Detail label="Percepción IIBB (%)" value={invoice.iibbPerceptionRate} />
-      {item.projectId ? <Detail label="Orden de compra" value={reviewLabels.purchaseOrderCode ?? (invoice.purchaseOrderId ? "Orden no disponible" : "Sin OC")} /> : null}
+      {review.version === 2 ? review.orderAllocations.map(row => <Detail key={row.purchaseOrderId}
+        label={`Percepción de ${reviewLabels.orderCodes[row.purchaseOrderId] ?? "orden no disponible"} (ARS)`} value={row.perceptionAmount} />) :
+        item.projectId ? <Detail label="Orden de compra" value={reviewLabels.purchaseOrderCode ?? (invoice.purchaseOrderId ? "Orden no disponible" : "Sin OC")} /> : null}
     </dl>
     <div className="space-y-3">
       <h3 className="text-sm font-semibold">Renglones guardados</h3>
@@ -43,6 +45,7 @@ export function DocumentIntakeSummary({ item }: { item: DocumentIntakeView }) {
           <Detail label="IVA (%)" value={line.taxRate} />
           <Detail label="Descuento (%)" value={line.discountPct} />
           {item.projectId ? <>
+            {review.version === 2 ? <Detail label="Orden de origen" value={"purchaseOrderId" in line && typeof line.purchaseOrderId === "string" ? reviewLabels.orderCodes[line.purchaseOrderId] ?? "Orden no disponible" : null} /> : null}
             <Detail label="Partida EDT" value={line.wbsNodeId ? reviewLabels.wbsNames[line.wbsNodeId] ?? "Partida no disponible" : null} />
             <Detail label="Tipo de costo" value={line.costType ? costLabels[line.costType] : null} />
           </> : null}

@@ -142,7 +142,7 @@ export default async function PayableDetailPage({ params, searchParams }: PagePr
           href={`/proyectos/${id}/facturas-proveedor/${payable.supplierInvoiceId}`}
           className="text-primary hover:underline"
         >
-          Factura proveedor
+          {invoice.documentKind === "DEBIT_NOTE" ? "Nota de débito" : "Factura proveedor"} {invoice.code}
         </Link>
         {" → Cuenta por pagar"}
       </p>

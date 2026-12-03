@@ -1,4 +1,5 @@
 import { defineConfig } from "@playwright/test";
+import { resolve } from "node:path";
 import publicSmoke from "./playwright-smoke.config";
 
 // Only the disposable CI database is accepted; no external base URL or DB override.
@@ -38,8 +39,8 @@ export default defineConfig({
       APP_URL: baseURL,
       DATABASE_URL: databaseURL.toString(),
       DIRECT_URL: databaseURL.toString(),
-      // Synthetic signing only. Upload recovery tests intercept PUT/confirm in the
-      // browser; they never send files to R2 or use production credentials.
+      // The multi-OC intake test stores and verifies its synthetic original on loopback.
+      NODE_OPTIONS: [process.env.NODE_OPTIONS, `--require="${resolve(__dirname, "e2e/fixtures/intake-storage-transport.cjs")}"`].filter(Boolean).join(" "),
       R2_ACCOUNT_ID: "00000000000000000000000000000000",
       R2_ACCESS_KEY_ID: "isolated-browser-fixture",
       R2_SECRET_ACCESS_KEY: "isolated-browser-fixture-not-a-real-secret",

@@ -12,7 +12,7 @@ import { appendPayableStatusFilter, appendPendingPayablesFilter } from "../finan
 import { deriveObligationDisplayStatus, hasOpenObligationBalance, isObligationOverdue, OBLIGATION_OPEN_BALANCE_EPSILON } from "../finance/obligation-date";
 import {
   computeObligationBalanceDue,
-  normalizeObligationBalanceDue,
+  outstandingPayableBalance,
 } from "../finance/obligation-balance";
 import { serializeMoneyDecimal } from "../finance/money-decimal";
 import { requireProjectAccess, requireProjectAccessIfPresent } from "../security/access";
@@ -531,7 +531,7 @@ type RawPayable = Payable & {
 
 export function serializePayable(p: RawPayable): PayableView {
   const rawBalance = computeObligationBalanceDue(p.originalAmount, p.paidAmount, p.creditedAmount);
-  const balanceDue = normalizeObligationBalanceDue(rawBalance);
+  const balanceDue = outstandingPayableBalance(p);
   const status = deriveObligationDisplayStatus(p.status, rawBalance, p.dueDate, undefined, p.paidAmount, p.creditedAmount);
   const inv = p.supplierInvoice;
   const classFields = classFieldsForSupplierInvoice({

@@ -5,6 +5,7 @@ import {
   getCompanyById,
   getPayableBySupplierInvoiceId,
   getSupplierInvoiceById,
+  getTenantModuleGate,
   listAllContacts,
   listLinkablePurchaseOrders,
   listProcurementWbsOptions,
@@ -12,6 +13,8 @@ import {
 } from "@bloqer/services";
 import { SupplierInvoiceEditForm, LIST_AP_DIRECT_PAYEES, toApPayeeOption, withCurrentApPayee } from "@/features/ap";
 import { PageShell } from "@/components/layout/page-shell";
+import { EditInvoiceOrderShares } from "@/features/ap/components/edit-invoice-order-shares";
+import { multiOrderPilotHref } from "@/app/(app)/ayuda/demo-factura-dos-ordenes/demo-environment";
 
 interface PageProps {
   params: Promise<{ id: string; supplierInvoiceId: string }>;
@@ -33,16 +36,34 @@ export default async function EditarFacturaProveedorPage({ params }: PageProps) 
     roles: current.tenantCtx.roles,
   };
 
+  const detailHref = `/proyectos/${id}/facturas-proveedor/${supplierInvoiceId}`;
   let invoice;
+  let allocatedOrderIds: string[];
+  let referencedCancelled = false;
   try {
     invoice = await getSupplierInvoiceById(supplierInvoiceId, ctx, id);
+    allocatedOrderIds = invoice.allocatedPurchaseOrderIds;
+    if (invoice.status === "DRAFT" && invoice.referencedSupplierInvoiceId) {
+      const parent = await getSupplierInvoiceById(invoice.referencedSupplierInvoiceId, ctx, id);
+      allocatedOrderIds = parent.allocatedPurchaseOrderIds;
+      referencedCancelled = parent.status === "CANCELLED";
+    }
   } catch (err) {
     if (err instanceof ServiceError && (err.code === "NOT_FOUND" || err.code === "FORBIDDEN")) notFound();
     throw err;
   }
 
-  if (invoice.status !== "DRAFT") {
-    redirect(`/proyectos/${id}/facturas-proveedor/${supplierInvoiceId}`);
+  if (invoice.status !== "DRAFT") redirect(detailHref);
+  if (allocatedOrderIds.length) {
+    if (referencedCancelled) redirect(detailHref);
+    const gate = await getTenantModuleGate(ctx);
+    if (!gate.isEnabled("PROCUREMENT")) redirect(detailHref);
+    if (invoice.documentKind !== "INVOICE") redirect(multiOrderPilotHref(allocatedOrderIds, invoice.documentKind) ?? detailHref);
+    return <PageShell variant="default" className="space-y-6" breadcrumbLabel={invoice.code}>
+      <h1 className="text-2xl font-bold tracking-tight">Editar reparto de {invoice.code}</h1>
+      <EditInvoiceOrderShares key={invoice.updatedAt.toISOString()} projectId={id} invoiceId={invoice.id}
+        version={invoice.updatedAt.toISOString()} origins={invoice.orderShares} header={invoice.iibbPerceptionAmount} currency={invoice.currency} />
+    </PageShell>;
   }
 
   let suppliersResult, linkablePOs, wbsNodes;

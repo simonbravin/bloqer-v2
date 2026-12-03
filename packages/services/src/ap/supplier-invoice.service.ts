@@ -1,4 +1,4 @@
-import { assertConsolidatedCoverage, assertRemainingSharedCoverage, assertPerceptionTotal, type OrderPerception } from "./invoice-order-allocations";
+import { assertAllocationOrigins, assertConsolidatedCoverage, assertOrderAllocationModules, assertRemainingSharedCoverage, assertPerceptionTotal, assertReviewedIssueVersion, lockBillingOrders, orderAllocationInclude, type OrderPerception } from "./invoice-order-allocations";
 import { reviewedFiscalReference } from "./intake-fiscal-reference";
 import { Prisma, prisma, SupplierInvoice, type CostCategory } from "@bloqer/database";
 import { DEFAULT_IIBB_PERCEPTION_RATE_PCT } from "@bloqer/domain";
@@ -19,6 +19,7 @@ import { assertOptimisticRowUpdate } from "../finance/optimistic-lock";
 import {
   computeObligationBalanceDue,
   normalizeObligationBalanceDue,
+  outstandingPayableBalance,
 } from "../finance/obligation-balance";
 import { resolvePagination } from "../finance/pagination";
 import { canMutateApForScope, canViewApProjectArea, canViewCompanyAp } from "./ap-access";
@@ -26,7 +27,6 @@ import { notifyPayableReadyToPay } from "./ap-notifications.service";
 import { calcLine, recalcSupplierInvoiceTotals } from "./supplier-invoice-calc.service";
 import { indexStoredDocumentLines, resolveInvoiceLineMoney, parseDiscountPct } from "../finance/invoice-line-money";
 import { assertProjectAllowsOperationalMutation, lockProjectForOperationalMutation } from "../project/project-operational-guard";
-import { lockProjectForMutation } from "../project/project-write-lock";
 import { requireProjectAccess, requireProjectAccessIfPresent } from "../security/access";
 
 import { computeDocumentFxAmounts } from "../finance/fx-amount.service";
@@ -410,7 +410,7 @@ export async function getSupplierInvoiceById(
   ctx: ServiceContext,
   /** null = corporate; string = that project; omitted = entity scope with normal access checks. */
   projectScopeId?: string | null,
-): Promise<SupplierInvoiceView> {
+) {
   await assertApTenantModule(ctx);
   if (!canViewApProjectArea(ctx.roles)) {
     throw new ServiceError("FORBIDDEN", "Sin permisos para ver facturas de proveedor");
@@ -436,7 +436,19 @@ export async function getSupplierInvoiceById(
   await requireProjectAccessIfPresent(inv.projectId, ctx);
   assertApReadRoot(inv, ctx);
   assertApInvoiceLineParents(inv, inv.lines);
-  return serializeInvoice(inv);
+  const allocations = inv.orderAllocations ?? [];
+  if (allocations.length) assertPerceptionTotal(allocations, inv.iibbPerceptionAmount);
+  const orderShares = allocations.map(row => {
+    const lines = inv.lines.filter(line => line.purchaseOrderLine?.purchaseOrderId === row.purchaseOrderId);
+    return {
+      purchaseOrderId: row.purchaseOrderId,
+      code: `OC-${String(row.purchaseOrder.number).padStart(3, "0")}`,
+      subtotal: serializeMoneyDecimal(lines.reduce((sum, line) => sum.plus(line.lineSubtotal), new Prisma.Decimal(0))),
+      perceptionAmount: serializeMoneyDecimal(row.perceptionAmount),
+      invoiceLineIds: lines.map(line => line.id),
+    };
+  }).sort((a, b) => a.code.localeCompare(b.code, "es", { numeric: true }));
+  return { ...serializeInvoice(inv), allocatedPurchaseOrderIds: orderShares.map(row => row.purchaseOrderId), orderShares };
 }
 
 export type ProjectSupplierInvoiceListFilters = {
@@ -448,6 +460,8 @@ export type ProjectSupplierInvoiceListFilters = {
   class?: string;
   /** Fiscal document kind filter ([D-115]). */
   documentKind?: "INVOICE" | "CREDIT_NOTE" | "DEBIT_NOTE";
+  /** Generic fiscal notes cannot adjust a consolidated invoice without its source line. */
+  excludeConsolidated?: boolean;
   status?: "DRAFT" | "ISSUED" | "CANCELLED";
   /** When true and status omitted, include CANCELLED (export ALL). Default: hide cancelled. */
   includeCancelled?: boolean;
@@ -519,6 +533,7 @@ export async function listSupplierInvoicesByProject(
     projectId,
     tenantId: ctx.tenantId,
     ...supplierInvoiceListStatusWhere(filters),
+    ...(filters?.excludeConsolidated ? { orderAllocations: { none: {} } } : {}),
     ...(search ? supplierInvoiceSearchWhere(search) : {}),
     ...(classCode ? supplierInvoiceClassWhere(classCode) : {}),
     ...(filters?.documentKind ? { documentKind: filters.documentKind } : {}),
@@ -991,8 +1006,8 @@ export async function updateSupplierInvoice(
     }
   }
   assertSupplierInvoiceEditable(existing);
-  if (isCreditNote && existing.referencedSupplierInvoice?._count.orderAllocations) throw new ServiceError("CONFLICT", "Editá la nota parcial desde la factura consolidada de origen.");
-  if (existing._count?.orderAllocations) throw new ServiceError("CONFLICT", "Editá el reparto desde la factura de dos órdenes del piloto.");
+  if (isFiscalNote && existing.referencedSupplierInvoice?._count.orderAllocations) throw new ServiceError("CONFLICT", "Editá la nota desde el renglón de la factura consolidada de origen.");
+  if (existing._count?.orderAllocations) throw new ServiceError("CONFLICT", "Abrí la factura de obra y elegí Editar reparto para cambiar la percepción por OC.");
   input = parseApInput(updateSupplierInvoiceSchema, input);
   if (input.fiscalReference && (existing.documentKind !== "INVOICE" || existing.currency !== "ARS")) {
     throw new ServiceError("VALIDATION", "La referencia revisada se admite para facturas normales en ARS");
@@ -1322,10 +1337,12 @@ export async function issueSupplierInvoice(
   /** null = corporate; string = that project; omitted = entity scope with normal access checks. */
   projectScopeId?: string | null,
   expectedUpdatedAt?: string,
+  transaction?: Prisma.TransactionClient,
 ): Promise<SupplierInvoiceView> {
   await assertApTenantModule(ctx);
 
-  const invPreview = await prisma.supplierInvoice.findUnique({
+  const db = transaction ?? prisma;
+  const invPreview = await db.supplierInvoice.findUnique({
     where: { id },
     select: {
       tenantId: true,
@@ -1359,7 +1376,7 @@ export async function issueSupplierInvoice(
   });
 
   if (invPreview.purchaseOrderId) {
-    const po = await prisma.purchaseOrder.findUnique({
+    const po = await db.purchaseOrder.findUnique({
       where: { id: invPreview.purchaseOrderId },
       select: { status: true, tenantId: true, projectId: true, supplierContactId: true },
     });
@@ -1383,7 +1400,7 @@ export async function issueSupplierInvoice(
       ? await getCompanyProcurementSettingsForProject(invPreview.projectId, ctx)
       : null;
 
-  const result = await prisma.$transaction(async (tx) => {
+  const writeIssue = async (tx: Prisma.TransactionClient) => {
     if (invPreview.projectId) await lockProjectForOperationalMutation(tx, invPreview.projectId, ctx);
     await tx.$queryRaw`SELECT id FROM companies WHERE id = ${invPreview.companyId} AND "tenantId" = ${ctx.tenantId} FOR NO KEY UPDATE`;
     await assertApTransactionModules(tx, ctx);
@@ -1403,7 +1420,7 @@ export async function issueSupplierInvoice(
     if (inv.status !== "DRAFT") {
       throw new ServiceError("CONFLICT", "Solo se pueden emitir facturas en estado Borrador");
     }
-    if (expectedUpdatedAt && inv.updatedAt.toISOString() !== expectedUpdatedAt) throw new ServiceError("CONFLICT", "El reparto cambió. Volvé a abrir la factura antes de emitir.");
+    assertReviewedIssueVersion(inv.updatedAt, expectedUpdatedAt, Boolean(inv.orderAllocations?.length));
     if (inv.documentKind !== "INVOICE") {
       throw new ServiceError(
         "VALIDATION",
@@ -1521,7 +1538,10 @@ export async function issueSupplierInvoice(
     );
 
     return result;
-  }, { maxWait: 10_000, timeout: 30_000 });
+  };
+  // The compound payment completes accounting and notifications after its outer commit.
+  if (transaction) return serializeInvoice(await writeIssue(transaction));
+  const result = await prisma.$transaction(writeIssue, { maxWait: 10_000, timeout: 30_000 });
 
   await ensureDraftJournalFromSupplierInvoice(result.id, ctx);
 
@@ -1588,22 +1608,23 @@ export async function cancelSupplierInvoice(
   if (!canMutateApForScope(ctx.roles, invPreview.projectId)) {
     throw new ServiceError("FORBIDDEN", "Sin permisos para cancelar facturas de proveedor");
   }
-  await requireProjectAccessIfPresent(invPreview.projectId, ctx);
   if (projectScopeId !== undefined && invPreview.projectId !== projectScopeId) {
     throw new ServiceError("FORBIDDEN", "La factura no pertenece a este proyecto");
   }
-
   const glParams = {
     companyId: invPreview.companyId,
+    projectId: invPreview.projectId,
     sourceType: invPreview.documentKind === "DEBIT_NOTE" ? "SUPPLIER_DEBIT_NOTE" as const : "SUPPLIER_INVOICE" as const,
     sourceId: id,
     sourceLabel: "la factura de proveedor",
   };
 
   if (invPreview.status === "CANCELLED") {
+    await requireProjectAccessIfPresent(invPreview.projectId, ctx);
     await cancelDraftJournalOnOperationalCancel(ctx, glParams);
     return getSupplierInvoiceById(id, ctx, projectScopeId);
   }
+  if (invPreview.projectId) await assertProjectAllowsOperationalMutation(invPreview.projectId, ctx);
   const cancellationReason = requireApCancellationReason(invPreview.status, reason);
 
   if (invPreview.status === "ISSUED") {
@@ -1611,10 +1632,10 @@ export async function cancelSupplierInvoice(
   }
 
   const result = await prisma.$transaction(async (tx) => {
-    if (invPreview.projectId) await lockProjectForMutation(tx, invPreview.projectId, ctx.tenantId);
+    if (invPreview.projectId) await lockProjectForOperationalMutation(tx, invPreview.projectId, ctx);
     await tx.$queryRaw`SELECT id FROM companies WHERE id = ${invPreview.companyId} AND "tenantId" = ${ctx.tenantId} FOR NO KEY UPDATE`;
     await assertApTransactionModules(tx, ctx);
-    const inv = await tx.supplierInvoice.findUnique({ where: { id }, include: { _count: { select: { orderAllocations: true } } } });
+    const inv = await tx.supplierInvoice.findUnique({ where: { id }, include: { orderAllocations: orderAllocationInclude } });
     if (!inv) throw new ServiceError("NOT_FOUND", "Factura no encontrada");
     if (inv.tenantId !== ctx.tenantId) throw new ServiceError("FORBIDDEN", "Cross-tenant access denied");
     if (projectScopeId !== undefined && inv.projectId !== projectScopeId) {
@@ -1625,7 +1646,15 @@ export async function cancelSupplierInvoice(
         lines: { orderBy: { sortOrder: "asc" } }, supplierContact: { select: { legalName: true, fantasyName: true } },
       } });
     }
-    if (inv._count?.orderAllocations) throw new ServiceError("CONFLICT", "La anulación de facturas consolidadas queda pendiente de definición en el piloto.");
+    if (inv.orderAllocations?.length) {
+      if (inv.documentKind !== "INVOICE") throw new ServiceError("CONFLICT", "El reparto por orden debe pertenecer a una factura.");
+      await assertOrderAllocationModules(tx, ctx.tenantId);
+      await lockBillingOrders(tx, ctx.tenantId, inv.orderAllocations.map(row => row.purchaseOrderId));
+      assertAllocationOrigins(inv, inv.orderAllocations);
+      const lines = await tx.supplierInvoiceLine.findMany({ where: { invoiceId: id }, include: apInvoiceLineParents });
+      assertApInvoiceLineParents(inv, lines);
+      assertPerceptionTotal(inv.orderAllocations, inv.iibbPerceptionAmount);
+    }
     requireApCancellationReason(inv.status, reason);
 
     // BR-AP-003 / [D-115]: if ISSUED, cancel linked Payable only if no payments/credits/child notes
@@ -1797,9 +1826,7 @@ function serializeInvoiceListRow(inv: RawInvoiceListRow): CompanySupplierInvoice
     payable: inv.payable ? {
       id: inv.payable.id,
       status: inv.payable.status,
-      balanceDue: serializeMoneyDecimal(normalizeObligationBalanceDue(computeObligationBalanceDue(
-        inv.payable.originalAmount, inv.payable.paidAmount, inv.payable.creditedAmount,
-      ))),
+      balanceDue: serializeMoneyDecimal(outstandingPayableBalance(inv.payable)),
     } : null,
     ...classFields,
   };

@@ -2,7 +2,7 @@
 
 import type { StoredDocumentLineMoney } from "@bloqer/utils";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   addDecimal,
@@ -132,8 +132,9 @@ export function InvoiceLinesEditor({
   const [headerDiscount, setHeaderDiscount] = useState("");
   const [discountRevision, setDiscountRevision] = useState(0);
   const headerDiscountRef = useRef<HTMLDivElement>(null);
+  const editorId = useId();
   const [{ lineKeys, manualCostTypeKeys }, setLineState] = useState(() => {
-    const keys = Array.from({ length: Math.max(lines.length, 1) }, createLineKey);
+    const keys = Array.from({ length: Math.max(lines.length, 1) }, (_, index) => `${editorId}-${index}`);
     const manual =
       seedFirstLineCostTypeAsManual && keys[0]
         ? new Set<string>([keys[0]!])

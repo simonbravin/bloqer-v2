@@ -546,12 +546,15 @@
 ### Q-062 — Factura de proveedor que cubre varias órdenes de compra
 
 - **Categoría:** AP / Compras / Costos
-- **Estado:** ABIERTA — relevamiento INDARI, 21/10/2026.
+- **Estado:** Alcance aprobado en ARS implementado y verificado en demo. El seguimiento de publicación y aceptación operativa está en el plan.
 - **Contexto:** Prisma y los servicios actuales enlazan una OC opcional por factura y validan sus líneas. El cliente puede recibir un documento fiscal que consolida varias compras.
 - **Decisión del Owner, 02/12/2026.** Probar en demo sintética una factura del mismo proveedor, empresa, obra y moneda, con un origen de OC por renglón. Finanzas indica la percepción por orden, con sugerencia de prorrateo y control de suma al centavo. El pago se conserva en la factura y su única CxP. No se requiere un comprobante real de INDARI para cerrar la simulación.
 - **Cierre parcial, 02/12/2026.** En demo, una NC corrige un renglón identificable de la factura. Finanzas indica la cantidad y la percepción correspondiente a su OC. Al emitir se acredita una sola vez la CxP original. La recepción y la cantidad facturada se conservan.
-- **Pregunta pendiente:** ¿qué renglón, importes y percepción debe corregir la ND y cómo se revierten ambas coberturas al anular la factura consolidada con documentos vinculados? Falta probar esos casos y preparar el alta habitual. [Caso probado y criterios del piloto](../08-architecture/SUPPLIER_INVOICE_MULTI_PO_PROPOSAL.md)
-- **Bloquea:** habilitación general de B06. La migración aditiva y el piloto de factura, pago y NC parcial ya tienen implementación.
+- **ND por diferencia de precio en demo, 02/12/2026.** La segunda OC admite un ajuste neto unitario sobre el renglón ya facturado, con su IVA y sin percepción adicional en el caso probado. La ND abre una CxP propia y mantiene el saldo de la factura original y la cobertura física de ambas órdenes.
+- **Anulación en demo, 02/12/2026.** Aplican los controles de D-115. Revertir el pago confirmado y las notas emitidas permite anular la factura. Las recepciones se conservan y cada orden recupera la cantidad disponible para facturar. El reemplazo usa un número nuevo y su propia cuenta por pagar. Queda pendiente la carga consolidada en los canales habituales. [Caso y criterios del piloto](../08-architecture/SUPPLIER_INVOICE_MULTI_PO_PROPOSAL.md)
+- **Alta habitual de obra, 02/12/2026.** Nueva factura permite elegir los renglones recibidos en ARS, reabrir el reparto por OC y emitir una CxP. El piloto cubre pago, NC parcial, ND por diferencia de precio, anulación y refacturación.
+- **Ingreso documental, 02/12/2026.** La revisión de obra guarda los vínculos por renglón y la percepción de cada OC. Al finalizar adopta el original y permite emitir una única deuda desde el borrador. Queda **Emitir y pagar ahora** para la factura consolidada. [Plan vigente](../PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md)
+- **Pago inmediato, 03/12/2026.** Desde Nueva factura, emitir y pagar una factura consolidada en ARS crea una sola CxP saldada por el total, un pago y un egreso. La confirmación exige el reparto exacto y fondos suficientes. Los reintentos de la misma operación recuperan el comprobante original.
 - **Referencia:** [plan INDARI](../08-architecture/INDARI_CASA_HOGAR_IMPROVEMENT_PLAN.md).
 
 ### Q-063 — Prioridad y reglas de aplicación del anticipo a proveedor sin factura

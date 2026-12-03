@@ -20,7 +20,9 @@ Si se aplica el 3 % independientemente y se redondea cada orden, los importes da
 
 La sugerencia reparte esos 901 centavos según el neto de cada OC. Toma las partes enteras y asigna los centavos restantes a los mayores restos. Ante restos iguales se usa una clave de orden estable. Así, cambiar el orden visual no cambia el resultado. Para este caso sugiere **3,01 y 6,00**. Finanzas también puede confirmar **3,00 y 6,01**. Ambos repartos conservan la cabecera. Un importe negativo, una fracción de centavo o una diferencia impiden confirmar. El pago y el saldo se muestran una vez al pie de la factura.
 
-## Qué está probado
+## Evidencia inicial del simulador
+
+Esta tabla corresponde a la etapa anterior al guardado de comprobantes. El [plan, §§53 a 56](../PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md#53-borrador-emisión-y-pago-de-una-factura-para-dos-oc-en-demo--02122026) registra el piloto persistente, sus notas, la anulación y la refacturación.
 
 | Entorno y recorrido | Qué demuestra |
 |---|---|
@@ -35,7 +37,7 @@ La sugerencia reparte esos 901 centavos según el neto de cada OC. Toma las part
 | Origen fiscal y alta/edición/emisión | Hoy la [cabecera y los renglones](../../../packages/database/prisma/schema.prisma) permiten una OC de cabecera y un ítem de OC por renglón. El [servicio AP](../../../packages/services/src/ap/supplier-invoice.service.ts) valida empresa, obra, proveedor, moneda y pertenencia del ítem. Conservar esos controles para ambas OC y los permisos existentes. El alta directa, Ingreso documental y Emitir y pagar ahora deben respetar el mismo contrato. |
 | Cantidades, reservas y recepción | El [resumen y el borrador desde OC](../../../packages/services/src/ap/supplier-invoice-from-po.service.ts) trabajan por cabecera. Para varias órdenes, reservar y consumir sólo cantidades e importes de sus líneas. Serializar las OC por ID estable al competir con otra emisión o un borrador automático. Mantener la protección del borrador ya editado por Finanzas. |
 | Costos, pagos y resúmenes | Identificar el origen por línea y conservar la EDT. El [control de costos](../../../packages/services/src/cost-control/cost-control.service.ts) usa imputación por partida. Reportes de compras y de proveedor deben sumar cada renglón una vez. Un enlace al pago completo identifica el documento común. Los totales por OC no pueden sumarlo dos veces. |
-| Cierre y correcciones | El [cierre de saldo](../../../packages/services/src/procurement/purchase-order-closure.service.ts) y los controles de anulación deben revisar ambas órdenes. Una NC acredita la deuda según D-115, una ND tiene su propia CxP. La NC parcial identifica la línea fiscal y su OC. Quedan pendientes la ND y la reversión de la factura al anular. Los pagos conservan el tratamiento vigente. |
+| Cierre y correcciones | El [cierre de saldo](../../../packages/services/src/procurement/purchase-order-closure.service.ts) y los controles de anulación deben revisar ambas órdenes. Una NC acredita la deuda según D-115, una ND tiene su propia CxP. La NC parcial identifica la línea fiscal y su OC. La ND por diferencia de precio abre su CxP en la OC corregida. La anulación conserva el reparto histórico y libera la cobertura de las dos órdenes después de revertir pagos y notas. Los pagos conservan el tratamiento vigente. |
 
 ## Diseño de persistencia del piloto
 
@@ -61,4 +63,22 @@ Finanzas selecciona el renglón de la primera OC e indica **1 unidad** y **1,00*
 
 El crédito incluye **33,39** de neto, **7,01** de IVA y **1,00** de percepción manual. Las recepciones y la cobertura de cantidades siguen en 3 y 1 unidades. El servicio comprueba el saldo disponible y aplica la nota una sola vez ante reintentos concurrentes.
 
-**Próximo cierre de Q-062.** Acordar el caso de ND por un renglón y verificar su obligación propia según D-115. Después corresponde probar la anulación de la factura con sus dos coberturas y habilitar los canales habituales de carga. [Pregunta abierta Q-062](../00-product/OPEN_QUESTIONS.md#q-062--factura-de-proveedor-que-cubre-varias-órdenes-de-compra)
+## Nota de débito por diferencia de precio en la segunda orden
+
+La ND de prueba corrige el precio de la unidad ya facturada de la segunda OC. Finanzas ingresa **10,00** de diferencia unitaria neta efectiva. El comprobante sintético lleva el IVA del renglón (**10,5 %**) y **0,00** de percepción adicional. El borrador reabierto muestra **10,00** de neto, **1,05** de IVA y **11,05** de total.
+
+Al emitir, la ND conserva la factura y el ítem de la OC de origen y abre su propia CxP por **11,05** según D-115. La deuda original conserva sus **351,41** de origen, **150,00** pagados y **41,40** acreditados. Su saldo es **160,01**. El proveedor tiene dos obligaciones separadas, cuyo saldo conjunto es **171,06**. El único egreso sigue siendo **150,00**. Las recepciones, las cantidades facturadas y las coberturas de mercadería de ambas órdenes se conservan.
+
+## Anulación y refacturación en una copia de demo
+
+El pago confirmado y las notas emitidas bloquean la anulación en Finanzas. Cancelar el pago de 150,00 anula el egreso y deja 310,01 en la factura con su NC de 41,40 todavía aplicada. Al anular la NC el saldo vuelve a 351,41. Anular la ND retira sus 11,05 de la deuda exigible. Al anular la factura se conservan ambas cuentas canceladas, sus importes originales y los renglones de origen. El saldo exigible de cada cuenta es cero. Las entregas de 3 y 1 unidades quedan disponibles. El reemplazo vuelve a reservarlas en borrador y, al emitirse, las dos OC quedan cubiertas con una deuda nueva de 351,41.
+
+## Alta desde la obra
+
+En **Facturas proveedor → Nueva factura → Contra varias OC**, Finanzas elige el proveedor y los renglones recibidos que va a facturar. Las órdenes deben pertenecer a la misma empresa y obra y estar en ARS. Cada renglón conserva la cantidad elegida, el precio, el descuento, el IVA y la partida de su OC. El servicio vuelve a comprobar las recepciones y las cantidades reservadas antes de guardar.
+
+Finanzas puede aplicar la sugerencia proporcional al neto o repartir la percepción manualmente. Sólo puede confirmar cuando las asignaciones suman la percepción exacta del comprobante. Desde el detalle del borrador, **Editar reparto** muestra los importes guardados. **Emitir factura** genera una única cuenta por pagar por el total fiscal.
+
+**Ingreso documental** permite guardar y reabrir el reparto por orden, conservar los valores del comprobante y adoptar el mismo original al crear el borrador. Comparte la validación de cobertura y la emisión de la única CxP con el alta manual.
+
+**Emitir y pagar ahora** desde Nueva factura registra la emisión, su única deuda, el pago total y el egreso en una transacción. El comprobante conserva la percepción que Finanzas confirmó para cada OC. La falta de fondos revierte también la factura y sus reservas. Un reintento con ambas claves y los mismos datos recupera la operación registrada. [Alcance aprobado de Q-062](../00-product/OPEN_QUESTIONS.md#q-062--factura-de-proveedor-que-cubre-varias-órdenes-de-compra)

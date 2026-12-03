@@ -152,7 +152,14 @@ for (const area of ["Sales", "Supplier"] as const) {
       [listService]: async (projectId: string, ctx: unknown, filters: Record<string, unknown>) => {
         assert.equal(projectId, "project");
         assert.deepEqual(JSON.parse(JSON.stringify(ctx)), env.ctx);
-        assert.deepEqual(JSON.parse(JSON.stringify(filters)), { status: "ISSUED", documentKind: "INVOICE", search: "12", page: 2, pageSize: 10 });
+        assert.deepEqual(JSON.parse(JSON.stringify(filters)), {
+          status: "ISSUED",
+          documentKind: "INVOICE",
+          ...(area === "Supplier" ? { excludeConsolidated: true } : {}),
+          search: "12",
+          page: 2,
+          pageSize: 10,
+        });
         return { data: [{ id: "parent", code: "FAC-12", clientName: "Cliente", supplierName: "Proveedor", currency: "ARS", payable: { balanceDue: "70.00" } }], total: 11 };
       },
       getReceivableBySalesInvoiceId: async (id: string, _ctx: unknown, projectId: string) => {

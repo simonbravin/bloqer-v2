@@ -48,22 +48,35 @@ function utf8ByteLength(value: string): number {
   return bytes;
 }
 
-/** Explicitly saved human review; incomplete values are allowed until final AP validation. */
-export const documentIntakeReviewSchema = z.object({
-  version: z.literal(1),
-  invoice: z.object({
-    supplierContactId: editableId,
-    issueDate: z.string().max(10),
-    dueDate: z.string().max(10),
-    invoiceLetter: z.enum(["A", "B", "C", "E"]).nullable(),
-    pricesIncludeTax: z.boolean(),
-    iibbPerceptionRate: decimalText,
-    purchaseOrderId: editableId,
-    notes: z.string().max(16000),
-    lines: z.array(reviewLine).max(300),
-  }).strict(),
+const reviewInvoice = z.object({
+  supplierContactId: editableId,
+  issueDate: z.string().max(10),
+  dueDate: z.string().max(10),
+  invoiceLetter: z.enum(["A", "B", "C", "E"]).nullable(),
+  pricesIncludeTax: z.boolean(),
+  iibbPerceptionRate: decimalText,
+  purchaseOrderId: editableId,
+  notes: z.string().max(16000),
+  lines: z.array(reviewLine).max(300),
+}).strict();
+
+const orderReviewLine = reviewLine.extend({ purchaseOrderId: editableId });
+export type DocumentIntakeLine = z.infer<typeof orderReviewLine>;
+const reviewWithOrders = z.object({
+  version: z.literal(2),
+  invoice: reviewInvoice.extend({ lines: z.array(orderReviewLine).max(300) }),
   fiscalReference: intakeFiscalReferenceSchema,
-}).strict().refine(value => utf8ByteLength(JSON.stringify(value)) <= 256 * 1024,
+  orderAllocations: z.array(z.object({
+    purchaseOrderId: z.string().guid(), perceptionAmount: decimalText,
+  }).strict()).max(300),
+}).strict();
+export type DocumentIntakeOrderReview = z.infer<typeof reviewWithOrders>;
+
+/** Incomplete work can be saved. Version 1 retains its original strict contract. */
+export const documentIntakeReviewSchema = z.discriminatedUnion("version", [
+  z.object({ version: z.literal(1), invoice: reviewInvoice, fiscalReference: intakeFiscalReferenceSchema }).strict(),
+  reviewWithOrders,
+]).refine(value => utf8ByteLength(JSON.stringify(value)) <= 256 * 1024,
   "La revisión supera el tamaño permitido");
 
 export const documentIntakeVersionSchema = z.object({

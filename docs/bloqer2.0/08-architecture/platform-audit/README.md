@@ -6,6 +6,10 @@ Este registro permite retomar la auditoría global de Bloqer o revisar un área 
 
 **AG-00 a AG-13 publicadas.** [Publicación AG-13](./2026-11-05-ag-13-publication.md), PR #11 y Production `f3b76b37`. [AG-14 cerrada localmente](./2026-11-05-ag-14-cross-regression.md). La revisión integral de UX/UI queda pendiente.
 
+## Revisión de Compras y Finanzas — 02/12/2026
+
+La [auditoría de la factura de proveedor con varias OC](./2026-12-02-factura-multi-oc.md) abarca servicios financieros, informes y pantallas que consumen el piloto. Las correcciones están en la rama de trabajo. El [plan de continuidad](../../PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md#57-auditoría-de-la-factura-para-varias-oc--02122026) registra el próximo cierre de desarrollo.
+
 ## Revisión incremental competitiva — 28/11/2026
 
 **Continuidad integral de automatización:** [conciliación del alcance y del checkout](./2026-11-28-automation-scope-reconciliation.md), sobre `main 7cd5140`. Se verificaron los 2.919 blobs de la copia base y se clasificaron 318 archivos de fuente locales; no se identificó funcionalidad inédita pendiente de publicar en ese conjunto. WhatsApp oficial y otras capacidades siguen por desarrollar. El [plan integral A–J](../../PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md#cierre-integral) organiza la terminación; esta revisión es estática/de planificación y no acredita una auditoría funcional global.

@@ -340,7 +340,10 @@ export const CONCEPTS_REPORTS_ARTICLES: HelpArticle[] = [
       "La cobertura indica cuántas OC tienen fecha prevista y recepción registrada. En esta sección el período filtra la emisión de la OC; sus recepciones pueden ser posteriores.",
       "Exportar → CSV o PDF.",
     ],
-    effects: ["Ves concentración de compra y exposición sin mezclar subcontratos certificados."],
+    effects: [
+      "Ves concentración de compra y exposición sin mezclar subcontratos certificados.",
+      "Si una factura cubre varias OC, el neto de cada renglón reduce el compromiso pendiente de su orden. El devengado y los pagos de la factura cuentan una sola vez por proveedor.",
+    ],
     pitfalls: [
       "No sumes comprometido + devengado: la exposición ya evita el doble conteo.",
       "El saldo CxP no respeta el filtro de fechas (es el abierto de hoy).",
@@ -358,6 +361,7 @@ export const CONCEPTS_REPORTS_ARTICLES: HelpArticle[] = [
     keywords: [
       "reporte proveedores",
       "proveedores de la obra",
+      "factura de varias OC",
       "lideres proveedores",
       "top proveedores",
       "concentracion proveedores",

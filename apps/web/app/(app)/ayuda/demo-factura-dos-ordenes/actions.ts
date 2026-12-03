@@ -1,12 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getMultiOrderPilot, saveMultiOrderPilot, postMultiOrderPilot, recordMultiOrderPilotCredit } from "@bloqer/services/multi-order-invoice-pilot";
+import { getMultiOrderPilot, saveMultiOrderPilot, postMultiOrderPilot, recordMultiOrderPilotCredit, recordMultiOrderPilotPriceDebit } from "@bloqer/services/multi-order-invoice-pilot";
 import { ServiceError } from "@bloqer/services";
 import { isPilotDatabase, type MultiOrderPilotCase } from "@bloqer/database/multi-order-pilot-fixture";
 import { notFound, redirect } from "next/navigation";
 import { previewMultiOrderInvoiceDemo } from "@bloqer/services/multi-order-invoice-demo";
 import { getCurrentUser, getSession } from "@/lib/auth";
+import { revalidateOperationalFinancePaths } from "@/lib/revalidate-project-paths";
 import { isMultiOrderInvoiceDemoEnabled } from "./demo-environment";
 
 export async function calculateDemoAllocation(
@@ -29,27 +30,32 @@ export async function readPilot(key: MultiOrderPilotCase) {
   return getMultiOrderPilot(key, await pilotContext());
 }
 
-type PilotCommand = { action: "save"; input: NonNullable<Parameters<typeof previewMultiOrderInvoiceDemo>[0]>; version: string | null } |
+type PilotCommand = { action: "save"; input: NonNullable<Parameters<typeof previewMultiOrderInvoiceDemo>[0]>; version: string | null; afterCancellationId: string | null } |
   { action: "issue" | "pay"; id: string; version: string };
 
 export async function recordPilot(key: MultiOrderPilotCase, command: PilotCommand) {
   const ctx = await pilotContext();
-  try {
-    if (command.action === "save") await saveMultiOrderPilot(key, command.input, command.version, ctx);
-    else await postMultiOrderPilot(key, command.id, command.version, command.action, ctx);
-    revalidatePath("/ayuda/demo-factura-dos-ordenes");
-    return { ok: true as const };
-  } catch (error) {
-    if (error instanceof ServiceError) return { ok: false as const, error: error.message };
-    throw error;
-  }
+  return recordPilotChange(() => command.action === "save"
+    ? saveMultiOrderPilot(key, command.input, command.version, ctx, command.afterCancellationId)
+    : postMultiOrderPilot(key, command.id, command.version, command.action, ctx));
 }
 
 export async function recordPilotCredit(key: MultiOrderPilotCase, invoiceId: string,
   command: Parameters<typeof recordMultiOrderPilotCredit>[2]) {
   const ctx = await pilotContext();
+  return recordPilotChange(() => recordMultiOrderPilotCredit(key, invoiceId, command, ctx));
+}
+
+export async function recordPilotPriceDebit(key: MultiOrderPilotCase, invoiceId: string,
+  command: Parameters<typeof recordMultiOrderPilotPriceDebit>[2]) {
+  const ctx = await pilotContext();
+  return recordPilotChange(() => recordMultiOrderPilotPriceDebit(key, invoiceId, command, ctx));
+}
+
+async function recordPilotChange(work: () => Promise<{ projectId: string }>) {
   try {
-    await recordMultiOrderPilotCredit(key, invoiceId, command, ctx);
+    const { projectId } = await work();
+    revalidateOperationalFinancePaths(projectId);
     revalidatePath("/ayuda/demo-factura-dos-ordenes");
     return { ok: true as const };
   } catch (error) {

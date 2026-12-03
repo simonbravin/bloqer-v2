@@ -104,7 +104,7 @@ async function readProjectAccruedByMonth(
   const dateTo = filters.dateTo;
   const dateFilter = dateWhere(dateFrom, dateTo);
 
-  const [subCertLines, poLinkedInvoices, unallocatedInvoices] = await Promise.all([
+  const [subCertLines, invoices] = await Promise.all([
     gate.isEnabled("SUBCONTRACTS") && (can(ctx.roles, "VIEW", "SUBCONTRACTS") || can(ctx.roles, "VIEW", "PROJECTS"))
       ? db.subcontractCertificationLine.findMany({
           where: {
@@ -128,28 +128,21 @@ async function readProjectAccruedByMonth(
         status: "ISSUED",
         // [D-115] Factura + ND suman accrued; NC se resta (puede venir sin OC).
         documentKind: { in: ["INVOICE", "DEBIT_NOTE", "CREDIT_NOTE"] },
-        purchaseOrderId: { not: null },
         subcontractCertificationId: null,
         ...(dateFilter ? { issueDate: dateFilter } : {}),
       },
-      select: { issueDate: true, subtotal: true, totalAmount: true, amountArs: true, fxRate: true, documentKind: true, currency: true },
-    }),
-    db.supplierInvoice.findMany({
-      where: {
-        ...rootWhere,
-        status: "ISSUED",
-        documentKind: { in: ["INVOICE", "DEBIT_NOTE", "CREDIT_NOTE"] },
-        purchaseOrderId: null,
-        subcontractCertificationId: null,
-        ...(dateFilter ? { issueDate: dateFilter } : {}),
+      select: {
+        issueDate: true, subtotal: true, totalAmount: true, amountArs: true, fxRate: true,
+        documentKind: true, currency: true, purchaseOrderId: true,
+        _count: { select: { orderAllocations: { where: { tenantId: ctx.tenantId } } } },
       },
-      select: { issueDate: true, subtotal: true, totalAmount: true, amountArs: true, fxRate: true, documentKind: true, currency: true },
     }),
   ]);
 
-  if (unallocatedInvoices.length > 0) {
+  const unallocatedCount = invoices.filter((inv) => !inv.purchaseOrderId && !inv._count.orderAllocations).length;
+  if (unallocatedCount > 0) {
     warnings.push(
-      `${unallocatedInvoices.length} comprobante(s) de proveedor sin OC ni certificación de subcontrato vinculada — incluidos en devengado a nivel proyecto.`,
+      `${unallocatedCount} comprobante(s) de proveedor sin OC ni certificación de subcontrato vinculada — incluidos en devengado a nivel proyecto.`,
     );
   }
 
@@ -172,7 +165,7 @@ async function readProjectAccruedByMonth(
   }
   // D-095: net subtotals (same as getProjectCostControl), not gross IVA/IIBB.
   // Currency is explicit; ARS consolidation belongs to the report consumer.
-  for (const inv of [...poLinkedInvoices, ...unallocatedInvoices]) {
+  for (const inv of invoices) {
     const credit = inv.documentKind === "CREDIT_NOTE";
     const equivalent = verifiedDocumentAmountArs(inv, inv.subtotal);
     if (equivalent === null) missingArsCount += 1;

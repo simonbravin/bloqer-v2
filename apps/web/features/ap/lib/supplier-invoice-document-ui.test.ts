@@ -12,6 +12,7 @@ import * as money from "../../../lib/format-money";
 import * as options from "../../../lib/searchable-options";
 import * as costCategories from "../../../lib/cost-category-colors";
 import type { InvoiceLine } from "../components/invoice-lines-editor";
+import * as projectOrderInvoice from "./project-order-invoice";
 import * as prefill from "./supplier-invoice-document-prefill";
 import * as review from "./supplier-invoice-document-review";
 import * as submission from "./supplier-invoice-draft-submission";
@@ -49,6 +50,7 @@ function environment() {
   let index = 0;
   const slots: unknown[] = [], effects: Array<() => void> = [], jobs: Promise<unknown>[] = [], navigation: string[] = [];
   const react = {
+    useId() { return `test-id-${index++}`; },
     useState(initial: unknown) {
       const i = index++;
       if (!(i in slots)) slots[i] = typeof initial === "function" ? initial() : initial;
@@ -79,6 +81,7 @@ function environment() {
     "@/lib/use-idempotency-key": { useIdempotencyKey: () => ({ idempotencyKey: "same-key", rotateIdempotencyKey() {} }) },
     "next/navigation": { useRouter: () => ({ push: (href: string) => navigation.push(href), back() {} }) },
     sonner: { toast: { success() {}, warning() {}, error() {} } },
+    "../lib/project-order-invoice": projectOrderInvoice,
     "../lib/supplier-invoice-document-prefill": prefill,
     "../lib/supplier-invoice-document-review": review,
     "../lib/supplier-invoice-draft-submission": submission,

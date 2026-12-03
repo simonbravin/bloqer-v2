@@ -1,5 +1,6 @@
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { PageShell } from "@/components/layout/page-shell";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -8,6 +9,7 @@ import { formatMoneyAmount, formatQtyDisplay, formatRatePctWithSymbol } from "@/
 import { multiOrderPilotCases } from "@bloqer/database/multi-order-pilot-fixture";
 import { calculateDemoAllocation, readPilot } from "./actions";
 import { PartialCreditForm } from "./partial-credit-form";
+import { PriceDebitForm } from "./price-debit-form";
 import { PerceptionAllocationForm } from "./perception-allocation-form";
 
 export const metadata = { title: "Una factura para dos órdenes · Ayuda" };
@@ -27,10 +29,13 @@ function MoneyRows({ rows, className = "" }: { rows: [string, string][]; classNa
 
 export default async function MultiOrderInvoiceDemoPage({ searchParams }: { searchParams: Promise<{ caso?: string }> }) {
   const { caso } = await searchParams;
-  const pilotCase = multiOrderPilotCases.find(key => key === caso) ?? "demo";
-  const { orders, invoice } = await calculateDemoAllocation();
+  const pilotCase = multiOrderPilotCases.find(key => key === (caso ?? "demo"));
+  if (!pilotCase) notFound();
+  const { orders: demoOrders, invoice } = await calculateDemoAllocation();
   const pilot = await readPilot(pilotCase);
   const saved = pilot?.invoice;
+  const orders = demoOrders.map((order, i) => ({ ...order, code: pilot?.coverage[i]?.orderCode ?? order.code }));
+  const projectPath = pilot ? `/proyectos/${pilot.projectId}` : "";
 
   return (
     <PageShell breadcrumbLabel="Una factura para dos órdenes" className="space-y-6">
@@ -43,6 +48,22 @@ export default async function MultiOrderInvoiceDemoPage({ searchParams }: { sear
           subtitle={pilot ? "Guardá el reparto de percepción, emití la factura y comprobá su saldo en la base de prueba." : "Simulación con datos de prueba en pesos argentinos. Distribuí la percepción entre dos entregas parciales."}
         />
       </div>
+
+      {pilot && pilotCase === "demo" && <Link className="text-sm text-primary underline" href="?caso=anulacion">Abrir copia para probar la anulación</Link>}
+      {pilot && pilotCase.startsWith("anulacion") && (
+        <section aria-labelledby="cancellation-case-heading" className="space-y-2">
+          <h2 id="cancellation-case-heading" className="text-lg font-semibold">Copia para probar la anulación</h2>
+          <p className="text-sm">Abrí cada comprobante para anularlo con motivo. Después podés preparar otra factura con las entregas de estas dos órdenes.</p>
+          <ul className="flex flex-wrap gap-x-4 gap-y-2 text-sm text-primary underline">
+            {saved && <li><Link href={`${projectPath}/facturas-proveedor/${saved.id}`}>Abrir factura {saved.code}</Link></li>}
+            {[pilot.credit, pilot.debit].map(note => note && <li key={note.id}><Link href={`${projectPath}/facturas-proveedor/${note.id}`}>Abrir {note.code}</Link></li>)}
+            {pilot.canPay && saved?.paymentIds.map(id => <li key={id}><Link href={`${projectPath}/pagos/${id}`}>Abrir pago confirmado</Link></li>)}
+          </ul>
+        </section>
+      )}
+      {pilot && pilot.cancelled.length > 0 && <ul aria-label="Facturas anteriores" className="space-y-1 text-sm text-primary underline">
+        {pilot.cancelled.map(row => <li key={row.id}><Link href={`${projectPath}/facturas-proveedor/${row.id}`}>Ver factura anulada {row.code}</Link></li>)}
+      </ul>}
 
       <section aria-labelledby="demo-deliveries-heading" className="space-y-3">
         <h2 id="demo-deliveries-heading" className="text-lg font-semibold">Órdenes y recepciones parciales</h2>
@@ -70,7 +91,7 @@ export default async function MultiOrderInvoiceDemoPage({ searchParams }: { sear
               <MoneyRows rows={[
                 ["Precio unitario neto", order.unitPrice], ["Neto del renglón", order.subtotal],
                 [`IVA (${formatRatePctWithSymbol(order.taxRate)})`, order.tax], ["Total con IVA", order.goodsTotal],
-                ...(pilot ? [["Reservado en borrador", pilot.coverage[i]!.reserved], ["Facturación emitida con IVA", pilot.coverage[i]!.goodsIssued], ["Crédito aplicado a esta OC", pilot.coverage[i]!.credited]] as [string, string][] : []),
+                ...(pilot ? [["Reservado en borrador", pilot.coverage[i]!.reserved], ["Disponible para facturar con IVA", pilot.coverage[i]!.available], ["Facturación emitida con IVA", pilot.coverage[i]!.goodsIssued], ["Crédito aplicado a esta OC", pilot.coverage[i]!.credited]] as [string, string][] : []),
               ]} />
             </Card>
           ))}
@@ -90,14 +111,19 @@ export default async function MultiOrderInvoiceDemoPage({ searchParams }: { sear
             ["Saldo de la cuenta por pagar", pilot ? saved?.balance ?? "0.00" : invoice.balance],
           ]} />
         </Card>
+        {pilot && saved?.payableId && <Link className="text-sm text-primary underline" href={`/proyectos/${pilot.projectId}/cuentas-por-pagar/${saved.payableId}`}>Ver cuenta por pagar de la factura</Link>}
       </section>
 
-      {pilot && <p className="text-sm" data-testid="pilot-ledger">
-        Cuentas por pagar {saved?.payableId ? 1 : 0} · Pagos {saved?.paymentCount ?? 0} · Egresos {saved?.outflowCount ?? 0} · Total egresado {formatMoneyAmount(saved?.outflow ?? "0.00", "ARS")}
+      {pilot && <p className="text-sm" data-testid="pilot-ledger"><strong>Movimientos de la factura{saved ? ` ${saved.code}` : ""}</strong> ·
+        Cuentas por pagar {saved?.payableId ? 1 : 0} · Pagos {saved?.paymentCount ?? 0}
+        {pilot.canViewTreasury && <> · Egresos {saved?.outflowCount ?? 0} · Total egresado {formatMoneyAmount(saved?.outflow ?? "0.00", "ARS")}</>}
       </p>}
-      <PerceptionAllocationForm key={saved?.version ?? "nuevo"} orders={orders} perception={invoice.perception} pilot={pilot} pilotCase={pilotCase} />
+      <PerceptionAllocationForm key={`${pilotCase}-${saved?.id ?? "nueva"}-${saved?.version ?? ""}`} orders={orders} perception={invoice.perception} pilot={pilot} pilotCase={pilotCase} />
       {pilot && saved?.status === "ISSUED" &&
-        <PartialCreditForm key={pilot.credit?.version ?? "nueva-nota"} invoice={saved} credit={pilot.credit} canSave={pilot.canSave} pilotCase={pilotCase} />}
+        <PartialCreditForm key={`${saved.id}-${pilot.credit?.version ?? "nueva-nota"}`} invoice={saved} credit={pilot.credit} canSave={pilot.canSave} pilotCase={pilotCase} />}
+      {pilot && saved?.status === "ISSUED" && saved.sources[1] &&
+        <PriceDebitForm key={`${saved.id}-${pilot.debit?.version ?? "nueva-nd"}`} invoiceId={saved.id} projectId={pilot.projectId}
+          source={saved.sources[1]} debit={pilot.debit} canSave={pilot.canSave} pilotCase={pilotCase} />}
     </PageShell>
   );
 }

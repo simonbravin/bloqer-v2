@@ -1,0 +1,52 @@
+import { createServer } from "node:http";
+import { readFile, writeFile } from "node:fs/promises";
+import type { BrowserContext } from "@playwright/test";
+
+const bucket = "isolated-browser-fixture.00000000000000000000000000000000.r2.cloudflarestorage.com";
+
+/** Keep the actual uploaded bytes. The browser and the server SDK independently read the same object. */
+export async function withIntakeOriginal(context: BrowserContext, baseURL: string, file: string, run: () => Promise<void>) {
+  const app = new URL(baseURL);
+  if (app.hostname !== "127.0.0.1" || process.env.CI !== "true") throw new Error("Se requiere la demo local.");
+  const port = Number(app.port) + 10000;
+  let objectPath: string | null = null;
+  const server = createServer(async (req, res) => {
+    try {
+      if (new URL(req.url!, app).pathname !== objectPath || !["HEAD", "GET"].includes(req.method!)) {
+        res.writeHead(404).end(); return;
+      }
+      const body = await readFile(file);
+      const range = /^bytes=(\d+)-(\d+)$/.exec(req.headers.range ?? "");
+      const start = range ? Number(range[1]) : 0;
+      const end = range ? Math.min(Number(range[2]), body.length - 1) : body.length - 1;
+      const headers = { "Content-Type": "application/pdf", "Content-Length": end - start + 1,
+        ...(range ? { "Content-Range": `bytes ${start}-${end}/${body.length}` } : {}) };
+      res.writeHead(range ? 206 : 200, headers).end(req.method === "HEAD" ? undefined : body.subarray(start, end + 1));
+    } catch { res.writeHead(500).end(); }
+  });
+  await new Promise<void>((resolve, reject) => server.once("error", reject).listen(port, "127.0.0.1", resolve));
+  const pattern = `https://${bucket}/**`;
+  try {
+    await context.route(pattern, async route => {
+      const request = route.request();
+      const path = new URL(request.url()).pathname;
+      const headers = { "Access-Control-Allow-Origin": app.origin, "Access-Control-Allow-Methods": "PUT,GET,OPTIONS",
+        "Access-Control-Allow-Headers": "Content-Type,If-None-Match" };
+      if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
+      if (request.method() === "PUT") {
+        if (objectPath) return route.fulfill({ status: 412, headers });
+        const body = request.postDataBuffer();
+        if (!body || request.headers()["if-none-match"] !== "*") return route.fulfill({ status: 400, headers });
+        await writeFile(file, body);
+        objectPath = path;
+        return route.fulfill({ status: 200, headers });
+      }
+      if (request.method() !== "GET" || path !== objectPath) return route.fulfill({ status: 404, headers });
+      return route.fulfill({ contentType: "application/pdf", headers, body: await readFile(file) });
+    });
+    await run();
+  } finally {
+    await context.unroute(pattern);
+    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  }
+}

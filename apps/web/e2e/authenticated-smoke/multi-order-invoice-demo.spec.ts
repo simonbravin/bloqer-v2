@@ -1,3 +1,4 @@
+import { multiOrderPilotFixture } from "@bloqer/database/multi-order-pilot-fixture";
 import { expect, test } from "./fixtures";
 import { isMultiOrderInvoiceDemoEnabled } from "../../app/(app)/ayuda/demo-factura-dos-ordenes/demo-environment";
 
@@ -27,10 +28,13 @@ test("a single demo invoice reconciles two partial deliveries and confirms only 
   await expect(page.getByRole("heading", { name: "Una factura para dos órdenes" })).toBeVisible();
 
   const caseRoute = `${route}?caso=${testInfo.project.name}`;
+  const { firstNumber } = multiOrderPilotFixture(testInfo.project.name);
+  const firstCode = `OC-${firstNumber}`;
+  const secondCode = `OC-${firstNumber + 1}`;
   await page.goto(caseRoute);
   const deliveries = page.getByRole("region", { name: "Órdenes y recepciones parciales" });
-  const a = deliveries.getByRole("group", { name: "OC-DEMO-A" });
-  const b = deliveries.getByRole("group", { name: "OC-DEMO-B" });
+  const a = deliveries.getByRole("group", { name: firstCode, exact: true });
+  const b = deliveries.getByRole("group", { name: secondCode, exact: true });
   await expect(a.locator("dl").first().locator("dd")).toHaveText(["5,00 un", "3,00 un", "0,00 un"]);
   await expect(b.locator("dl").first().locator("dd")).toHaveText(["4,00 un", "1,00 un", "0,00 un"]);
   await expect(a).toContainText("100,17");
@@ -44,8 +48,8 @@ test("a single demo invoice reconciles two partial deliveries and confirms only 
   await expect(page.getByText("Pago registrado", { exact: true })).toHaveCount(1);
 
   const form = page.getByRole("region", { name: "Reparto de la percepción" });
-  const first = form.getByLabel("Percepción para OC-DEMO-A");
-  const second = form.getByLabel("Percepción para OC-DEMO-B");
+  const first = form.getByLabel(`Percepción para ${firstCode}`);
+  const second = form.getByLabel(`Percepción para ${secondCode}`);
   const confirm = form.getByRole("button", { name: "Confirmar reparto" });
   const status = form.getByRole("status");
   await expect(first).toHaveValue("");
@@ -130,6 +134,45 @@ test("a single demo invoice reconciles two partial deliveries and confirms only 
   await expect(b.locator("dl").first().locator("dd")).toHaveText(["4,00 un", "1,00 un", "1,00 un"]);
   await expect(ledger).toContainText("Cuentas por pagar 1 · Pagos 1 · Egresos 1");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  const debit = page.getByRole("region", { name: "Nota de débito por diferencia de precio" });
+  const difference = debit.getByLabel("Diferencia neta por unidad");
+  const debitStatus = debit.getByRole("status");
+  const parentAccount = invoice.getByRole("link", { name: "Ver cuenta por pagar de la factura" });
+  const debitAccount = debit.getByRole("link", { name: "Ver cuenta por pagar de la nota" });
+  const parentHref = await parentAccount.getAttribute("href");
+  const parentCode = (await invoiceLabel.innerText()).match(/FP-\d+/)![0];
+  await expect(debit).toContainText(secondCode);
+  await difference.fill("10,00");
+  await difference.press("Tab");
+  await debit.getByRole("button", { name: "Guardar borrador de ND" }).click();
+  await expect(debitStatus).toContainText("Borrador guardado");
+  await expect(debitStatus).toContainText(/Total de la nota.*11,05/);
+  const debitCode = (await debitStatus.innerText()).match(/ND-\d+/)![0];
+  await page.goto("/ayuda");
+  await page.goto(caseRoute);
+  await expect(debitStatus).toContainText(debitCode);
+  await expect(debitStatus).toContainText(/Neto.*10,00.*IVA.*1,05/);
+  await expect(debitAccount).toHaveCount(0);
+  await expect(invoice).toContainText(/Saldo de la cuenta por pagar.*160,01/);
+  await debit.getByRole("button", { name: "Emitir nota de débito" }).click();
+  await expect(debitStatus).toContainText("Emitida");
+  await page.reload();
+  await expect(debitStatus).toContainText(/Saldo de la cuenta por pagar propia.*11,05/);
+  await expect(parentAccount).toHaveAttribute("href", parentHref!);
+  const debitHref = await debitAccount.getAttribute("href");
+  expect(debitHref).toBeTruthy();
+  expect(debitHref).not.toBe(parentHref);
+  await expect(invoice).toContainText(/Saldo de la cuenta por pagar.*160,01/);
+  await expect(ledger).toContainText("Cuentas por pagar 1 · Pagos 1 · Egresos 1");
+  await expect(ledger).toContainText(/Total egresado.*150,00/);
+  await expect(a.locator("dl").first().locator("dd")).toHaveText(["5,00 un", "3,00 un", "3,00 un"]);
+  await expect(b.locator("dl").first().locator("dd")).toHaveText(["4,00 un", "1,00 un", "1,00 un"]);
+  for (const [account, code, balance] of [[debitAccount, debitCode, "11,05"], [parentAccount, parentCode, "160,01"]] as const) {
+    await account.click();
+    await expect(page.getByRole("main")).toContainText(code);
+    await expect(page.getByRole("main")).toContainText(balance);
+    await page.goto(caseRoute);
+  }
   const creditCode = (await credit.getByRole("status").innerText()).match(/NC-\d+/)![0];
   for (const [order, hasCredit] of [[a, true], [b, false]] as const) {
     const orderLink = order.getByRole("link", { name: /Ver OC-/ });
@@ -138,8 +181,14 @@ test("a single demo invoice reconciles two partial deliveries and confirms only 
     await expect(page.getByText("Facturas vinculadas", { exact: true }).first()).toBeVisible();
     await expect(page.locator(`a[href$="/${id}"]`).first()).toBeVisible();
     const linkedCredit = page.getByRole("link", { name: creditCode, exact: true });
-    if (hasCredit) await expect(linkedCredit.first()).toBeVisible();
-    else await expect(linkedCredit).toHaveCount(0);
+    const linkedDebit = page.getByRole("link", { name: debitCode, exact: true });
+    if (hasCredit) {
+      await expect(linkedCredit.first()).toBeVisible();
+      await expect(linkedDebit).toHaveCount(0);
+    } else {
+      await expect(linkedCredit).toHaveCount(0);
+      await expect(linkedDebit.first()).toBeVisible();
+    }
     await page.goto(caseRoute);
   }
 });

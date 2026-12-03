@@ -257,6 +257,8 @@ export const SUBCONTRACT_AR_ARTICLES: HelpArticle[] = [
       "En el piloto local de factura para dos órdenes, Finanzas elige el renglón y la percepción de la OC. El borrador permite revisar neto, IVA y percepción. Al emitir se acredita una sola vez la cuenta por pagar de la factura y se conserva el movimiento bancario del pago.",
       "Tipo de documento ≠ Clase financiera.",
       "En una certificación vinculada, NC/ND participan del saldo derivado: una NC aplicada puede saldar sin caja y una ND emitida puede dejar una obligación adicional. No modifican la medición física ni el estado operativo del certificado.",
+      "Al anular el pago se cancela su egreso. Anular la NC restituye el crédito al saldo pendiente y anular la ND cancela su propia deuda. En la copia del piloto, Finanzas puede consultar el importe original y el saldo exigible de cada cuenta incluso después de anular la factura.",
+      "En esa demo, la ND por diferencia de precio lleva la cantidad ya facturada y el IVA del renglón. Al emitir abre su propia cuenta por pagar. Abrí ambas cuentas para cotejar los saldos del original y de la nota.",
     ],
     pitfalls: [
       "La NC no puede superar el saldo pendiente. Si la factura se saldó mientras creabas la nota, el alta se rechaza; volvé a consultar el saldo.",
@@ -277,6 +279,8 @@ export const SUBCONTRACT_AR_ARTICLES: HelpArticle[] = [
     keywords: [
       "nota de credito",
       "nota parcial para dos ordenes de compra",
+      "cuenta por pagar propia de la nota de debito",
+      "revertir pago y notas para anular factura",
       "nota de debito",
       "nc",
       "nd",
@@ -806,12 +810,13 @@ export const AP_ARTICLES: HelpArticle[] = [
     ],
     steps: [
       "Al crear/emitir, activá Emitir y pagar ahora (egreso de caja) / Pagar ahora.",
+      "En Nueva factura de obra, Contra varias OC también admite el pago total en ARS. Marcá los renglones recibidos de ambas órdenes y confirmá el reparto de percepción antes de elegir la cuenta de pago.",
       "Elegí cuenta y fecha; si el comprobante está en moneda extranjera, ingresá el FX manual del pago (ARS por 1 unidad, hasta 6 decimales). La cuenta debe ser compatible con moneda y empresa de la deuda.",
       "Si no hay fondos suficientes, el sistema bloquea.",
     ],
     effects: ["Devengado + pagado + OUTFLOW; asientos DRAFT de factura y pago."],
-    relatedSlugs: ["pagar-una-cuenta-por-pagar", "por-que-un-pago-se-bloquea"],
-    keywords: ["emitir y pagar", "pagar ahora", "pago inmediato"],
+    relatedSlugs: ["factura-desde-oc", "pagar-una-cuenta-por-pagar", "por-que-un-pago-se-bloquea"],
+    keywords: ["emitir y pagar", "pagar ahora", "pago inmediato", "pago de dos órdenes", "una cuenta saldada"],
     guideRef: "§12.2",
   },
   {
