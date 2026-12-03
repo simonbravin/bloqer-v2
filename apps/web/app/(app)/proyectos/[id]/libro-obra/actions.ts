@@ -63,6 +63,15 @@ function revalidateJobsiteLogPaths(projectId: string, logId: string) {
   revalidatePath(`/proyectos/${projectId}/libro-obra/${logId}/editar`);
 }
 
+function savedJobsiteLogResult(log: { id: string; projectId: string }): { id: string } {
+  try {
+    revalidateJobsiteLogPaths(log.projectId, log.id);
+  } catch {
+    console.warn("[jobsite-log] No se pudo actualizar la caché después de guardar el parte.");
+  }
+  return { id: log.id };
+}
+
 function revalidateProjectSchedulePaths(projectId: string) {
   revalidatePath(`/proyectos/${projectId}/cronograma`);
   revalidateProjectCostAndFinancePaths(projectId);
@@ -136,10 +145,11 @@ export async function createJobsiteLogAction(
       return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
     }
     const log = await createJobsiteLog(parsed.data, ctx);
-    revalidateJobsiteLogPaths(log.projectId, log.id);
-    return { id: log.id };
+    return savedJobsiteLogResult(log);
   } catch (err) {
-    return handle(err);
+    if (err instanceof ServiceError) return handle(err);
+    // The transaction outcome may be unknown. Let the form retry the identical creation request.
+    throw new Error("No se pudo confirmar el guardado del parte.");
   }
 }
 
@@ -148,6 +158,10 @@ export async function updateJobsiteLogAction(
   fd: FormData,
 ): Promise<{ error: string } | { id: string }> {
   const ctx = await getCtx();
+  const reviewedVersion = fd.get("reviewedVersion");
+  if (typeof reviewedVersion !== "string" || !reviewedVersion) {
+    return { error: "Volvé a abrir el parte para editar la versión actual." };
+  }
   try {
     let progress: unknown[];
     let labor: unknown[];
@@ -178,9 +192,8 @@ export async function updateJobsiteLogAction(
     if (!parsed.success) {
       return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
     }
-    const log = await updateJobsiteLog(logId, parsed.data, ctx);
-    revalidateJobsiteLogPaths(log.projectId, logId);
-    return { id: log.id };
+    const log = await updateJobsiteLog(logId, parsed.data, ctx, reviewedVersion);
+    return savedJobsiteLogResult(log);
   } catch (err) {
     return handle(err);
   }

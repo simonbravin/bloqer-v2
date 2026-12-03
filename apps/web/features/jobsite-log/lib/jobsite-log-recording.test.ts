@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
+import { jobsiteLogNotesFit } from "./jobsite-log-proposal";
 
 type Element = { type: unknown; props: Record<string, unknown> };
 function elements(tree: unknown, type: string): Element[] {
@@ -21,7 +22,7 @@ function text(tree: unknown): string {
 /** Execute the maintained preparation and shared recorder with controlled media events.
  * Delayed stop/permission callbacks reproduce races that a synchronous recorder mock misses. */
 function fixture(options: {
-  permission?: "deferred" | "denied"; mime?: "mp4" | "none"; constructorFails?: boolean;
+  permission?: "deferred" | "denied"; mime?: "mp4" | "none" | "missing-check"; constructorFails?: boolean; startFails?: boolean;
   respond?: (call: number) => Response;
 } = {}) {
   const slots: unknown[] = [];
@@ -63,8 +64,12 @@ function fixture(options: {
       if (optionsFromFixture.constructorFails) throw new Error("Synthetic constructor failure");
       state.recorders.push(this);
     }
-    static isTypeSupported(mime: string) { return options.mime === "none" ? false : options.mime === "mp4" ? mime === "audio/mp4" : mime.startsWith("audio/webm"); }
-    start(slice: number) { this.slice = slice; this.state = "recording"; }
+    static isTypeSupported = options.mime === "missing-check" ? undefined : (mime: string) =>
+      options.mime === "none" ? false : options.mime === "mp4" ? mime === "audio/mp4" : mime.startsWith("audio/webm");
+    start(slice: number) {
+      if (optionsFromFixture.startFails) throw new Error("Synthetic encoder failure");
+      this.slice = slice; this.state = "recording";
+    }
     stop() { this.state = "inactive"; }
     emit(size = 12) { this.ondataavailable?.({ data: new Blob([new Uint8Array(size)]) }); }
   }
@@ -99,6 +104,7 @@ function fixture(options: {
       if (name === "react") return react;
       if (name === "react/jsx-runtime") return { jsx: (type: unknown, props: Record<string, unknown>) => ({ type, props }), jsxs: (type: unknown, props: Record<string, unknown>) => ({ type, props }) };
       if (name === "@/lib/use-local-audio-recorder") return load("../../../lib/use-local-audio-recorder.ts");
+      if (name === "../lib/jobsite-log-proposal") return { jobsiteLogNotesFit };
       const components: Record<string, string> = { "@/components/ui/button": "Button", "@/components/ui/input": "Input", "@/components/ui/label": "Label", "@/components/ui/auto-grow-textarea": "AutoGrowTextarea" };
       assert.ok(components[name], `Unexpected boundary ${name}`); return { [components[name]!]: components[name] };
     } });
@@ -128,6 +134,7 @@ test("recorded relato stays local until explicit transcription, with canonical W
     const recorder = f.state.recorders[0]!; assert.equal(recorder.slice, 1000);
     recorder.emit(); f.click("Detener grabación"); recorder.onstop!();
     assert.equal(f.state.calls.length, 0); assert.ok(f.state.streams[0]!.stops > 0); assert.equal(f.timers.size, 0);
+    assert.doesNotMatch(text(f.render()), /interrumpió/);
     const localAudio = elements(f.render(), "audio")[0]!; assert.ok(localAudio.props.src);
     f.click("Transcribir audio"); await f.settle();
     assert.equal(f.state.calls.length, 1);
@@ -141,11 +148,19 @@ test("recorded relato stays local until explicit transcription, with canonical W
   }
 });
 
-test("permission denial, absent codec and recorder construction failure keep manual entry available and release acquired tracks", async () => {
-  for (const options of [{ permission: "denied" }, { mime: "none" }, { constructorFails: true }] as const) {
+test("denied access, unavailable codecs and encoder failures give the applicable fallback and release any tracks", async () => {
+  const cases = [
+    [{ permission: "denied" }, /No se pudo acceder al micrófono/],
+    [{ mime: "none" }, /No hay un formato de grabación compatible/],
+    [{ mime: "missing-check" }, /Este navegador no permite grabar/],
+    [{ constructorFails: true }, /No se pudo iniciar la grabación/],
+    [{ startFails: true }, /No se pudo iniciar la grabación/],
+  ] as const;
+  for (const [options, message] of cases) {
     const f = fixture(options); f.changeText("Relato manual conservado."); f.click("Grabar relato"); await f.settle();
-    assert.match(text(f.render()), /No se pudo acceder al micrófono|No hay un formato de grabación compatible/);
-    assert.equal(f.state.calls.length, 0);
+    assert.match(text(f.render()), message);
+    assert.equal(f.state.calls.length, 0); assert.equal(f.timers.size, 0);
+    assert.equal(f.button("Grabar relato").props.disabled, false);
     assert.ok(f.state.streams.every(stream => stream.stops > 0));
     f.click("Continuar manualmente"); assert.equal(f.state.manual[0]!.narrative, "Relato manual conservado.");
     f.unmount();
@@ -210,10 +225,37 @@ test("60-second stop and recorder error release microphone/timer and leave expli
   const recorder = f.state.recorders[0]!; recorder.emit();
   const timer = [...f.timers.values()][0]!; assert.equal(timer.ms, 60_000); timer.run(); recorder.onstop!();
   assert.equal(f.timers.size, 0); assert.ok(f.state.streams[0]!.stops > 0); assert.equal(f.state.calls.length, 0);
+  assert.doesNotMatch(text(f.render()), /interrumpió/);
   const previousAudio = elements(f.render(), "audio")[0]!.props.src;
   f.click("Grabar relato"); await f.settle(); const failing = f.state.recorders[1]!; failing.onerror!(); failing.onstop!();
   assert.equal(f.timers.size, 0); assert.ok(f.state.streams[1]!.stops > 0);
   assert.match(text(f.render()), /No se pudo grabar/); assert.equal(elements(f.render(), "audio")[0]!.props.src, previousAudio); f.unmount();
+});
+
+test("losing the microphone preserves earlier files or makes the first partial recording available for review", async () => {
+  for (const [bytes, hasPrevious] of [[0, true], [27, true], [27, false]] as const) {
+    const f = fixture();
+    if (hasPrevious) f.chooseFile(new File(["audio anterior"], "anterior.wav", { type: "audio/wav" }));
+    const previousUrl = elements(f.render(), "audio")[0]?.props.src;
+    f.changeText("Tareas que ya revisó el capataz.");
+    f.click("Grabar relato"); await f.settle();
+    const recorder = f.state.recorders[0]!;
+    // When the last input track ends, MediaRecorder fires final data and stop without an error event.
+    recorder.state = "inactive"; recorder.emit(bytes); recorder.onstop!();
+    assert.match(text(f.render()), /Se interrumpió el micrófono/);
+    assert.equal(f.timers.size, 0); assert.ok(f.state.streams[0]!.stops > 0);
+    assert.equal(f.state.pending.at(-1), false); assert.equal(f.state.calls.length, 0);
+    assert.equal(elements(f.render(), "AutoGrowTextarea")[0]!.props.value, "Tareas que ya revisó el capataz.");
+    if (!hasPrevious) {
+      assert.match(text(f.render()), /audio parcial/);
+      assert.notEqual(elements(f.render(), "audio")[0]!.props.src, previousUrl);
+      f.click("Transcribir audio"); await f.settle();
+      assert.equal((f.state.calls[0]!.get("file") as File).size, bytes);
+    } else {
+      assert.equal(elements(f.render(), "audio")[0]!.props.src, previousUrl);
+    }
+    f.unmount();
+  }
 });
 
 test("changing the audio or retrying transcription keeps a corrected narrative until an explicit choice", async () => {
@@ -261,5 +303,36 @@ test("a failed request or rejected attachment keeps the audio, narrative, propos
   assert.equal(f.button("Usar propuesta").props.disabled, false);
   f.click("Continuar manualmente");
   assert.equal(f.state.manual[0]!.narrative, "Hormigonado.");
+  f.unmount();
+});
+
+test("manual continuation keeps the entire narrative until its rich notes fit", () => {
+  const f = fixture();
+  const narrative = "x".repeat(7995);
+  f.changeText(narrative);
+  f.click("Continuar manualmente");
+  assert.equal(f.state.manual.length, 0);
+  assert.match(text(f.render()), /Acortá el relato/);
+  assert.equal(elements(f.render(), "AutoGrowTextarea")[0]!.props.value, narrative);
+  f.changeText(narrative.slice(0, 7993));
+  f.click("Continuar manualmente");
+  assert.equal(f.state.manual[0]!.narrative.length, 7993);
+  f.unmount();
+});
+
+test("overlong proposed notes can be shortened while keeping the original photo for review", async () => {
+  const notes = "&".repeat(2500);
+  const f = fixture({ respond: () => Response.json({ proposal: { title: "Anotaciones", generalNotes: notes } }) });
+  f.chooseFile(new File(["original"], "cuaderno.png", { type: "image/png" }));
+  f.click("Leer foto"); await f.settle();
+  assert.equal(f.button("Usar propuesta").props.disabled, true);
+  const editor = elements(f.render(), "AutoGrowTextarea")[1]!;
+  assert.equal(editor.props.value, notes);
+  (editor.props.onChange as (event: unknown) => void)({ target: { value: "Texto revisado." } });
+  const checkbox = elements(f.render(), "input")[0]!;
+  assert.equal(checkbox.props.checked, false);
+  (checkbox.props.onChange as (event: unknown) => void)({ target: { checked: true } });
+  assert.equal(f.button("Usar propuesta").props.disabled, false);
+  assert.equal(elements(f.render(), "img").length, 1);
   f.unmount();
 });

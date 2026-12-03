@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -59,20 +59,22 @@ export function NewJobsiteLogDialog({
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [open, setOpen] = useState(defaultOpen);
+  const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const handledCreateQuery = useRef(false);
   const hasMounted = useHasMounted();
   const isMdUp = useIsMdUp();
   const nuevoHref = `/proyectos/${projectId}/libro-obra/nuevo`;
 
   useEffect(() => {
-    if (defaultOpen) setOpen(true);
-  }, [defaultOpen]);
-
-  useEffect(() => {
-    if (!hasMounted || isMdUp || !defaultOpen) return;
-    router.replace(nuevoHref);
-  }, [hasMounted, isMdUp, defaultOpen, router, nuevoHref]);
+    if (!defaultOpen) { handledCreateQuery.current = false; return; }
+    if (!hasMounted || handledCreateQuery.current) return;
+    handledCreateQuery.current = true;
+    if (open) return;
+    if (isMdUp) setOpen(true);
+    else router.replace(nuevoHref);
+  }, [hasMounted, isMdUp, defaultOpen, open, router, nuevoHref]);
 
   function clearCreateQueryParam() {
     if (searchParams.get("create") !== "1") return;
@@ -83,6 +85,7 @@ export function NewJobsiteLogDialog({
   }
 
   function closeDialog() {
+    if (savingRef.current) return;
     setOpen(false);
     clearCreateQueryParam();
   }
@@ -91,7 +94,7 @@ export function NewJobsiteLogDialog({
     setOpen(false);
   }
 
-  if (hasMounted && !isMdUp) {
+  if (hasMounted && !isMdUp && !open) {
     return (
       <Button asChild className="min-h-11">
         <Link href={nuevoHref}>{triggerLabel}</Link>
@@ -103,9 +106,8 @@ export function NewJobsiteLogDialog({
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (saving && !next) return;
-        setOpen(next);
-        if (!next) clearCreateQueryParam();
+        if (next) setOpen(true);
+        else closeDialog();
       }}
     >
       <DialogTrigger asChild>
@@ -134,7 +136,7 @@ export function NewJobsiteLogDialog({
             stockPreviewAction={stockPreviewAction}
             action={action}
             onCancel={closeDialog}
-            onSavingChange={setSaving}
+            onSavingChange={(value) => { savingRef.current = value; setSaving(value); }}
             onSuccess={handleSuccess}
           />
         ) : null}

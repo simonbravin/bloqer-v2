@@ -260,6 +260,61 @@ test("late events from a cancelled recording cannot stop a newer microphone stre
   click("Cancelar procesamiento"); assert.ok(stopped[1]! > 0);
 });
 
+test("declining or cancelling a new request recording keeps the original audio, edited text and reviewed proposal", async () => {
+  const env = environment(), recorders: FakeRecorder[] = [];
+  const corrected = "Dos bolsas de cemento para la platea.";
+  let denyPermission = true, calls = 0;
+  class FakeRecorder {
+    state = "inactive";
+    ondataavailable?: (event: { data: Blob }) => void;
+    onstop?: () => void;
+    static isTypeSupported() { return true; }
+    constructor() { recorders.push(this); }
+    start() { this.state = "recording"; }
+    stop() { this.state = "inactive"; }
+    flush() { this.ondataavailable?.({ data: new Blob(["nuevo pedido"]) }); this.onstop?.(); }
+  }
+  const { PurchaseRequestAudioAssistant } = load<{ PurchaseRequestAudioAssistant: (props: unknown) => Element }>("../components/purchase-request-audio-assistant.tsx", env.dependencies, {
+    AbortController, FormData, File, MediaRecorder: FakeRecorder, setTimeout: () => 1, clearTimeout() {},
+    navigator: { mediaDevices: { getUserMedia: async () => {
+      if (denyPermission) throw new Error("NotAllowedError");
+      return { getTracks: () => [{ stop() {} }] };
+    } } },
+    fetch: async () => {
+      calls++;
+      return Response.json({ proposal: { lines: [{ description: "Cemento", quantity: "2", unit: "bolsa" }] } });
+    },
+  });
+  const render = () => env.render(() => PurchaseRequestAudioAssistant({ projectId: "project", onApply() {}, onCancel() {} }));
+  const button = (name: string) => elements(render(), "Button").find((node) => text(node) === name)!;
+  const click = (name: string) => { const node = button(name); assert.notEqual(node.props.disabled, true); (node.props.onClick as () => void)(); };
+  const transcript = () => elements(render(), "AutoGrowTextarea")[0]!;
+  const review = () => elements(render(), "input").find(node => node.props.type === "checkbox")!;
+  const choose = (files: File[]) => (elements(render(), "Input")[0]!.props.onChange as (event: unknown) => void)({ target: { files, value: "" } });
+  choose([new File(["audio aceptado"], "anterior.wav", { type: "audio/wav" })]);
+  (transcript().props.onChange as (event: unknown) => void)({ target: { value: corrected } });
+  (review().props.onChange as (event: unknown) => void)({ target: { checked: true } });
+  click("Preparar renglones"); await env.settle();
+  function assertPreviousRequest() {
+    assert.match(text(render()), /anterior.wav/); assert.equal(transcript().props.value, corrected);
+    assert.equal(review().props.checked, true); assert.equal(button("Usar propuesta y completar").props.disabled, false);
+    assert.equal(calls, 1);
+  }
+
+  click("Grabar pedido"); await env.settle();
+  assert.match(text(render()), /No se pudo acceder al micrófono/); assertPreviousRequest();
+  denyPermission = false;
+  click("Grabar pedido"); await env.settle(); click("Cancelar procesamiento"); recorders[0]!.flush();
+  assertPreviousRequest();
+  choose([]); choose([new File(["txt"], "rechazado.txt", { type: "text/plain" })]); assertPreviousRequest();
+
+  click("Grabar pedido"); await env.settle(); recorders[1]!.state = "inactive"; recorders[1]!.flush();
+  assert.match(text(render()), /material anterior sigue disponible/); assertPreviousRequest();
+  click("Grabar pedido"); await env.settle(); click("Detener grabación"); recorders[2]!.flush();
+  assert.match(text(render()), /pedido.webm/); assert.doesNotMatch(text(render()), /anterior.wav|Usar propuesta y completar/);
+  assert.equal(transcript().props.value, ""); assert.equal(review().props.checked, false); assert.equal(calls, 1);
+});
+
 test("audio assistant cancels stale proposals, keeps editable text and prevents duplicate requests", async () => {
   const env = environment(), first = deferred<Response>(); let calls = 0, applied = 0;
   const { PurchaseRequestAudioAssistant } = load<{ PurchaseRequestAudioAssistant: (props: unknown) => Element }>("../components/purchase-request-audio-assistant.tsx", env.dependencies, {

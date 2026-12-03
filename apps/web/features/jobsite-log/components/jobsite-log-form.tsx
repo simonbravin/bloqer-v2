@@ -55,6 +55,7 @@ export type WarehouseOption = { id: string; name: string };
 export type SubcontractOption = { id: string; code: string; title: string };
 
 type ProgressLine = JobsiteLogProgressDraft & { rowKey: string };
+type JobsiteLogSubmission = { data: FormData; progress: JobsiteLogProgressDraft[] };
 type LaborLine    = { rowKey: string; contactId: string; subcontractId: string; crewDescription: string; workersCount: string; hoursWorked: string; notes: string };
 type MaterialLine = JobsiteLogMaterialDraft & { rowKey: string };
 type IssueLine    = { rowKey: string; type: string; severity: string; description: string; status: string; notes: string };
@@ -161,6 +162,7 @@ type Props = {
   stockPreviewAction?: (warehouseId: string, productId: string) => Promise<{ balance?: string; error?: string }>;
   action: (fd: FormData) => Promise<{ error: string } | { id: string }>;
   defaultValues?: {
+    reviewedVersion?: string;
     logDate: string;
     title: string;
     workFront: string;
@@ -197,7 +199,7 @@ export function JobsiteLogForm({
   inventoryModuleEnabled = false,
   legacyPhysicalPctWarning = false,
   stockPreviewAction,
-  action, defaultValues, submitLabel = "Crear parte", mode = "create",
+  action, defaultValues: incomingValues, submitLabel = "Crear parte", mode = "create",
   cancelHref = `/proyectos/${projectId}/libro-obra`,
   extraSections,
   onCancel,
@@ -209,6 +211,9 @@ export function JobsiteLogForm({
   const formId = useId();
   const { idempotencyKey } = useIdempotencyKey();
   const generalNotesRef = useRef<RichNoteEditorHandle>(null);
+  // A route refresh must keep both the edited fields and the version the user opened.
+  const openedValues = useRef(incomingValues);
+  const defaultValues = mode === "edit" ? openedValues.current : incomingValues;
 
   const [progress,  setProgress, progressRef]  = useSyncedList<ProgressLine>(withRowKeys(defaultValues?.progress  ?? []));
   const [labor,     setLabor, laborRef]        = useSyncedList<LaborLine>(withRowKeys(defaultValues?.labor     ?? []));
@@ -220,7 +225,9 @@ export function JobsiteLogForm({
   const [weather, setWeather] = useState(defaultValues?.weather ?? "");
   const [error,     setError]     = useState<string | null>(null);
   const [pending,   setPending]   = useState(false);
+  const [unconfirmedCreate, setUnconfirmedCreate] = useState<JobsiteLogSubmission | null>(null);
   const saving = useRef(false);
+  const fieldsLocked = pending || unconfirmedCreate !== null;
   const [stockByKey, setStockByKey] = useState<Record<string, string | null>>({});
   const stockTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
 
@@ -351,9 +358,7 @@ export function JobsiteLogForm({
     setIssues((prev) => prev.map((r, idx) => idx === i ? { ...r, [field]: val } : r));
   }
 
-  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    if (saving.current) return;
+  function prepareSubmission(form: HTMLFormElement): JobsiteLogSubmission | undefined {
     const generalNotesSerialized = generalNotesRef.current?.sync() ?? "";
     const prepared = prepareProgressLinesForSubmit(progressRef.current, wbsOptions);
     if ("error" in prepared) {
@@ -377,11 +382,8 @@ export function JobsiteLogForm({
       return;
     }
 
-    saving.current = true;
-    setPending(true);
-    onSavingChange?.(true);
-    setError(null);
-    const fd = new FormData(e.currentTarget);
+    const fd = new FormData(form);
+    if (mode === "edit" && defaultValues?.reviewedVersion) fd.set("reviewedVersion", defaultValues.reviewedVersion);
     fd.set("generalNotes", generalNotesSerialized);
     fd.set("projectId", projectId);
     fd.set("companyId", companyId);
@@ -408,14 +410,28 @@ export function JobsiteLogForm({
       notes: iss.notes || undefined,
       sortOrder: i,
     }))));
+    return { data: fd, progress: prepared.filled };
+  }
 
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (saving.current) return;
+    const submission = unconfirmedCreate ?? prepareSubmission(e.currentTarget);
+    if (!submission) return;
+    saving.current = true;
+    setPending(true);
+    onSavingChange?.(true);
+    setError(null);
+    let resultReceived = false;
     try {
-      const result = await action(fd);
+      const result = await action(submission.data);
+      resultReceived = true;
+      setUnconfirmedCreate(null);
       if ("error" in result) {
         setError(result.error);
       } else {
         setProgress(
-          prepared.filled.map((line, i) => ({
+          submission.progress.map((line, i) => ({
             ...line,
             rowKey: progressRef.current[i]?.rowKey ?? newRowKey(),
           })),
@@ -440,7 +456,12 @@ export function JobsiteLogForm({
         router.replace(`/proyectos/${projectId}/libro-obra/${result.id}`);
       }
     } catch {
-      setError("Error inesperado al guardar el parte.");
+      if (mode === "create" && !resultReceived) {
+        setUnconfirmedCreate(submission);
+        setError("No se pudo confirmar el guardado. Elegí Reintentar guardado para recuperar el resultado con los mismos datos.");
+      } else {
+        setError("Error inesperado al guardar el parte.");
+      }
     } finally {
       saving.current = false;
       setPending(false);
@@ -458,8 +479,8 @@ export function JobsiteLogForm({
     return `Disponible: ${formatQtyDisplay(balance)}${unit ? ` ${unit}` : ""}`;
   }
 
-  return (
-    <form onSubmit={handleSubmit} className="space-y-8" aria-busy={pending}>
+  const fields = (
+    <>
       {legacyPhysicalPctWarning && (
         <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-950 dark:text-amber-100">
           Hay partidas con avance físico acumulado mayor a 100% en datos históricos. Revisá partes aprobados anteriores
@@ -554,7 +575,7 @@ export function JobsiteLogForm({
             id="generalNotes"
             name="generalNotes"
             defaultValue={defaultValues?.generalNotes}
-            disabled={pending}
+            disabled={fieldsLocked}
             aria-label="Notas generales"
             placeholder="Tareas del día, pendientes, problemas…"
           />
@@ -860,7 +881,7 @@ export function JobsiteLogForm({
         )}
       </section>
 
-      {extraSections?.(pending)}
+      {extraSections?.(fieldsLocked)}
 
       {/* ── Issues ── */}
       <section className="form-section space-y-3 p-4 sm:p-5">
@@ -938,7 +959,11 @@ export function JobsiteLogForm({
           </div>
         )}
       </section>
-
+    </>
+  );
+  return (
+    <form onSubmit={handleSubmit} className="space-y-8" aria-busy={pending}>
+      <fieldset disabled={fieldsLocked} className="min-w-0 space-y-8">{fields}</fieldset>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
 
       <div className="sticky bottom-0 z-20 -mx-1 flex flex-col gap-2 border-t bg-background/95 p-3 backdrop-blur sm:flex-row md:static md:mx-0 md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-none">
@@ -947,7 +972,7 @@ export function JobsiteLogForm({
           className="min-h-11 md:min-h-9"
           disabled={pending}
         >
-          {pending ? "Guardando…" : submitLabel}
+          {pending ? "Guardando…" : unconfirmedCreate ? "Reintentar guardado" : submitLabel}
         </Button>
         <Button
           type="button"

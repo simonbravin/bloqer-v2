@@ -960,9 +960,13 @@ flowchart LR
 
 **Grabar relato** usa el micrófono del dispositivo hasta 60 segundos y 3 MiB, en WebM o MP4 según el navegador. Elegí **Detener grabación** para escucharlo y después **Transcribir audio** para enviarlo al proveedor de IA. Grabar no transcribe ni guarda automáticamente. **Cancelar preparación**, **Continuar manualmente** o salir liberan el micrófono. Si no tenés acceso al micrófono, podés elegir un archivo o escribir el relato.
 
-Si grabás o elegís otro audio y ya escribiste o corregiste el relato, **Conservar mi relato** mantiene ese texto para preparar el parte. También podés elegir **Transcribir audio**, comparar ambos textos y confirmar **Reemplazar mi relato**. Si la nueva grabación falla o la cancelás, podés volver a escuchar el audio anterior. Si se corta la conexión al transcribir o al volver a preparar la misma propuesta, podés reintentar desde la pantalla con el material que ya tenías y las correcciones que hiciste.
+Si grabás o elegís otro audio y ya escribiste o corregiste el relato, **Conservar mi relato** mantiene ese texto para preparar el parte. También podés elegir **Transcribir audio**, comparar ambos textos y confirmar **Reemplazar mi relato**. Si la nueva grabación falla o la cancelás, podés volver a escuchar el audio anterior. Si el micrófono se interrumpe, se conserva el archivo previo. En una primera toma, podés escuchar el audio parcial antes de transcribirlo. Si se corta la conexión al transcribir o al volver a preparar la misma propuesta, podés reintentar desde la pantalla con el material que ya tenías y las correcciones que hiciste.
 
 Podés elegir **Continuar manualmente**: el relato escrito o corregido se conserva como notas. La foto original se conserva y **Agregar foto original a los adjuntos** la incorpora a la cola cuando vos lo decidís. Si falla la carga después de crear el parte, reintentá el adjunto sobre ese mismo borrador. No vuelvas a crear el parte. La preparación asistida no es un modo sin conexión.
+
+Si el relato supera el espacio disponible en **Notas generales**, queda en la preparación para que puedas acortarlo antes de pasar al formulario. El parte que abriste en una ventana de escritorio sigue abierto si girás la tablet o cambiás el ancho. Al elegir **Crear parte**, los campos quedan bloqueados mientras se confirma el guardado. Si se corta la conexión antes de conocer el resultado, elegí **Reintentar guardado** en esa misma pantalla. Bloqer recupera el borrador o lo crea una sola vez con los datos que enviaste. Si el servidor indica un dato para corregir, el formulario vuelve a quedar editable.
+
+Si dos personas editan el mismo borrador y una guarda primero, la otra recibe el aviso **El parte cambió** al intentar guardar su versión anterior. Copiá tus cambios pendientes y volvé a abrir el parte para cotejarlos con la versión guardada.
 
 ### 8.2 Efectos al aprobar el parte
 
@@ -1187,6 +1191,8 @@ Si está habilitado, **Nueva solicitud → Dictar solicitud** permite grabar has
 Revisá la propuesta: las cantidades y unidades desconocidas quedan pendientes; una fecha relativa, como «el viernes», requiere que elijas una fecha concreta. **Usar propuesta y completar** reemplaza los renglones, la fecha y las observaciones del formulario actual. Elegí la partida EDT, completá descripción, cantidad, unidad y fecha requerida y marcá la revisión final. Cualquier edición exige revisar de nuevo. **Guardar borrador** crea una SC en Borrador; **Enviar solicitud** a Compras sigue siendo una acción posterior. No se adjudica ni aprueba automáticamente.
 
 Si falta permiso de micrófono o falla el procesamiento, podés elegir un archivo o escribir el pedido. **Cancelar procesamiento** descarta respuestas tardías; **Continuar manualmente** vuelve al formulario previo. Al cerrar el asistente se pierde la transcripción no guardada. La función puede estar deshabilitada; el formulario manual sigue disponible.
+
+Si cancelás una nueva grabación o el dispositivo deniega el permiso, quedan disponibles el audio, el texto corregido y la propuesta que ya tenías en **Dictar solicitud**. Un corte del micrófono también conserva ese material. En una primera toma podés escuchar el fragmento recuperado antes de transcribirlo.
 
 **Del capataz al jefe de obra.** Al guardar, el capataz anota el número **SC** que aparece en el título. El jefe de obra abre **Solicitudes de compra** en la misma obra con su usuario, elige **Borrador**, busca ese número y selecciona **Detalle** o **Ver solicitud**. En la ficha compara el número, el solicitante y, por cada renglón, la partida EDT, el material, la cantidad y la unidad. Un renglón histórico sin partida muestra **Sin partida registrada**. Para terminar la revisión alcanza con comprobar que la solicitud sigue en **Borrador**.
 

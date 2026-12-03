@@ -27,6 +27,7 @@ export function PurchaseRequestAudioAssistant({ projectId, onApply, onCancel, on
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const request = useRef<AbortController | null>(null);
+  const player = useRef<HTMLAudioElement | null>(null);
   const generation = useRef(0);
   const pendingCallback = useRef(onPendingChange);
   pendingCallback.current = onPendingChange;
@@ -39,7 +40,9 @@ export function PurchaseRequestAudioAssistant({ projectId, onApply, onCancel, on
   }
 
   const { recording, startRecording, stopRecording, cancelRecording } = useLocalAudioRecorder({
-    generation, busyRef, markBusy, onStart: () => chooseFile(null), onFile: setFile, onError: setError, subject: "pedido",
+    generation, busyRef, markBusy, onStart: () => { player.current?.pause(); setError(null); },
+    onFile: chooseFile, onError: setError, subject: "pedido",
+    keepPreviousOnInterruption: Boolean(file || transcript.trim() || proposal),
   });
 
   useEffect(() => () => {
@@ -56,14 +59,14 @@ export function PurchaseRequestAudioAssistant({ projectId, onApply, onCancel, on
     return () => URL.revokeObjectURL(url);
   }, [file]);
 
-  function chooseFile(next: File | null) {
+  function chooseFile(next: File) {
+    if (!next.size || next.size > LOCAL_AUDIO_MAX_BYTES || !["audio/webm", "audio/mp4", "audio/wav"].includes(next.type.split(";")[0]!)) {
+      setError("Elegí audio WebM, MP4 o WAV de hasta 3 MiB."); return;
+    }
     generation.current += 1;
     request.current?.abort();
     setError(null);
     setTranscript(""); setReviewed(false); setProposal(null);
-    if (next && (!next.size || next.size > LOCAL_AUDIO_MAX_BYTES || !["audio/webm", "audio/mp4", "audio/wav"].includes(next.type.split(";")[0]!))) {
-      setFile(null); setError("Elegí audio WebM, MP4 o WAV de hasta 3 MiB."); return;
-    }
     setFile(next);
   }
 
@@ -109,9 +112,11 @@ export function PurchaseRequestAudioAssistant({ projectId, onApply, onCancel, on
     </div>
     <div className="space-y-2">
       <Label htmlFor="request-audio-file">Audio del pedido</Label>
-      <Input id="request-audio-file" type="file" accept="audio/webm,audio/mp4,audio/wav" disabled={busy} onChange={(event) => { chooseFile(event.target.files?.[0] ?? null); event.target.value = ""; }} />
+      <Input id="request-audio-file" type="file" accept="audio/webm,audio/mp4,audio/wav" disabled={busy} onChange={(event) => {
+        const next = event.target.files?.[0]; if (next) chooseFile(next); event.target.value = "";
+      }} />
       {file ? <p className="break-words text-sm">{file.name}</p> : null}
-      {audioUrl ? <audio controls src={audioUrl} className="w-full" aria-label="Escuchar pedido" /> : null}
+      {audioUrl ? <audio ref={player} controls={!busy} src={audioUrl} className="w-full" aria-label="Escuchar pedido" /> : null}
       <Button type="button" disabled={quota.blocked || busy || !file} onClick={() => void run("transcribe")}>{busy && !recording ? "Procesando…" : "Transcribir audio"}</Button>
     </div>
     <div className="space-y-2">
