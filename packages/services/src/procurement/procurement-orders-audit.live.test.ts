@@ -984,7 +984,7 @@ describe("AG-06 OC and receipts: isolated SQL scope, currency and physical integ
       allocations: orders.map((po, i) => ({ purchaseOrderId: po.id, perceptionAmount: i ? "0.29" : "0.31" })),
       lines: orders.map(po => ({ purchaseOrderId: po.id, purchaseOrderLineId: po.lines[0]!.id, quantity: "1" })),
     };
-    const payNow = { idempotencyKey: randomUUID(), paymentDate: date, accountId: funded.id, payFullBalance: true as const };
+    const payNow = { idempotencyKey: randomUUID(), paymentDate: date, accountId: funded.id, payFullBalance: true as const, reference: null };
     const save = () => createProjectOrderInvoice(s.projectId, { ...input, payNow }, ctx);
     await assert.rejects(createProjectOrderInvoice(s.projectId, { ...input, payNow }, { ...ctx, roles: ["VIEWER"] }), denied);
     await assert.rejects(createProjectOrderInvoice(s.projectId, { ...input, payNow: { ...payNow, accountId: empty.id } }, ctx), /Saldo insuficiente/);
@@ -1003,6 +1003,7 @@ describe("AG-06 OC and receipts: isolated SQL scope, currency and physical integ
     assert.deepEqual(movements.map(row => [row.sourceId, row.type, row.amount.toFixed(2)]), [[payments[0]!.id, "OUTFLOW", "20.60"]]);
     await assert.rejects(createProjectOrderInvoice(s.projectId, input, ctx), isConflict);
     await assert.rejects(createProjectOrderInvoice(s.projectId, { ...input, payNow: { ...payNow, accountId: empty.id } }, ctx), isConflict);
+    await assert.rejects(createProjectOrderInvoice(s.projectId, { ...input, payNow: { ...payNow, reference: "Otro pago" } }, ctx), isConflict);
     await assert.rejects(createProjectOrderInvoice(s.projectId, { ...input, payNow: { ...payNow, idempotencyKey: randomUUID() } }, ctx), isConflict);
   });
 
