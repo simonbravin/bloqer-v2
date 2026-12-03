@@ -31,6 +31,22 @@ test("text, transcription and photo produce ephemeral proposals with no creation
   assert.deepEqual(await previewJobsiteLogPhoto({ projectId, bytes: new Uint8Array([1]), mimeType: "image/jpeg" }, ctx, f.deps), proposal);
   assert.equal(f.calls(), 3); assert.equal(f.sniffs(), 1);
 });
+test("WAV and M4A aliases reach transcription with a canonical MIME only when the signature matches", async () => {
+  const f = fixture();
+  const m4a = Buffer.from("0000ftypM4A ");
+  const requestedTypes: string[] = [];
+  f.provider.transcribeAudio = async ({ mimeType }) => {
+    requestedTypes.push(mimeType);
+    return "Se trabajó en frente norte.";
+  };
+  for (const [bytes, mimeType] of [[wav, "audio/x-wav"], [m4a, "audio/x-m4a"]] as const) {
+    await transcribeJobsiteLogAudio({ projectId, bytes, mimeType }, ctx, f.deps);
+  }
+  for (const [bytes, mimeType] of [[m4a, "audio/x-wav"], [wav, "audio/x-m4a"]] as const) {
+    await assert.rejects(transcribeJobsiteLogAudio({ projectId, bytes, mimeType }, ctx, f.deps), { code: "VALIDATION" });
+  }
+  assert.deepEqual(requestedTypes, ["audio/wav", "audio/mp4"]);
+});
 test("feature, role, module, project and company guards precede every provider request", async () => {
   const f = fixture();
   const input = { projectId, text: "Relato" };

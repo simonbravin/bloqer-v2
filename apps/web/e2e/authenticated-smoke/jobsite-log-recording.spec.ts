@@ -78,12 +78,17 @@ test("jobsite microphone stays local, releases on cancellation and transcribes o
   await expect(preparation.getByLabel("Escuchar relato", { exact: true })).toHaveAttribute("src", /^blob:/);
   expect(transcriptions).toBe(0); expect(uploads).toBe(0); expect(creates).toBe(0);
   await preparation.getByRole("button", { name: "Transcribir audio", exact: true }).click();
+  await expect(narrative).toHaveValue("Relato manual previo.");
+  await preparation.getByRole("button", { name: "Conservar mi relato", exact: true }).click();
+  await expect(narrative).toHaveValue("Relato manual previo.");
+  await preparation.getByRole("button", { name: "Transcribir audio", exact: true }).click();
+  await preparation.getByRole("button", { name: "Reemplazar mi relato", exact: true }).click();
   await expect(narrative).toHaveValue("Relato transcrito para revisar.");
   await narrative.fill("Relato corregido desde la grabación.");
   await preparation.getByRole("button", { name: "Continuar manualmente", exact: true }).click();
   await expect(main.getByRole("button", { name: "Crear parte", exact: true })).toBeVisible();
   await expect(main.getByText("Relato corregido desde la grabación.", { exact: true })).toBeVisible();
-  expect(transcriptions).toBe(1); expect(creates).toBe(0); expect(uploads).toBe(0);
+  expect(transcriptions).toBe(2); expect(creates).toBe(0); expect(uploads).toBe(0);
   expect(await activeTracks()).toBe(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });

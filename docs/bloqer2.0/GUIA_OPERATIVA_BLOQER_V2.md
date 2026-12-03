@@ -960,6 +960,8 @@ flowchart LR
 
 **Grabar relato** usa el micrófono del dispositivo hasta 60 segundos y 3 MiB, en WebM o MP4 según el navegador. Elegí **Detener grabación** para escucharlo y después **Transcribir audio** para enviarlo al proveedor de IA. Grabar no transcribe ni guarda automáticamente. **Cancelar preparación**, **Continuar manualmente** o salir liberan el micrófono. Si no tenés acceso al micrófono, podés elegir un archivo o escribir el relato.
 
+Si grabás o elegís otro audio y ya escribiste o corregiste el relato, **Conservar mi relato** mantiene ese texto para preparar el parte. También podés elegir **Transcribir audio**, comparar ambos textos y confirmar **Reemplazar mi relato**. Si la nueva grabación falla o la cancelás, podés volver a escuchar el audio anterior. Si se corta la conexión al transcribir o al volver a preparar la misma propuesta, podés reintentar desde la pantalla con el material que ya tenías y las correcciones que hiciste.
+
 Podés elegir **Continuar manualmente**: el relato escrito o corregido se conserva como notas. La foto original se conserva y **Agregar foto original a los adjuntos** la incorpora a la cola cuando vos lo decidís. Si falla la carga después de crear el parte, reintentá el adjunto sobre ese mismo borrador. No vuelvas a crear el parte. La preparación asistida no es un modo sin conexión.
 
 ### 8.2 Efectos al aprobar el parte

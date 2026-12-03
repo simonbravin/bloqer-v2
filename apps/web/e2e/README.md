@@ -58,3 +58,9 @@ La suite SQL `supplier-quote-invitation.live.test.ts` complementa los tres tama�
 Al aprobar el recorrido se adjunta `supplier-link-pilot` (JSON) al reporte: SHA ejecutado, entorno, viewport, fecha, duración técnica y controles comprobados. No incluye enlaces, tokens, cookies ni datos de clientes. El spec desactiva trazas de red y capturas automáticas; conserva únicamente sus capturas explícitas de revisión, después de limpiar el enlace compartible. El reporte de CI conserva su retención de siete días. La duración no mide el tiempo de una persona ni una mejora comercial.
 
 Este ensayo cierra la comprobación funcional aislada cuando el CI correspondiente aprueba; no acredita un uso por un proveedor real, accesibilidad desde su dispositivo/red ni habilitación productiva. Esos límites se registran junto con el resultado en el PR y en el plan competitivo.
+
+## Parte diario con voz y sugerencia de IA
+
+El piloto usa Chromium y una grabación sintética en castellano. El proceso local necesita el build de la app, las credenciales de los perfiles de la demo y la base `bloqer_ci_pilot` sembrada como en la CI autenticada. `DATABASE_URL` y `DIRECT_URL` deben identificar esa base local en el proceso que ejecuta Playwright. Con el proveedor del proyecto configurado y `OPENAI_API_KEY` en el entorno, definir `BLOQER_RUN_LIVE_JOBSITE_PILOT=1` y ejecutar `pnpm --filter @bloqer/web test:e2e:authenticated --project=desktop`. El servidor de prueba escucha en `127.0.0.1:3101`.
+
+El capataz escucha y transcribe el relato, revisa la propuesta y completa las partidas. En otra sesión el jefe localiza el borrador por fecha y comprueba las dos tareas en el mismo ID. El reporte guarda el relato sintético, la transcripción, la propuesta y el resultado del cotejo. La CI habitual omite este piloto externo. La aceptación de campo requiere que los operadores lo repitan con su dispositivo.

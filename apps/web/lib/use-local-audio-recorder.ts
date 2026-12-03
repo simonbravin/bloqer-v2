@@ -38,7 +38,7 @@ export function useLocalAudioRecorder({ generation, busyRef, markBusy, onStart, 
     const mimeType = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm"].find((mime) => MediaRecorder.isTypeSupported(mime));
     if (!mimeType) { onError(`No hay un formato de grabación compatible. Elegí un archivo o escribí el ${subject}.`); return; }
     onStart();
-    const token = generation.current;
+    const token = ++generation.current;
     markBusy(true);
     try {
       const media = await navigator.mediaDevices.getUserMedia({ audio: true });
