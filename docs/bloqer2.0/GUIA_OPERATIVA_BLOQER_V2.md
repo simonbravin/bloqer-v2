@@ -1748,6 +1748,10 @@ Para corregir una carga equivocada, abrí **Movimientos de tesorería → Correg
 
 Abrí **Ingreso documental** desde Facturas y gastos de la empresa o desde Facturas proveedor de la obra correspondiente. Elegí el tipo de comprobante, la letra A/B/C/E y la moneda del original. En moneda extranjera ingresá la cotización manual en pesos por unidad con hasta seis decimales.
 
+**Recepción por correo en demo.** Si tu empresa participa, Finanzas verá su dirección en la bandeja de empresa. Poné esa única dirección en **Para** y adjuntá hasta 20 originales PDF, JPEG, PNG o WebP de hasta 3 MiB cada uno. Abrí la misma bandeja, actualizala y elegí **Revisar** en el renglón del archivo. El ingreso queda sin obra. Para una compra que debas imputar a una obra, cargá el original desde **Facturas proveedor** de esa obra.
+
+Si el servicio de correo reintenta la misma entrega, se recupera el renglón ya creado. Reenviar como mensaje nuevo puede generar otro ingreso. Usá **Comprobar coincidencias** antes de crear el borrador. Si falta un original, revisá destinatario, formato y tamaño. También podés cargarlo en la bandeja. La creación del borrador, la emisión y el pago requieren sus acciones habituales.
+
 Para una **nota de crédito o débito**, seleccioná la factura emitida del mismo proveedor, empresa, obra y moneda. La nota comparte la letra de la factura. Si la factura cubría varias OC, elegí el renglón de origen. Para una NC ingresá la cantidad y la percepción exacta a acreditar. Para una ND por diferencia de precio indicá la diferencia neta por unidad. Al emitir, la NC reduce la deuda de la factura y la ND abre su propia cuenta por pagar.
 
 1. Seleccionar hasta **20 archivos por lote**, de hasta **3 MiB cada uno**, PDF/JPEG/PNG/WebP. La pantalla sube dos archivos por vez y muestra progreso individual. También admite **Ingreso manual sin archivo**. No se crea todavía ninguna factura.

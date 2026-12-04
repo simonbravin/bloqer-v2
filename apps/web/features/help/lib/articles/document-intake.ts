@@ -14,6 +14,7 @@ export const DOCUMENT_INTAKE_ARTICLES: HelpArticle[] = [{
     "Para una nota, elegí la factura emitida del mismo proveedor, empresa, obra y moneda. Si cubría varias OC, elegí también el renglón de origen. En una NC indicá la cantidad y la percepción exacta a acreditar. En una ND por precio ingresá la diferencia neta por unidad.",
     "Elegí la empresa. Para una factura de obra, entrá desde sus Facturas proveedor → Ingreso documental; las cargas desde la bandeja general quedan sin obra.",
     "Seleccioná hasta 20 PDF, JPEG, PNG o WebP de hasta 3 MiB cada uno. Cada archivo muestra su progreso y se verifica antes de crear la factura. También podés abrir Ingreso manual sin archivo.",
+    "En la demo, si la bandeja de empresa muestra una dirección de correo, ponela en Para y adjuntá los originales con esos mismos límites. Actualizá la bandeja y abrí Revisar en cada archivo recibido. Para imputar un original a una obra, cargalo desde Facturas proveedor de esa obra.",
     "Abrí Revisar. Si la IA está habilitada, Leer comprobante o Leer seleccionados envía los originales al proveedor configurado, uno por vez. Aplicar propuesta completa campos locales; todavía no guarda ni crea facturas.",
     "Completá proveedor, letra, fechas, precios, IVA, IIBB y partidas EDT cuando corresponda. La referencia fiscal del proveedor es opcional y distinta del número interno; para compararla, separá CUIT argentino, punto y número, y confirmalos junto con la letra.",
     "Comprobar coincidencias muestra posibles duplicados accesibles, antecedentes anulados y archivo idéntico. Los avisos no bloquean ni fusionan. Cambiar un componente o la letra quita la confirmación anterior.",
@@ -26,6 +27,7 @@ export const DOCUMENT_INTAKE_ARTICLES: HelpArticle[] = [{
     "Descartar ingreso conserva original y revisión; Reabrir permite continuar antes de finalizar. La bandeja filtra pendientes, borradores creados, descartados y lote, con paginación.",
   ],
   pitfalls: [
+    "Un reintento del servicio de correo recupera el mismo ingreso. Si reenviás el archivo en un correo nuevo, usá Comprobar coincidencias antes de crear el borrador.",
     "El tipo de cambio se completa manualmente para cada comprobante. Revisá las letras A/B/C/E y el tratamiento de IVA contra el original. La lectura asistida pide intervención si hay importes o impuestos que no puede interpretar.",
     "Un archivo que no terminó de subirse debe seleccionarse otra vez con igual nombre, tipo, tamaño y contenido. Reintentá la misma carga; no crees otra por un timeout.",
     "Sin coincidencias no significa documento único: el historial sin referencia revisada y los documentos sin permiso no participan. No hay backfill ni validación fiscal oficial.",
@@ -34,6 +36,6 @@ export const DOCUMENT_INTAKE_ARTICLES: HelpArticle[] = [{
   ],
   effects: ["Crear borrador conserva el original en la factura o nota. Una factura emitida genera una CxP. La NC emitida acredita la deuda de origen y la ND abre su propia CxP."],
   relatedSlugs: ["factura-desde-oc", "emitir-nota-credito-o-debito", "ver-y-descargar-documento", "pagar-una-cuenta-por-pagar"],
-  keywords: ["ingreso documental", "lote", "20 archivos", "duplicados", "CUIT", "punto de venta", "número proveedor", "recuperar borrador", "otra sesión", "otro dispositivo", "respuesta perdida", "original pendiente", "solo lectura", "revisión guardada", "consulta", "dos OC", "varias órdenes", "reparto de percepción", "prorrateo", "nota de crédito", "nota de débito", "factura de origen", "USD", "tipo de cambio"],
+  keywords: ["ingreso documental", "lote", "20 archivos", "correo de recepción", "enviar adjuntos", "duplicados", "CUIT", "punto de venta", "número proveedor", "recuperar borrador", "otra sesión", "otro dispositivo", "respuesta perdida", "original pendiente", "solo lectura", "revisión guardada", "consulta", "dos OC", "varias órdenes", "reparto de percepción", "prorrateo", "nota de crédito", "nota de débito", "factura de origen", "USD", "tipo de cambio"],
   guideRef: "§12.3",
 }];

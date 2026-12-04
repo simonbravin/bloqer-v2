@@ -883,3 +883,7 @@ D-155 acepta íntegramente ADR-025 y el contrato de cierre/reapertura de OC, inc
 El Owner pidió registrar una observación, asignar un responsable y mostrarle la evidencia al jefe al cerrar. La ficha pertenece a una obra y conserva descripción, responsable, autor y fecha de registro, evidencia y autor y fecha de cierre. El responsable debe tener acceso vigente a la obra. El capataz o el jefe registra y asigna, el responsable aporta la resolución y el jefe la revisa al cerrar.
 
 Resuelta el 03/12/2026 en D-161. El Owner exigió una foto o un PDF para cerrar y dejó la nota opcional. [Plan §66](../PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md#observaciones-de-obra)
+
+### Q-103 — Destino y autor del ingreso documental por correo
+
+Resuelta para demo el 03/12/2026. El Owner aprobó una dirección exclusiva por empresa y una cuenta técnica identificada. Cada original se revisa en la bandeja de la empresa. Un reintento de la misma entrega recupera el ingreso anterior. La activación para INDARI requiere una decisión posterior. [D-165](./DECISION_LOG.md#d-165--recepción-documental-por-correo-en-demo)

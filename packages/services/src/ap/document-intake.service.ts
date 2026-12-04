@@ -22,6 +22,7 @@ import { checkIntakeFiscalLinks, createIntakeFiscalDraft, intakeParentDetails } 
 import { findDocumentIntakeMatches } from "./document-intake-matches";
 import { reviewedFiscalReference } from "./intake-fiscal-reference";
 import { checkIntakeOrderLinks, confirmedIntakeAllocations } from "./document-intake-order-links";
+import { documentIntakeEmailContext, type DocumentIntakeEmailRoute } from "./document-intake-email-access";
 
 type Db = Prisma.TransactionClient;
 const transactionOptions = { maxWait: 10_000, timeout: 30_000 };
@@ -90,10 +91,10 @@ function checkVersion(item: DocumentIntakeItem, expected: number) {
   if (item.reviewVersion !== expected) throw new ServiceError("CONFLICT", "La revisión cambió en otra sesión. Recargá antes de continuar.");
 }
 
-async function audit(item: DocumentIntakeItem, action: string, ctx: ServiceContext, tx: Db) {
+async function audit(item: DocumentIntakeItem, action: string, ctx: ServiceContext, tx: Db, origin?: "EMAIL") {
   await log({ ...ctx, companyId: item.companyId, projectId: item.projectId, action,
     entityType: "DocumentIntakeItem", entityId: item.id,
-    after: { reviewVersion: item.reviewVersion, sourceDocumentId: item.sourceDocumentId,
+    after: { ...(origin ? { origin } : {}), reviewVersion: item.reviewVersion, sourceDocumentId: item.sourceDocumentId,
       resultInvoiceId: item.resultInvoiceId, submittedPayloadHash: item.submittedPayloadHash } }, tx);
 }
 
@@ -197,17 +198,22 @@ export async function recoverDocumentIntake(key: string, ctx: ServiceContext) {
   return item ? getDocumentIntake(item.id, ctx) : null;
 }
 
-export async function prepareDocumentIntake(input: PrepareDocumentIntakeInput, ctx: ServiceContext) {
+async function prepareIntakeRecord(input: PrepareDocumentIntakeInput, ctx: ServiceContext, emailRoute?: DocumentIntakeEmailRoute) {
   input = parse(prepareDocumentIntakeSchema.safeParse(input));
   const scope = { tenantId: ctx.tenantId, companyId: activeCompany(ctx), projectId: input.projectId ?? null };
-  await assertScope(scope, ctx);
-  if (!canMutateApForScope(ctx.roles, scope.projectId)) throw new ServiceError("FORBIDDEN", "Sin permisos para crear ingresos");
+  if (!emailRoute) {
+    await assertScope(scope, ctx);
+    if (!canMutateApForScope(ctx.roles, scope.projectId)) throw new ServiceError("FORBIDDEN", "Sin permisos para crear ingresos");
+  }
   const folderId = input.source ? await resolveFolderIdForUpload({ projectId: scope.projectId, linkedEntityType: "DOCUMENT_INTAKE_ITEM", ctx }) : null;
-  const item = await prisma.$transaction(async tx => {
+  return prisma.$transaction(async tx => {
     if (scope.projectId) await lockProjectForMutation(tx, scope.projectId, ctx.tenantId);
     await tx.$queryRaw`SELECT id FROM companies WHERE id = ${scope.companyId} AND "tenantId" = ${ctx.tenantId} FOR NO KEY UPDATE`;
-    await assertApTransactionModules(tx, ctx);
-    await assertScope(scope, ctx, tx);
+    if (emailRoute) ctx = await documentIntakeEmailContext(emailRoute, tx);
+    else {
+      await assertApTransactionModules(tx, ctx);
+      await assertScope(scope, ctx, tx);
+    }
     const existing = await tx.documentIntakeItem.findUnique({ where: { tenantId_idempotencyKey: { tenantId: ctx.tenantId, idempotencyKey: input.idempotencyKey } }, include: { sourceDocument: true } });
     if (existing) {
       const source = existing.sourceDocument;
@@ -226,10 +232,18 @@ export async function prepareDocumentIntake(input: PrepareDocumentIntakeInput, c
       const doc = await createDocumentIntakeSourceMetadata(tx, created, input.source, folderId, ctx);
       created = await tx.documentIntakeItem.update({ where: { id: created.id }, data: { sourceDocumentId: doc.id } });
     }
-    await audit(created, "document_intake.created", ctx, tx);
+    await audit(created, "document_intake.created", ctx, tx, emailRoute ? "EMAIL" : undefined);
     return created;
   }, transactionOptions);
-  return view(item, ctx);
+}
+
+export async function prepareDocumentIntake(input: PrepareDocumentIntakeInput, ctx: ServiceContext) {
+  return view(await prepareIntakeRecord(input, ctx), ctx);
+}
+
+/** Internal, server-configured email actor. Manual intake cannot set its origin. */
+export async function prepareEmailIntakeRecord(key: string, source: NonNullable<PrepareDocumentIntakeInput["source"]>, ctx: ServiceContext) {
+  return prepareIntakeRecord({ idempotencyKey: key, source }, ctx, { tenantId: ctx.tenantId, companyId: activeCompany(ctx), actorUserId: ctx.actorUserId });
 }
 
 export async function resumeDocumentIntakeUpload(id: string, ctx: ServiceContext) {

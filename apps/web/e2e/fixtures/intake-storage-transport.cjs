@@ -1,5 +1,4 @@
-// The authenticated smoke server signs URLs for this synthetic bucket. Route
-// only its SDK reads to the object store owned by the running browser test.
+// The browser test owns the synthetic bucket and the simulated receiving provider on loopback.
 /* eslint-disable @typescript-eslint/no-require-imports -- Node loads this synchronous CommonJS preload before the SDK. */
 const https = require("node:https");
 const http = require("node:http");
@@ -26,3 +25,27 @@ https.request = function (options, ...args) {
   }, hostname: "127.0.0.1", port: Number(app.port) + 10000 }, ...args);
 };
 syncBuiltinESMExports();
+
+const fetch = globalThis.fetch;
+globalThis.fetch = function fixtureFetch(input, init) {
+  const source = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
+  let path;
+  if (source.hostname === bucket) path = source.pathname;
+  else if (source.hostname === "api.resend.com" && /^\/emails\/receiving\/[a-f0-9-]+\/attachments\/[a-f0-9-]+$/.test(source.pathname)) {
+    path = "/__resend" + source.pathname;
+  } else if (source.hostname === "originales.correo-demo.example.invalid") {
+    path = "/__resend-original" + source.pathname;
+  } else {
+    if (source.hostname === "api.resend.com" || source.hostname.endsWith(".r2.cloudflarestorage.com")) {
+      throw new Error("Sólo se admite el proveedor sintético del recorrido.");
+    }
+    return fetch.call(this, input, init);
+  }
+  const request = new Request(input, init);
+  const target = new URL(app);
+  target.port = String(Number(app.port) + 10000);
+  target.pathname = path;
+  target.search = "";
+  return fetch(target, { method: request.method, headers: request.headers, signal: request.signal, redirect: "error",
+    ...(request.body ? { body: request.body, duplex: "half" } : {}) });
+};

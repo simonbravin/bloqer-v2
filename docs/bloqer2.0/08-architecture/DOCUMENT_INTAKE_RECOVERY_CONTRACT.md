@@ -9,6 +9,8 @@ La revisión v3 admite facturas A/B/C/E y notas de crédito o débito vinculadas
 
 ## 1. Resultado propuesto y alcance
 
+**Extensión I1, posterior al corte web inicial.** El piloto de demo registra cada original recibido por correo en la bandeja corporativa del destinatario. Reutiliza la identidad única del ingreso, el original confirmado y el flujo humano de revisión de A1. El ámbito y la trazabilidad se documentan en [D-165](../00-product/DECISION_LOG.md#d-165--recepción-documental-por-correo-en-demo) y [ADR-032](./ARCHITECTURE_DECISION_RECORDS.md#adr-032--recepción-de-originales-en-la-bandeja-de-empresa).
+
 Desde una bandeja de la empresa activa, una persona con permisos AP podría guardar originales, revisar su contenido y crear un borrador por documento. Podría continuar desde otro dispositivo y recuperar el resultado de un guardado cuya respuesta se perdió. Una coincidencia fiscal produciría una **advertencia sin bloquear, fusionar, anular ni sustituir comprobantes**.
 
 El primer corte sería web, exclusivamente para el alta manual de `SupplierInvoice` normal `INVOICE` en **ARS**, con empresa obligatoria y proyecto opcional. La lectura AI conservaría el alcance de ADR-019: PDF/JPEG/PNG/WebP, revisión humana y cálculos del kernel vigente. Otras monedas y tipos seguirían por sus rutas actuales, fuera de esta bandeja y de su garantía nueva de recuperación. Ningún ingreso emitiría, pagaría, aprobaría, modificaría stock ni crearía contactos. Los borradores automáticos de OC/recepción/certificación conservarían sus servicios y reglas.

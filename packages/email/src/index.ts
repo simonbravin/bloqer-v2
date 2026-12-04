@@ -1,4 +1,7 @@
 export { sendEmail } from "./send-email";
+export { verifyResendInboundWebhook, parseResendInboundEvent, ResendInboundError } from "./inbound/resend-event";
+export type { ResendInboundAttachment, ResendInboundReceived } from "./inbound/resend-event";
+export { downloadResendInboundAttachment } from "./inbound/resend-attachment";
 export type { EmailAttachment, EmailSendResult, SendEmailInput } from "./send-email";
 export { escapeHtml } from "./escape-html";
 export { formatNotificationEmailSubject, sanitizeEmailSubject } from "./format-subject";
