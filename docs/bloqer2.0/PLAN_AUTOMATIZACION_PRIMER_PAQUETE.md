@@ -1405,7 +1405,7 @@ El Owner informa que la estructura actual cubre bien la operación de INDARI y s
 
 **Finanzas en la aplicación compilada.** En Chromium local, Finanzas abrió la bandeja de Bloqer Demo Construcciones. Dos entregas HTTP firmadas del mismo comprobante dejaron una fila en **Pendiente de revisión**. Desde **Revisar → Consultar original**, Finanzas abrió el PDF del ingreso `84e3548f-3862-4728-80c6-2bb24ef97337`. Su SHA-256 coincidió con el PDF remitido. La prueba usa otra identidad para la recepción y genera un PDF y capturas reproducibles en CI. [Recorrido de Finanzas](../../apps/web/e2e/authenticated-smoke/document-intake-email.spec.ts)
 
-**Publicación del circuito de H2.** La entrega que enlaza la consulta técnica, la orden de cambio y la adenda tiene su propio despliegue y su migración de producción. El PR registra el resultado de sus controles. [Orden de cambio (§69)](#orden-de-cambio-desde-consulta) · [PR #83](https://github.com/simonbravin/bloqer-v2/pull/83) · [CI del PR](https://github.com/simonbravin/bloqer-v2/actions/runs/47248278655)
+**Publicación del circuito de H2.** La entrega que enlaza la consulta técnica, la orden de cambio y la adenda tiene su propio despliegue y su migración de producción. En la primera ejecución, GitHub interrumpió el recorrido autenticado al alcanzar los 35 minutos de trabajo. Se amplió a 50 minutos el límite del trabajo completo para permitir terminar las tres vistas después de una compilación lenta. [Orden de cambio (§69)](#orden-de-cambio-desde-consulta) · [PR #83](https://github.com/simonbravin/bloqer-v2/pull/83) · [Controles de la versión vigente](https://github.com/simonbravin/bloqer-v2/pull/83/checks)
 
 | Prioridad | Trabajo y criterio de cierre |
 |---|---|
