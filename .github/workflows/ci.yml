@@ -13,7 +13,8 @@ concurrency:
 jobs:
   quality:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    # Leave room for the 15-minute authenticated suite after a cold production build.
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v5
 
