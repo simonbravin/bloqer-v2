@@ -85,7 +85,9 @@ test("el jefe prepara la primera adenda y otro usuario aprueba y registra el ori
       await Promise.all([signInAs(page, "docs-pm@bloqer.demo"), signInAs(owner, process.env.E2E_USER_EMAIL!)]);
       await page.goto(list);
       await page.getByRole("link", { name: "Nuevo contrato", exact: true }).click();
-      await expect(page.getByText("Cliente Demo SA", { exact: true })).toBeVisible();
+      await expect(page).toHaveURL(url => url.pathname === list + "/nuevo", active);
+      const draft = page.getByRole("group", { name: "Datos del contrato original", exact: true });
+      await expect(draft.getByText("Cliente Demo SA", { exact: true })).toBeVisible();
       await page.getByLabel("Moneda", { exact: true }).selectOption("ARS");
       await page.getByLabel("Monto original", { exact: true }).fill("12000000,00");
       await page.getByLabel("Fecha de inicio", { exact: true }).fill(schedule.start);
@@ -105,6 +107,7 @@ test("el jefe prepara la primera adenda y otro usuario aprueba y registra el ori
       await expect(terms.getByRole("group", { name: "Monto vigente", exact: true })).toContainText("12.000.000,00");
       const contractDocument = await verifyOriginal(page, "Abrir PDF del contrato", original);
       await page.getByRole("link", { name: "Preparar adenda", exact: true }).click();
+      await expect(page).toHaveURL(url => url.pathname === new URL(detailUrl).pathname + "/adendas/nueva", active);
       await page.getByLabel("Motivo de la adenda", { exact: true }).fill(reason);
       await page.getByLabel("Variación del monto (ARS)", { exact: true }).fill("850000,25");
       await page.getByLabel("Vigencia pactada", { exact: true }).fill(schedule.effective);

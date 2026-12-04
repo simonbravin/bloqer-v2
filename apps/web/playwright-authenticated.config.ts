@@ -30,7 +30,7 @@ export default defineConfig({
   outputDir: "test-results/authenticated-smoke",
   timeout: 60_000,
   // All three viewports share one worker. Allow time for the last flows on a slower CI runner.
-  // The per-test timeouts and the 25-minute job limit still bound individual and overall execution.
+  // Individual tests and the enclosing CI job keep their own timeouts.
   globalTimeout: 15 * 60_000,
   reporter: [["list"], ["html", { open: "never", outputFolder: "playwright-report-authenticated" }]],
   use: { ...publicSmoke.use, baseURL },
