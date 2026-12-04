@@ -20,6 +20,7 @@ import {
 } from "@/features/project-progress/project-progress-detail";
 import { ProjectProgressFilters } from "@/features/project-progress/project-progress-filters";
 import { ProjectProgressSummary } from "@/features/project-progress/project-progress-summary";
+import { progressScopeQuery } from "@/features/project-progress/lib/progress-scope-query";
 import { ReportExportActions } from "@/features/reports/report-export-actions";
 import { ReportEmailSendDialog } from "@/features/reports/report-email-send-dialog";
 import { ReportSubnav } from "@/features/reports/report-subnav";
@@ -132,6 +133,7 @@ export default async function ReporteAvancesPage({ params, searchParams }: PageP
     budgetId: selectedBudgetId,
   };
   const periodStart = formatDate(`${report.dateFrom}T12:00:00.000Z`);
+  const scheduleHref = `${base}/cronograma?${progressScopeQuery(exportParams)}`;
   const cutoff = formatDate(`${report.dateTo}T12:00:00.000Z`);
   const scopeKey = `${report.dateFrom}:${report.dateTo}:${report.currency}:${selectedBudgetId ?? "all"}`;
 
@@ -164,7 +166,7 @@ export default async function ReporteAvancesPage({ params, searchParams }: PageP
         </Button>
         {report.sourceAccess.schedule && (
           <Button variant="ghost" size="sm" asChild>
-            <Link href={`${base}/cronograma`}>Cronograma</Link>
+            <Link href={scheduleHref}>Cronograma</Link>
           </Button>
         )}
         <Button variant="ghost" size="sm" asChild>
@@ -256,7 +258,7 @@ export default async function ReporteAvancesPage({ params, searchParams }: PageP
 
       <ProjectProgressCharts report={report} />
       <ProjectProgressPending key={`pending:${scopeKey}`} report={report} />
-      <ProjectProgressDetail key={`detail:${scopeKey}`} report={report} />
+      <ProjectProgressDetail key={`detail:${scopeKey}`} report={report} scheduleHref={scheduleHref} />
 
       <details className="rounded-xl border bg-card p-4">
         <summary className="flex cursor-pointer items-center gap-2 text-sm font-medium">

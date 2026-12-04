@@ -83,6 +83,7 @@ function environment() {
     react,
     sonner: { toast: { error: (message: string) => errors.push(message), success() {}, warning() {} } },
     "next/navigation": { useRouter: () => ({ refresh() { refreshes++; } }) },
+    "./schedule-progress-cut": { ScheduleTaskProgressCut: "ScheduleTaskProgressCut" },
   };
   const action = load<Record<string, unknown>>("./use-schedule-action.ts", dependencies);
   dependencies["../lib/use-schedule-action"] = action;
@@ -274,6 +275,7 @@ test("an old task response cannot overwrite the selected task history", async ()
   history.get("A")!.resolve(response("A")); contexts.get("A")!.resolve({ context: {} }); await env.settle();
   assert.match(text(render()), /Historial B/);
   assert.doesNotMatch(text(render()), /Historial A/);
+  assert.equal(elements(render(), "ScheduleTaskProgressCut")[0]?.props.taskId, "B");
 });
 
 test("refreshing task integrations preserves unsaved dates in the same task", async () => {

@@ -314,11 +314,14 @@ export const CONCEPTS_REPORTS_ARTICLES: HelpArticle[] = [
     where: { menu: "Planificación → Reportes → Avances del proyecto" },
     hrefs: [
       { kind: "project", suffix: "/reportes/avances", label: "Avances del proyecto" },
+      { kind: "project", suffix: "/cronograma", label: "Cronograma" },
       { kind: "project", suffix: "/libro-obra", label: "Libro de obra" },
       { kind: "project", suffix: "/reportes/programados", label: "Envíos programados" },
     ],
     steps: [
       "Abrí Planificación → Reportes → Avances del proyecto. Desde Resumen o Cronograma también podés usar Reporte de avances.",
+      "Para el cierre semanal, entrá desde Cronograma. Reporte de avances propone desde el lunes hasta hoy. Elegí el corte y aplicalo. En Detalle por partida, Debajo del plan muestra las partidas con físico aprobado inferior al plan. Ver tarea abre esa tarea en el Gantt con el mismo alcance. Volver al reporte del corte conserva las fechas, el presupuesto y la moneda.",
+      "En Excel, la hoja Partidas identifica la tarea vinculada y el desvío en puntos porcentuales. Si falta el plan o la medición aprobada, la celda del desvío queda vacía.",
       "Elegí Presupuesto y Moneda. Sin recorte, el alcance incluye principal y adendas Aprobados/Cerrados de la moneda elegida. No convierte automáticamente presupuestos de otras monedas.",
       "Elegí Movimientos desde y Fecha de corte. Los accesos rápidos completan las fechas y conservan el presupuesto y la moneda seleccionados. Usá Aplicar para actualizar el reporte con todos los filtros. La ventana admite hasta 120 meses calendario y conserva los acumulados y el saldo anterior. El corte usa ejecución con el estado documental actual y no puede ser futuro.",
       "Leé Ejecutado · libro aprobado junto con su cobertura: el físico pondera por costo directo presupuestado de partidas hoja. Sin medición no significa 0% validado; la parte sin medir conserva su peso y el indicador parcial dice Ejecutado observado. Sin ninguna medición válida no se calcula un porcentaje.",
@@ -352,6 +355,10 @@ export const CONCEPTS_REPORTS_ARTICLES: HelpArticle[] = [
     ],
     keywords: [
       "reporte de avances",
+      "R-002",
+      "corte semanal",
+      "desvío de tarea",
+      "debajo del plan",
       "avances del proyecto",
       "avance de obra",
       "avance fisico",

@@ -1,13 +1,25 @@
 # Plan de automatización — primer paquete
 
 > **Fecha de apertura:** 19/11/2026.  
-> **Corte vigente.** Compras y Finanzas tienen cierre de desarrollo. En Obra están implementados el parte por voz, la búsqueda por página, las observaciones y el circuito consulta → orden de cambio → adenda. El Owner autorizó I1 en demo. La próxima prioridad propuesta para INDARI es el seguimiento semanal con Gantt y reporte de avance. [Publicación, piloto y prioridades (§70)](#integraciones-y-prioridades)
+> **Corte vigente al 04/12/2026.** Compras y Finanzas tienen cierre de desarrollo. En Obra están implementados el parte por voz, la búsqueda por página, las observaciones y el circuito consulta → orden de cambio → adenda. Gantt y el reporte semanal R-002 están en producción. La recepción de comprobantes por correo (I1) sigue como piloto de demo. [Publicación y verificaciones pendientes](#cierre-semanal-gantt-r002)
 > **Origen:** relevamiento «Bloqer: competencia, IA y automatización operativa», 19/11/2026: 40 oportunidades en 10 categorías.  
 > **Relación con otros planes:** complementa el [roadmap técnico](./08-architecture/IMPLEMENTATION_ROADMAP.md) y el [roadmap de Bloqer AI](./BLOQER_AI_ROADMAP.md). Sus etapas P0/P1a son lotes de esta iniciativa; no reemplazan las fases generales 0–5 ni las versiones V1–V4 de AI.
 
 **Seguimiento vigente:** [plan integral de cierre (§28)](#cierre-integral), [diez bloques (§12)](#seguimiento-bloques) y [matriz de oportunidades (§4)](#4-matriz-completa-de-40-oportunidades). §§25–27 conservan la evidencia de los últimos lotes y sus límites. Cada cierre debe informar implementación, publicación, activación, piloto, desarrollo restante y próximo lote por separado. Conservar A–J; P0/P1a/P1b/P1c son secuencias de entrega, no categorías sustitutas.
 
 Diseño técnico del lote inicial: [ADR-019 — lectura asistida efímera de comprobantes y documento individual de OC](./08-architecture/ARCHITECTURE_DECISION_RECORDS.md#adr-019--lectura-asistida-efímera-de-comprobantes-y-documento-individual-de-oc). Las autorizaciones y entregas posteriores se registran en §§10–26; este ADR inicial no autoriza por sí solo nuevos proveedores, dependencias, persistencia ni reglas financieras.
+
+<a id="cierre-semanal-gantt-r002"></a>
+
+## Corte operativo del 04/12/2026 · Gantt y reporte semanal R-002
+
+**Desarrollo y evidencia local.** En Obra Demo Norte, el jefe vinculó la tarea de tendido sanitario con la partida 02.01. El capataz registró dos partes y el jefe los aprobó. Para el corte del viernes 11/09, Gantt, Avances del proyecto y el Excel descargado mostraron 50 de 200 metros lineales, un físico del 25 %, un plan del 50 % y un desvío de −25 puntos porcentuales. La cobertura física fue 12,6998 % del costo directo (una de siete partidas); la del plan fue 34,4838 %. El parte del lunes 14/09 agregó 20 metros y llevó el físico a 35 % en ese corte. Se puede repetir el recorrido con el caso de navegador [Gantt y R-002](../../apps/web/e2e/authenticated-smoke/gantt-weekly-progress.spec.ts).
+
+**Publicación de Gantt y R-002.** El PR #85 se integró en `main` como `349e5a1`. El 04/12 a las 10:37 de Argentina, Vercel confirmó Production para ese commit. El identificador de compilación servido por `portal.bloqer.app` cambió, el login respondió 200 y las rutas de Cronograma y Avances redirigieron al login. La prueba con el capataz y el jefe corresponde a la demo. [PR #85](https://github.com/simonbravin/bloqer-v2/pull/85) · [Despliegue](https://vercel.com/simons-projects-6be5b5cc/bloqer-v2-web/HgBus9iQRo6Zd79VtjeKF3mcWEF8)
+
+**Piloto de correo.** El caso de demo utiliza una cuenta de Finanzas y un comprobante sintético. El receptor procesa dos entregas firmadas del mismo evento, Finanzas ve un solo ingreso pendiente y abre el PDF. El navegador coteja los bytes del original con el adjunto enviado. El PR #84 queda en su rama de demo. [Recorrido reproducible](../../apps/web/e2e/authenticated-smoke/document-intake-email.spec.ts) · [Controles del piloto](https://github.com/simonbravin/bloqer-v2/pull/84/checks)
+
+**Próximo cierre operativo.** Quedan dos comprobaciones condicionadas a los accesos. Con la cuenta de prueba de producción, abrir Ingreso documental, Nueva OC y el circuito de cambios de obra. Con el buzón exclusivo de demo, recibir un adjunto desde el proveedor real y cotejar el original en Finanzas. La OC-005 sigue reservada a Compras, Depósito, Finanzas y Tesorería. La aceptación de operadores se registrará cuando usen el circuito. Para etapas posteriores quedan el portal externo, el dossier y las garantías, las integraciones con terceros, WhatsApp y la capacitación ampliada. Las siguientes correcciones se priorizarán según el uso de clientes.
 
 ## 1. Objetivo y alcance autorizado
 
@@ -1409,7 +1421,7 @@ El Owner informa que la estructura actual cubre bien la operación de INDARI y s
 
 | Prioridad | Trabajo y criterio de cierre |
 |---|---|
-| **Próximo desarrollo para la operación actual** | **Gantt y reporte semanal de avance R-002.** En una obra demo, vincular una tarea con una partida, aprobar un parte y abrir ambos al mismo corte. El jefe debe poder reconocer la tarea desviada y explicar su plan, el avance registrado y la cobertura. El Excel debe reproducir el corte, las cifras y la cobertura de pantalla. Usar el caso para corregir la primera diferencia de cálculo o lectura que afecte esa decisión. El avance total del reporte pondera las partidas y puede diferir del porcentaje de una tarea. [Programación](./02-modules/PROJECT_SCHEDULING.md) · [Reporte de avances](./02-modules/REPORTING.md) |
+| **Seguimiento semanal publicado** | El jefe puede abrir la tarea desviada en Gantt y contrastar el plan con el parte aprobado al mismo corte. Finanzas y Dirección pueden cotejar las cifras y la cobertura en el Excel de R-002. [Producción y evidencia de demo](#cierre-semanal-gantt-r002) |
 | **Cierre operativo pendiente** | Con una cuenta de prueba autorizada, abrir en producción Ingreso documental, Nueva OC y el circuito de cambios de obra. Revisar acceso y apertura de fichas sintéticas. La aceptación de operadores se registra cuando ocurra. Mantener la recuperación de documentos y corregir datos maestros puntuales que impidan la operación. |
 | **Cuando exista demanda** | H3, portal externo, cuando un cliente necesite consultar avance certificado. H4, dossier final y garantías, al acercarse una entrega de obra. Nuevas contrapartes contractuales, más aprobaciones, agrupación de avisos o envío efectivo por WhatsApp/correo, cuando exista una contraparte, un responsable y un flujo frecuente. Incorporar capacitación y limpieza masiva de datos si aparecen errores repetidos. |
 | **Etapas posteriores** | De I quedan I2, API o webhook para un consumidor identificado, I3, MCP, e I4, integraciones fiscales, bancarias o BIM. Quedan también escaneo y coincidencias entre canales, automatización adicional de remitos, versiones históricas del Gantt y ampliaciones de IA sujetas a un caso concreto. La copia externa independiente conserva la postergación acordada y su riesgo de recuperación. |

@@ -32,6 +32,7 @@ import {
   TooltipProvider,
 } from "@/components/ui/tooltip";
 import { ScheduleProcurementDetails } from "./schedule-procurement-details";
+import { ScheduleTaskProgressCut } from "./schedule-progress-cut";
 import {
   addScheduleDependencyAction,
   copyProgressFromPhysicalAction,
@@ -411,6 +412,8 @@ export function ScheduleItemDialog({
             ) : null}
           </DialogDescription>
         </DialogHeader>
+
+        {item && <ScheduleTaskProgressCut taskId={item.id} />}
 
         {contextLoading ? <p role="status" className="text-xs text-muted-foreground">Cargando historial e integraciones…</p> : null}
         {contextError ? <p role="alert" className="text-xs text-destructive">{contextError}</p> : null}
