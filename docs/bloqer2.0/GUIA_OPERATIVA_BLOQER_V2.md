@@ -1845,6 +1845,8 @@ Con filtros de fechas, los bloques del detalle se identifican como **Físico del
 
 ### 13.3 Avances del proyecto — lectura para dirección
 
+**Cierre semanal R-002.** En **Cronograma → Reporte de avances**, la semana va del lunes a hoy. Para cerrar una semana anterior, elegí ambas fechas y pulsá **Aplicar**. En **Detalle por partida**, podés buscar por tarea o marcar **Debajo del plan**. El desvío se expresa en puntos porcentuales y se calcula restando el plan vigente al avance del libro aprobado. Requiere ambas mediciones. **Ver tarea** abre el Gantt en esa tarea y conserva el corte, el presupuesto y la moneda. La ficha distingue el avance al corte de las barras actuales. **Volver al reporte del corte** recupera el mismo alcance. **Exportar → Excel** conserva estos valores en **Partidas** y la cobertura en **Resumen**. Una celda de desvío vacía indica que faltan datos para comparar.
+
 **Ruta:** Planificación → **Reportes** → **Avances del proyecto** (`/proyectos/[id]/reportes/avances`). En **Resumen** y **Cronograma**, el acceso **Reporte de avances** lleva a la misma pantalla.
 
 1. Elegí **Presupuesto** y **Moneda**. Sin recortar presupuesto, se incluyen principal y adendas **Aprobados/Cerrados** de la moneda elegida. Una adenda suma alcance: no reemplaza al principal. No se convierten automáticamente presupuestos de otra moneda ni se mezclan sus importes.
