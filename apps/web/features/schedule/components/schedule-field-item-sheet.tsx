@@ -9,6 +9,7 @@ import { scheduleFieldStatusActions } from "@bloqer/services/schedule-field";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { ScheduleTaskProgressCut } from "./schedule-progress-cut";
 import {
   Sheet,
   SheetContent,
@@ -105,6 +106,7 @@ export function ScheduleFieldItemSheet({
 
         {item ? (
           <div className="mt-4 space-y-4 text-sm">
+            <ScheduleTaskProgressCut taskId={item.id} />
             {primary ? (
               <p>
                 <span className="text-muted-foreground">EDT</span>

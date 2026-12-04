@@ -1,9 +1,11 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import type { ScheduleItemStatus } from "@bloqer/database";
 import { can } from "@bloqer/domain";
+import { computeDateRangePreset } from "@bloqer/utils";
 import {
   getProjectScheduleFieldWorkspace,
   getProjectScheduleWorkspace,
@@ -16,6 +18,8 @@ import { PageShell } from "@/components/layout/page-shell";
 import { ProjectPageHeader } from "@/components/layout/project-page-header";
 import { ScheduleWorkspace } from "@/features/schedule";
 import { ScheduleFieldExperience } from "@/features/schedule/components/schedule-field-experience";
+import { ScheduleReportReview } from "@/features/schedule/components/schedule-report-review";
+import { progressScopeQuery } from "@/features/project-progress/lib/progress-scope-query";
 import { budgetFilterOptionLabel } from "@/features/budgets/components/budget-status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -35,6 +39,9 @@ interface PageProps {
     status?: string;
     type?: string;
     field?: string;
+    dateFrom?: string;
+    dateTo?: string;
+    currency?: string;
   }>;
 }
 
@@ -62,15 +69,24 @@ export default async function ProyectoCronogramaPage({ params, searchParams }: P
 
   const hint = parseViewportHint((await cookies()).get(VIEWPORT_COOKIE)?.value);
   const gate = await getTenantModuleGate(ctx);
-  const progressReportHref = `/proyectos/${projectId}/reportes/avances${sp.budgetId ? `?budgetId=${encodeURIComponent(sp.budgetId)}` : ""}`;
-  const progressReportAction =
-    gate.isEnabled("PROJECTS") &&
-    gate.isEnabled("BUDGETS") &&
-    (can(ctx.roles, "VIEW", "PROJECTS") || can(ctx.roles, "VIEW", "BUDGETS")) ? (
+  const period = sp.dateTo ? { dateFrom: sp.dateFrom, dateTo: sp.dateTo } : computeDateRangePreset("week");
+  const reportFilters = { ...period, budgetId: sp.budgetId, currency: sp.currency };
+  const progressReportHref = `/proyectos/${projectId}/reportes/avances?${progressScopeQuery(reportFilters)}`;
+  const canReview = gate.isEnabled("PROJECTS") && gate.isEnabled("BUDGETS") &&
+    (can(ctx.roles, "VIEW", "PROJECTS") || can(ctx.roles, "VIEW", "BUDGETS"));
+  const progressReportAction = canReview ? (
       <Button variant="outline" size="sm" asChild>
         <Link href={progressReportHref}>Reporte de avances</Link>
       </Button>
     ) : undefined;
+  function withReportCut(children: ReactNode) {
+    if (!sp.dateTo || !canReview) return children;
+    return (
+      <ScheduleReportReview projectId={projectId} filters={reportFilters} ctx={ctx} reportHref={progressReportHref}>
+        {children}
+      </ScheduleReportReview>
+    );
+  }
   const loadField = isScheduleFieldViewport(hint);
 
   if (loadField) {
@@ -90,7 +106,7 @@ export default async function ProyectoCronogramaPage({ params, searchParams }: P
           subtitle="Tareas de la obra"
           actions={progressReportAction}
         />
-        <ScheduleFieldExperience projectId={projectId} workspace={field} queryMs={queryMs} />
+        {withReportCut(<ScheduleFieldExperience projectId={projectId} workspace={field} queryMs={queryMs} />)}
       </PageShell>
     );
   }
@@ -154,7 +170,7 @@ export default async function ProyectoCronogramaPage({ params, searchParams }: P
           <CardContent className="flex flex-wrap gap-2">
             {result.availableBudgets.map((b) => (
               <Button key={b.id} variant="outline" asChild>
-                <Link href={`/proyectos/${projectId}/cronograma?budgetId=${b.id}`}>
+                <Link href={`/proyectos/${projectId}/cronograma?${progressScopeQuery({ ...(sp.dateTo ? period : {}), budgetId: b.id })}`}>
                   {budgetFilterOptionLabel(b)}
                 </Link>
               </Button>
@@ -163,7 +179,7 @@ export default async function ProyectoCronogramaPage({ params, searchParams }: P
         </Card>
       )}
 
-      {result.type === "WORKSPACE" && (
+      {result.type === "WORKSPACE" && withReportCut(
         <ScheduleWorkspace projectId={projectId} workspace={result} queryMs={queryMs} />
       )}
     </PageShell>

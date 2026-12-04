@@ -817,7 +817,10 @@ describe("project progress access, filters and scoped reads", () => {
     const report = await getProjectProgressReport("project", { dateTo: "2026-08-31" }, ctx);
     if (report.type !== "REPORT") return assert.fail("Expected a report");
     assert.equal(report.rows[0]!.planPct, null);
+    assert.equal(report.rows[0]!.scheduleTask, null);
+    assert.equal(report.rows[0]!.variancePp, null);
     assert.equal(report.rows[1]!.planPct, "100.0000");
+    assert.equal(report.rows[1]!.scheduleTask?.id, "active-leaf");
     assert.equal(report.plan.pct, null);
     assert.equal(report.schedule.progressPct, "50.0000");
     assert.equal(report.schedule.delayedTasks, 0);

@@ -462,6 +462,9 @@ export async function getProjectProgressReport(
   const dateFrom =
     filters.dateFrom ??
     (dateTo < defaults.dateFrom ? `${dateTo.slice(0, 4)}-01-01` : defaults.dateFrom);
+  const scheduleQuery = new URLSearchParams({ dateFrom, dateTo, currency });
+  if (filters.budgetId) scheduleQuery.set("budgetId", filters.budgetId);
+  const scheduleHref = `/proyectos/${projectId}/cronograma?${scheduleQuery}`;
   const openingDate = new Date(`${dateFrom}T00:00:00Z`);
   openingDate.setUTCDate(openingDate.getUTCDate() - 1);
   const openingCut = dateKey(openingDate);
@@ -777,14 +780,11 @@ export async function getProjectProgressReport(
     if (ci?.totalCostDirect.isZero())
       issues.push("Partida sin peso en el avance global (costo directo cero).");
     const mapped = tasksByWbs.get(node.id) ?? [];
-    const planPct =
-      mapped.length === 1
-        ? projectProgressPlanPct(
-            mapped[0]!.startDate ? dateKey(mapped[0]!.startDate!) : null,
-            mapped[0]!.endDate ? dateKey(mapped[0]!.endDate!) : null,
-            dateTo,
-          )
-        : null;
+    const task = mapped.length === 1 ? mapped[0] : null;
+    const taskHref = task ? `${scheduleHref}&itemId=${task.id}` : scheduleHref;
+    const planPct = task
+      ? projectProgressPlanPct(task.startDate && dateKey(task.startDate), task.endDate && dateKey(task.endDate), dateTo)
+      : null;
     if (access.schedule && planPct == null)
       issues.push("Sin tarea primaria inequívoca con fechas para el plan comparable.");
     const href = `/proyectos/${projectId}/control-costos/${node.id}`;
@@ -812,7 +812,7 @@ export async function getProjectProgressReport(
         kind: "PHYSICAL_REMAINING",
         title: `${node.code} · ${node.name}`,
         detail: `Pendiente físico: ${rate(new Prisma.Decimal(100).minus(value.pct))}%.`,
-        href: `/proyectos/${projectId}/${access.schedule ? "cronograma" : "libro-obra"}`,
+        href: access.schedule ? taskHref : `/proyectos/${projectId}/libro-obra`,
       });
     if (suggestion && new Prisma.Decimal(suggestion.quantity).gt(0))
       pending.push({
@@ -846,6 +846,8 @@ export async function getProjectProgressReport(
       physicalRemainingPct:
         value.pct == null ? null : rate(new Prisma.Decimal(100).minus(value.pct)),
       planPct: planPct == null ? null : rate(planPct),
+      scheduleTask: task ? { id: task.id, name: task.name } : null,
+      variancePp: value.pct != null && planPct != null ? rate(value.pct.minus(planPct)) : null,
       certifiedQty: access.certifications ? serializeQtyDecimal(certQty) : null,
       certifiedAmount: access.certifications ? money(certAmount) : null,
       pendingCertifyQty: suggestion?.quantity ?? null,
@@ -902,7 +904,7 @@ export async function getProjectProgressReport(
         kind: "SCHEDULE_BLOCKED",
         title: task.name,
         detail: task.blockReason ?? "Tarea bloqueada.",
-        href: `/proyectos/${projectId}/cronograma`,
+        href: `${scheduleHref}&itemId=${task.id}`,
       });
   }
   for (const task of delayedTasks)
@@ -912,7 +914,7 @@ export async function getProjectProgressReport(
       title: task.name,
       detail: "Tarea vigente con fecha fin vencida y todavía sin completar.",
       date: dateKey(task.endDate),
-      href: `/proyectos/${projectId}/cronograma`,
+      href: `${scheduleHref}&itemId=${task.id}`,
     });
   const financial = financialAt(dateTo);
   if (financial.overdueBalance && new Prisma.Decimal(financial.overdueBalance).gt(0))

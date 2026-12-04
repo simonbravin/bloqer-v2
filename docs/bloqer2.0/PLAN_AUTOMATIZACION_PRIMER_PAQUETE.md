@@ -9,6 +9,16 @@
 
 Diseño técnico del lote inicial: [ADR-019 — lectura asistida efímera de comprobantes y documento individual de OC](./08-architecture/ARCHITECTURE_DECISION_RECORDS.md#adr-019--lectura-asistida-efímera-de-comprobantes-y-documento-individual-de-oc). Las autorizaciones y entregas posteriores se registran en §§10–26; este ADR inicial no autoriza por sí solo nuevos proveedores, dependencias, persistencia ni reglas financieras.
 
+<a id="cierre-semanal-gantt-r002"></a>
+
+## Corte operativo del 04/12/2026 · Gantt y reporte semanal R-002
+
+**Desarrollo y evidencia local.** En Obra Demo Norte, el jefe vinculó la tarea de tendido sanitario con la partida 02.01. El capataz registró dos partes y el jefe los aprobó. Para el corte del viernes 11/09, Gantt, Avances del proyecto y el Excel descargado mostraron 50 de 200 metros lineales, un físico del 25 %, un plan del 50 % y un desvío de −25 puntos porcentuales. La cobertura física fue 12,6998 % del costo directo (una de siete partidas); la del plan fue 34,4838 %. El parte del lunes 14/09 agregó 20 metros y llevó el físico a 35 % en ese corte. Se puede repetir el recorrido con el caso de navegador [Gantt y R-002](../../apps/web/e2e/authenticated-smoke/gantt-weekly-progress.spec.ts).
+
+**Verificaciones operativas pendientes.** El portal solicitó inicio de sesión y el proveedor del buzón de demo también. Queda abrir Ingreso documental, Nueva OC y el circuito de cambios con el usuario de prueba en producción. Para el correo de demo falta recibir un adjunto real y cotejar su original único en la bandeja. La integración de correo tiene CI aprobada en el [PR 84](https://github.com/simonbravin/bloqer-v2/pull/84). La aceptación por operadores se registrará cuando ocurra. La OC-005 sigue reservada a Compras, Depósito, Finanzas y Tesorería.
+
+**Próximo cierre.** Publicar la mejora semanal y completar esas dos comprobaciones cuando estén disponibles los accesos. Compras, Finanzas y los circuitos implementados de Obra conservan su cierre de desarrollo. Para después quedan el portal externo, el dossier y las garantías, las integraciones con terceros, WhatsApp y el despliegue ampliado de capacitación. La prioridad siguiente se determinará por el uso real.
+
 ## 1. Objetivo y alcance autorizado
 
 > Alcance inicial del 19/11/2026. Para el estado vigente y el cierre seleccionado, consultar §§12, 25 y 26; los apartados históricos no sustituyen esas autorizaciones posteriores.

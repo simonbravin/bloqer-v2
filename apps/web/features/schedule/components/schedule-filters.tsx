@@ -49,6 +49,8 @@ export function ScheduleFilters({ budgets, currentBudgetId, delayedOnly }: Props
   function setBudget(budgetId: string) {
     const sp = new URLSearchParams(params.toString());
     sp.set("budgetId", budgetId);
+    sp.delete("currency");
+    sp.delete("itemId");
     push(sp);
   }
 
