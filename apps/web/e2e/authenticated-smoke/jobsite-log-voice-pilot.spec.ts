@@ -57,7 +57,7 @@ test.describe("piloto local del parte con voz sintética y proveedor configurado
     expect(durationMs).toBeLessThan(55_000);
     await signInAs(page, "foreman-ci@example.invalid");
     await page.goto(`${logbook}/nuevo`);
-    const preparation = page.getByRole("region", { name: "Preparar parte", exact: true });
+    const preparation = page.getByRole("region", { name: "Dictado del parte", exact: true });
     await preparation.getByRole("button", { name: "Grabar relato", exact: true }).click();
     const stop = preparation.getByRole("button", { name: "Detener grabación", exact: true });
     await expect(stop).toBeVisible();
@@ -81,9 +81,9 @@ test.describe("piloto local del parte con voz sintética y proveedor configurado
     expect(capture.bytes).toBeLessThanOrEqual(3 * 1024 * 1024);
     expect(capture.rms).toBeGreaterThan(0.001);
 
-    const narrative = preparation.getByRole("textbox", { name: /^Relato del día/ });
+    const narrative = page.getByRole("textbox", { name: "Notas generales", exact: true });
     const transcription = await readProviderResponse(page, "Transcribir audio");
-    if (transcription.data.transcript) await expect(narrative).toHaveValue(transcription.data.transcript);
+    if (transcription.data.transcript) await expect(narrative).toHaveText(transcription.data.transcript);
     await narrative.fill(reviewedNarrative);
     const proposal: Awaited<ReturnType<typeof readProviderResponse>> = transcription.status === 429 && await preparation.getByRole("button", { name: "Preparar propuesta", exact: true }).isDisabled()
       ? { status: 429, data: { error: "Esperá a que se renueve el cupo de lectura." } }
@@ -95,8 +95,6 @@ test.describe("piloto local del parte con voz sintética y proveedor configurado
       await expect(apply).toBeDisabled();
       await preparation.getByRole("checkbox", { name: /Revisé la propuesta/ }).check();
       await apply.click();
-    } else {
-      await preparation.getByRole("button", { name: "Continuar manualmente", exact: true }).click();
     }
     const date = "2026-12-02";
     const title = `Parte de voz del frente norte · ${randomUUID().slice(0, 8)}`;
@@ -119,7 +117,7 @@ test.describe("piloto local del parte con voz sintética y proveedor configurado
     expect(proposal.status, proposal.data.error).toBe(200);
     expect(proposal.data.proposal?.logDate).toBe(date);
     expectBothTasks(proposal.data.proposal?.generalNotes ?? "");
-    expect(normalize(proposedNotesInForm)).toBe(normalize(proposal.data.proposal?.generalNotes ?? ""));
+    expect(normalize(proposedNotesInForm)).toBe(normalize(reviewedNarrative));
     expect(proposedDateInForm).toBe(date);
   });
 });

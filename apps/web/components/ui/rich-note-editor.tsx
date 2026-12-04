@@ -31,6 +31,7 @@ type Props = {
 export type RichNoteEditorHandle = {
   /** Flush contenteditable → hidden field. Call before FormData on programmatic submit. */
   sync: () => string;
+  setValue: (html: string) => void;
 };
 
 function runEditorCommand(command: string) {
@@ -90,7 +91,17 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, Props>(function R
     return next;
   }, [applySerialized]);
 
-  useImperativeHandle(ref, () => ({ sync: syncForSubmit }), [syncForSubmit]);
+  useImperativeHandle(ref, () => ({
+    sync: syncForSubmit,
+    setValue(html) {
+      const el = editorRef.current;
+      if (!el || disabled) return;
+      const next = normalizeRichNote(html) ?? "";
+      el.innerHTML = next;
+      applySerialized(next, next);
+      onValueChange?.(next);
+    },
+  }), [applySerialized, disabled, onValueChange, syncForSubmit]);
 
   useLayoutEffect(() => {
     const el = editorRef.current;

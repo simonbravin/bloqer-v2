@@ -49,12 +49,11 @@ test("jobsite proposal preserves manual edits, missing date and original photo t
   await page.route(`**/api/documents/${documentId}/confirm`, async (route) => { confirms++; return route.fulfill({ json: { ok: true } }); });
   await signInAs(page, process.env.E2E_USER_EMAIL!);
   await page.goto(newPath);
-  const narrative = page.getByLabel("Relato del día (revisá la transcripción si usaste audio)", { exact: true });
+  const narrative = page.getByRole("textbox", { name: "Notas generales", exact: true });
   await narrative.fill("Primera propuesta que será descartada.");
   await page.getByRole("button", { name: "Preparar propuesta", exact: true }).click();
   await expect.poll(() => Boolean(releaseLate)).toBe(true);
   await page.getByRole("button", { name: "Cancelar preparación", exact: true }).click();
-  await page.getByRole("button", { name: "Continuar manualmente", exact: true }).click();
   await page.getByLabel("Título", { exact: true }).fill("Edición manual conservada");
   releaseLate!();
   await expect(page.getByLabel("Título", { exact: true })).toHaveValue("Edición manual conservada");
@@ -62,10 +61,10 @@ test("jobsite proposal preserves manual edits, missing date and original photo t
 
   await page.goto(newPath);
   await page.getByRole("button", { name: "Descartar copia", exact: true }).click();
-  const input = page.getByLabel("Audio o foto de anotaciones (hasta 3 MiB)", { exact: true });
+  const input = page.getByLabel("Elegir audio o foto", { exact: true });
   await input.setInputFiles({ name: "relato.wav", mimeType: "audio/wav", buffer: Buffer.from("RIFF0000WAVEsynthetic") });
   await page.getByRole("button", { name: "Transcribir audio", exact: true }).click();
-  await expect(narrative).toHaveValue("Relato transcrito.");
+  await expect(narrative).toHaveText("Relato transcrito.");
   await narrative.fill("Relato corregido antes de preparar.");
   await page.getByRole("button", { name: "Preparar propuesta", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Propuesta para revisar", exact: true })).toBeVisible();
@@ -120,7 +119,7 @@ test("foreman reviews the narrative and the project manager verifies the date an
     return route.fulfill({ json: { proposal } });
   });
   await page.goto(`${logbook}/nuevo`);
-  const narrative = page.getByRole("textbox", { name: /^Relato del día/ });
+  const narrative = page.getByRole("textbox", { name: "Notas generales", exact: true });
   const prepare = page.getByRole("button", { name: "Preparar propuesta", exact: true });
   const apply = page.getByRole("button", { name: "Usar propuesta", exact: true });
   const reviewed = page.getByRole("checkbox", { name: /Revisé la propuesta con el relato/ });

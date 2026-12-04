@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useState, type ComponentProps } from "react";
 import { richNoteToPlainText } from "@bloqer/utils";
 import { Button } from "@/components/ui/button";
+import { AutoGrowTextarea } from "@/components/ui/auto-grow-textarea";
+import { jobsiteLogNotesFit } from "../lib/jobsite-log-proposal";
 import { activeJobsiteDraft, forgetJobsiteDrafts, isolateJobsiteTab, jobsiteLogoutChannel } from "@/lib/jobsite-draft-session";
 import { readJobsiteDraft, writeJobsiteDraft, type JobsiteLogDraftValues, type JobsiteLogFormDraft, type JobsiteLogTabDraft } from "../lib/jobsite-log-tab-draft";
 import { JobsiteLogCreateComposer } from "./jobsite-log-create-composer";
@@ -129,12 +131,20 @@ export function RecoverableJobsiteLog({ draftScope, ...props }: Props) {
         setSession({ restore: false, draft: next });
       }} />;
     }
+    const legacyNotesTooLong = draft.stage === "narrative" && !jobsiteLogNotesFit(draft.text);
     const pending = draft.stage === "form" && Boolean(draft.sent);
     return <section className="space-y-3 rounded-md border p-4" aria-label="Recuperar parte">
       <p className="font-medium">{pending ? "Hay un guardado por confirmar" : "Hay una copia del parte en esta pestaña"}</p>
       <p className="text-sm">{pending ? "Recuperá el envío original para saber si ya se guardó en la obra." : "Podés retomar lo que estabas cargando en esta obra."}</p>
+      {draft.stage === "narrative" && <label className="block space-y-1 text-sm">
+        <span>Relato recuperado para Notas generales</span>
+        <AutoGrowTextarea value={draft.text} onChange={event => setSession({
+          restore: true, draft: { stage: "narrative", text: event.target.value },
+        })} />
+        {legacyNotesTooLong && <span role="alert">Acortá el relato para que entre en Notas generales.</span>}
+      </label>}
       <div className="flex flex-wrap gap-2">
-        <Button type="button" onClick={() => setSession({ restore: false, draft })}>Recuperar borrador</Button>
+        <Button type="button" disabled={legacyNotesTooLong} onClick={() => setSession({ restore: false, draft })}>Recuperar borrador</Button>
         {!pending && <Button type="button" variant="outline" onClick={() => { clear(); setSession({ restore: false, draft: null }); }}>Descartar copia</Button>}
       </div>
     </section>;

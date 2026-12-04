@@ -3,7 +3,6 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
-import { jobsiteLogProposalDefaults } from "./jobsite-log-proposal";
 
 type Element = { type: unknown; props: Record<string, unknown> };
 function find(value: unknown, type: string): Element | undefined {
@@ -40,8 +39,6 @@ function fixture() {
     "@/components/ui/button": { Button: "Button" },
     "./jobsite-log-form": { JobsiteLogForm: "JobsiteLogForm" },
     "./jobsite-log-evidence-picker": { JobsiteLogEvidencePicker: "JobsiteLogEvidencePicker" },
-    "./jobsite-log-preparation": { JobsiteLogPreparation: "JobsiteLogPreparation" },
-    "../lib/jobsite-log-proposal": { jobsiteLogProposalDefaults },
     "@/features/documents/components/pending-evidence-retry-panel": { PendingEvidenceRetryPanel: "RetryPanel" },
     "@/features/documents/lib/use-pending-entity-evidence": { usePendingEntityEvidence: () => evidence },
   };
@@ -67,20 +64,19 @@ function fixture() {
 }
 
 test("late capability cannot replace a manually started jobsite form", async () => {
-  const f = fixture(); const manual = find(f.render(), "Button"); assert.ok(manual);
-  (manual.props.onClick as () => void)();
-  assert.ok(find(f.render(), "JobsiteLogForm"));
+  const f = fixture();
+  const form = find(f.render(), "JobsiteLogForm");
+  assert.ok(form);
+  assert.equal(form.props.onSourcePhoto, undefined);
   await f.resolve(true);
-  assert.ok(find(f.render(), "JobsiteLogForm"));
-  assert.equal(find(f.render(), "JobsiteLogPreparation"), undefined);
+  assert.equal(typeof find(f.render(), "JobsiteLogForm")?.props.onSourcePhoto, "function");
 });
-test("using a reviewed proposal keeps the original photo unqueued until explicit attachment", async () => {
+test("selecting a source photo keeps it unqueued until explicit attachment", async () => {
   const f = fixture(); f.render(); await f.resolve(true);
-  const preparation = find(f.render(), "JobsiteLogPreparation"); assert.ok(preparation);
   const photo = new File(["synthetic"], "original.png", { type: "image/png" });
-  (preparation.props.onApply as (proposal: unknown, photo: File) => void)({ logDate: null, title: "Parte", workFront: null, shift: null, weather: null, generalNotes: "Relato" }, photo);
-  const form = find(f.render(), "JobsiteLogForm"); assert.ok(form);
-  assert.equal((form.props.defaultValues as { logDate: string }).logDate, "");
+  const picker = find(f.render(), "JobsiteLogForm")!;
+  (picker.props.onSourcePhoto as (photo: File) => void)(photo);
+  const form = find(f.render(), "JobsiteLogForm")!;
   assert.equal(f.evidence.files.length, 0);
   const section = (form.props.extraSections as (saving: boolean) => unknown)(false);
   const attach = find(section, "Button"); assert.ok(attach);
@@ -90,14 +86,9 @@ test("using a reviewed proposal keeps the original photo unqueued until explicit
   assert.equal(find((rerendered.props.extraSections as (saving: boolean) => unknown)(false), "Button"), undefined);
 });
 
-test("manual fallback retains the corrected narrative as literal notes after preparation failure", async () => {
-  const f = fixture(); f.render(); await f.resolve(true);
-  const preparation = find(f.render(), "JobsiteLogPreparation"); assert.ok(preparation);
-  const narrative = 'Relato corregido.\nTexto <img src=x> & anotación.';
-  (preparation.props.onManual as (photo: File | null, text: string) => void)(null, narrative);
-  const form = find(f.render(), "JobsiteLogForm"); assert.ok(form);
-  const defaults = form.props.defaultValues as ReturnType<typeof jobsiteLogProposalDefaults>;
-  assert.equal(defaults.logDate, ""); assert.equal(defaults.title, "");
-  assert.equal(defaults.generalNotes, '<p>Relato corregido.</p><p>Texto &lt;img src=x&gt; &amp; anotación.</p>');
-  assert.equal(defaults.progress.length, 0); assert.equal(defaults.materials.length, 0);
+test("disabled assistance leaves manual creation available immediately", async () => {
+  const f = fixture(); f.render(); await f.resolve(false);
+  const form = find(f.render(), "JobsiteLogForm");
+  assert.ok(form);
+  assert.equal(form.props.onSourcePhoto, undefined);
 });

@@ -9,15 +9,14 @@ test("the foreman recovers the same tab offline, retries one creation and reconc
   await signInAs(page, "foreman-ci@example.invalid");
   await page.route("**/api/ai/jobsite-log-preview", route => route.fulfill({ json: { enabled: true } }));
   await page.goto(newPath);
-  const narrative = page.getByRole("textbox", { name: /^Relato del día/ });
+  const narrative = page.getByRole("textbox", { name: "Notas generales", exact: true });
   await narrative.fill("Se excavó el frente norte.");
   await page.unroute("**/api/ai/jobsite-log-preview");
   await expect.poll(() => page.evaluate(async () => (await navigator.serviceWorker.getRegistration())?.active?.state)).toBe("activated");
   await page.reload();
   const recover = page.getByRole("button", { name: "Recuperar borrador" });
   await recover.click();
-  await expect(narrative).toHaveValue("Se excavó el frente norte.");
-  await page.getByRole("button", { name: "Continuar manualmente" }).click();
+  await expect(narrative).toHaveText("Se excavó el frente norte.");
   await page.getByLabel("Título", { exact: true }).fill(title);
   await page.getByLabel("Fecha *", { exact: true }).fill("2026-11-27");
   const progress = page.locator("section").filter({ has: page.getByRole("heading", { name: "Avance de obra", exact: true }) });

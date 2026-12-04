@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { Mic, Square, Paperclip } from "lucide-react";
 import type { JobsiteLogProposal } from "@bloqer/ai";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,22 +16,21 @@ const maxNarrativeLength = 8000;
 
 type Props = {
   projectId: string;
-  onApply: (proposal: JobsiteLogProposal, sourcePhoto: File | null) => void;
-  onManual: (sourcePhoto: File | null, narrative: string) => void;
-  initialNarrative?: string;
-  onNarrativeChange?: (text: string) => void;
-  assistanceAvailable?: boolean;
+  onApply: (proposal: JobsiteLogProposal, sourcePhoto: File | null) => boolean;
+  text: string;
+  onTranscript: (text: string) => boolean;
+  onSourcePhoto: (photo: File | null) => void;
   onPendingChange?: (pending: boolean) => void;
 };
 
-export function JobsiteLogPreparation({ projectId, onApply, onManual, onPendingChange, initialNarrative = "", onNarrativeChange, assistanceAvailable = true }: Props) {
+export function JobsiteLogPreparation({ projectId, text, onTranscript, onApply, onSourcePhoto, onPendingChange }: Props) {
   const id = useId();
   const quota = useAiQuotaCooldown();
   const [file, setFile] = useState<File | null>(null);
   const [fileUrl, setFileUrl] = useState<string | null>(null);
-  const [text, setText] = useState(initialNarrative);
-  const [audioReview, setAudioReview] = useState<{ transcript?: string } | null>(null);
-  const [prepared, setPrepared] = useState<{ proposal: JobsiteLogProposal; source: "text" | "photo"; editNotes: boolean } | null>(null);
+  const [transcribed, setTranscribed] = useState(false);
+  const [overflow, setOverflow] = useState<string | null>(null);
+  const [prepared, setPrepared] = useState<{ proposal: JobsiteLogProposal; source: "text" | "photo"; narrative: string; editNotes: boolean } | null>(null);
   const [reviewed, setReviewed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -42,8 +42,12 @@ export function JobsiteLogPreparation({ projectId, onApply, onManual, onPendingC
   pendingCallback.current = onPendingChange;
   const isPhoto = Boolean(file?.type.startsWith("image/"));
   const sourcePhoto = isPhoto ? file : null;
-  const newTranscript = audioReview?.transcript;
+  const currentText = useRef(text);
+  currentText.current = text;
   const proposal = prepared?.proposal;
+  useEffect(() => {
+    setPrepared(previous => previous?.source === "text" && previous.narrative !== text ? null : previous);
+  }, [text]);
 
   function markBusy(value: boolean) {
     busyRef.current = value; setBusy(value); pendingCallback.current?.(value);
@@ -57,7 +61,7 @@ export function JobsiteLogPreparation({ projectId, onApply, onManual, onPendingC
     generation.current += 1; request.current?.abort(); request.current = null; cancelRecording(); markBusy(false);
   }
   useEffect(() => () => {
-    generation.current += 1; request.current?.abort(); stopRecording(); pendingCallback.current?.(false);
+    generation.current += 1; request.current?.abort(); stopRecording(); if (busyRef.current) pendingCallback.current?.(false);
   }, [stopRecording]);
   useEffect(() => {
     if (!file) { setFileUrl(null); return; }
@@ -66,12 +70,15 @@ export function JobsiteLogPreparation({ projectId, onApply, onManual, onPendingC
   }, [file]);
 
   function replaceFile(next: File | null) {
-    const hasNewAudio = next?.type.startsWith("audio/");
-    setFile(next); setError(null);
+    setFile(next);
+    onSourcePhoto(next?.type.startsWith("image/") ? next : null);
+    setError(null);
+    setTranscribed(false);
+    setOverflow(null);
     if (prepared?.source === "photo" || next?.type.startsWith("image/")) {
-      setPrepared(null); setReviewed(false);
+      setPrepared(null);
+      setReviewed(false);
     }
-    setAudioReview(hasNewAudio && text.trim() ? {} : null);
   }
 
   function chooseFile(next: File) {
@@ -82,13 +89,19 @@ export function JobsiteLogPreparation({ projectId, onApply, onManual, onPendingC
     cancelRequest(); replaceFile(next);
   }
 
-  function updateNarrative(value: string) {
-    setText(value); setPrepared(null); setReviewed(false); setError(null);
-    onNarrativeChange?.(value);
+  function insertTranscript(transcript: string) {
+    if (onTranscript(transcript)) {
+      setTranscribed(true);
+      setOverflow(null);
+      setError(null);
+    } else {
+      setOverflow(transcript);
+      setError("El texto supera el espacio disponible en Notas generales. Acortalo para agregarlo.");
+    }
   }
 
   async function run(kind: "text" | "audio" | "photo") {
-    if (!assistanceAvailable || busyRef.current || quota.isBlocked()) return;
+    if (busyRef.current || quota.isBlocked()) return;
     const current = ++generation.current;
     const controller = new AbortController(); request.current = controller;
     markBusy(true); setError(null);
@@ -107,14 +120,10 @@ export function JobsiteLogPreparation({ projectId, onApply, onManual, onPendingC
       if (current !== generation.current || controller.signal.aborted) return;
       if (!response.ok) throw new Error(quota.onResponse(response, data?.error ?? "No se pudo preparar el parte. Podés reintentar o continuar manualmente."));
       if (kind === "audio" && typeof data?.transcript === "string" && data.transcript.trim()) {
-        if (text.trim() && text !== data.transcript) {
-          setAudioReview({ transcript: data.transcript });
-        } else {
-          if (!text.trim()) updateNarrative(data.transcript);
-          setAudioReview(null);
-        }
+        insertTranscript(data.transcript);
       } else if (kind !== "audio" && data?.proposal) {
-        setPrepared({ proposal: data.proposal, source: kind, editNotes: !jobsiteLogNotesFit(data.proposal.generalNotes) });
+        if (kind === "text" && currentText.current !== text) return;
+        setPrepared({ proposal: data.proposal, source: kind, narrative: text, editNotes: kind === "photo" && !jobsiteLogNotesFit(data.proposal.generalNotes) });
         setReviewed(false);
       } else {
         throw new Error("La respuesta quedó incompleta. Podés reintentar o continuar manualmente.");
@@ -131,50 +140,45 @@ export function JobsiteLogPreparation({ projectId, onApply, onManual, onPendingC
   const hasContent = proposal && Object.values(proposal).some((value) => Boolean(value));
   const notesTooLong = prepared?.editNotes && !jobsiteLogNotesFit(prepared.proposal.generalNotes);
   return (
-    <section className="space-y-4 rounded-lg border p-4" aria-label="Preparar parte">
-      <div className="space-y-1">
-        <h2 className="font-semibold">Preparar parte</h2>
-        <p className="text-sm text-muted-foreground">Escribí el relato, grabá o elegí un audio, o leé una foto de anotaciones. Revisá la propuesta antes de completar el formulario.</p>
+    <section className="space-y-3 border-b pb-4" aria-label="Dictado del parte">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" variant={recording ? "destructive" : "default"} disabled={busy && !recording}
+          onClick={() => recording ? stopRecording() : void startRecording()}>
+          {recording ? <Square aria-hidden="true" /> : <Mic aria-hidden="true" />}
+          {recording ? "Detener grabación" : "Grabar relato"}
+        </Button>
+        <Button type="button" variant="outline" disabled={!file || busy || quota.blocked || (!isPhoto && (transcribed || overflow !== null))}
+          onClick={() => void run(isPhoto ? "photo" : "audio")}>{isPhoto ? "Leer foto" : "Transcribir audio"}</Button>
+        <label className="relative inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-md px-2 text-sm hover:bg-accent focus-within:ring-2 focus-within:ring-ring">
+          <Paperclip className="size-4" aria-hidden="true" /> Elegir audio o foto
+          <Input className="sr-only" type="file" aria-label="Elegir audio o foto" accept={acceptedFileTypes.join(",")} disabled={busy}
+            onChange={(event) => { const next = event.target.files?.[0]; if (next) chooseFile(next); event.target.value = ""; }} />
+        </label>
       </div>
-      <div className="space-y-2">
-        <Button type="button" variant="outline" disabled={busy && !recording} onClick={() => recording ? stopRecording() : void startRecording()}>{recording ? "Detener grabación" : "Grabar relato"}</Button>
-        <p className="text-sm text-muted-foreground">Hasta 60 segundos y 3 MiB. Podés escuchar la grabación antes de elegir Transcribir audio. Sólo al transcribir se envía al proveedor de IA configurado.</p>
-      </div>
-      <div className="space-y-2">
-        <Label htmlFor={`${id}-file`}>Audio o foto de anotaciones (hasta 3 MiB)</Label>
-        <Input id={`${id}-file`} type="file" accept={acceptedFileTypes.join(",")} disabled={busy}
-          onChange={(event) => { const next = event.target.files?.[0]; if (next) chooseFile(next); event.target.value = ""; }} />
-        {file && <p className="break-words text-sm">{file.name}</p>}
+      <p className="text-xs text-muted-foreground">Grabá hasta 60 segundos. Al transcribir, el audio se envía a la IA y el texto se agrega a Notas generales.</p>
+      {file && <div className="space-y-2">
         {fileUrl && (isPhoto ? (
-          // eslint-disable-next-line @next/next/no-img-element -- temporary local evidence, never a remote URL
-          <img src={fileUrl} alt="Foto original para revisar las anotaciones" className="max-h-80 w-full rounded-md object-contain" />
+          // eslint-disable-next-line @next/next/no-img-element -- temporary local preview
+          <img src={fileUrl} alt="Foto original para revisar las anotaciones" className="max-h-48 w-full rounded-md object-contain" />
         ) : <audio ref={player} controls={!recording} src={fileUrl} className="w-full" aria-label="Escuchar relato" />)}
-        {file && <div className="flex flex-wrap gap-2">
-          <Button type="button" disabled={!assistanceAvailable || quota.blocked || busy} onClick={() => void run(isPhoto ? "photo" : "audio")}>{isPhoto ? "Leer foto" : "Transcribir audio"}</Button>
-          <Button type="button" variant="ghost" disabled={busy} onClick={() => { cancelRequest(); replaceFile(null); }}>Quitar archivo</Button>
-        </div>}
-      </div>
-      <div className="space-y-2">
-        <Label htmlFor={`${id}-text`}>Relato del día (revisá la transcripción si usaste audio)</Label>
-        <AutoGrowTextarea id={`${id}-text`} maxLength={maxNarrativeLength} value={text} disabled={busy} onChange={(event) => {
-          cancelRequest(); updateNarrative(event.target.value);
-        }} />
-        {audioReview && <section aria-labelledby={`${id}-transcript`} className="space-y-2 rounded-md border p-3">
-          <h3 id={`${id}-transcript`} className="text-sm font-medium" aria-live="polite">{newTranscript ? "Nueva transcripción" : "Elegí qué relato usar"}</h3>
-          {newTranscript ? <p className="whitespace-pre-wrap break-words text-sm">{newTranscript}</p> :
-            <p className="text-sm">El texto escrito se conserva. Podés mantenerlo o transcribir el audio seleccionado para compararlos.</p>}
-          <div className="flex flex-wrap gap-2">
-            {newTranscript && <Button type="button" variant="outline" disabled={busy} onClick={() => {
-              updateNarrative(newTranscript); setAudioReview(null);
-            }}>Reemplazar mi relato</Button>}
-            <Button type="button" variant="ghost" disabled={busy} onClick={() => setAudioReview(null)}>Conservar mi relato</Button>
-          </div>
-        </section>}
-        <Button type="button" disabled={!assistanceAvailable || quota.blocked || busy || !text.trim() || audioReview !== null} onClick={() => void run("text")}>Preparar propuesta</Button>
-        {!assistanceAvailable && <p className="text-sm text-muted-foreground">Podés revisar el relato recuperado y continuar manualmente.</p>}
-      </div>
-      {busy && <div className="flex flex-wrap items-center gap-3"><p role="status" className="text-sm">{recording ? "Grabando relato…" : "Preparando…"}</p><Button type="button" variant="outline" onClick={cancelRequest}>Cancelar preparación</Button></div>}
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <span className="break-all">{file.name}</span>
+          <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => replaceFile(null)}>Quitar archivo</Button>
+        </div>
+      </div>}
+      {transcribed && <p role="status" className="text-sm">Transcripción agregada a Notas generales.</p>}
+      {busy && <div className="flex flex-wrap items-center gap-3">
+        <p role="status" className="text-sm">{recording ? "Grabando relato…" : "Procesando…"}</p>
+        <Button type="button" variant="outline" size="sm" onClick={cancelRequest}>Cancelar preparación</Button>
+      </div>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      {overflow !== null && <div className="space-y-2">
+        <Label htmlFor={id + "-overflow"}>Transcripción para acortar</Label>
+        <AutoGrowTextarea id={id + "-overflow"} value={overflow} onChange={event => setOverflow(event.target.value)} />
+        <Button type="button" variant="outline" disabled={busy || !overflow.trim()} onClick={() => insertTranscript(overflow)}>Agregar a Notas generales</Button>
+      </div>}
+      {text.trim() && <Button type="button" variant="outline" size="sm" disabled={quota.blocked || busy}
+        onClick={() => void run("text")}>Preparar propuesta</Button>}
       {proposal && <div className="space-y-3 rounded-md bg-muted/40 p-3">
         <h3 className="font-medium">Propuesta para revisar</h3>
         <dl className="grid gap-2 text-sm sm:grid-cols-2">
@@ -192,20 +196,22 @@ export function JobsiteLogPreparation({ projectId, onApply, onManual, onPendingC
               setReviewed(false);
             }} />
           {notesTooLong && <p id={`${id}-notes-limit`} className="text-sm text-destructive">Acortá las notas propuestas para que entren en el parte.</p>}
-        </div> : <p className="whitespace-pre-wrap break-words text-sm">{proposal.generalNotes ?? "Sin notas identificadas. Completalas en el formulario."}</p>}
-        <p className="text-sm text-muted-foreground">La foto sólo aporta texto legible. Completá manualmente avances, cuadrillas, materiales e incidencias; no se crean movimientos ni se aprueba el parte.</p>
+        </div> : prepared?.source === "photo" && proposal.generalNotes && <p className="whitespace-pre-wrap break-words text-sm">{proposal.generalNotes}</p>}
+        <p className="text-sm text-muted-foreground">Se completan los campos pendientes del encabezado. Conservás los datos que ingresaste a mano.</p>
         {!hasContent && <p className="text-sm">No se identificaron datos explícitos. Podés continuar manualmente.</p>}
         <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={reviewed} disabled={busy || !hasContent || notesTooLong} onChange={(event) => setReviewed(event.target.checked)} />Revisé la propuesta con el relato o la foto original.</label>
-        <Button type="button" disabled={busy || audioReview !== null || !reviewed || !hasContent || notesTooLong} onClick={() => { cancelRequest(); onApply(proposal, sourcePhoto); }}>Usar propuesta</Button>
+        <Button type="button" disabled={busy || !reviewed || !hasContent || notesTooLong} onClick={() => {
+          if (onApply(proposal, prepared?.source === "photo" ? sourcePhoto : null)) {
+            setPrepared(null);
+            setReviewed(false);
+            setError(null);
+          } else {
+            setPrepared(prepared && { ...prepared, editNotes: true });
+            setReviewed(false);
+            setError("Acortá las notas propuestas para agregarlas a las notas existentes.");
+          }
+        }}>Usar propuesta</Button>
       </div>}
-      <p className="text-sm text-muted-foreground">La propuesta y el audio son temporales. La foto original quedará disponible para adjuntarla por separado. El parte se guarda sólo al elegir Crear parte en el formulario.</p>
-      <Button type="button" variant="outline" onClick={() => {
-        if (!jobsiteLogNotesFit(text)) {
-          setError("Acortá el relato para que entre en las notas generales. Tu texto se conserva acá.");
-          return;
-        }
-        cancelRequest(); onManual(sourcePhoto, text);
-      }}>Continuar manualmente</Button>
     </section>
   );
 }
