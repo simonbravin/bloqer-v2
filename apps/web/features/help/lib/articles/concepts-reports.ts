@@ -11,7 +11,7 @@ export const CONCEPTS_REPORTS_ARTICLES: HelpArticle[] = [
     modules: ["presupuesto", "compras", "finanzas"],
     level: "project",
     typicalRoles: ["PM", "Compras", "Finanzas", "OWNER"],
-    where: { menu: "Planificación → EDT y costos (tablero de capas)" },
+    where: { menu: "Presupuesto y costos → EDT y costos (tablero de capas)" },
     hrefs: [{ kind: "project", suffix: "/control-costos", label: "EDT y costos" }],
     steps: [
       "Confirmar OC (o activar subcontrato) → capa Comprometido.",
@@ -19,7 +19,7 @@ export const CONCEPTS_REPORTS_ARTICLES: HelpArticle[] = [
       "En subcontratos, Emitir el certificado no genera deuda. Aprobar crea la factura AP en borrador; la CxP nace al emitir esa factura.",
       "Pagar la CxP → Pagado + egreso de caja.",
       "Certificar al cliente → Avance certificado (otra dimensión; no es costo de compra).",
-      "Miralo por partida en Planificación → EDT y costos. Exposición ≈ devengado + comprometido abierto.",
+      "Miralo por partida en Presupuesto y costos → EDT y costos. Exposición ≈ devengado + comprometido abierto.",
     ],
     effects: [
       "El tablero de control de costos refleja las capas por partida hoja.",
@@ -105,7 +105,7 @@ export const CONCEPTS_REPORTS_ARTICLES: HelpArticle[] = [
     modules: ["presupuesto"],
     level: "project",
     typicalRoles: ["PM", "OWNER / ADMIN"],
-    where: { menu: "Planificación → Presupuestos → detalle → Crear adenda / fase" },
+    where: { menu: "Presupuesto y costos → Presupuesto → detalle → Crear adenda / fase" },
     hrefs: [{ kind: "project", suffix: "/presupuestos", label: "Presupuestos" }],
     steps: [
       "Abrí el presupuesto APPROVED/CLOSED que será padre.",
@@ -119,7 +119,7 @@ export const CONCEPTS_REPORTS_ARTICLES: HelpArticle[] = [
       "Con la adenda Aprobada, el KPI Presupuesto (venta) del Resumen y la fila Presupuesto (costo/venta, partida, capítulo) suman el principal y las adendas de la misma moneda.",
     ],
     pitfalls: [
-      "Para cambiar las condiciones firmadas con el cliente, registrá la adenda en Operación → Contratos.",
+      "Para cambiar las condiciones firmadas con el cliente, registrá la adenda en Contratos y certificaciones → Contratos.",
       "Un segundo presupuesto sin padre no se aprueba si ya hay un Principal Aprobado. Tiene que nacer con Crear adenda / fase.",
       "Un borrador no suma en el Resumen hasta aprobarse.",
     ],
@@ -150,7 +150,7 @@ export const CONCEPTS_REPORTS_ARTICLES: HelpArticle[] = [
     modules: ["proyectos"],
     level: "project",
     typicalRoles: ["Jefe de obra", "Administrador", "Propietario"],
-    where: { menu: "Obra → Operación → Contratos" },
+    where: { menu: "Obra → Contratos y certificaciones → Contratos" },
     hrefs: [{ kind: "project", suffix: "/contratos", label: "Contratos" }],
     steps: [
       "Elegí Nuevo contrato. Comprobá el Cliente de la obra, completá monto, moneda y fechas, y elegí Guardar borrador. Un Administrador o Propietario adjunta el PDF firmado y elige Activar contrato.",
@@ -175,13 +175,13 @@ export const CONCEPTS_REPORTS_ARTICLES: HelpArticle[] = [
     modules: ["proyectos", "presupuesto"],
     level: "project",
     typicalRoles: ["Jefe de obra", "Administrador", "Propietario"],
-    where: { menu: "Operación → Consultas técnicas u Órdenes de cambio" },
+    where: { menu: "Ejecución de obra → Seguimiento técnico → Consultas técnicas u Órdenes de cambio" },
     hrefs: [
       { kind: "project", suffix: "/consultas-tecnicas", label: "Consultas técnicas" },
       { kind: "project", suffix: "/ordenes-cambio", label: "Órdenes de cambio" },
     ],
     steps: [
-      "Abrí la consulta de origen y elegí Preparar orden de cambio. Revisá la pregunta, la respuesta disponible y los archivos de respaldo.",
+      "Abrí Seguimiento técnico → Consultas técnicas y elegí la consulta de origen. Con Preparar orden de cambio podés revisar la pregunta, la respuesta disponible y los archivos de respaldo. Para retomar una orden existente, abrí Seguimiento técnico → Órdenes de cambio.",
       "Indicá el motivo y las partidas afectadas. Registrá cantidades y costos unitarios estimados. Si cambia algo pactado con el cliente, elegí el contrato.",
       "Guardá el borrador. Cotejá el estimado y enviá la orden a aprobación. La ficha muestra el estado de la decisión y su historial.",
       "Para un cambio contractual aprobado, prepará la adenda desde la orden. Registrá el cambio de precio o plazo en la adenda y seguí su aprobación y firma.",
@@ -191,7 +191,7 @@ export const CONCEPTS_REPORTS_ARTICLES: HelpArticle[] = [
       "La orden registra el costo estimado. Las condiciones del contrato cambian según la vigencia de la adenda firmada. El presupuesto complementario se tramita desde Presupuestos.",
     ],
     relatedSlugs: ["gestionar-consulta-tecnica", "registrar-contrato-y-adenda", "crear-adenda-de-presupuesto"],
-    keywords: ["orden de cambio", "cambio de alcance", "adicional de obra", "RFI", "costo estimado", "partidas afectadas", "cambio interno", "adenda vinculada"],
+    keywords: ["orden de cambio", "seguimiento técnico", "cambio de alcance", "adicional de obra", "RFI", "costo estimado", "partidas afectadas", "cambio interno", "adenda vinculada"],
     guideRef: "§6.5 · §8.6",
   },
   {
@@ -249,20 +249,20 @@ export const CONCEPTS_REPORTS_ARTICLES: HelpArticle[] = [
     slug: "hub-reportes-de-obra",
     title: "Dónde ver los reportes de la obra",
     summary:
-      "Planificación → Reportes: hub agrupado en Financieros (caja, cobros, margen) y Operativos (EDT, compras, certificaciones).",
+      "Documentación y reportes → Reportes: hub agrupado en Financieros (caja, cobros, margen) y Operativos (EDT, compras, certificaciones).",
     intents: ["reportes-obra", "exportar-reportes"],
     modules: ["presupuesto", "finanzas", "compras"],
     level: "project",
     typicalRoles: ["PM", "Finanzas", "OWNER / ADMIN"],
     permissionHint: "Cada card aparece según módulos y permisos del rol.",
-    where: { menu: "Planificación → Reportes" },
+    where: { menu: "Documentación y reportes → Reportes" },
     hrefs: [
       { kind: "project", suffix: "/reportes", label: "Reportes del proyecto" },
       { kind: "project", suffix: "/reportes/programados", label: "Envíos programados" },
       { kind: "company", path: "/reportes", label: "Reportes de la empresa" },
     ],
     steps: [
-      "Planificación → Reportes (título: Reportes del proyecto). Las cards están agrupadas en **Financieros** y **Operativos**.",
+      "Documentación y reportes → Reportes (título: Reportes del proyecto). Las cards están agrupadas en **Financieros** y **Operativos**.",
       "Financieros: aging CxC/CxP, Caja y proyección, Flujo de caja, Ingresos vs gastos, Rentabilidad, Gastos generales de obra.",
       "Operativos: Avances del proyecto, EDT y costos, Certificaciones, Proveedores, Análisis de compras, Materiales, Mano de obra, Equipos, Subcontratos.",
       "Para comparar varias obras: menú empresa → Reportes (/reportes).",
@@ -311,7 +311,7 @@ export const CONCEPTS_REPORTS_ARTICLES: HelpArticle[] = [
     typicalRoles: ["Dirección", "PM", "Finanzas", "OWNER / ADMIN"],
     permissionHint:
       "El reporte respeta los permisos y módulos de cada sección, también al exportar o enviar archivos.",
-    where: { menu: "Planificación → Reportes → Avances del proyecto" },
+    where: { menu: "Documentación y reportes → Reportes → Avances del proyecto" },
     hrefs: [
       { kind: "project", suffix: "/reportes/avances", label: "Avances del proyecto" },
       { kind: "project", suffix: "/cronograma", label: "Cronograma" },
@@ -319,7 +319,7 @@ export const CONCEPTS_REPORTS_ARTICLES: HelpArticle[] = [
       { kind: "project", suffix: "/reportes/programados", label: "Envíos programados" },
     ],
     steps: [
-      "Abrí Planificación → Reportes → Avances del proyecto. Desde Resumen o Cronograma también podés usar Reporte de avances.",
+      "Abrí Documentación y reportes → Reportes → Avances del proyecto. Desde Resumen o Cronograma también podés usar Reporte de avances.",
       "Para el cierre semanal, entrá desde Cronograma. Reporte de avances propone desde el lunes hasta hoy y, en escritorio, abre con el presupuesto base visible y su moneda. Si el Libro de obra está deshabilitado, la ficha de la tarea muestra el plan e indica que el avance físico está sin fuente. Elegí el corte y aplicalo. En Detalle por partida, Debajo del plan muestra las partidas con físico aprobado inferior al plan. Ver tarea abre esa tarea en el Gantt con el mismo alcance. Volver al reporte del corte conserva las fechas, el presupuesto y la moneda.",
       "En Excel, la hoja Partidas identifica la tarea vinculada. Podés usar el físico, el plan y el desvío en fórmulas. El desvío está en puntos porcentuales. Si falta el plan o la medición aprobada, la celda del desvío queda vacía.",
       "Elegí Presupuesto y Moneda. Sin recorte, el alcance incluye principal y adendas Aprobados/Cerrados de la moneda elegida. No convierte automáticamente presupuestos de otras monedas.",
@@ -384,13 +384,13 @@ export const CONCEPTS_REPORTS_ARTICLES: HelpArticle[] = [
     level: "project",
     typicalRoles: ["PM", "Compras", "Finanzas", "OWNER / ADMIN"],
     permissionHint: "Necesitás ver Compras u Órdenes de compra. Los importes de CxP y pagos requieren permiso de Cuentas por pagar.",
-    where: { menu: "Planificación → Reportes → Proveedores" },
+    where: { menu: "Documentación y reportes → Reportes → Proveedores" },
     hrefs: [
       { kind: "project", suffix: "/reportes/proveedores", label: "Proveedores de la obra" },
       { kind: "project", suffix: "/reportes/compras-proveedores", label: "Análisis de compras" },
     ],
     steps: [
-      "Planificación → Reportes → card **Proveedores**.",
+      "Documentación y reportes → Reportes → card **Proveedores**.",
       "Elegí **Moneda** si hay varias. La tabla, los rankings y las descargas usan la misma selección.",
       "Revisá el resumen: cantidad de proveedores, comprometido, exposición, pagado, saldo CxP y concentración del top 3.",
       "Los tres rankings: líderes por monto (exposición), por pedidos (OC confirmadas) y por saldo a pagar.",
@@ -441,10 +441,10 @@ export const CONCEPTS_REPORTS_ARTICLES: HelpArticle[] = [
     modules: ["presupuesto", "finanzas"],
     level: "project",
     typicalRoles: ["PM", "Finanzas", "OWNER"],
-    where: { menu: "Planificación → EDT y costos" },
+    where: { menu: "Presupuesto y costos → EDT y costos" },
     hrefs: [{ kind: "project", suffix: "/control-costos", label: "EDT y costos" }],
     steps: [
-      "Planificación → EDT y costos (la ruta antigua /reportes/presupuesto-vs-real redirige acá).",
+      "Presupuesto y costos → EDT y costos (la ruta antigua /reportes/presupuesto-vs-real redirige acá).",
       "Arriba: indicadores de resumen + gráfico de composición APU.",
       "Elegí Vista de columnas (Financiero / Compacto / Cantidades / % Avance) según el análisis.",
       "Exportá con Exportar → CSV o PDF.",
@@ -477,14 +477,14 @@ export const CONCEPTS_REPORTS_ARTICLES: HelpArticle[] = [
     level: "project",
     typicalRoles: ["PM", "OWNER / ADMIN", "Finanzas"],
     permissionHint: "Necesitás acceso a la obra y permiso de rentabilidad. OWNER y ADMIN ven también el margen neto.",
-    where: { menu: "Planificación → Reportes → Rentabilidad" },
+    where: { menu: "Documentación y reportes → Reportes → Rentabilidad" },
     hrefs: [
       { kind: "project", suffix: "/reportes/rentabilidad", label: "Rentabilidad del proyecto" },
       { kind: "project", suffix: "/facturas", label: "Facturas de la obra" },
       { kind: "company", path: "/finanzas/gastos-generales", label: "Gastos generales" },
     ],
     steps: [
-      "Planificación → Reportes → Rentabilidad (también desde el KPI del resumen de obra).",
+      "Documentación y reportes → Reportes → Rentabilidad (también desde el KPI del resumen de obra).",
       "Elegí el presupuesto, la capa de costo y la base de ingresos.",
       "Facturado neto toma el subtotal sin IVA ni IIBB de las facturas emitidas por certificaciones de ese presupuesto, más notas de débito y menos notas de crédito emitidas de la factura de origen.",
       "Usá **Ver facturas de la obra** para consultar las ventas directas si tenés permiso de facturación. Certificado conserva el monto certificado aprobado.",
@@ -527,14 +527,14 @@ export const CONCEPTS_REPORTS_ARTICLES: HelpArticle[] = [
     level: "project",
     typicalRoles: ["PM", "Finanzas", "OWNER / ADMIN"],
     permissionHint: "Necesitás ver control de costos de la obra (mismo permiso que EDT y costos).",
-    where: { menu: "Planificación → Reportes → Gastos generales de obra" },
+    where: { menu: "Documentación y reportes → Reportes → Gastos generales de obra" },
     hrefs: [
       { kind: "project", suffix: "/reportes/gastos-generales", label: "Gastos generales de obra" },
       { kind: "project", suffix: "/reportes/rentabilidad", label: "Rentabilidad" },
-      { kind: "company", path: "/finanzas/gastos-generales", label: "Imputación GG" },
+      { kind: "company", path: "/finanzas/gastos-generales", label: "Imputación de gastos generales" },
     ],
     steps: [
-      "Planificación → Reportes → card **Gastos generales de obra**.",
+      "Documentación y reportes → Reportes → card **Gastos generales de obra**.",
       "Si hay varios presupuestos aprobados/cerrados, el reporte abre el principal. En el filtro podés pasar a una adenda (dice Adenda junto al nombre).",
       "Revisá KPIs: Presupuesto GG, Total gastado, Restante, GG empresa (OWNER/ADMIN).",
       "Presupuesto GG = partidas cuyo nombre/grupo dice «Gastos generales», «Indirectos» o «GG». Si no aparece nada, renombrá el capítulo en el presupuesto.",
@@ -547,7 +547,7 @@ export const CONCEPTS_REPORTS_ARTICLES: HelpArticle[] = [
     ],
     pitfalls: [
       "OC/factura nueva de obra sigue exigiendo partida EDT: lo «sin EDT» es dato viejo o a corregir.",
-      "Este reporte no reemplaza EDT y costos ni la Imputación GG corporativa.",
+      "Este reporte no reemplaza EDT y costos ni la Imputación de gastos generales corporativa.",
       "GG empresa imputados solo los ven OWNER/ADMIN (igual que margen neto).",
     ],
     relatedSlugs: [
@@ -582,7 +582,7 @@ export const CONCEPTS_REPORTS_ARTICLES: HelpArticle[] = [
     where: { menu: "Dentro del listado o reporte → Exportar / Exportar PDF" },
     hrefs: [
       { kind: "project", suffix: "/reportes", label: "Reportes del proyecto" },
-      { kind: "project", suffix: "/facturas-proveedor", label: "Facturas proveedor" },
+      { kind: "project", suffix: "/facturas-proveedor", label: "Facturas de proveedor" },
       { kind: "project", suffix: "/facturas", label: "Facturas emitidas" },
       { kind: "project", suffix: "/solicitudes-compra", label: "Solicitudes de compra" },
       { kind: "project", suffix: "/ordenes-compra", label: "Órdenes de compra" },
@@ -752,14 +752,14 @@ export const CONCEPTS_REPORTS_ARTICLES: HelpArticle[] = [
     level: "company",
     typicalRoles: ["OWNER / ADMIN", "Contabilidad"],
     permissionHint: "Company finance + módulo Contabilidad habilitado.",
-    where: { menu: "Contabilidad → Cuentas / Asientos / Cierres" },
+    where: { menu: "Contabilidad → Plan de cuentas / Asientos / Cierres" },
     hrefs: [
       { kind: "company", path: "/contabilidad/cuentas", label: "Plan de cuentas" },
       { kind: "company", path: "/contabilidad/asientos", label: "Asientos" },
       { kind: "company", path: "/contabilidad/cierres", label: "Cierres" },
     ],
     steps: [
-      "Contabilidad → Cuentas → Aplicar plantilla AR si el plan está vacío.",
+      "Contabilidad → Plan de cuentas → Aplicar plantilla AR si el plan está vacío.",
       "Revisá Contabilidad → Reglas (mapeo evento → Debe/Haber).",
       "Operá facturas, cobros, pagos y transferencias con normalidad (generan DRAFT solos).",
       "Hub Contabilidad o Asientos: revisá borradores → Contabilizar (nunca auto-POST).",
@@ -877,26 +877,26 @@ export const CONCEPTS_REPORTS_ARTICLES: HelpArticle[] = [
     slug: "hub-reportes-de-empresa",
     title: "Reportes de la empresa (multi-obra)",
     summary:
-      "General → Reportes: hub agrupado en Financieros (margen, aging, caja, GG) y Operativos (portafolio, compras, inventario).",
+      "Empresa → Reportes: hub agrupado en Financieros (margen, aging, caja, GG) y Operativos (portafolio, compras, inventario).",
     intents: ["reportes-obra", "exportar-reportes"],
     modules: ["finanzas", "presupuesto", "compras"],
     level: "company",
     typicalRoles: ["OWNER / ADMIN", "Finanzas", "PM"],
-    where: { menu: "General → Reportes" },
+    where: { menu: "Empresa → Reportes" },
     hrefs: [
       { kind: "company", path: "/reportes", label: "Reportes de la empresa" },
       { kind: "company", path: "/reportes/portafolio", label: "Portafolio" },
-      { kind: "company", path: "/configuracion/reportes", label: "Envíos programados" },
+      { kind: "company", path: "/configuracion/reportes", label: "Reportes programados" },
     ],
     steps: [
       "Menú empresa → Reportes. Las cards están agrupadas en **Financieros** y **Operativos**.",
       "Financieros: rentabilidad multi-obra, aging CxC/CxP, flujo de caja, GG por proyecto.",
       "Operativos: portafolio (costos y exposición de todas las obras; drill a EDT), compras multi-obra, inventario.",
       "Aging CxC/CxP, flujo de caja e inventario abren las pantallas operativas.",
-      "Exportá CSV, Excel o PDF desde cada reporte de empresa; podés programar envíos en Configuración → Reportes programados (mismas secciones Financieros / Operativos).",
+      "Exportá CSV, Excel o PDF desde cada reporte de empresa. Si tenés acceso a programaciones, elegí Reportes programados en el encabezado de Reportes o abrilo desde Configuración.",
     ],
     pitfalls: [
-      "Los reportes de una sola obra siguen en Planificación → Reportes dentro del proyecto.",
+      "Los reportes de una sola obra siguen en Documentación y reportes → Reportes dentro del proyecto.",
     ],
     relatedSlugs: [
       "hub-reportes-de-obra",
@@ -927,16 +927,16 @@ export const CONCEPTS_REPORTS_ARTICLES: HelpArticle[] = [
     level: "both",
     typicalRoles: ["OWNER / ADMIN"],
     permissionHint: "Solo OWNER o ADMIN pueden crear y ejecutar envíos.",
-    where: { menu: "Configuración → Reportes programados" },
+    where: { menu: "Empresa → Reportes → Reportes programados, o Configuración → Reportes programados" },
     hrefs: [
       { kind: "company", path: "/configuracion/reportes", label: "Reportes programados" },
       { kind: "project", suffix: "/reportes/programados", label: "Envíos de la obra" },
     ],
     steps: [
-      "Configuración → Reportes programados. Arriba ves el catálogo: Empresa general vs Un proyecto.",
+      "Abrí Reportes programados desde Reportes de la empresa o desde Configuración. Arriba podés consultar el catálogo de Empresa general y Un proyecto.",
       "Nuevo envío → elegí alcance con las dos tarjetas (Empresa general / Un proyecto), reportes (máx. 5), destinatarios, frecuencia y formato.",
       "Libro de obra — parte del día aparece en alcance empresa. Seleccioná obras activas autorizadas. Se genera PDF con el día de la corrida.",
-      "Desde una obra (Planificación → Reportes → Envíos programados) el catálogo es solo de proyecto; el parte diario se crea desde Configuración → Reportes programados (empresa).",
+      "Desde una obra (Documentación y reportes → Reportes → Envíos programados) el catálogo es solo de proyecto; el parte diario se crea desde Configuración → Reportes programados (empresa).",
       "En el detalle de un envío Activo, usá **Enviar ahora** y confirmá. Una configuración compartida de alcance global se modifica desde una sesión con alcance global.",
       "En **Reportes de esta configuración** ves la selección guardada. **Reintentar fallidos** usa la fecha original de un fallo confirmado. Si figura **Sin confirmar**, revisá el historial. **Enviar ahora** inicia una entrega nueva con los permisos vigentes.",
       "Enviado significa que el proveedor de correo aceptó el envío; Correcto indica que aceptó los nuevos envíos de la corrida. No confirman entrega ni lectura. Sin confirmar indica que no se pudo confirmar la aceptación y queda fuera de Reintentar fallidos.",

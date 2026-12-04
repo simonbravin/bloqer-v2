@@ -22,17 +22,8 @@ import {
 } from "@/components/ui/sheet";
 
 const PROJECT_HREF_SUFFIXES = [
-  { suffix: "", labelMatch: "Resumen", exact: true },
-  { suffix: "/pendientes", labelMatch: "Pendientes" },
-  { suffix: "/libro-obra", labelMatch: "Libro de obra" },
-  { suffix: "/materiales", labelMatch: "Materiales" },
-  { suffix: "/mano-obra", labelMatch: "Mano de obra" },
-  { suffix: "/equipos", labelMatch: "Equipos" },
-  { suffix: "/compras", labelMatch: "Tablero de compras" },
-  { suffix: "/documentos", labelMatch: "Documentos" },
-  { suffix: "/cronograma", labelMatch: "Cronograma" },
-  { suffix: "/cuentas-por-pagar", labelMatch: "Cuentas por pagar" },
-  { suffix: "/cuentas-por-cobrar", labelMatch: "Cuentas por cobrar" },
+  "", "/pendientes", "/libro-obra", "/materiales", "/mano-obra", "/equipos", "/compras",
+  "/documentos", "/cronograma", "/cuentas-por-pagar", "/cuentas-por-cobrar",
 ];
 
 const GENERAL_HREFS = new Set([
@@ -53,23 +44,20 @@ type Props = {
 
 export function FieldMoreSheet({ open, onOpenChange, roles, moduleGateSnapshot, projectId, onCloseAutoFocus }: Props) {
   const gate = useMemo(() => tenantGateFromSnapshot(moduleGateSnapshot), [moduleGateSnapshot]);
-  const projectSections = useMemo(
-    () => (projectId ? buildProjectWorkspaceNavSections(projectId, gate, roles) : []),
-    [projectId, gate, roles],
-  );
+  const projectLinks = useMemo(() => {
+    if (!projectId) return [];
+    const destinations = buildProjectWorkspaceNavSections(projectId, gate, roles).flatMap((section) => section.items);
+    const byHref = new Map(destinations.map((link) => [link.href, link]));
+    return PROJECT_HREF_SUFFIXES.flatMap((suffix) => {
+      const link = byHref.get(`/proyectos/${projectId}${suffix}`);
+      return link ? [link] : [];
+    });
+  }, [projectId, gate, roles]);
   const globalSections = useMemo(
     () => buildGlobalNavSections(roles, (m) => gate.isEnabled(m)),
     [roles, gate],
   );
   const { tenantCount, projectCount } = usePendingInboxCount();
-
-  const projectLinks = projectId
-    ? PROJECT_HREF_SUFFIXES.map((want) => {
-        const href = want.exact ? `/proyectos/${projectId}` : `/proyectos/${projectId}${want.suffix}`;
-        const found = projectSections.flatMap((s) => s.items).find((item) => item.href === href);
-        return found ? { href: found.href, label: want.labelMatch } : null;
-      }).filter((x): x is { href: string; label: string } => x != null)
-    : [];
 
   const fromGlobal = globalSections
     .flatMap((s) => s.items)

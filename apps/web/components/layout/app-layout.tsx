@@ -1,4 +1,5 @@
-import type { PermissionModule } from "@bloqer/domain";
+import { can, type PermissionModule } from "@bloqer/domain";
+import { canReadConfigNav } from "@/lib/configuracion-subnav";
 import { canViewProjectDocuments } from "@bloqer/services";
 import type { Session } from "next-auth";
 import type { TenantContext } from "@/lib/tenant";
@@ -49,6 +50,10 @@ export function AppLayout({
           user={user}
           tenantName={tenantCtx?.tenantName}
           hasTenantContext={Boolean(tenantCtx)}
+          breadcrumbRootAccess={{
+            projects: moduleGateSnapshot?.PROJECTS !== false && can(roles, "VIEW", "PROJECTS"),
+            settings: canReadConfigNav(roles, (module) => moduleGateSnapshot?.[module] !== false),
+          }}
           notificationUnreadCount={notificationUnreadCount}
           showPlatformLink={showPlatformLink}
         />

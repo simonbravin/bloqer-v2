@@ -1,11 +1,10 @@
 import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
-import { can } from "@bloqer/domain";
+import { canViewCompanyTreasury, getTenantModuleGate } from "@bloqer/services";
 import { ModuleSubnav } from "@/components/layout/module-subnav";
 import { SectionSubnavLayout } from "@/components/layout/section-subnav-layout";
 import { buildTenantServiceContext } from "@/lib/tenant-service-context";
-import { TESORERIA_SUBNAV_LINKS } from "@/lib/tesoreria-subnav";
-import { canViewCompanyTreasury, getTenantModuleGate } from "@bloqer/services";
+import { buildTreasurySubnavLinks } from "@/lib/tesoreria-subnav";
 
 export default async function TesoreriaLayout({ children }: { children: ReactNode }) {
   const ctx = await buildTenantServiceContext();
@@ -17,13 +16,7 @@ export default async function TesoreriaLayout({ children }: { children: ReactNod
 
   const gate = await getTenantModuleGate(ctx);
   if (!gate.isEnabled("TREASURY")) redirect("/dashboard");
-  const links = TESORERIA_SUBNAV_LINKS.filter((link) => {
-    if (link.href !== "/tesoreria/conciliacion") return true;
-    return (
-      gate.isEnabled("BANK_RECONCILIATION")
-      && can(ctx.roles, "VIEW", "BANK_RECONCILIATION")
-    );
-  });
+  const links = buildTreasurySubnavLinks(ctx.roles, gate.isEnabled);
 
   return (
     <SectionSubnavLayout

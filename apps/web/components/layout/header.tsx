@@ -4,8 +4,10 @@ import { signOut } from "next-auth/react";
 import type { Session } from "next-auth";
 import Link from "next/link";
 import { clearActiveTenantCookieAction } from "@/lib/auth-session-actions";
+import { PERSONAL_SETTINGS_LINKS } from "@/lib/configuracion-subnav";
 import { endJobsiteDraftSession } from "@/lib/jobsite-draft-session";
 import { AppShellBreadcrumb } from "@/components/layout/shell-breadcrumb";
+import type { BreadcrumbRootAccess } from "@/lib/shell-breadcrumb";
 import { ShellHeaderLeading } from "@/components/layout/sidebar-shell-context";
 import { NotificationBell } from "@/components/layout/notification-bell";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -26,6 +28,7 @@ interface HeaderProps {
   /** Organization name from tenant; shown under product title on desktop. */
   tenantName?: string | null;
   hasTenantContext: boolean;
+  breadcrumbRootAccess: BreadcrumbRootAccess;
   notificationUnreadCount?: number;
   showPlatformLink?: boolean;
 }
@@ -46,13 +49,14 @@ export function Header({
   user,
   tenantName,
   hasTenantContext,
+  breadcrumbRootAccess,
   notificationUnreadCount = 0,
   showPlatformLink = false,
 }: HeaderProps) {
   return (
     <header className="sticky top-0 z-30 flex min-h-14 shrink-0 items-center justify-between border-b border-border/80 bg-background/90 px-3 py-2 shadow-sm backdrop-blur-md supports-[backdrop-filter]:bg-background/75 sm:px-6">
       <ShellHeaderLeading>
-        {tenantName ? <AppShellBreadcrumb tenantName={tenantName} /> : null}
+        {tenantName ? <AppShellBreadcrumb tenantName={tenantName} rootAccess={breadcrumbRootAccess} /> : null}
       </ShellHeaderLeading>
       <div className="flex shrink-0 items-center gap-1 sm:gap-2 [&>button]:h-11 [&>button]:w-11 md:[&>button]:h-9 md:[&>button]:w-9">
         {hasTenantContext ? (
@@ -94,11 +98,11 @@ export function Header({
                 <Link href="/platform">Plataforma</Link>
               </DropdownMenuItem>
             ) : null}
-            {hasTenantContext ? (
-              <DropdownMenuItem asChild>
-                <Link href="/configuracion/perfil">Mi perfil</Link>
+            {hasTenantContext ? PERSONAL_SETTINGS_LINKS.map(({ href, label }) => (
+              <DropdownMenuItem key={href} asChild>
+                <Link href={href}>{label}</Link>
               </DropdownMenuItem>
-            ) : null}
+            )) : null}
             {hasTenantContext || showPlatformLink ? <DropdownMenuSeparator /> : null}
             <DropdownMenuItem
               className="text-destructive focus:text-destructive"

@@ -34,10 +34,10 @@ Ver [`STATE_MACHINES.md`](../01-domain/STATE_MACHINES.md) § Project: `DRAFT` �
 - **Equipo de obra** (`ProjectTeamMember`, [D-091]): asignar usuarios del tenant con cuenta y membresía activas al roster de avisos (card al final de Configuración `/editar`). El Resumen muestra un aviso si no hay PM activo. El roster no otorga permisos; el acceso real usa `ProjectMembership` y el modo de acceso vigente (D-111).
 
 ## 9. Pantallas y vistas necesarias
-- Lista de proyectos con filtros estado, cliente, PM.
-- Ficha proyecto: resumen, pestañas presupuesto, cronograma, certificaciones, compras, inventario, documentos.
-- Configuración del proyecto (`/editar`): datos generales + **Equipo de obra**.
-- Selector de proyecto global en cabecera de la app.
+- Desde **Empresa → Proyectos**, el listado muestra en tarjetas o tabla las obras accesibles con los filtros aplicados. Elegir una obra abre su resumen dentro de `/proyectos/[id]`.
+- El menú de la obra agrupa sus pantallas en áreas. Cada área abre la primera vista autorizada y permite cambiar entre sus vistas disponibles. Ver [Guía operativa §5.2](../GUIA_OPERATIVA_BLOQER_V2.md#52-menú-del-proyecto-rutas-reales).
+- **Configuración de obra** (`/editar`) reúne los datos generales y el **Equipo de obra**.
+- **Cambiar de obra** regresa al listado de empresa. En teléfono también se accede por **Más → General → Proyectos**.
 
 ## 10. Reglas de negocio
 - **BR-PROJ-001**: proyecto tiene siempre `client_id` ([`BUSINESS_RULES.md`](../01-domain/BUSINESS_RULES.md)).

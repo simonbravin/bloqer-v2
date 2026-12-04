@@ -20,6 +20,18 @@ function routeFromFile(file: string): string {
   return "/" + file.replaceAll("\\", "/").split("/").slice(1, -1).filter((part) => !part.startsWith("(")).join("/");
 }
 
+test("specialist and personal screens keep their context without linking to unavailable parents", () => {
+  const context = { tenantName: "Empresa", projectName: "Obra B", rootAccess: { projects: false, settings: false } };
+  const crumbs = resolveAppShellBreadcrumbs(`/proyectos/${uuid}/facturas-proveedor`, context);
+  assert.deepEqual(crumbs.map(({ label }) => label), ["Empresa", "Proyectos", "Obra B", "Facturas de proveedor"]);
+  assert.deepEqual(crumbs.filter(({ href }) => href).map(({ href }) => href), ["/dashboard"]);
+  const personal = resolveAppShellBreadcrumbs("/configuracion/notificaciones", context);
+  assert.equal(personal[1]?.href, undefined);
+  assert.equal(personal.at(-1)?.label, "Preferencias de notificaciones");
+  const subcontract = resolveAppShellBreadcrumbs(`/proyectos/${uuid}/subcontratos/${uuid}/certificaciones/nueva`, context);
+  assert.equal(subcontract.at(-2)?.label, "Certificaciones");
+});
+
 test("a PDF page links back to its named revision", () => {
   const detail = `/proyectos/${uuid}/documentos/${uuid}`;
   const items = resolveAppShellBreadcrumbs(`${detail}/paginas/2`, { tenantName: "Empresa", tailLabel: "Pliego.pdf" });

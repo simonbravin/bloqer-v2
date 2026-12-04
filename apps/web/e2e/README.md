@@ -1,5 +1,17 @@
 # E2E mínimo (Phase 5 / P-REP-03)
 
+## Navegación de empresa y obra
+
+`workspace-navigation.spec.ts` y `workspace-role-tasks.spec.ts` utilizan la aplicación en loopback y dos obras de la fixture `seedD111ScopedFixtures`. Con el servidor y los datos listos, definí `E2E_BASE_URL`, `BLOQER_NAV_E2E=1` y, si la fixture usa una contraseña propia, `BLOQER_AI_E2E_PASSWORD`. Para usar Chrome instalado se admite `PLAYWRIGHT_CHANNEL=chrome`.
+
+La prueba de Depósito prepara existencias en un depósito exclusivo de A1. Exportá al proceso de Playwright las mismas `DATABASE_URL` y `DIRECT_URL` que usa la aplicación, con `CI=true` y `BLOQER_AUDIT_TEST_DATABASE=bloqer_audit_documents_ci`. La fixture comprueba la identidad del PostgreSQL descartable en 127.0.0.1. [Guardas del entorno de prueba](../../../packages/services/src/testing/audit-fixture.ts)
+
+```sh
+pnpm --filter @bloqer/web exec playwright test e2e/workspace-navigation.spec.ts e2e/workspace-role-tasks.spec.ts
+```
+
+El propietario alterna tarjetas y tabla y pasa de una obra a otra. El visor usa el menú de campo y sus vistas de lectura. Desde Equipo, el propietario asigna temporalmente la segunda obra a un jefe y restituye su acceso al finalizar. Otra cuenta comprueba el listado vacío. Los casos de tareas cubren Libro de obra con Capataz, recepciones y consumos con Depósito, deuda de proveedor con Finanzas de obra y cobranza de empresa con Solo lectura. Los cambios de rol se restauran en la misma fixture. Las capturas quedan en la carpeta de resultados de Playwright.
+
 ## Factura asistida A2 — revisión y recuperación
 
 `authenticated-smoke/supplier-invoice-assistant.spec.ts` usa la sesión, el formulario, la creación AP y el inicio de adjunto reales en Postgres descartable de CI, en escritorio/tablet/celular. Comprueba datos ausentes sin ceros implícitos, confirmación invalidada tras editar y restaurar un dato, un solo POST de creación, reintento con el mismo borrador/payload/ID documental y reapertura del DRAFT después del fallo de almacenamiento. También conserva la salida manual ante tamaño excesivo, NC y moneda desconocida.

@@ -55,13 +55,13 @@ test("corporate sales documents require company finance access and the AR module
   assert.ok(hrefs(["OWNER"]).includes("/finanzas/facturas"));
   assert.ok(!hrefs(["OWNER"], false).includes("/finanzas/facturas"));
   assert.ok(!hrefs(["PROJECT_MANAGER"]).includes("/finanzas/facturas"));
-  assert.equal(isNavLinkActive("/finanzas/facturas-proveedor", null, "/finanzas/facturas"), false);
+  assert.equal(isNavLinkActive("/finanzas/facturas-proveedor", "/finanzas/facturas"), false);
 });
 
 test("active account navigation includes its transfer flow and preserves exact summary matching", () => {
-  assert.equal(isNavLinkActive("/tesoreria/transferencias", null, "/tesoreria/cuentas"), true);
-  assert.equal(isNavLinkActive("/tesoreria/transferencias/nueva", null, "/tesoreria/cuentas"), true);
-  assert.equal(isNavLinkActive("/tesoreria/cuentas/account", null, "/tesoreria/cuentas"), true);
-  assert.equal(isNavLinkActive("/tesoreria/conciliacion", null, "/tesoreria/cuentas"), false);
-  assert.equal(isNavLinkActive("/tesoreria/cuentas", null, "/tesoreria", { matchExact: true }), false);
+  assert.equal(isNavLinkActive("/tesoreria/transferencias", "/tesoreria/cuentas"), true);
+  assert.equal(isNavLinkActive("/tesoreria/transferencias/nueva", "/tesoreria/cuentas"), true);
+  assert.equal(isNavLinkActive("/tesoreria/cuentas/account", "/tesoreria/cuentas"), true);
+  assert.equal(isNavLinkActive("/tesoreria/conciliacion", "/tesoreria/cuentas"), false);
+  assert.equal(isNavLinkActive("/tesoreria/cuentas", "/tesoreria", { matchExact: true }), false);
 });

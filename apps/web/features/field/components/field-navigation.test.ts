@@ -4,9 +4,13 @@ import { test } from "node:test";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { can } from "@bloqer/domain";
+import { buildProjectWorkspaceNavSections } from "@bloqer/services/project-workspace-nav";
+import { tenantGateFromSnapshot } from "@/features/projects/tenant-gate-from-snapshot";
 import { isFieldImmersivePath } from "@/lib/field-immersive-routes";
 import { isPendingInboxPath } from "@/lib/field-pending-path";
 import { fieldQuickActionHref, listFieldQuickActions } from "@/lib/field-quick-actions";
+import { buildGlobalNavSections } from "@/lib/global-workspace-nav";
+import { pendingCountAriaLabel } from "@/lib/pending-count-badge";
 
 type Element = { type: string; props: Record<string, unknown> };
 const jsx = (type: string, props: Record<string, unknown>): Element => ({ type, props });
@@ -65,6 +69,45 @@ test("Obra and Más cannot turn a stale saved UUID into project navigation from 
   const obra = descendants(tree, "link").find((node) => node.props["aria-label"] === "Obra");
   assert.equal(obra?.props.href, "/proyectos");
   assert.equal(descendants(tree, "more-sheet")[0]!.props.projectId, null);
+});
+
+test("Más keeps its ordered field links, their project permissions and the distinct global inbox", () => {
+  const { FieldMoreSheet } = loadComponent<{ FieldMoreSheet: (props: unknown) => unknown }>("./field-more-sheet.tsx", {
+    react: { useMemo: (fn: () => unknown) => fn() },
+    "next/link": { default: "link" },
+    "next-auth/react": {},
+    "@bloqer/services/project-workspace-nav": { buildProjectWorkspaceNavSections },
+    "@/lib/global-workspace-nav": { buildGlobalNavSections },
+    "@/features/projects/tenant-gate-from-snapshot": { tenantGateFromSnapshot },
+    "@/lib/auth-session-actions": {},
+    "@/lib/jobsite-draft-session": {},
+    "@/lib/pending-count-badge": { pendingCountAriaLabel },
+    "@/lib/field-pending-path": { isPendingInboxPath },
+    "@/lib/pending-inbox-count-context": { usePendingInboxCount: () => ({ tenantCount: 6, projectCount: 2 }) },
+    "@/components/ui/pending-count-badge": { PendingCountBadge: "badge" },
+    "@/components/ui/sheet": {
+      Sheet: "sheet", SheetContent: "sheet-content", SheetDescription: "description", SheetHeader: "header", SheetTitle: "title",
+    },
+  });
+  const props = { open: true, onOpenChange: () => {}, roles: ["OWNER"], moduleGateSnapshot: {}, projectId: currentProject };
+  const links = descendants(FieldMoreSheet(props), "link");
+  const base = `/proyectos/${currentProject}`;
+  const expected = [
+    ["", "Resumen"], ["/pendientes", "Pendientes"], ["/libro-obra", "Libro de obra"], ["/materiales", "Materiales"],
+    ["/mano-obra", "Mano de obra"], ["/equipos", "Equipos"], ["/compras", "Tablero de compras"], ["/documentos", "Documentos"],
+    ["/cronograma", "Cronograma"], ["/cuentas-por-pagar", "Cuentas por pagar"], ["/cuentas-por-cobrar", "Cuentas por cobrar"],
+  ];
+  const projectLinks = links.filter((node) => String(node.props.href).startsWith(base));
+  assert.deepEqual(projectLinks.map((node) => [String(node.props.href).slice(base.length), descendants(node, "span")[0]?.props.children]), expected);
+  assert.equal(links.find((node) => node.props.href === `${base}/pendientes`)?.props["aria-label"], "Pendientes, 2 pendientes");
+  assert.equal(links.find((node) => node.props.href === "/pendientes")?.props["aria-label"], "Pendientes · todas las obras, 6 pendientes");
+
+  const filtered = descendants(FieldMoreSheet({ ...props, moduleGateSnapshot: { PROCUREMENT: false, AP: false } }), "link");
+  assert.deepEqual(filtered.filter((node) => String(node.props.href).startsWith(base)).map((node) => node.props.href),
+    expected.filter(([suffix]) => suffix !== "/compras" && suffix !== "/cuentas-por-pagar").map(([suffix]) => base + suffix));
+  const global = descendants(FieldMoreSheet({ ...props, projectId: null }), "link");
+  assert.equal(global.some((node) => String(node.props.href).startsWith(base)), false);
+  assert.equal(global.find((node) => node.props.href === "/pendientes")?.props["aria-label"], "Pendientes, 6 pendientes");
 });
 
 test("Obra marks the projects index active, retains the current route, and respects its module gate", () => {

@@ -1,11 +1,7 @@
-import { can, hasCompanyFinanceRole, type UserRole } from "@bloqer/domain";
-import type { PermissionModule } from "@bloqer/domain";
+import { hasCompanyFinanceRole, type PermissionModule, type UserRole } from "@bloqer/domain";
+import { buildConfiguracionSubnavLinks, isPersonalSettingsPath } from "./configuracion-subnav";
 import { satisfiesNavRequirement, type NavRequirement } from "./nav-config";
-import { canAccessScheduledReportsNav, canReadConfigNav } from "./configuracion-subnav";
-
-function canViewTenantAuditLog(roles: UserRole[]): boolean {
-  return can(roles, "VIEW", "AUDIT");
-}
+import { isNavLinkActive } from "./nav-link-active";
 
 export type GlobalNavLinkDef = {
   label: string;
@@ -15,11 +11,13 @@ export type GlobalNavLinkDef = {
 };
 
 export type GlobalNavSectionDef = {
+  id: "general" | "finance" | "treasury" | "accounting" | "settings";
   title: string;
   items: GlobalNavLinkDef[];
 };
 
 export type GlobalNavSection = {
+  id: GlobalNavSectionDef["id"];
   title: string;
   items: { label: string; href: string; matchExact?: boolean }[];
 };
@@ -33,10 +31,11 @@ const FINANCE_AREA: NavRequirement = {
   ],
 };
 
-const COMPANY_FINANCE_SECTION_TITLES = new Set(["Finanzas", "Tesorería", "Contabilidad"]);
+const COMPANY_FINANCE_SECTIONS = new Set<GlobalNavSectionDef["id"]>(["finance", "treasury", "accounting"]);
 
 const GLOBAL_NAV_SECTION_DEFS: GlobalNavSectionDef[] = [
   {
+    id: "general",
     title: "General",
     items: [
       { label: "Inicio", href: "/dashboard" },
@@ -60,9 +59,10 @@ const GLOBAL_NAV_SECTION_DEFS: GlobalNavSectionDef[] = [
     ],
   },
   {
+    id: "finance",
     title: "Finanzas",
     items: [
-      { label: "Tablero", href: "/finanzas", matchExact: true, require: FINANCE_AREA },
+      { label: "Resumen", href: "/finanzas", matchExact: true, require: FINANCE_AREA },
       {
         label: "Transacciones",
         href: "/finanzas/transacciones",
@@ -82,10 +82,11 @@ const GLOBAL_NAV_SECTION_DEFS: GlobalNavSectionDef[] = [
       { label: "Comprobantes de venta", href: "/finanzas/facturas", require: { action: "VIEW", module: "AR" } },
       { label: "Cuentas por cobrar", href: "/finanzas/cuentas-por-cobrar", require: { action: "VIEW", module: "AR" } },
       { label: "Cuentas por pagar", href: "/finanzas/cuentas-por-pagar", require: { action: "VIEW", module: "AP" } },
-      { label: "Imputación GG", href: "/finanzas/gastos-generales", require: { action: "VIEW", module: "AP" } },
+      { label: "Imputación de gastos generales", href: "/finanzas/gastos-generales", require: { action: "VIEW", module: "AP" } },
     ],
   },
   {
+    id: "treasury",
     title: "Tesorería",
     items: [
       { label: "Resumen", href: "/tesoreria", matchExact: true, require: { action: "VIEW", module: "TREASURY" } },
@@ -103,6 +104,7 @@ const GLOBAL_NAV_SECTION_DEFS: GlobalNavSectionDef[] = [
     ],
   },
   {
+    id: "accounting",
     title: "Contabilidad",
     items: [
       { label: "Resumen", href: "/contabilidad", matchExact: true, require: { action: "VIEW", module: "ACCOUNTING" } },
@@ -117,6 +119,7 @@ const GLOBAL_NAV_SECTION_DEFS: GlobalNavSectionDef[] = [
     ],
   },
   {
+    id: "settings",
     title: "Configuración",
     items: [
       { label: "General", href: "/configuracion", matchExact: true },
@@ -132,7 +135,7 @@ const GLOBAL_NAV_SECTION_DEFS: GlobalNavSectionDef[] = [
 ];
 
 /**
- * Global shell sidebar (outside a project). Same permission + module gates as route handlers.
+ * Authorized company destinations used by the sidebar, area navigation and Field.
  * Company finance sections require a company-finance role (D-056).
  */
 export function buildGlobalNavSections(
@@ -141,50 +144,69 @@ export function buildGlobalNavSections(
 ): GlobalNavSection[] {
   const sections: GlobalNavSection[] = [];
   const companyFinance = hasCompanyFinanceRole(roles);
+  const settingsLinks = new Set(buildConfiguracionSubnavLinks(roles, isTenantModuleEnabled).map(({ href }) => href));
 
   for (const def of GLOBAL_NAV_SECTION_DEFS) {
-    if (COMPANY_FINANCE_SECTION_TITLES.has(def.title) && !companyFinance) {
+    if (COMPANY_FINANCE_SECTIONS.has(def.id) && !companyFinance) {
       continue;
     }
     // Child modules cannot make a disabled operational parent reachable.
-    if (def.title === "Tesorería" && !isTenantModuleEnabled("TREASURY")) continue;
-    if (def.title === "Contabilidad" && !isTenantModuleEnabled("ACCOUNTING")) continue;
+    if (def.id === "treasury" && !isTenantModuleEnabled("TREASURY")) continue;
+    if (def.id === "accounting" && !isTenantModuleEnabled("ACCOUNTING")) continue;
 
     const items: GlobalNavSection["items"] = [];
 
     for (const item of def.items) {
-      if (def.title === "Configuración") {
-        if (item.href === "/configuracion/perfil" || item.href === "/configuracion/notificaciones") {
-          items.push({ label: item.label, href: item.href, matchExact: item.matchExact });
-          continue;
-        }
-        if (item.href === "/configuracion/reportes") {
-          if (canAccessScheduledReportsNav(roles)) {
-            items.push({ label: item.label, href: item.href, matchExact: item.matchExact });
-          }
-          continue;
-        }
-        if (item.href === "/configuracion/registro") {
-          if (canViewTenantAuditLog(roles) && isTenantModuleEnabled("AUDIT")) {
-            items.push({ label: item.label, href: item.href, matchExact: item.matchExact });
-          }
-          continue;
-        }
-        if (!canReadConfigNav(roles, isTenantModuleEnabled)) continue;
-        items.push({ label: item.label, href: item.href, matchExact: item.matchExact });
-        continue;
-      }
-      if (!item.require) {
-        items.push({ label: item.label, href: item.href, matchExact: item.matchExact });
-        continue;
-      }
-      if (satisfiesNavRequirement(roles, item.require, isTenantModuleEnabled)) {
-        items.push({ label: item.label, href: item.href, matchExact: item.matchExact });
-      }
+      if (def.id === "settings" && !settingsLinks.has(item.href)) continue;
+      if (item.require && !satisfiesNavRequirement(roles, item.require, isTenantModuleEnabled)) continue;
+      items.push({ label: item.label, href: item.href, matchExact: item.matchExact });
     }
 
-    if (items.length > 0) sections.push({ title: def.title, items });
+    if (items.length > 0) sections.push({ id: def.id, title: def.title, items });
   }
 
   return sections;
+}
+
+export type CompanySidebarItem = { href: string; label: string; areaHref: string };
+export type CompanySidebarSection = {
+  id: "primary" | "company" | "economy" | "settings";
+  title?: string;
+  items: CompanySidebarItem[];
+};
+
+const COMPANY_AREAS = [
+  { id: "finance", href: "/finanzas" },
+  { id: "treasury", href: "/tesoreria" },
+  { id: "accounting", href: "/contabilidad" },
+] as const;
+
+export function buildCompanySidebarSections(authorizedSections: GlobalNavSection[]): CompanySidebarSection[] {
+  const byId = new Map(authorizedSections.map((section) => [section.id, section]));
+  const general = new Map(byId.get("general")?.items.map((item) => [item.href, item]));
+  function generalItems(hrefs: string[]): CompanySidebarItem[] {
+    return hrefs.flatMap((href) => {
+      const item = general.get(href);
+      return item ? [{ href, label: item.label, areaHref: href }] : [];
+    });
+  }
+
+  const economicItems = COMPANY_AREAS.flatMap(({ id, href: areaHref }) => {
+    const area = byId.get(id);
+    const first = area?.items[0];
+    return area && first ? [{ label: area.title, href: first.href, areaHref }] : [];
+  });
+  const settings = byId.get("settings")?.items.find(({ href }) => !isPersonalSettingsPath(href));
+  const sections: CompanySidebarSection[] = [
+    { id: "primary", items: generalItems(["/dashboard", "/pendientes"]) },
+    { id: "company", title: "Empresa", items: generalItems(["/proyectos", "/directorio", "/inventario", "/reportes"]) },
+    { id: "economy", title: "Gestión económica", items: economicItems },
+    { id: "settings", items: settings ? [{ href: settings.href, label: "Configuración", areaHref: "/configuracion" }] : [] },
+  ];
+  return sections.filter(({ items }) => items.length > 0);
+}
+
+export function isCompanySidebarItemActive(pathname: string, item: CompanySidebarItem): boolean {
+  if (item.areaHref === "/configuracion" && isPersonalSettingsPath(pathname)) return false;
+  return isNavLinkActive(pathname, item.areaHref);
 }

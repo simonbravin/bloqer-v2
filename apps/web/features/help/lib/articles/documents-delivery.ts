@@ -9,7 +9,7 @@ export const DOCUMENT_DELIVERY_ARTICLES: HelpArticle[] = [{
   level: "project",
   typicalRoles: ["PM", "Administración"],
   permissionHint: "El índice respeta el acceso a la empresa, la obra y el módulo al que pertenece cada adjunto.",
-  where: { menu: "Operación → Documentos → Índice de entrega" },
+  where: { menu: "Documentación y reportes → Documentos → Índice de entrega" },
   hrefs: [{ kind: "project", suffix: "/documentos/indice-entrega", label: "Índice de entrega" }],
   steps: [
     "Desde Documentos, abrí Índice de entrega.",
@@ -39,7 +39,7 @@ export const DOCUMENT_DELIVERY_ARTICLES: HelpArticle[] = [{
   level: "project",
   typicalRoles: ["PM", "Jefe de obra", "Capataz"],
   permissionHint: "Cada consulta y cada apertura requieren acceso vigente a la obra y al documento. Para incluir o retirar una versión necesitás poder editarla.",
-  where: { menu: "Operación → Documentos → Buscar en documentos" },
+  where: { menu: "Documentación y reportes → Documentos → Buscar en documentos" },
   hrefs: [{ kind: "project", suffix: "/documentos/buscar", label: "Buscar en documentos" }],
   steps: [
     "Abrí el detalle del PDF y elegí Incluir en la búsqueda. Esperá la confirmación con la cantidad de páginas.",

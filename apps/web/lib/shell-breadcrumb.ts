@@ -18,7 +18,7 @@ const PATH_SEGMENT_LABELS: Record<string, string> = {
   "facturas-proveedor": "Facturas y gastos",
   "cuentas-por-cobrar": "Cuentas por cobrar",
   "cuentas-por-pagar": "Cuentas por pagar",
-  "gastos-generales": "Imputación GG",
+  "gastos-generales": "Imputación de gastos generales",
   "pagos-proveedor": "Pagos a proveedor",
   tesoreria: "Tesorería",
   cuentas: "Cuentas",
@@ -60,6 +60,8 @@ const PATH_SEGMENT_LABELS: Record<string, string> = {
   "ordenes-compra": "Órdenes de compra",
   compras: "Tablero de compras",
   materiales: "Materiales",
+  "mano-obra": "Mano de obra",
+  equipos: "Equipos",
   subcontratos: "Subcontratos",
   facturas: "Facturas emitidas",
   cobranzas: "Cobranzas",
@@ -116,11 +118,27 @@ function indexOfTailEntityUuid(segments: string[]): number {
   return -1;
 }
 
+export type BreadcrumbRootAccess = { projects: boolean; settings: boolean };
+
+const COMPANY_BREADCRUMB_LABELS: Record<string, string> = {
+  "/finanzas/facturas": "Comprobantes de venta",
+  "/configuracion/notificaciones": "Preferencias de notificaciones",
+  "/configuracion/reportes": "Reportes programados",
+};
+
+const PROJECT_BREADCRUMB_LABELS: Record<string, string> = {
+  "facturas-proveedor": "Facturas de proveedor",
+  certificaciones: "Certificaciones de cliente",
+  finanzas: "Finanzas de obra",
+  editar: "Configuración de obra",
+};
+
 export type AppBreadcrumbContext = {
   tenantName: string;
   projectName?: string | null;
   tailLabel?: string | null;
   segmentLabels?: Readonly<Record<string, string>>;
+  rootAccess?: BreadcrumbRootAccess;
 };
 
 export function resolveAppShellBreadcrumbs(
@@ -158,7 +176,7 @@ export function resolveAppShellBreadcrumbs(
     if (isProjectIdSegment(seg) && prev === "proyectos") {
       items.push({
         label: ctx.projectName?.trim() || "Proyecto",
-        href: isLast ? undefined : acc,
+        href: isLast || ctx.rootAccess?.projects === false ? undefined : acc,
       });
       continue;
     }
@@ -173,9 +191,12 @@ export function resolveAppShellBreadcrumbs(
       continue;
     }
 
+    const projectPage = i === 2 && segments[0] === "proyectos" && isProjectIdSegment(segments[1]!);
+    const unavailableParent = (acc === "/proyectos" && ctx.rootAccess?.projects === false) ||
+      (acc === "/configuracion" && ctx.rootAccess?.settings === false);
     items.push({
-      label: acc === "/finanzas/facturas" ? "Comprobantes de venta" : labelForSegment(seg),
-      href: isLast || isNonPageContainer(acc) ? undefined : acc,
+      label: (projectPage ? PROJECT_BREADCRUMB_LABELS[seg] : COMPANY_BREADCRUMB_LABELS[acc]) ?? labelForSegment(seg),
+      href: isLast || unavailableParent || isNonPageContainer(acc) ? undefined : acc,
     });
   }
 

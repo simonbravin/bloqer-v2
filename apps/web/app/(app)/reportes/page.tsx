@@ -1,9 +1,12 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { can } from "@bloqer/domain";
-import { getCurrentUser } from "@/lib/auth";
 import { canViewCompanyAp, canViewCompanyAr, canViewProjectProfitabilityReport, getTenantModuleGate } from "@bloqer/services";
-import { TenantReportsHub } from "@/features/reports";
 import { PageShell } from "@/components/layout/page-shell";
+import { Button } from "@/components/ui/button";
+import { TenantReportsHub } from "@/features/reports";
+import { getCurrentUser } from "@/lib/auth";
+import { canAccessScheduledReportsNav } from "@/lib/configuracion-subnav";
 
 export default async function TenantReportesPage() {
   const current = await getCurrentUser();
@@ -34,11 +37,18 @@ export default async function TenantReportesPage() {
 
   return (
     <PageShell variant="default" className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Reportes</h1>
-        <p className="text-sm text-muted-foreground mt-1">
-          Reportes consolidados a nivel empresa, agrupados en financieros y operativos.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Reportes</h1>
+          <p className="text-sm text-muted-foreground mt-1">
+            Reportes consolidados a nivel empresa, agrupados en financieros y operativos.
+          </p>
+        </div>
+        {canAccessScheduledReportsNav(ctx.roles) ? (
+          <Button asChild variant="outline">
+            <Link href="/configuracion/reportes">Reportes programados</Link>
+          </Button>
+        ) : null}
       </div>
 
       <TenantReportsHub

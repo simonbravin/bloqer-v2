@@ -76,13 +76,13 @@ const maps = [
         ${card(1, "Directorio", "Admin", "Cargá contactos con el <strong>rol correcto</strong>. Un contacto puede tener varios roles.", ["Cliente (obligatorio para crear obra)", "Proveedor, empleado, subcontratista", "Activo: si no, no sale en los selectores"], "Listo para usar")}
         ${card(2, "Equipo y permisos", "OWNER / ADMIN", "Invitá usuarios y revisá qué ve cada rol. La autorización también corre en el backend.", ["Configuración → Equipo → Invitar", "Módulos habilitados por empresa", "Company tools ≠ tools de obra"], "Usuarios activos")}
         ${card(3, "Tesorería", "Tesorería", "Alta de cuentas caja/banco. Sin esto se bloquean cobros y pagos.", ["Tesorería → Cuentas", "Moneda de cada cuenta", "Saldo inicial si aplica"], "Cuentas listas")}
-        ${card(4, "Contabilidad", "Contabilidad", "Si el plan está vacío: <strong>Aplicar plantilla AR</strong>. Es una vez por empresa.", ["Contabilidad → Cuentas", "Revisar Reglas Debe/Haber", "No sustituye AFIP"], "Plan + reglas")}
+        ${card(4, "Contabilidad", "Contabilidad", "Si el plan está vacío: <strong>Aplicar plantilla AR</strong>. Es una vez por empresa.", ["Contabilidad → Plan de cuentas", "Revisar Reglas Debe/Haber", "No sustituye AFIP"], "Plan + reglas")}
       </div>
       <p class="section-label">2 · Primera obra</p>
       <div class="row cols-3">
         ${card(5, "Crear proyecto", "OWNER / PM", "Proyectos → Nuevo. Elegí el <strong>Cliente</strong> del Directorio.", ["Tipo Privado / Público", "Queda en Borrador", "Código y nombre de obra"], "Estado: Borrador")}
         ${card(6, "Activar obra", "OWNER / PM", "En el resumen: <strong>Activar obra</strong>. Sin esto la operación diaria queda limitada.", ["Pasa a ACTIVE", "Ahí aparecen menús de obra", "Asigná equipo de avisos si hace falta"], "Estado: Activa")}
-        ${card(7, "Presupuesto", "PM", "Planificación → Presupuesto: EDT + APU → enviar → <strong>Aprobar</strong>.", ["Habilita certificaciones y Materiales", "Un solo APPROVED por obra", "Después: cronograma e importar desde presupuesto"], "Baseline listo")}
+        ${card(7, "Presupuesto", "PM", "Presupuesto y costos → Presupuesto: EDT + APU → enviar → <strong>Aprobar</strong>.", ["Habilita certificaciones y Materiales", "Un solo APPROVED por obra", "Después: cronograma e importar desde presupuesto"], "Baseline listo")}
       </div>
       <div class="alt">
         <strong>Orden del día a día</strong>
@@ -258,12 +258,12 @@ const maps = [
     title: "Presupuesto y EDT",
     subtitle: "Armar, enviar, aprobar — y qué pasa si lo devuelven",
     guideRef: "§6 · §6.2 · §6.3",
-    footerRight: "Planificación → Presupuesto · EDT y costos",
+    footerRight: "Presupuesto y costos → Presupuesto · EDT y costos",
     lede: "La EDT son <strong>partidas hoja</strong> certificables. Los hierros y jornales van en el <strong>APU</strong>, no como hijos EDT. Sin presupuesto <strong>Aprobado o Cerrado</strong> no se certifica con normalidad ni corre el tablero Materiales.",
     html: wrap => wrap(`
       <p class="section-label">1 · Armar</p>
       <div class="row cols-4">
-        ${card(1, "Crear presupuesto", "PM", "Planificación → Presupuesto, con la obra activa.", ["Moneda y % económicos", "Un presupuesto en curso por obra", "Borrador = se puede editar todo"], "Estado: Borrador")}
+        ${card(1, "Crear presupuesto", "PM", "Presupuesto y costos → Presupuesto, con la obra activa.", ["Moneda y % económicos", "Un presupuesto en curso por obra", "Borrador = se puede editar todo"], "Estado: Borrador")}
         ${card(2, "Cargar EDT", "PM", "Capítulos y partidas hoja. La hoja es lo que se certifica y se imputa.", ["No uses hijos EDT para insumos", "Código y descripción claros", "GG de obra = partida, no línea suelta"], "Estructura")}
         ${card(3, "Completar APU", "PM", "En cada partida: materiales, MO, equipos, SUB, otros.", ["APU requerido para aprobar", "Insumos × rendimiento", "Venta / costo según el formulario"], "Precios unitarios")}
         ${card(4, "Enviar a revisión", "PM", "<strong>Enviar a revisión</strong> bloquea la economía.", ["Pasa a En revisión", "Ya no se edita la plata", "Aprobador lo ve en Pendientes"], "En revisión")}
@@ -303,13 +303,13 @@ const maps = [
     title: "Subcontrato hasta el pago",
     subtitle: "Paquete de ejecución: certificar → factura → CxP → pagar",
     guideRef: "§10 · §12.2",
-    footerRight: "Compras → Subcontratos · Facturas proveedor · CxP",
+    footerRight: "Abastecimiento → Subcontratos · Facturas proveedor · CxP",
     lede: "Un subcontrato <strong>no es una OC</strong>. El albañil o el electricista van por este circuito. No se paga eligiendo al subcontratista en un gasto genérico ni creando una orden de compra.",
     html: wrap => wrap(`
       <p class="section-label">1 · Contratar</p>
       <div class="row cols-3">
         ${card(1, "Alta en Directorio", "Admin", "Contacto con rol <strong>Subcontratista</strong> (activo).", ["No uses rol Proveedor si es paquete de ejecución", "Se busca por razón social o fantasía", "Puede tener otro rol además"], "Contacto listo")}
-        ${card(2, "Crear subcontrato", "PM / Compras", "Compras → Subcontratos → Nuevo.", ["Alcance e imputación a partidas", "Categoría SUB en el APU cuando corresponda", "No genera comprometido de OC"], "Subcontrato activo")}
+        ${card(2, "Crear subcontrato", "PM / Compras", "Abastecimiento → Subcontratos → Nuevo.", ["Alcance e imputación a partidas", "Categoría SUB en el APU cuando corresponda", "No genera comprometido de OC"], "Subcontrato activo")}
         ${card(3, "Certificación del período", "PM", "Nueva certificación de subcontrato (mes / avance).", ["Borrador editable", "Montos / partidas del período", "Luego Emitir"], "Cert. borrador")}
       </div>
       <p class="section-label">2 · Autorizar, facturar y pagar</p>
@@ -352,13 +352,13 @@ const maps = [
     title: "Certificar, facturar y cobrar",
     subtitle: "Avance al cliente → factura de venta → CxC → cobranza",
     guideRef: "§11 · §12.1",
-    footerRight: "Operación → Certificaciones · Facturas emitidas · CxC",
+    footerRight: "Contratos y certificaciones → Certificaciones de cliente · Facturas emitidas · CxC",
     lede: "Aprobar la certificación <strong>no cobra</strong> y <strong>no crea la factura sola</strong>. Solo registra avance certificado. La plata entra cuando emitís la factura de venta y registrás la <strong>cobranza</strong> en CxC.",
     html: wrap => wrap(`
       <p class="section-label">1 · Certificar al cliente</p>
       <div class="row cols-4">
-        ${card(1, "Precondición", "PM", "Presupuesto <strong>Aprobado o Cerrado</strong>.", ["Sin baseline no se certifica con normalidad", "Partidas hoja de la EDT", "Pública vs Privada cambia el techo"], "Presupuesto listo")}
-        ${card(2, "Nueva certificación", "PM", "Operación → Certificaciones. Período desde / hasta.", ["Δ% físico y/o $ económico por partida", "Pública: no superar 100% acumulado", "Privada: puede superar con nota"], "Borrador")}
+        ${card(1, "Precondición", "PM", "Presupuesto <strong>Aprobado o Cerrado</strong>.", ["Elegí el presupuesto de la certificación", "Partidas hoja de la EDT", "Revisá el avance ya certificado"], "Presupuesto listo")}
+        ${card(2, "Nueva certificación", "PM", "Contratos y certificaciones → Certificaciones de cliente. Período desde / hasta.", ["Δ% físico y/o $ económico por partida", "Controlá las cantidades y el avance físico", "Tope acumulado del 100% en ambas clases de obra"], "Borrador")}
         ${card(3, "Emitir", "PM", "<strong>Emitir</strong> la deja inmutable (ISSUED).", ["Ya no se edita", "El mandante todavía no aprobó", "No mueve caja"], "Emitida")}
         ${card(4, "Aprobar o rechazar", "PM / Admin", "Según respuesta del cliente.", ["Aprobar = avance certificado", "Rechazar = no se factura esta versión", "Aprobado ≠ cobrado"], "Aprobada · o rechazada")}
       </div>
@@ -387,7 +387,7 @@ const maps = [
         <div class="box block">
           <h2>Queda trabado</h2>
           <ul>
-            <li>Obra pública: Bloqer bloquea si el acumulado supera 100%.</li>
+            <li>La cantidad y el avance físico acumulados tienen un tope de 100% en obras públicas y privadas.</li>
             <li>Sin presupuesto aprobado/cerrado no arranca el circuito.</li>
             <li>Aprobar la certificación no genera CxC: hay que Emitir factura.</li>
             <li>Periodo cerrado o cuenta sin usar: la cobranza se bloquea igual que cualquier tesorería.</li>
@@ -401,12 +401,12 @@ const maps = [
     title: "Cargar EDT y APU",
     subtitle: "Excel o a mano, reordenar partidas y armar el análisis de precio",
     guideRef: "§6.0 · §6.1 · §6.1a · §6.1b",
-    footerRight: "Planificación → Presupuesto · Estructura de trabajo (EDT)",
+    footerRight: "Presupuesto y costos → Presupuesto · Estructura de trabajo (EDT)",
     lede: "La EDT son <strong>capítulos y partidas hoja</strong>. Hierros, jornales y equipos van en el <strong>APU</strong>, no como hijos del árbol. El presupuesto tiene que estar en <strong>Borrador</strong> para importar, agregar o reordenar. Unidad e importes <strong>no</strong> viajan en el Excel: se cargan después en la partida / APU.",
     html: wrap => wrap(`
       <p class="section-label">1 · Crear el presupuesto y la estructura</p>
       <div class="row cols-4">
-        ${card(1, "Nuevo presupuesto", "PM", "Planificación → Presupuesto → <strong>Nuevo presupuesto</strong>.", ["Nombre, moneda y % económicos", "Opcional: precarga / Importar EDT en el alta", "Queda en Borrador y abre el detalle"], "Estado: Borrador")}
+        ${card(1, "Nuevo presupuesto", "PM", "Presupuesto y costos → Presupuesto → <strong>Nuevo presupuesto</strong>.", ["Nombre, moneda y % económicos", "Opcional: precarga / Importar EDT en el alta", "Queda en Borrador y abre el detalle"], "Estado: Borrador")}
         ${card(2, "Importar EDT", "PM", "En el detalle: <strong>Importar EDT</strong> → diálogo <strong>Importar estructura EDT</strong>.", ["CSV o Excel (.xlsx)", "Columna A = numeración (ARQ 1 / 1.1)", "Columna B = nombre. Sin unidades ni $", "Multi-rubro: ARQ, EST… → ARQ.1.1.1"], "Vista previa + Importar")}
         ${card(3, "Cargar a mano", "PM", "Toolbar: <strong>Agregar tarea</strong>. En cada nodo: menú → <strong>Agregar ítem</strong>.", ["Capítulo (GROUP) vs partida hoja (ITEM)", "En la hoja: unidad + cantidad → Guardar", "Código único por presupuesto"], "Árbol editable")}
         ${card(4, "Reordenar", "PM", "Menú del nodo: <strong>Mover arriba</strong> / <strong>Mover abajo</strong>.", ["Solo hermanos del mismo padre", "No hay sangrar en EDT (el código marca el nivel)", "Eliminar borra el nodo si no está usado"], "Orden del cómputo")}
