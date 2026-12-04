@@ -66,6 +66,34 @@ test("unavailable sections omit confidential columns and absent measurements sta
   assert.ok(sheets[4]!.rows.some((r) => r[1] === "Costos: sin permisos"));
 });
 
+test("weekly XLSX stores percentages and signed variances as numbers and missing evidence as a blank", () => {
+  const report = projectProgressExportFixture();
+  report.rows[0]!.physicalRemainingPct = "0.0000";
+  report.rows[1]!.variancePp = null;
+  const sheets = buildProjectProgressExportSheets(report);
+  const detail = sheets.find((sheet) => sheet.sheetName === "Partidas")!;
+  const worksheet = XLSX.read(buildXlsxWorkbook(sheets), { cellNF: true }).Sheets.Partidas!;
+  const cell = (header: string, index = 0) =>
+    worksheet[XLSX.utils.encode_cell({
+      r: detail.preamble!.length + 2 + index,
+      c: detail.headers.indexOf(header),
+    })];
+  for (const header of ["Físico (%)", "Plan vigente (%)", "Por ejecutar (%)"]) {
+    assert.equal(cell(header).t, "n");
+    assert.equal(cell(header).z, "0.0000%");
+  }
+  assert.equal(cell("Físico (%)").v, 0.65);
+  assert.equal(cell("Físico (%)").w, "65.0000%");
+  assert.equal(cell("Plan vigente (%)").v, 0.75);
+  assert.equal(cell("Por ejecutar (%)").v, 0);
+  const variance = cell("Desvío físico menos plan (pp)");
+  assert.equal(variance.t, "n");
+  assert.equal(variance.z, "0.0000");
+  assert.equal(variance.v, -10);
+  assert.equal(cell("Desvío físico menos plan (pp)", 1), undefined);
+  assert.equal(cell("EDT").t, "s");
+});
+
 test("progress exports preserve current schedule values and the direct sales source", () => {
   const report = projectProgressExportFixture();
   report.schedule.progressPct = "32.0000";

@@ -62,7 +62,9 @@ export async function ScheduleReportReview({
       : [],
   );
   return (
-    <ScheduleProgressCutProvider cut={{ dateTo: report.dateTo, reportHref, items }}>
+    <ScheduleProgressCutProvider
+      cut={{ dateTo: report.dateTo, reportHref, items, jobsiteAvailable: report.sourceAccess.jobsite }}
+    >
       <section
         aria-label="Corte del reporte"
         className="space-y-1 rounded-lg border bg-card px-4 py-3 text-sm"
@@ -70,12 +72,16 @@ export async function ScheduleReportReview({
         <h2 className="font-semibold">Corte del {formatDate(`${report.dateTo}T12:00:00Z`)}</h2>
         <p>
           {report.budgetName} · {report.currency} · Cobertura del plan{" "}
-          {formatRatePctWithSymbol(report.plan.coveragePct)} · Cobertura física{" "}
-          {formatRatePctWithSymbol(report.physical.coveragePct)}
+          {formatRatePctWithSymbol(report.plan.coveragePct)} ·{" "}
+          {report.sourceAccess.jobsite
+            ? `Cobertura física ${formatRatePctWithSymbol(report.physical.coveragePct)}`
+            : "Libro de obra no disponible"}
         </p>
         <p className="text-xs text-muted-foreground">
-          Abrí una tarea para comparar su plan con el libro aprobado al corte. Las barras y los
-          estados muestran el cronograma actual.
+          {report.sourceAccess.jobsite
+            ? "Abrí una tarea para comparar su plan con el libro aprobado al corte."
+            : "Abrí una tarea para consultar su plan al corte."}{" "}
+          Las barras y los estados muestran el cronograma actual.
         </p>
       </section>
       {children}

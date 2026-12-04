@@ -1,12 +1,12 @@
 {
   "version": "2",
-  "generatedAt": "2026-12-04T12:43:39.275Z",
-  "sourceHash": "d59933dcfe82c266246366e8a20d462043505a5cafa8d3b3d121112b9d311afc",
+  "generatedAt": "2026-12-04T14:12:57.589Z",
+  "sourceHash": "9c4d6367fb16bc76887d03e2636b8f9a5ae0e4378958e5981d11ea6c800e07db",
   "sources": [
     {
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
-      "sha256": "40193302e7bb482dc8b076caeeb85fe77ceeda0cd25cad0f7762f2d277518185",
-      "bytes": 295526
+      "sha256": "92672963438188ccf942b2b2eee2053ebe8d21426ce3fd6f3cdb43998504f45d",
+      "bytes": 295972
     },
     {
       "path": "docs/bloqer2.0/00-product/GLOSSARY.md",
@@ -2598,7 +2598,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "13. EDT y costos, rentabilidad y reportes (nivel proyecto)",
-      "text": "**Reportes de esta configuración** muestra la selección guardada, incluidos nombres legados si corresponde. **Reintentar fallidos** usa el día original de los fallos confirmados de los últimos siete días. Una entrega **Sin confirmar** queda en el historial y fuera del reintento. **Enviar ahora** crea una nueva entrega explícita y comprueba los permisos vigentes de cada destinatario. Si no queda un adjunto autorizado, la entrega figura **Omitida**. **Enviar por email** desde un reporte permite elegir una dirección si tenés permiso para exportarlo.\n\n  En el historial, **Enviado** significa que el proveedor de correo aceptó el envío; **Correcto** indica que aceptó los nuevos envíos de esa corrida. No confirman entrega al destinatario ni lectura. **Sin confirmar** significa que no se pudo confirmar esa aceptación y no entra en **Reintentar fallidos**; no asumas que el correo no salió ni lo repitas sin revisar el historial.\n\n### 13.3 Avances del proyecto — lectura para dirección\n\n**Cierre semanal R-002.** En **Cronograma → Reporte de avances**, la semana va del lunes a hoy. Para cerrar una semana anterior, elegí ambas fechas y pulsá **Aplicar**. En **Detalle por partida**, podés buscar "
+      "text": "**Reportes de esta configuración** muestra la selección guardada, incluidos nombres legados si corresponde. **Reintentar fallidos** usa el día original de los fallos confirmados de los últimos siete días. Una entrega **Sin confirmar** queda en el historial y fuera del reintento. **Enviar ahora** crea una nueva entrega explícita y comprueba los permisos vigentes de cada destinatario. Si no queda un adjunto autorizado, la entrega figura **Omitida**. **Enviar por email** desde un reporte permite elegir una dirección si tenés permiso para exportarlo.\n\n  En el historial, **Enviado** significa que el proveedor de correo aceptó el envío; **Correcto** indica que aceptó los nuevos envíos de esa corrida. No confirman entrega al destinatario ni lectura. **Sin confirmar** significa que no se pudo confirmar esa aceptación y no entra en **Reintentar fallidos**; no asumas que el correo no salió ni lo repitas sin revisar el historial.\n\n### 13.3 Avances del proyecto — lectura para dirección\n\n**Cierre semanal R-002.** En **Cronograma → Reporte de avances**, la semana va del lunes a hoy. En el Gantt de escritorio, el reporte abre con el presupuesto base visible y su moneda. Al volver a un reporte que"
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#312",
@@ -2606,7 +2606,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "13. EDT y costos, rentabilidad y reportes (nivel proyecto)",
-      "text": "por tarea o marcar **Debajo del plan**. El desvío se expresa en puntos porcentuales y se calcula restando el plan vigente al avance del libro aprobado. Requiere ambas mediciones. **Ver tarea** abre el Gantt en esa tarea y conserva el corte, el presupuesto y la moneda. La ficha distingue el avance al corte de las barras actuales. **Volver al reporte del corte** recupera el mismo alcance. **Exportar → Excel** conserva estos valores en **Partidas** y la cobertura en **Resumen**. Una celda de desvío vacía indica que faltan datos para comparar."
+      "text": " incluía varios presupuestos, recuperás ese alcance. Si el Libro de obra está deshabilitado, la ficha de la tarea muestra el plan y señala que el avance físico está sin fuente. Para cerrar una semana anterior, elegí ambas fechas y pulsá **Aplicar**. En **Detalle por partida**, podés buscar por tarea o marcar **Debajo del plan**. El desvío se expresa en puntos porcentuales y se calcula restando el plan vigente al avance del libro aprobado. Requiere ambas mediciones. **Ver tarea** abre el Gantt en esa tarea y conserva el corte, el presupuesto y la moneda. La ficha distingue el avance al corte de las barras actuales. **Volver al reporte del corte** recupera el mismo alcance. **Exportar → Excel** conserva estos valores en **Partidas** y la cobertura en **Resumen**. En la hoja Partidas, el físico y el plan son porcentajes numéricos y el desvío es un número en puntos porcentuales. Podés usarlos en fórmulas. Una celda de desvío vacía indica que faltan datos para comparar."
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#313",

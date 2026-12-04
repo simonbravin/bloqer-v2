@@ -159,8 +159,8 @@ test("the weekly cut reconciles an approved log, its Gantt task and the download
   const value = (column: string) => part[headers.indexOf(column)];
   expect(value("Tarea vinculada")).toBe(taskName);
   expect(Number(value("Cantidad ejecutada"))).toBe(50);
-  expect(Number(value("Plan vigente (%)"))).toBe(50);
-  expect(Number(value("Físico (%)"))).toBe(25);
+  expect(value("Plan vigente (%)")).toBe("50.0000%");
+  expect(value("Físico (%)")).toBe("25.0000%");
   expect(Number(value("Desvío físico menos plan (pp)"))).toBe(-25);
   await info.attach("Excel semanal", {
     path: file,
