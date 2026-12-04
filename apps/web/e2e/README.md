@@ -2,15 +2,19 @@
 
 ## Navegación de empresa y obra
 
-`workspace-navigation.spec.ts` y `workspace-role-tasks.spec.ts` utilizan la aplicación en loopback y dos obras de la fixture `seedD111ScopedFixtures`. Con el servidor y los datos listos, definí `E2E_BASE_URL`, `BLOQER_NAV_E2E=1` y, si la fixture usa una contraseña propia, `BLOQER_AI_E2E_PASSWORD`. Para usar Chrome instalado se admite `PLAYWRIGHT_CHANNEL=chrome`.
+`workspace-navigation.spec.ts` y `workspace-role-tasks.spec.ts` utilizan la aplicación compilada y dos obras de la fixture `seedD111ScopedFixtures`. Definí `E2E_BASE_URL` con un puerto libre de loopback, por ejemplo `http://127.0.0.1:3187`, y `BLOQER_NAV_E2E=1`. Playwright arranca su propio servidor y lo detiene al terminar. Si la fixture usa una contraseña propia, definí `BLOQER_AI_E2E_PASSWORD`. Para usar Chrome instalado se admite `PLAYWRIGHT_CHANNEL=chrome`.
 
-La prueba de Depósito prepara existencias en un depósito exclusivo de A1. Exportá al proceso de Playwright las mismas `DATABASE_URL` y `DIRECT_URL` que usa la aplicación, con `CI=true` y `BLOQER_AUDIT_TEST_DATABASE=bloqer_audit_documents_ci`. La fixture comprueba la identidad del PostgreSQL descartable en 127.0.0.1. [Guardas del entorno de prueba](../../../packages/services/src/testing/audit-fixture.ts)
+Exportá al proceso de Playwright las `DATABASE_URL` y `DIRECT_URL` del PostgreSQL descartable de loopback, junto con `CI=true` y `BLOQER_AUDIT_TEST_DATABASE=bloqer_audit_documents_ci`. La suite comprueba el nombre efectivo de la base antes de abrir las sesiones. El proceso web recibe esas mismas conexiones. La prueba de Depósito prepara sus existencias en un depósito exclusivo de A1. [Guardas del entorno de prueba](../../../packages/services/src/testing/audit-fixture.ts)
 
 ```sh
 pnpm --filter @bloqer/web exec playwright test e2e/workspace-navigation.spec.ts e2e/workspace-role-tasks.spec.ts
 ```
 
-El propietario alterna tarjetas y tabla y pasa de una obra a otra. El visor usa el menú de campo y sus vistas de lectura. Desde Equipo, el propietario asigna temporalmente la segunda obra a un jefe y restituye su acceso al finalizar. Otra cuenta comprueba el listado vacío. Los casos de tareas cubren Libro de obra con Capataz, recepciones y consumos con Depósito, deuda de proveedor con Finanzas de obra y cobranza de empresa con Solo lectura. Los cambios de rol se restauran en la misma fixture. Las capturas quedan en la carpeta de resultados de Playwright.
+El propietario cambia de obra en tarjetas y tabla. Se comprueban la búsqueda al cambiar de vista, una página guardada que deja de existir y el alta de una orden de cambio. Desde Equipo, el propietario asigna temporalmente la segunda obra a un jefe y restituye su acceso. Otra cuenta comprueba el listado vacío.
+
+El visor usa el menú de campo y comprueba los enlaces de Ayuda después de perder acceso a su última obra. En tablet táctil se miden los controles de cabecera y filtros. Para verificar Registrar se demora una consulta de obras y se devuelve un error en el primer intento. El reintento usa el servidor real y abre el formulario de la obra validada.
+
+Las tareas cubren Libro de obra con Capataz, recepciones y consumos con Depósito, facturas emitidas y deuda de proveedor con Finanzas de obra, facturas de proveedor con Tesorería y cuentas por cobrar de empresa con Solo lectura. Los cambios de rol se restauran en la misma fixture. Las capturas quedan en la carpeta de resultados de Playwright.
 
 ## Factura asistida A2 — revisión y recuperación
 

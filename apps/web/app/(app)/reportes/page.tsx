@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { can } from "@bloqer/domain";
-import { canViewCompanyAp, canViewCompanyAr, canViewProjectProfitabilityReport, getTenantModuleGate } from "@bloqer/services";
+import { getTenantModuleGate } from "@bloqer/services";
+import { getCompanyReportAccess, hasAvailableReports } from "@bloqer/services/report-hub-access";
 import { PageShell } from "@/components/layout/page-shell";
 import { Button } from "@/components/ui/button";
 import { TenantReportsHub } from "@/features/reports";
@@ -20,20 +20,8 @@ export default async function TenantReportesPage() {
   };
 
   const gate = await getTenantModuleGate(ctx);
-  const canProjects = gate.isEnabled("PROJECTS") && can(ctx.roles, "VIEW", "PROJECTS");
-  const canAr = gate.isEnabled("AR") && canViewCompanyAr(ctx.roles);
-  const canAp = gate.isEnabled("AP") && canViewCompanyAp(ctx.roles);
-  const canTreasury = gate.isEnabled("TREASURY") && can(ctx.roles, "VIEW", "TREASURY");
-  const canInventory = gate.isEnabled("INVENTORY") && can(ctx.roles, "VIEW", "INVENTORY");
-  const canProcurement =
-    gate.isEnabled("PROCUREMENT") && can(ctx.roles, "VIEW", "PROJECTS");
-  const canOverhead = gate.isEnabled("PROJECTS") && canAp;
-  const canProfitability = gate.isEnabled("PROJECTS") && gate.isEnabled("BUDGETS")
-    && canViewProjectProfitabilityReport(ctx.roles);
-
-  const hasAny =
-    canProjects || canAr || canAp || canTreasury || canInventory || canProcurement || canOverhead || canProfitability;
-  if (!hasAny) redirect("/dashboard");
+  const access = getCompanyReportAccess(ctx.roles, gate);
+  if (!hasAvailableReports(access)) redirect("/dashboard");
 
   return (
     <PageShell variant="default" className="space-y-6">
@@ -51,16 +39,7 @@ export default async function TenantReportesPage() {
         ) : null}
       </div>
 
-      <TenantReportsHub
-        canProjects={canProjects}
-        canAr={canAr}
-        canAp={canAp}
-        canTreasury={canTreasury}
-        canInventory={canInventory}
-        canProcurement={canProcurement}
-        canOverhead={canOverhead}
-        canProfitability={canProfitability}
-      />
+      <TenantReportsHub {...access} />
     </PageShell>
   );
 }

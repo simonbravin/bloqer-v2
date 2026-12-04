@@ -4,13 +4,17 @@ import { AI_ADV } from "../ai/fixtures/adversarial-ids";
 import { getStockBalance, lockStockBalanceKey } from "../inventory/stock-balance.service";
 import { assertAuditDatabaseIdentity } from "./audit-fixture";
 
-/** Give the disposable A1 navigation warehouse the one kilogram consumed through the UI. */
-export async function prepareWorkspaceNavigationStock() {
+export async function verifyWorkspaceNavigationDatabase() {
   assert.equal(process.env.BLOQER_NAV_E2E, "1");
   for (const value of [process.env.E2E_BASE_URL, process.env.DATABASE_URL, process.env.DIRECT_URL]) {
     assert.ok(value && new URL(value).hostname === "127.0.0.1", "A loopback navigation fixture is required");
   }
   await assertAuditDatabaseIdentity(prisma);
+}
+
+/** Give the disposable A1 navigation warehouse the one kilogram consumed through the UI. */
+export async function prepareWorkspaceNavigationStock() {
+  await verifyWorkspaceNavigationDatabase();
   const { tenantId, companyId, projectA1Id: projectId, productId } = AI_ADV.tenantA;
   const name = "Depósito D-111 navegación A1";
   return prisma.$transaction(async (tx) => {

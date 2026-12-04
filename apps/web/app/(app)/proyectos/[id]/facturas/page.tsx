@@ -31,6 +31,7 @@ import {
 import { PageShell } from "@/components/layout/page-shell";
 import { parsePage } from "@/lib/parse-page";
 import { toContactPickerOption } from "@/lib/searchable-options";
+import { getActiveProjectInvoiceClient } from "@/features/sales-invoices/project-invoice-client";
 import { fiscalDocumentListEmptyCopy } from "@/features/finance/lib/fiscal-document-list-empty";
 
 const PAGE_SIZE = 20;
@@ -67,7 +68,6 @@ export default async function FacturasPage({ params, searchParams }: PageProps) 
     shell = await getProjectShellInfo(id, ctx);
   } catch (err) {
     if (err instanceof ServiceError && (err.code === "NOT_FOUND" || err.code === "FORBIDDEN")) notFound();
-    if (err instanceof ServiceError && err.code === "FORBIDDEN") redirect(`/proyectos/${id}`);
     throw err;
   }
 
@@ -113,8 +113,14 @@ export default async function FacturasPage({ params, searchParams }: PageProps) 
   let companyIvaCondition: string | null = null;
 
   if (canCreate) {
-    const contacts = await listAllContacts({ role: "CLIENT", status: "ACTIVE" }, ctx);
-    clients = contacts.map(toContactPickerOption);
+    const gate = await getTenantModuleGate(ctx);
+    if (gate.isEnabled("DIRECTORY") && can(ctx.roles, "VIEW", "DIRECTORY")) {
+      const contacts = await listAllContacts({ role: "CLIENT", status: "ACTIVE" }, ctx);
+      clients = contacts.map(toContactPickerOption);
+    } else {
+      const projectClient = await getActiveProjectInvoiceClient(id, ctx, false);
+      clients = projectClient ? [projectClient] : [];
+    }
 
     try {
       const fiscal = await getCompanyFiscalContext(ctx, shell.companyId);
@@ -126,12 +132,7 @@ export default async function FacturasPage({ params, searchParams }: PageProps) 
       /* keep defaults */
     }
 
-    try {
-      const gate = await getTenantModuleGate(ctx);
-      canCollectNow = gate.isEnabled("TREASURY") && can(ctx.roles, "EDIT", "TREASURY");
-    } catch {
-      canCollectNow = false;
-    }
+    canCollectNow = gate.isEnabled("TREASURY") && can(ctx.roles, "EDIT", "TREASURY");
 
     if (canCollectNow) {
       try {

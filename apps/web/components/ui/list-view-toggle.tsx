@@ -48,7 +48,7 @@ export function useListViewMode(
 export function ListViewToggle({
   param = "view",
   defaultView = "table",
-  storageKey: _storageKey,
+  onViewParamChange,
   className,
 }: {
   param?: string;
@@ -56,6 +56,8 @@ export function ListViewToggle({
   defaultView?: ListViewMode;
   /** Kept for call-site compatibility. Persistence is pathname + breakpoint. */
   storageKey?: string;
+  /** A list with pending edits owns its URL and commits this parameter with its filters. */
+  onViewParamChange?: (value: ListViewMode | null) => void;
   className?: string;
 }) {
   const router = useRouter();
@@ -64,25 +66,26 @@ export function ListViewToggle({
   const isMdUp = useIsMdUp();
   const hasMounted = useHasMounted();
   const view = useListViewMode(param, defaultView);
-  void _storageKey;
 
   const setView = useCallback(
     (next: ListViewMode) => {
-      const params = new URLSearchParams(searchParams.toString());
       const implicitDefault: ListViewMode = isMdUp ? defaultView : "cards";
-      if (next === implicitDefault) params.delete(param);
-      else params.set(param, next);
+      const value = next === implicitDefault ? null : next;
       persistListView(pathname, isMdUp, next);
+      if (onViewParamChange) return onViewParamChange(value);
+      const params = new URLSearchParams(searchParams.toString());
+      if (value) params.set(param, value);
+      else params.delete(param);
       const q = params.toString();
       router.replace(q ? `${pathname}?${q}` : pathname);
     },
-    [router, pathname, searchParams, param, isMdUp, defaultView],
+    [router, pathname, searchParams, param, isMdUp, defaultView, onViewParamChange],
   );
 
   return (
     <div
       className={cn(
-        "inline-flex w-fit rounded-lg border border-border/80 bg-muted/30 p-0.5",
+        "inline-flex w-fit rounded-lg border border-border/80 bg-muted/30 p-0.5 [&>button]:h-11 md:[@media_(pointer:fine)]:[&>button]:h-8",
         className,
       )}
       role="group"
@@ -93,7 +96,7 @@ export function ListViewToggle({
         size="sm"
         variant="ghost"
         className={cn(
-          "h-11 min-h-11 gap-1.5 rounded-md px-2.5 text-xs font-medium md:h-8 md:min-h-8",
+          "gap-1.5 rounded-md px-2.5 text-xs font-medium",
           view === "table" && "bg-background text-foreground shadow-sm",
         )}
         aria-pressed={view === "table"}
@@ -108,7 +111,7 @@ export function ListViewToggle({
         size="sm"
         variant="ghost"
         className={cn(
-          "h-11 min-h-11 gap-1.5 rounded-md px-2.5 text-xs font-medium md:h-8 md:min-h-8",
+          "gap-1.5 rounded-md px-2.5 text-xs font-medium",
           view === "cards" && "bg-background text-foreground shadow-sm",
         )}
         aria-pressed={view === "cards"}

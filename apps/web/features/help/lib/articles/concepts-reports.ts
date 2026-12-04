@@ -254,7 +254,7 @@ export const CONCEPTS_REPORTS_ARTICLES: HelpArticle[] = [
     modules: ["presupuesto", "finanzas", "compras"],
     level: "project",
     typicalRoles: ["PM", "Finanzas", "OWNER / ADMIN"],
-    permissionHint: "Cada card aparece según módulos y permisos del rol.",
+    permissionHint: "Cada tarjeta depende de tus permisos y de los módulos activos. Con acceso a Cuentas por cobrar o Cuentas por pagar podés consultar la antigüedad de saldos aunque Presupuestos esté desactivado.",
     where: { menu: "Documentación y reportes → Reportes" },
     hrefs: [
       { kind: "project", suffix: "/reportes", label: "Reportes del proyecto" },
@@ -265,6 +265,7 @@ export const CONCEPTS_REPORTS_ARTICLES: HelpArticle[] = [
       "Documentación y reportes → Reportes (título: Reportes del proyecto). Las cards están agrupadas en **Financieros** y **Operativos**.",
       "Financieros: aging CxC/CxP, Caja y proyección, Flujo de caja, Ingresos vs gastos, Rentabilidad, Gastos generales de obra.",
       "Operativos: Avances del proyecto, EDT y costos, Certificaciones, Proveedores, Análisis de compras, Materiales, Mano de obra, Equipos, Subcontratos.",
+      "En Subcontratos podés consultar las partidas de la obra. Si está activa y tenés permiso de edición, Crear contrato te lleva al alta desde una partida pendiente.",
       "Para comparar varias obras: menú empresa → Reportes (/reportes).",
       "Dentro de cada reporte usá Exportar → CSV o PDF (o Exportar PDF si solo hay PDF).",
       "Si tenés permiso: Envíos programados en Configuración → Reportes programados. El catálogo se agrupa en Financieros / Operativos (empresa y obra). Formato PDF o CSV (Excel).",
@@ -881,7 +882,8 @@ export const CONCEPTS_REPORTS_ARTICLES: HelpArticle[] = [
     intents: ["reportes-obra", "exportar-reportes"],
     modules: ["finanzas", "presupuesto", "compras"],
     level: "company",
-    typicalRoles: ["OWNER / ADMIN", "Finanzas", "PM"],
+    typicalRoles: ["OWNER / ADMIN", "Finanzas", "PM", "Compras"],
+    permissionHint: "Para ver Compras multi-obra necesitás Compras habilitado y acceso de lectura a compras u órdenes de compra. Portafolio requiere lectura de proyectos y los módulos Proyectos y Presupuestos activos. El menú Reportes aparece cuando tenés al menos un reporte disponible.",
     where: { menu: "Empresa → Reportes" },
     hrefs: [
       { kind: "company", path: "/reportes", label: "Reportes de la empresa" },

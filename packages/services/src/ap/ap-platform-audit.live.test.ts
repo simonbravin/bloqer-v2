@@ -83,6 +83,8 @@ describe("AG-09 AP on isolated SQL", { skip: process.env.BLOQER_AUDIT_LIVE !== "
         await tx.payable.deleteMany({ where: { tenantId: tenants } });
         await tx.supplierInvoiceLine.deleteMany({ where: { invoice: { tenantId: tenants } } });
         await tx.supplierInvoice.deleteMany({ where: { tenantId: tenants } });
+        await tx.purchaseOrderLine.deleteMany({ where: { purchaseOrder: { tenantId: tenants } } });
+        await tx.purchaseOrder.deleteMany({ where: { tenantId: tenants } });
         await tx.treasuryAccount.deleteMany({ where: { tenantId: tenants } });
         await tx.wbsNode.deleteMany({ where: { budget: { tenantId: tenants } } });
         await tx.budget.deleteMany({ where: { tenantId: tenants } });
@@ -117,6 +119,38 @@ describe("AG-09 AP on isolated SQL", { skip: process.env.BLOQER_AUDIT_LIVE !== "
     return { ...s, payment, journal };
   }
   const setAccounting = (isEnabled: boolean) => prisma.tenantModuleSetting.update({ where: { tenantId_moduleKey: { tenantId, moduleKey: "ACCOUNTING" } }, data: { isEnabled } });
+
+  it("keeps the supplier, order, WBS and every draft line when treasury edits only its header", async () => {
+    const purchaseLineId = randomUUID();
+    const order = await prisma.purchaseOrder.create({ data: {
+      tenantId, companyId, projectId, supplierContactId: supplierId, number: 1,
+      issueDate: new Date(day), status: "CONFIRMED", subtotal: "100", totalAmount: "100", totalAmountArs: "100",
+      lines: { create: { id: purchaseLineId, wbsNodeId: wbsId, description: "AP linked item", unit: "u",
+        quantity: "1", unitPrice: "100", lineSubtotal: "100", lineTotal: "100" } },
+    } });
+    const draft = await createSupplierInvoice(createSupplierInvoiceSchema.parse({
+      projectId, supplierContactId: supplierId, purchaseOrderId: order.id, issueDate: day, dueDate: day,
+      currency: "ARS", invoiceLetter: "A", iibbPerceptionRate: "0", lines: [{
+        purchaseOrderLineId: purchaseLineId, wbsNodeId: wbsId, description: "AP linked item", quantity: "1", unitPrice: "100", taxRate: "0",
+      }],
+    }), ctx);
+    const membership = { userId_tenantId: { userId: actorId, tenantId } };
+    await prisma.userMembership.update({ where: membership, data: { roles: ["TREASURER"] } });
+    try {
+      await updateSupplierInvoice(draft.id, { dueDate: "2026-12-08", notes: "Vencimiento verificado" }, { ...ctx, roles: ["TREASURER"] }, projectId);
+      const stored = await prisma.supplierInvoice.findUniqueOrThrow({ where: { id: draft.id }, include: { lines: true } });
+      assert.equal(stored.dueDate.toISOString().slice(0, 10), "2026-12-08");
+      assert.equal(stored.notes, "Vencimiento verificado");
+      assert.equal(stored.supplierContactId, supplierId);
+      assert.equal(stored.purchaseOrderId, order.id);
+      assert.equal(stored.status, "DRAFT");
+      assert.equal(stored.totalAmount.toFixed(2), "100.00");
+      assert.deepEqual(stored.lines.map((line) => [line.id, line.wbsNodeId, line.purchaseOrderLineId]),
+        [[draft.lines[0]!.id, wbsId, purchaseLineId]]);
+    } finally {
+      await prisma.userMembership.update({ where: membership, data: { roles: ["OWNER"] } });
+    }
+  });
 
   it("AG-14 keeps AP issue and expense committed when the post-commit notification lookup fails", async () => {
     const payableLookup = prisma.payable.findUnique;

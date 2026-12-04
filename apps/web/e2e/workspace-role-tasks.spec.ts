@@ -9,7 +9,7 @@ const operatorEmail = AI_ADV.emails.viewerA;
 const projectNav = (page: Page) => page.getByRole("navigation", { name: "Navegación del proyecto" });
 const companyNav = (page: Page) => page.getByRole("navigation", { name: "Navegación de empresa" });
 
-type TaskRole = "SITE_FOREMAN" | "WAREHOUSE" | "PROJECT_FINANCE" | "VIEWER";
+type TaskRole = "SITE_FOREMAN" | "WAREHOUSE" | "PROJECT_FINANCE" | "TREASURER" | "VIEWER";
 type RoleSession = (role: TaskRole, scope: "project" | "company") => Promise<Page>;
 
 async function login(page: Page, email: string) {
@@ -201,6 +201,20 @@ test("Finanzas de obra consulta la deuda del proveedor sin acceso al pago de tes
   await expect(main.getByText(/El pago lo registra finanzas o tesorería/)).toBeVisible();
   await expect(main.getByRole("link", { name: "Registrar pago" })).toHaveCount(0);
   await page.screenshot({ path: info.outputPath("finanzas-obra-deuda.png") });
+  await page.getByRole("navigation", { name: "Secciones de Finanzas de obra" }).getByRole("link", { name: "Clientes" }).click();
+  await page.getByRole("navigation", { name: "Vistas de Clientes" }).getByRole("link", { name: "Facturas emitidas" }).click();
+  await expect(main.getByRole("heading", { name: "Facturas emitidas" })).toBeVisible();
+});
+
+test("Tesorería consulta las facturas de proveedor de la obra con las compras restringidas", async ({ openRoleSession }) => {
+  const page = await openRoleSession("TREASURER", "project");
+  await projectNav(page).getByRole("link", { name: "Finanzas de obra" }).click();
+  await page.getByRole("navigation", { name: "Secciones de Finanzas de obra" }).getByRole("link", { name: "Proveedores" }).click();
+  await page.getByRole("navigation", { name: "Vistas de Proveedores" }).getByRole("link", { name: "Facturas de proveedor" }).click();
+  await expect(page.getByRole("main").getByRole("heading", { name: "Facturas proveedor", exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Inicio de empresa" }).click();
+  await companyNav(page).getByRole("link", { name: "Reportes", exact: true }).click();
+  await expect(page.getByRole("main").locator('a[href="/reportes/compras-multi-obra"]')).toHaveCount(0);
 });
 
 test("Solo lectura consulta Cuentas por cobrar de la empresa y tiene Tesorería restringida", async ({ openRoleSession }, info) => {

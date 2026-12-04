@@ -58,10 +58,10 @@ export function Header({
       <ShellHeaderLeading>
         {tenantName ? <AppShellBreadcrumb tenantName={tenantName} rootAccess={breadcrumbRootAccess} /> : null}
       </ShellHeaderLeading>
-      <div className="flex shrink-0 items-center gap-1 sm:gap-2 [&>button]:h-11 [&>button]:w-11 md:[&>button]:h-9 md:[&>button]:w-9">
+      <div className="flex shrink-0 items-center gap-1 sm:gap-2 [&>:is(a,button)]:size-11 md:[@media_(pointer:fine)]:[&>:is(a,button)]:size-9">
         {hasTenantContext ? (
           <>
-            <Button variant="ghost" size="icon" asChild className="h-11 w-11 md:h-9 md:w-9" title="Ayuda">
+            <Button variant="ghost" size="icon" asChild title="Ayuda">
               <Link href="/ayuda" aria-label="Ayuda">
                 <CircleHelp className="h-5 w-5" aria-hidden />
               </Link>

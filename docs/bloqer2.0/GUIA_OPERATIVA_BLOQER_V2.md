@@ -224,11 +224,14 @@ Caminitos y láminas de compras, subcontrato, certificar, EDT/APU y cronograma e
 - Al registrar o restablecer una contraseña: mínimo **10 caracteres**, con una letra y un número. El máximo es **72 bytes UTF-8**: hasta 72 caracteres simples, menos si usás acentos o emojis. Restablecerla invalida las sesiones con la contraseña anterior; confirmar un email o entrar con Google no reactiva una cuenta suspendida.
 - Si aparece **Acceso al espacio no disponible**, tu organización, empresa asignada o roles requieren revisión por un administrador. No crees otro espacio para resolverlo. Las invitaciones válidas a otras organizaciones siguen disponibles; **Cerrar sesión** permite entrar con otra cuenta.
 - Al iniciar sesión entrás a la **empresa**. Elegí **Empresa → Proyectos** para ver tus obras. Abrí una tarjeta o usá el código, el nombre o **Ver** en la tabla. Recién entonces el menú muestra el nombre de esa obra y sus áreas.
+- En **Proyectos** y **Directorio**, cambiar entre **Tarjetas** y **Tabla** conserva tu búsqueda y los filtros. Al cambiar un filtro volvés a la primera página. Si abrís un enlace guardado a una página que dejó de existir, el listado muestra la última disponible con esos criterios.
 - Para pasar a otra obra, elegí **Cambiar de obra** debajo de la identificación del proyecto y seleccioná la siguiente en el listado. En escritorio también podés usar la miga **Proyectos**. El logo y la miga de la empresa llevan al **Inicio** de empresa.
 - Cada área abre la primera vista que tengas habilitada. Si tenés varias, elegí una en la barra de vistas. Ver una pantalla y poder crear, aprobar o exportar dependen de tus permisos, los módulos habilitados y, dentro de una obra, de tu acceso a ella.
 - Con teclado, el primer enlace es **Ir al contenido principal**. En teléfono, **Mostrar menú lateral** abre el menú; **Escape**, **Cerrar** o elegir una sección lo cierran. Al cerrar con Escape, el foco vuelve al botón del menú.
 - La barra inferior de campo ofrece **Inicio · Obra · Registrar · Pendientes · Más**. **Obra** abre el listado desde la empresa y el resumen desde una obra. Para cambiar de obra en el teléfono, usá **Más → General → Proyectos** y elegí otra. Si Proyectos está deshabilitado, **Obra** queda deshabilitada. **Pendientes** en la barra inferior abre la bandeja de empresa. Dentro de una obra, **Más** también ofrece su bandeja y sus accesos autorizados.
-- **Registrar** usa una obra activa a la que tengas acceso. Comprueba la obra de la pantalla o la última elegida y, si hace falta, abre **Seleccionar obra**. **Nuevo parte** abre el formulario del Libro de obra. **Registrar consumo** abre el diálogo de Consumos. Si Proyectos está deshabilitado, podés usar las acciones de campo de los módulos que tengas habilitados. Mientras consulta aparece **Cargando obras…**. Si falla, usá **Reintentar**. **No hay obras disponibles.** indica una consulta terminada sin resultados. Al cerrar sesión o cambiar de empresa se borra la preferencia de obra.
+- Al abrir **Registrar**, esperá a que termine **Cargando obras…**. Si seguís teniendo acceso a la obra activa, vas a ver su código y nombre antes de elegir **Nuevo parte** o **Registrar consumo**. Si hace falta otra obra, elegí la acción y usá **Seleccionar obra**. Si la consulta falla, tocá **Reintentar**. **No hay obras disponibles.** indica que la consulta terminó sin obras activas accesibles. Podés usar tus módulos de campo con Proyectos deshabilitado. Cerrar sesión o cambiar de empresa borra la preferencia.
+- En **Pendientes** de empresa, el filtro **Obra** permite elegir entre tus obras accesibles, incluso las pausadas o terminadas. La bandeja que abrís desde una obra muestra su código y nombre.
+- En un artículo de **Ayuda**, los enlaces de obra usan la última que visitaste si seguís teniendo acceso. **Elegí una obra** vuelve al listado cuando necesitás elegir otra y tenés acceso a Proyectos.
 - Las migas del encabezado permiten volver a pantallas existentes. Los nombres que solo agrupan páginas se muestran como texto. En pantallas angostas se prioriza la ubicación actual y, cuando hay espacio, el nivel anterior. Usá el menú lateral para el resto de la jerarquía.
 
 #### Carga y recuperación de pantallas
@@ -253,7 +256,7 @@ Caminitos y láminas de compras, subcontrato, certificar, EDT/APU y cronograma e
 | Gestión económica → Tesorería | Resumen → `/tesoreria` · Cuentas → `/tesoreria/cuentas` · Flujo de caja → `/tesoreria/flujo-caja` · Conciliación → `/tesoreria/conciliacion` |
 | Gestión económica → Contabilidad | Resumen → `/contabilidad` · Plan de cuentas → `/contabilidad/cuentas` · Asientos → `/contabilidad/asientos` · Cierres → `/contabilidad/cierres` · Reglas → `/contabilidad/reglas` |
 | Al pie → Configuración | General → `/configuracion` · Equipo → `/configuracion/equipo` · Permisos → `/configuracion/permisos` · Políticas → `/configuracion/politicas` · Reportes programados → `/configuracion/reportes` · WhatsApp → `/configuracion/whatsapp` · Registro → `/configuracion/registro` |
-| Menú del usuario | Mi perfil → `/configuracion/perfil` · Preferencias de notificaciones → `/configuracion/notificaciones` |
+| Menú de cuenta | Mi perfil → `/configuracion/perfil` · Preferencias de notificaciones → `/configuracion/notificaciones` |
 
 En **Empresa → Reportes** también podés abrir **Reportes programados** si tenés acceso a programaciones. La campana del encabezado abre los avisos recibidos.
 
@@ -304,7 +307,7 @@ La campana distingue entre **Cargando notificaciones…**, **No hay notificacion
 
 **Avisos de aprobación de OC:** la campana y el inbox muestran el **Estado actual** de la orden, separado del **Aviso recibido**. **Revisar aprobación** aparece si la OC sigue pendiente y hoy tenés permiso para aprobarla según la política de compras. Si ya fue aprobada, confirmada, recibida, cancelada o devuelta, el acceso cambia a **Ver orden de compra**, siempre que conserves permiso para consultarla. Leer o archivar el aviso no aprueba la OC; un aviso leído puede seguir requiriendo aprobación. El historial y el contador de no leídas mantienen su función habitual.
 
-**Preferencias personales de email ([D-114]):** Menú del usuario → **Preferencias de notificaciones** → `/configuracion/notificaciones`. Cada usuario elige categorías de correo (compras flujo / escalamientos, CxP, CxC, libro de obra, etc.) según su rol. La **campana no se apaga**. Por defecto Propietario/Administrador **no** reciben el flujo diario SC/OC por email (sí ven la campana); Compras y Jefe de obra sí. Pueden prenderlo. Auth/invitación siempre se envían. Desde el inbox `/notificaciones` hay un enlace **Configurar emails**.
+**Preferencias personales de email ([D-114]):** Menú de cuenta → **Preferencias de notificaciones** → `/configuracion/notificaciones`. Cada usuario elige categorías de correo (compras flujo / escalamientos, CxP, CxC, libro de obra, etc.) según su rol. La **campana no se apaga**. Por defecto Propietario/Administrador **no** reciben el flujo diario SC/OC por email (sí ven la campana); Compras y Jefe de obra sí. Pueden prenderlo. Auth/invitación siempre se envían. Desde el inbox `/notificaciones` hay un enlace **Configurar emails**.
 
 Las preferencias de correo no apagan la campana. Si la plataforma deshabilita el módulo **Notificaciones** de toda la organización, campana e inbox no muestran avisos ni contadores y no admiten cambios de estado hasta habilitarlo. El historial se conserva. Al quitar el acceso a una obra, sus avisos anteriores también dejan de verse; recibir un aviso no concede acceso a esa obra.
 
@@ -717,7 +720,7 @@ Las rutas de la tabla parten de `/proyectos/[id]`, donde `[id]` identifica la ob
 
 | Ubicación en el lateral | Área | Vistas y rutas dentro de la obra |
 |-------------------------|------|----------------------------------|
-| Arriba | Resumen · Pendientes | Resumen de la obra → `/proyectos/[id]` · Pendientes de esta obra → `/pendientes` |
+| Arriba | Resumen · Pendientes | Resumen de la obra → `/proyectos/[id]` · Pendientes de esta obra → `/proyectos/[id]/pendientes` |
 | Planificación | Presupuesto y costos | Presupuesto → `/presupuestos` · EDT y costos → `/control-costos` |
 | Planificación | Cronograma | `/cronograma` |
 | Ejecución de obra | Libro de obra | `/libro-obra` |
@@ -734,6 +737,8 @@ Las rutas de la tabla parten de `/proyectos/[id]`, donde `[id]` identifica la ob
 | Al pie | Configuración de obra | `/editar` (datos del proyecto y **Equipo de obra**) |
 
 En **Finanzas de obra**, elegí primero **Panorama**, **Clientes** o **Proveedores** y después la vista que necesitás. Si solo tenés un destino autorizado en una barra, entrás a él directamente. Los enlaces recibidos desde un aviso o una ficha abren la pantalla correspondiente de esa obra con tus permisos habituales.
+
+Si tenés acceso a **Compras** y el **Tablero de compras** está deshabilitado, la sección abre la primera vista que podés consultar, como **Solicitudes de compra** u **Órdenes de compra**. **Reportes** reúne las tarjetas disponibles en esa obra. Con Cuentas por cobrar o Cuentas por pagar habilitadas podés consultar su antigüedad de saldos aun con Presupuestos desactivado.
 
 **EDT** significa Estructura de Desglose de Trabajo. **Comprometido** corresponde al importe de una orden de compra confirmada o de un subcontrato activo.
 
@@ -1538,6 +1543,8 @@ Cada factura, CxC/CxP o movimiento de caja muestra un badge **Clase** (solo lect
 
 ### 12.1 Ventas y cobranzas (AR)
 
+En **Finanzas de obra → Clientes → Facturas emitidas** podés consultar las facturas que permite tu rol aun sin acceso al Directorio. **Registrar anticipo de cliente** usa el cliente de la obra y requiere permiso para registrar el cobro en Tesorería.
+
 ```mermaid
 flowchart LR
   CERT["Certificación aprobada"] --> INV["Factura de venta (ISSUED)"]
@@ -1586,6 +1593,10 @@ Casos como capacitaciones, venta de materiales o servicios de estructura **sin p
 *Ingreso corporativo con CxC.*
 
 ### 12.2 Facturas de proveedor y pagos (AP) — D-052 · D-089
+
+En **Finanzas de obra → Proveedores → Facturas de proveedor** podés consultar los comprobantes con tu permiso de lectura de Cuentas por pagar. Los datos para preparar un nuevo comprobante, como las órdenes de compra, dependen además de tus permisos en el módulo de origen.
+
+Si podés editar una factura en borrador y tu acceso a los datos de origen es limitado, **Editar** te permite cambiar la fecha de emisión, el vencimiento y las notas. **Guardar cambios** conserva el proveedor, las órdenes, los renglones y las partidas ya vinculadas.
 
 ```mermaid
 flowchart LR
@@ -1846,6 +1857,8 @@ Con filtros de fechas, los bloques del detalle se identifican como **Físico del
 - **Proyección de caja** desde **Flujo de caja** de la obra. **Fecha de proyección** combina caja confirmada hasta la fecha elegida con saldos abiertos actuales cuyo vencimiento cae en esa fecha o antes. Para simular una demora, marcá **Comparar atraso de cobranza**, ingresá **Atraso hipotético (días corridos)** y elegí **Aplicar**. Se admiten enteros entre 0 y 3650 días y una fecha de proyección desde hoy, según la zona horaria de la empresa. Para las cobranzas vencidas, el atraso parte de hoy; para las futuras, de su vencimiento. **Capital con atraso** y **Diferencia frente a la base** se muestran por moneda, junto con el saldo que pasa fuera de la fecha elegida. Cero días reproduce la base. **Limpiar** restablece los filtros del panel. La comparación requiere acceso a Cuentas por cobrar; si otra fuente no está disponible, se identifica la información parcial. El escenario solo cambia esta consulta: no modifica vencimientos, saldos, movimientos ni avisos. La exportación de Flujo de caja conserva los movimientos registrados y no incluye este escenario.
 - **Gastos generales de obra:** `/proyectos/[id]/reportes/gastos-generales` — compara **presupuesto GG** (partidas cuyo nombre/grupo sugiere «Gastos generales», «Indirectos» o código `GG…`) vs **gastado** = **devengado** en esas partidas + **devengado** sin partida EDT + **GG de empresa imputados** (OWNER/ADMIN; solo si la moneda coincide). El comprometido abierto se muestra aparte. Si hay varios presupuestos aprobados/cerrados, abre el principal; el filtro permite ver una adenda. Export CSV. Requiere permiso de control de costos. No reemplaza EDT y costos ni la Imputación de gastos generales corporativa.
 - **Hub de empresa:** Empresa → **Reportes** → `/reportes` — mismas secciones **Financieros** (rentabilidad multi-obra, aging CxC/CxP, flujo de caja, GG por proyecto) y **Operativos** (portafolio, compras multi-obra, inventario) ([D-098]).
+- Para abrir **Portafolio** necesitás lectura de proyectos y los módulos Proyectos y Presupuestos activos. Para **Compras multi-obra**, necesitás Compras habilitado y lectura de compras u órdenes de compra.
+- En el reporte **Subcontratos** de una obra activa, **Crear contrato** aparece junto a las partidas pendientes cuando tenés permiso para editar subcontratos.
 - **Exportar:** en cada pantalla de reporte, menú **Exportar** → **CSV** / **PDF** (o botón **Exportar PDF** si solo hay PDF). Contabilidad/tesorería/finanzas/inventario/registro siguen el mismo patrón; algunos libros ofrecen también XLSX.
 - **Exportar listados de obra:** **Facturas proveedor**, **Facturas emitidas**, **Órdenes de compra**, **Solicitudes de compra**, **Recepciones**, **Pagos** y **Cobranzas** ofrecen **Exportar → Excel / PDF**, con la misma descarga y aviso **Generando…** que los reportes. Facturas y compras conservan sus filtros de búsqueda y clasificación/estado; Recepciones, Pagos y Cobranzas incluyen el listado completo autorizado. La paginación de pantalla no recorta el Excel. Las descargas respetan empresa, obra, permisos y módulos de consulta, y mantienen cada moneda sin sumar importes de monedas distintas.
 - **Límites de esos listados y Facturas y gastos corporativos:** hasta **10.000 registros**. Si se supera ese límite se informa el error; acotá los filtros donde estén disponibles. El **PDF** puede limitar el detalle: el pie identifica las filas omitidas y pide **Excel** para el detalle completo.

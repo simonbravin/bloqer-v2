@@ -26,9 +26,10 @@ type Props = {
   rows: SubcontractWbsVarianceRow[];
   projectId: string;
   currency: string;
+  canCreateContract: boolean;
 };
 
-export function SubcontractWbsVarianceTable({ rows, projectId, currency }: Props) {
+export function SubcontractWbsVarianceTable({ rows, projectId, currency, canCreateContract }: Props) {
   return (
     <TableScroll>
       <Table className="text-xs">
@@ -41,7 +42,7 @@ export function SubcontractWbsVarianceTable({ rows, projectId, currency }: Props
             <TableHead className="text-right">Certificado</TableHead>
             <TableHead className="text-right">Variación</TableHead>
             <TableHead className="w-28">Estado</TableHead>
-            <TableHead className="w-32" />
+            {canCreateContract && <TableHead className="w-32" />}
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -63,7 +64,7 @@ export function SubcontractWbsVarianceTable({ rows, projectId, currency }: Props
                   {formatMoneyAmount(row.varianceCommitted, currency)}
                 </TableCell>
                 <TableCell className="text-muted-foreground">{STATUS_LABELS[row.status]}</TableCell>
-                <TableCell>
+                {canCreateContract && <TableCell>
                   {row.status === "PENDING_CONTRACT" ? (
                     <Button variant="outline" size="sm" className="h-7" asChild>
                       <Link
@@ -73,7 +74,7 @@ export function SubcontractWbsVarianceTable({ rows, projectId, currency }: Props
                       </Link>
                     </Button>
                   ) : null}
-                </TableCell>
+                </TableCell>}
               </TableRow>
             );
           })}

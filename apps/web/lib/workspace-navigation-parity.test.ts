@@ -121,13 +121,24 @@ function verifyCompany(roles: UserRole[], enabled: Gate, expected: Set<string>, 
 
 function verifyProject(roles: UserRole[], enabled: Gate, expected: Set<string>, context: string) {
   const reachable = projectDestinations(roles, enabled);
+  const authorized = new Set(expected);
+  // The frozen menu advertised Cronograma and Tablero de compras without their required PROJECTS module.
+  // Their independently permitted sibling destinations remain in the historical set.
+  if (!enabled("PROJECTS")) {
+    authorized.delete(project + "/cronograma");
+    authorized.delete(project + "/compras");
+  }
+  // The old menu required cost control for Reportes, even for an enabled CxC/CxP report.
+  if (expected.has(project + "/cuentas-por-pagar") || expected.has(project + "/cuentas-por-cobrar")) {
+    authorized.add(project + "/reportes");
+  }
   // Pagos and Cobranzas predate the redesign as contextual routes, outside the 30 reference rows.
   for (const [history, invoice] of [["pagos", "facturas-proveedor"], ["cobranzas", "facturas"]]) {
     const historyHref = project + "/" + history;
     assert.equal(reachable.has(historyHref), expected.has(project + "/" + invoice), context + " · " + history);
     reachable.delete(historyHref);
   }
-  assert.deepEqual(reachable, expected, "Obra · " + context);
+  assert.deepEqual(reachable, authorized, "Obra · " + context);
 }
 
 test("all 60 documented destinations remain reachable for the 12 roles and their 66 pairs", () => {
@@ -169,7 +180,7 @@ function verifyModuleScenarios(
   }
 }
 
-test("the authorized route sets match all 25 documented module configurations", () => {
+test("the 25 historical module configurations preserve their routes with documented guard corrections", () => {
   verifyModuleScenarios("### Empresa", company, verifyCompany, 11);
   verifyModuleScenarios("### Proyecto", jobsite, verifyProject, 14);
 });

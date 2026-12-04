@@ -47,12 +47,36 @@ describe("Field project/company isolation", { concurrency: false }, () => {
     }]);
   });
 
+  it("the company inbox can filter the 101st authorized work, including paused or completed projects", async (t) => {
+    setup(t);
+    const works = Array.from({ length: 103 }, (_, index) => ({
+      id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
+      code: `OB-${String(index + 1).padStart(3, "0")}`,
+      name: `Obra ${index + 1}`,
+      status: index === 102 ? "CANCELLED" : index === 101 ? "COMPLETED" : index === 100 ? "ON_HOLD" : "ACTIVE",
+    }));
+    const ids = works.map(({ id }) => id);
+    prisma.projectMembership.findMany = (async () => ids.map((projectId) => ({ projectId }))) as unknown as typeof prisma.projectMembership.findMany;
+    stub(t, prisma.project, "findMany", async ({ where, take }: { where: Record<string, unknown>; take?: number }) => {
+      assert.deepEqual(where, { tenantId: ctx.tenantId, status: { not: "CANCELLED" }, id: { in: ids } });
+      return works.filter(({ status }) => status !== "CANCELLED").slice(0, take);
+    });
+    const overview = await listFieldProjects({ ...ctx });
+    const options = await listFieldProjects({ ...ctx }, "pendingFilter");
+    assert.equal(overview.length, 100);
+    assert.equal(options.length, 102);
+    assert.equal(options[100]?.status, "ON_HOLD");
+    assert.equal(options[101]?.status, "COMPLETED");
+    prisma.tenantModuleSetting.findMany = (async () => [{ moduleKey: "PROJECTS", isEnabled: false }]) as unknown as typeof prisma.tenantModuleSetting.findMany;
+    assert.deepEqual(await listFieldProjects({ ...ctx }, "pendingFilter"), []);
+  });
+
   it("registration queries all assigned active works with an enabled action even if Projects is disabled", async (t) => {
     setup(t);
     prisma.tenantModuleSetting.findMany = (async () => [{ moduleKey: "PROJECTS", isEnabled: false }]) as unknown as typeof prisma.tenantModuleSetting.findMany;
     const findMany = t.mock.fn(async () => []);
     stub(t, prisma.project, "findMany", findMany);
-    await listFieldProjects(ctx, { registration: true });
+    await listFieldProjects(ctx, "registration");
     assert.deepEqual(findMany.mock.calls[0]!.arguments, [{
       where: { tenantId: ctx.tenantId, status: "ACTIVE", id: { in: [assignedId] } },
       select: { id: true, code: true, name: true, status: true },
@@ -64,7 +88,7 @@ describe("Field project/company isolation", { concurrency: false }, () => {
     setup(t);
     const unexpected = () => { assert.fail("read-only actor queried registration projects"); };
     stub(t, prisma.project, "findMany", unexpected);
-    assert.deepEqual(await listFieldProjects({ ...ctx, roles: ["VIEWER"] }, { registration: true }), []);
+    assert.deepEqual(await listFieldProjects({ ...ctx, roles: ["VIEWER"] }, "registration"), []);
   });
 
   it("stale preferred project cannot override membership or select its schedule", async (t) => {
@@ -80,8 +104,36 @@ describe("Field project/company isolation", { concurrency: false }, () => {
     stub(t, prisma.scheduleItem, "findMany", schedule);
     const home = await getFieldHome({ ...ctx }, { preferredProjectId: unassignedId, pendingCounts });
     assert.equal(home.featuredProject, null);
+    assert.equal(home.rememberedProjectId, null);
     assert.deepEqual(home.todayItems, []);
     assert.equal(schedule.mock.callCount(), 0);
+  });
+
+  it("Field Home retains only an active assigned registration preference when the Projects overview is disabled", async (t) => {
+    setup(t);
+    prisma.tenantModuleSetting.findMany = (async () => [{ moduleKey: "PROJECTS", isEnabled: false }]) as unknown as typeof prisma.tenantModuleSetting.findMany;
+    prisma.projectMembership.findMany = (async ({ where }: { where: unknown }) => {
+      assert.deepEqual(where, {
+        tenantId: ctx.tenantId, userId: ctx.actorUserId,
+        project: { tenantId: ctx.tenantId, OR: [{ companyId: ctx.companyId }, { companyId: null }] },
+      });
+      return [{ projectId: assignedId }];
+    }) as unknown as typeof prisma.projectMembership.findMany;
+    stub(t, prisma.project, "findMany", () => assert.fail("hidden project overview was queried"));
+    stub(t, prisma.scheduleItem, "findMany", () => assert.fail("hidden project schedule was queried"));
+    stub(t, prisma.project, "findFirst", async ({ where }: { where: Record<string, unknown> }) => {
+      assert.equal(where.tenantId, ctx.tenantId);
+      assert.equal(where.status, "ACTIVE");
+      assert.deepEqual(where.AND, [{ id: { in: [assignedId] } }]);
+      return where.id === assignedId ? { id: assignedId, code: "A", name: "Obra A", status: "ACTIVE" } : null;
+    });
+    const accessible = await getFieldHome({ ...ctx }, { preferredProjectId: assignedId, pendingCounts });
+    assert.equal(accessible.actions.jobsiteLog, true);
+    assert.deepEqual(accessible.projects, []);
+    assert.equal(accessible.featuredProject, null);
+    assert.equal(accessible.rememberedProjectId, assignedId);
+    const revoked = await getFieldHome({ ...ctx }, { preferredProjectId: unassignedId, pendingCounts });
+    assert.equal(revoked.rememberedProjectId, null);
   });
 
   it("saving preferred project rejects absent membership", async (t) => {

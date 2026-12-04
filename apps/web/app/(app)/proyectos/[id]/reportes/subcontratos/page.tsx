@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { can } from "@bloqer/domain";
 import { getCurrentUser } from "@/lib/auth";
 import {
   listApprovedBudgetsForProject,
@@ -39,13 +40,14 @@ export default async function ReporteSubcontratosPage({ params, searchParams }: 
     roles: current.tenantCtx.roles,
   };
 
+  let shell;
   try {
-    await getProjectShellInfo(projectId, ctx);
+    shell = await getProjectShellInfo(projectId, ctx);
   } catch (err) {
     if (err instanceof ServiceError && (err.code === "NOT_FOUND" || err.code === "FORBIDDEN")) notFound();
-    if (err instanceof ServiceError && err.code === "FORBIDDEN") redirect("/dashboard");
     throw err;
   }
+  const canCreateContract = shell.status === "ACTIVE" && can(ctx.roles, "EDIT", "SUBCONTRACTS");
 
   const filters = { budgetId: sp.budgetId, dateFrom: sp.dateFrom, dateTo: sp.dateTo };
 
@@ -76,7 +78,7 @@ export default async function ReporteSubcontratosPage({ params, searchParams }: 
         actions={
           report?.type === "REPORT" ? (
             <div className="flex flex-wrap items-center gap-2">
-              {report.pendingContractCount > 0 ? (
+              {canCreateContract && report.pendingContractCount > 0 ? (
                 <Button size="sm" asChild>
                   <Link href={`/proyectos/${projectId}/subcontratos/nuevo?filter=pending`}>
                     Crear contrato ({report.pendingContractCount})
@@ -132,7 +134,7 @@ export default async function ReporteSubcontratosPage({ params, searchParams }: 
               <CardTitle className="text-base">SUB presupuestado vs contratado</CardTitle>
             </CardHeader>
             <CardContent>
-              <SubcontractWbsVarianceTable rows={report.byWbs} projectId={projectId} currency={report.currency} />
+              <SubcontractWbsVarianceTable rows={report.byWbs} projectId={projectId} currency={report.currency} canCreateContract={canCreateContract} />
             </CardContent>
           </Card>
 

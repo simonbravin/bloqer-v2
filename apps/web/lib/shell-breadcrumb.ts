@@ -152,7 +152,11 @@ export function resolveAppShellBreadcrumbs(
   }
 
   const segments = path.split("/").filter(Boolean);
-  const tailEntityUuidIndex = ctx.tailLabel?.trim() ? indexOfTailEntityUuid(segments) : -1;
+  const tailLabel = ctx.tailLabel?.trim();
+  const tailEntityUuidIndex = tailLabel ? indexOfTailEntityUuid(segments) : -1;
+  const tailEntity = segments[tailEntityUuidIndex];
+  // Edit pages can use the override for their parent entity. An explicitly named parent leaves it for the form.
+  const formLabel = tailEntity && !ctx.segmentLabels?.[tailEntity]?.trim() ? undefined : tailLabel;
   const items: ShellBreadcrumbItem[] = [{ label: ctx.tenantName, href: "/dashboard" }];
   let acc = "";
 
@@ -183,10 +187,9 @@ export function resolveAppShellBreadcrumbs(
 
     if (isUuid(seg)) {
       const segmentLabel = ctx.segmentLabels?.[seg]?.trim();
-      const trimmedTail = ctx.tailLabel?.trim();
       const label =
         segmentLabel ||
-        (trimmedTail && (i === tailEntityUuidIndex || isLast) ? trimmedTail : "Detalle");
+        (tailLabel && i === tailEntityUuidIndex ? tailLabel : "Detalle");
       items.push({ label, href: isLast ? undefined : acc });
       continue;
     }
@@ -194,8 +197,10 @@ export function resolveAppShellBreadcrumbs(
     const projectPage = i === 2 && segments[0] === "proyectos" && isProjectIdSegment(segments[1]!);
     const unavailableParent = (acc === "/proyectos" && ctx.rootAccess?.projects === false) ||
       (acc === "/configuracion" && ctx.rootAccess?.settings === false);
+    const isForm = seg === "nuevo" || seg === "nueva" || (seg === "editar" && tailEntity !== undefined);
+    const pageLabel = (projectPage ? PROJECT_BREADCRUMB_LABELS[seg] : COMPANY_BREADCRUMB_LABELS[acc]) ?? labelForSegment(seg);
     items.push({
-      label: (projectPage ? PROJECT_BREADCRUMB_LABELS[seg] : COMPANY_BREADCRUMB_LABELS[acc]) ?? labelForSegment(seg),
+      label: isLast && isForm && formLabel ? formLabel : pageLabel,
       href: isLast || unavailableParent || isNonPageContainer(acc) ? undefined : acc,
     });
   }

@@ -4,17 +4,16 @@ import { Suspense } from "react";
 import { can } from "@bloqer/domain";
 import { projectStatusSchema } from "@bloqer/validators";
 import { Button } from "@/components/ui/button";
-import { ListViewToggle } from "@/components/ui/list-view-toggle";
 import { ProjectListSection, ProjectFilters, ProjectListExportButton } from "@/features/projects";
-import { Pagination } from "@/components/ui/pagination";
 import { getCurrentUser } from "@/lib/auth";
+import { canonicalListHref, readListRouteQuery, type ListRouteParams } from "@/lib/list-route-query";
 import { listProjects, ServiceError } from "@bloqer/services";
 import { PageShell } from "@/components/layout/page-shell";
 import { PageListHeader } from "@/components/ui/page-list-header";
 import { ListSectionSkeleton } from "@/components/ui/list-section-skeleton";
 
 interface PageProps {
-  searchParams: Promise<Record<string, string | undefined>>;
+  searchParams: Promise<ListRouteParams>;
 }
 
 const PAGE_SIZE = 20;
@@ -23,12 +22,10 @@ export default async function ProyectosPage({ searchParams }: PageProps) {
   const current = await getCurrentUser();
   if (!current?.tenantCtx) redirect("/login");
 
-  const sp = await searchParams;
-  const parsedPage = Number(sp.page);
-  const page = Number.isSafeInteger(parsedPage) && parsedPage >= 1 && Number.isSafeInteger((parsedPage - 1) * PAGE_SIZE) ? parsedPage : 1;
-  const parsedStatus = projectStatusSchema.safeParse(sp.status);
+  const query = readListRouteQuery(await searchParams, PAGE_SIZE);
+  const { page, search, params } = query;
+  const parsedStatus = projectStatusSchema.safeParse(params.get("status"));
   const status = parsedStatus.success ? parsedStatus.data : undefined;
-  const search = sp.search;
 
   const ctx = {
     actorUserId: current.session.user.id!,
@@ -45,6 +42,8 @@ export default async function ProyectosPage({ searchParams }: PageProps) {
     if (err instanceof ServiceError && err.code === "FORBIDDEN") redirect("/dashboard");
     throw err;
   }
+  const canonical = canonicalListHref("/proyectos", query, PAGE_SIZE, result.total);
+  if (canonical) redirect(canonical);
 
   return (
     <PageShell variant="default" className="space-y-6">
@@ -61,18 +60,11 @@ export default async function ProyectosPage({ searchParams }: PageProps) {
         }
       />
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <ProjectFilters />
-        <Suspense fallback={null}>
-          <ListViewToggle storageKey="proyectos" defaultView="cards" className="self-start" />
-        </Suspense>
-      </div>
-
       <Suspense fallback={<ListSectionSkeleton variant="cards" className="md:grid-cols-2 xl:grid-cols-2" />}>
-        <ProjectListSection projects={result.data} canCreate={canCreate} />
+        <ProjectFilters page={page} pageSize={PAGE_SIZE} total={result.total}>
+          <ProjectListSection projects={result.data} canCreate={canCreate} />
+        </ProjectFilters>
       </Suspense>
-
-      <Pagination page={page} pageSize={PAGE_SIZE} total={result.total} />
     </PageShell>
   );
 }

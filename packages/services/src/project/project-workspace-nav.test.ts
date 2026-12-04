@@ -61,6 +61,9 @@ test("procurement, subcontracts, budgets, scheduling, inventory and contracts ke
   assert.deepEqual(areaFor("purchasing")?.links.map(link => link.label),
     ["Tablero de compras", "Solicitudes de compra", "Órdenes de compra", "Recepciones"]);
   assert.equal(areaFor("purchasing", except("PROCUREMENT")), undefined);
+  assert.deepEqual(areaFor("purchasing", only("PROCUREMENT"), ["SITE_FOREMAN"])?.links.map(link => link.href),
+    [base + "/solicitudes-compra"]);
+  assert.equal(areaFor("purchasing", only("PROCUREMENT"), ["PROCUREMENT"])?.href, base + "/solicitudes-compra");
   assert.equal(areaFor("subcontracts", except("PROCUREMENT"))?.href, base + "/subcontratos");
   assert.equal(areaFor("budget-costs", except("BUDGETS")), undefined);
   assert.equal(areaFor("schedule", except("BUDGETS"))?.href, base + "/cronograma");
@@ -81,6 +84,16 @@ test("turning off the projects module removes the overview but retains independe
   assert.equal(areaFor("jobsite-log", gate)?.href, base + "/libro-obra");
   assert.equal(areaFor("finance", gate)?.href, base + "/facturas");
   assert.ok(areaFor("finance", gate)?.links.some(link => link.href === base + "/cuentas-por-pagar"));
+});
+
+test("schedule requires its project module and project reports can open independently of budgets", () => {
+  assert.equal(areaFor("schedule", only("SCHEDULE", "AP")), undefined);
+  assert.ok(areaFor("schedule", only("PROJECTS", "SCHEDULE")));
+  assert.ok(areaFor("reports", only("AP"), ["PROJECT_FINANCE"]));
+  assert.ok(areaFor("reports", only("AR"), ["SALES"]));
+  assert.ok(areaFor("reports", only("PROCUREMENT"), ["PROCUREMENT"]));
+  assert.equal(areaFor("reports", only("PROCUREMENT"), ["SITE_FOREMAN"]), undefined);
+  assert.equal(areaFor("reports", only("AR"), ["SITE_FOREMAN"]), undefined);
 });
 
 test("deep links, direct forms, and agenda/variance parameters select exactly their own project area and leaf", () => {

@@ -1,12 +1,12 @@
 import { can, type UserRole } from "@bloqer/domain";
-import { canViewApProjectArea } from "../ap/ap-access";
-import { canViewArProjectArea } from "../ar/ar-access";
+import { canViewJobsiteLogArea } from "../jobsite-log/jobsite-log-access";
 import { canViewProcurementProjectArea, canViewPurchaseRequests } from "../procurement/procurement-access";
+import { getProjectReportAccess, hasAvailableReports } from "../reports/report-hub-access";
+import { canViewSubcontractsArea } from "../subcontracts/subcontract-access";
 import type { TenantModuleGate } from "../tenant-modules/tenant-module-gate";
 import {
   canShowProjectFinanzasNavLink,
-  canViewProjectCashFlowReport,
-  canViewProjectCostControlReport,
+  canViewBudgetsArea,
   canViewProjectScheduleArea,
 } from "./project-nav-guards";
 
@@ -52,14 +52,15 @@ export function buildProjectWorkspaceNavigation(
   const base = `/proyectos/${projectId}`;
   const projectsEnabled = gate.isEnabled("PROJECTS");
   const canViewProjects = can(roles, "VIEW", "PROJECTS");
-  const budgets = gate.isEnabled("BUDGETS") && (can(roles, "VIEW", "BUDGETS") || canViewProjects);
-  const costs = projectsEnabled && gate.isEnabled("BUDGETS") && canViewProjectCostControlReport(roles);
-  const jobsite = gate.isEnabled("JOBSITE_LOG") && (can(roles, "VIEW", "JOBSITE_LOG") || canViewProjects);
+  const reports = getProjectReportAccess(roles, gate);
+  const budgets = gate.isEnabled("BUDGETS") && canViewBudgetsArea(roles);
+  const costs = reports.canCostReports;
+  const jobsite = gate.isEnabled("JOBSITE_LOG") && canViewJobsiteLogArea(roles);
   const inventory = gate.isEnabled("INVENTORY") && can(roles, "VIEW", "INVENTORY");
   const orders = gate.isEnabled("PROCUREMENT") && canViewProcurementProjectArea(roles);
   const requests = gate.isEnabled("PROCUREMENT") && canViewPurchaseRequests(roles);
-  const receivables = gate.isEnabled("AR") && canViewArProjectArea(roles);
-  const payables = gate.isEnabled("AP") && canViewApProjectArea(roles);
+  const receivables = reports.canAr;
+  const payables = reports.canAp;
 
   function link(
     path: string, label: string, visible: boolean, family?: FinanceFamily,
@@ -100,7 +101,7 @@ export function buildProjectWorkspaceNavigation(
       link("presupuestos", "Presupuesto", budgets),
       link("control-costos", "EDT y costos", costs),
     ),
-    direct("schedule", "cronograma", "Cronograma", gate.isEnabled("SCHEDULE") && canViewProjectScheduleArea(roles)),
+    direct("schedule", "cronograma", "Cronograma", projectsEnabled && gate.isEnabled("SCHEDULE") && canViewProjectScheduleArea(roles)),
   );
   group("execution", "Ejecución de obra",
     direct("jobsite-log", "libro-obra", "Libro de obra", jobsite),
@@ -117,13 +118,13 @@ export function buildProjectWorkspaceNavigation(
   );
   group("supply", "Abastecimiento",
     area("purchasing", "Compras",
-      link("compras", "Tablero de compras", requests || orders),
+      link("compras", "Tablero de compras", projectsEnabled && requests),
       link("solicitudes-compra", "Solicitudes de compra", requests),
       link("ordenes-compra", "Órdenes de compra", orders),
       link("recepciones", "Recepciones", orders),
     ),
     direct("subcontracts", "subcontratos", "Subcontratos",
-      gate.isEnabled("SUBCONTRACTS") && (can(roles, "VIEW", "SUBCONTRACTS") || canViewProjects)),
+      gate.isEnabled("SUBCONTRACTS") && canViewSubcontractsArea(roles)),
     area("inventory", "Inventario y consumos",
       link("inventario", "Inventario", inventory),
       link("consumos", "Consumos", inventory),
@@ -136,7 +137,7 @@ export function buildProjectWorkspaceNavigation(
     ),
     area("finance", "Finanzas de obra",
       link("finanzas", "Tablero de finanzas", canShowProjectFinanzasNavLink(gate, roles), "overview"),
-      link("flujo-caja", "Flujo de caja", projectsEnabled && canViewProjectCashFlowReport(roles), "overview"),
+      link("flujo-caja", "Flujo de caja", reports.canCashFlow, "overview"),
       link("facturas", "Facturas emitidas", receivables, "clients"),
       link("cuentas-por-cobrar", "Cuentas por cobrar", receivables, "clients"),
       link("cobranzas", "Cobranzas", receivables, "clients"),
@@ -147,7 +148,7 @@ export function buildProjectWorkspaceNavigation(
   );
   group("documentation", "Documentación y reportes",
     direct("documents", "documentos", "Documentos", projectsEnabled && canViewProjects),
-    direct("reports", "reportes", "Reportes", costs),
+    direct("reports", "reportes", "Reportes", hasAvailableReports(reports)),
   );
   group("footer", undefined,
     direct("settings", "editar", "Configuración de obra", projectsEnabled && can(roles, "EDIT", "PROJECTS")),

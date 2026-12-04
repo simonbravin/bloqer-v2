@@ -20,9 +20,8 @@ type Props = {
   canProcurementReports: boolean;
   canSubcontractReports: boolean;
   canCashFlow: boolean;
+  canIncomeExpense: boolean;
   canProfitability: boolean;
-  /** @deprecated Materials board uses canCostReports; kept optional for call-site compat. */
-  canInventoryReports?: boolean;
 };
 
 export function ReportsHub({
@@ -34,6 +33,7 @@ export function ReportsHub({
   canProcurementReports,
   canSubcontractReports,
   canCashFlow,
+  canIncomeExpense,
   canProfitability,
 }: Props) {
   const base = `/proyectos/${projectId}/reportes`;
@@ -77,7 +77,7 @@ export function ReportsHub({
       description: "Certificado, facturado, cobrado y costos por período con capas etiquetadas.",
       href: `${base}/ingresos-gastos`,
       icon: <LineChart className="h-5 w-5" />,
-      available: canProfitability || canCashFlow,
+      available: canIncomeExpense,
     },
     {
       title: "Rentabilidad",

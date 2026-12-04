@@ -289,7 +289,7 @@ export const CONTROL_ARTICLES: HelpArticle[] = [
     slug: "usar-notificaciones",
     title: "Usar notificaciones (campana)",
     summary:
-      "Inbox personal desde la campana del encabezado. El email se configura aparte en Menú del usuario → Preferencias de notificaciones.",
+      "Inbox personal desde la campana del encabezado. El email se configura aparte en Menú de cuenta → Preferencias de notificaciones.",
     intents: ["notificaciones"],
     modules: ["general"],
     level: "both",
@@ -373,7 +373,7 @@ export const CONTROL_ARTICLES: HelpArticle[] = [
     typicalRoles: ["Todos", "Propietario", "Administrador", "Compras", "Jefe de obra"],
     permissionHint:
       "Cualquier miembro activo. Política de organización: solo Propietario/Administrador.",
-    where: { menu: "Menú del usuario → Preferencias de notificaciones" },
+    where: { menu: "Menú de cuenta → Preferencias de notificaciones" },
     hrefs: [
       {
         kind: "company",
@@ -388,7 +388,7 @@ export const CONTROL_ARTICLES: HelpArticle[] = [
       { kind: "company", path: "/notificaciones", label: "Inbox (Configurar emails)" },
     ],
     steps: [
-      "Menú del usuario → Preferencias de notificaciones (`/configuracion/notificaciones`), o desde el inbox → Configurar emails.",
+      "Menú de cuenta → Preferencias de notificaciones (`/configuracion/notificaciones`), o desde el inbox → Configurar emails.",
       "Vas a ver categorías agrupadas (Compras, Finanzas, Obra, Otras alertas, Resumen diario si sos dirección).",
       "Cada interruptor es «Recibir por email». El badge indica si es el default de tu rol o una preferencia que guardaste.",
       "Por defecto: Compras / Jefe de obra / Depósito reciben el flujo diario SC/OC; Propietario/Administrador no (sí ven la campana). Escalamientos (SLA, umbral alto) sí llegan a dirección.",

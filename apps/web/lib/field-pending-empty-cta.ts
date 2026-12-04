@@ -5,11 +5,13 @@ export type FieldPendingObraCta = {
 
 /** Empty-state CTA when the pending inbox has no items. Never pretends there is a single obra. */
 export function fieldPendingEmptyObraCta(opts: {
+  canViewProjects: boolean;
   projectId: string | undefined;
   projects: Array<{ id: string; code: string }>;
   lastProjectId: string | null | undefined;
-}): FieldPendingObraCta {
-  const { projectId, projects, lastProjectId } = opts;
+}): FieldPendingObraCta | null {
+  const { canViewProjects, projectId, projects, lastProjectId } = opts;
+  if (!canViewProjects) return null;
   if (projectId) {
     const project = projects.find((row) => row.id === projectId);
     return {
@@ -21,8 +23,8 @@ export function fieldPendingEmptyObraCta(opts: {
     const project = projects[0]!;
     return { href: `/proyectos/${project.id}`, label: `Volver a ${project.code}` };
   }
-  if (lastProjectId && projects.some((row) => row.id === lastProjectId)) {
-    const project = projects.find((row) => row.id === lastProjectId)!;
+  const project = projects.find((row) => row.id === lastProjectId);
+  if (project) {
     return { href: `/proyectos/${project.id}`, label: `Ir a ${project.code}` };
   }
   return { href: "/proyectos", label: "Ver proyectos" };

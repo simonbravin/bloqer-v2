@@ -1,4 +1,5 @@
 import { hasCompanyFinanceRole, type PermissionModule, type UserRole } from "@bloqer/domain";
+import { getCompanyReportAccess, hasAvailableReports } from "@bloqer/services/report-hub-access";
 import { buildConfiguracionSubnavLinks, isPersonalSettingsPath } from "./configuracion-subnav";
 import { satisfiesNavRequirement, type NavRequirement } from "./nav-config";
 import { isNavLinkActive } from "./nav-link-active";
@@ -44,15 +45,7 @@ const GLOBAL_NAV_SECTION_DEFS: GlobalNavSectionDef[] = [
       {
         label: "Reportes",
         href: "/reportes",
-        require: {
-          anyOf: [
-            { action: "VIEW", module: "PROJECTS" },
-            { action: "VIEW", module: "AR" },
-            { action: "VIEW", module: "AP" },
-            { action: "VIEW", module: "TREASURY" },
-            { action: "VIEW", module: "INVENTORY" },
-          ],
-        },
+        require: (roles, isEnabled) => hasAvailableReports(getCompanyReportAccess(roles, { isEnabled })),
       },
       { label: "Directorio", href: "/directorio", require: { action: "VIEW", module: "DIRECTORY" } },
       { label: "Inventario", href: "/inventario", require: { action: "VIEW", module: "INVENTORY" } },

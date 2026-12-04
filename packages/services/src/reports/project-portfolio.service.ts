@@ -1,9 +1,9 @@
 import { Prisma, prisma } from "@bloqer/database";
 import type { ProjectStatus } from "@bloqer/database";
-import { can } from "@bloqer/domain";
 import { pickPrincipalContractualBudget } from "../budget/pick-principal-budget";
 import { getProjectCostControl } from "../cost-control/cost-control.service";
 import { getTenantModuleGate } from "../tenant-modules/tenant-module.service";
+import { canViewProjectPortfolioReport } from "./report-hub-access";
 import { ServiceContext, ServiceError } from "../types";
 import {
   projectRowIdWhereForScope,
@@ -39,13 +39,9 @@ export async function getProjectPortfolioReport(
   ctx: ServiceContext,
   filters?: PortfolioFilters,
 ): Promise<ProjectPortfolioReport> {
-  if (!can(ctx.roles, "VIEW", "PROJECTS")) {
-    throw new ServiceError("FORBIDDEN", "Sin permisos para ver portafolio de proyectos");
-  }
-
   const gate = await getTenantModuleGate(ctx);
-  if (!gate.isEnabled("PROJECTS")) {
-    throw new ServiceError("FORBIDDEN", "Módulo de proyectos deshabilitado");
+  if (!canViewProjectPortfolioReport(ctx.roles, gate)) {
+    throw new ServiceError("FORBIDDEN", "Se requiere lectura de proyectos y los módulos Proyectos y Presupuestos habilitados.");
   }
 
   const statusFilter: Prisma.ProjectWhereInput = filters?.status

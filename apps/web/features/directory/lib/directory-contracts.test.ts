@@ -6,6 +6,7 @@ import ts from "typescript";
 import { can, formatIvaConditionLabel, type UserRole } from "@bloqer/domain";
 import { serializeMoney } from "@bloqer/utils";
 import * as validators from "@bloqer/validators";
+import * as listRouteQuery from "../../../lib/list-route-query";
 import { activeContactRoles, contactRoleLabel } from "../types";
 
 type Element = { type: string; props: Record<string, unknown> };
@@ -64,7 +65,7 @@ function pages(role: UserRole, enabled = true) {
     "@/lib/auth": { getCurrentUser: async () => ({ session: { user: { id: "actor" } }, tenantCtx: { tenantId: "tenant", companyId: "company", roles: [role] } }) },
     "@bloqer/services": {
       ServiceError: class extends Error {},
-      listContacts: async (input: Record<string, unknown>) => { reads.list++; filters.push(input); return { data: [], total: 0 }; },
+      listContacts: async (input: Record<string, unknown>) => { reads.list++; filters.push(input); return { data: [], total: 25 }; },
       getContactById: async () => { reads.contact++; return contact; },
       getTenantModuleGate: async () => { reads.gate++; return { isEnabled: () => enabled }; },
     },
@@ -72,7 +73,7 @@ function pages(role: UserRole, enabled = true) {
     "../../actions": { updateContactAction: "update-action" },
     "@/components/ui/button": { Button: "button" },
     "@/components/ui/list-view-toggle": { ListViewToggle: "view-toggle" },
-    "@/components/ui/pagination": { Pagination: "pagination" },
+    "@/lib/list-route-query": listRouteQuery,
     "@/components/layout/page-shell": { PageShell: "page-shell" },
     "@/components/ui/page-list-header": { PageListHeader: "page-header" },
     "@/components/ui/list-section-skeleton": { ListSectionSkeleton: "skeleton" },
@@ -132,16 +133,25 @@ test("contact details keep profile values serializable and hide every editing en
   }
 });
 
-test("all-status filtering keeps status=ALL while role ALL clears only the role", () => {
+function renderContactFilters(query: string) {
   const replacements: string[] = [];
-  const { ContactFilters } = loadModule<{ ContactFilters: () => unknown }>("../components/contact-filters.tsx", {
-    react: { useCallback: (callback: unknown) => callback, useRef: (value: unknown) => ({ current: value }), useState: (value: unknown) => [value, () => undefined], useEffect: () => undefined },
-    "next/navigation": { useRouter: () => ({ replace: (href: string) => replacements.push(href) }), usePathname: () => "/directorio", useSearchParams: () => new URLSearchParams("role=SUPPLIER&status=ARCHIVED&page=4") },
-    "@/hooks/use-debounced-search-param": { useDebouncedSearchParam: () => ({ defaultValue: "", setDebounced: () => undefined }) },
+  const dependencies = {
+    react: { useRef: (value: unknown) => ({ current: value }), useState: (value: unknown) => [value, () => undefined], useEffect: () => undefined },
+    "next/navigation": { useRouter: () => ({ replace: (href: string) => replacements.push(href) }), usePathname: () => "/directorio", useSearchParams: () => new URLSearchParams(query) },
+  };
+  const { ContactFilters } = loadModule<{ ContactFilters: (props: unknown) => unknown }>("../components/contact-filters.tsx", {
+    "@/hooks/use-list-filters": loadModule("../../../hooks/use-list-filters.ts", dependencies),
+    "@/components/ui/list-view-toggle": { ListViewToggle: "view-toggle" },
+    "@/components/ui/pagination": { Pagination: "pagination" },
     "@/components/ui/input": { Input: "input" },
     "@/components/ui/select": { Select: "select", SelectTrigger: "trigger", SelectValue: "value", SelectContent: "content", SelectItem: "option" },
   });
-  const selects = elements(ContactFilters(), "select");
+  return { tree: ContactFilters({ page: 1, pageSize: 20, total: 0 }), replacements };
+}
+
+test("all-status filtering keeps status=ALL while role ALL clears only the role", () => {
+  const { tree, replacements } = renderContactFilters("role=SUPPLIER&status=ARCHIVED&page=4");
+  const selects = elements(tree, "select");
   (selects[1]!.props.onValueChange as (value: string) => void)("ALL");
   const allStatuses = new URL(replacements[0]!, "https://example.test");
   assert.equal(allStatuses.searchParams.get("status"), "ALL");
@@ -208,14 +218,8 @@ test("directory missing-field query parameters combine with existing filters and
 });
 
 test("missing-field controls preserve rapid edits, role, all statuses and search while resetting the page", () => {
-  const replacements: string[] = [];
-  const { ContactFilters } = loadModule<{ ContactFilters: () => unknown }>("../components/contact-filters.tsx", {
-    react: { useCallback: (callback: unknown) => callback, useRef: (value: unknown) => ({ current: value }), useState: (value: unknown) => [value, () => undefined], useEffect: () => undefined },
-    "next/navigation": { useRouter: () => ({ replace: (href: string) => replacements.push(href) }), usePathname: () => "/directorio", useSearchParams: () => new URLSearchParams("role=SUPPLIER&status=ALL&search=Materiales&page=4") },
-    "@/components/ui/input": { Input: "input" },
-    "@/components/ui/select": { Select: "select", SelectTrigger: "trigger", SelectValue: "value", SelectContent: "content", SelectItem: "option" },
-  });
-  const controls = elements(ContactFilters(), "input").filter(node => node.props.type === "checkbox");
+  const { tree, replacements } = renderContactFilters("role=SUPPLIER&status=ALL&search=Materiales&page=4");
+  const controls = elements(tree, "input").filter(node => node.props.type === "checkbox");
   assert.equal(controls.length, 2);
   const change = (index: number, checked: boolean) => (controls[index]!.props.onChange as (event: unknown) => void)({ target: { checked } });
   change(0, true); change(1, true); change(0, false);

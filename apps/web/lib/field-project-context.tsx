@@ -10,6 +10,7 @@ import {
 } from "@/lib/last-project-cookie";
 
 type FieldProjectContextValue = {
+  canViewProjects: boolean;
   pathProjectId: string | null;
   lastProjectId: string | null;
   /** Convenience only — never authorization. Prefer path, else last visited (client). */
@@ -17,12 +18,13 @@ type FieldProjectContextValue = {
 };
 
 const FieldProjectContext = createContext<FieldProjectContextValue>({
+  canViewProjects: false,
   pathProjectId: null,
   lastProjectId: null,
   convenienceProjectId: null,
 });
 
-export function FieldProjectProvider({ children }: { children: ReactNode }) {
+export function FieldProjectProvider({ canViewProjects, children }: { canViewProjects: boolean; children: ReactNode }) {
   const pathname = usePathname();
   const pathProjectId = useMemo(() => extractProjectIdFromPath(pathname), [pathname]);
   const [lastProjectId, setLastProjectId] = useState<string | null>(null);
@@ -41,11 +43,12 @@ export function FieldProjectProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<FieldProjectContextValue>(
     () => ({
+      canViewProjects,
       pathProjectId,
       lastProjectId,
       convenienceProjectId: pathProjectId ?? lastProjectId,
     }),
-    [pathProjectId, lastProjectId],
+    [canViewProjects, pathProjectId, lastProjectId],
   );
 
   return <FieldProjectContext.Provider value={value}>{children}</FieldProjectContext.Provider>;

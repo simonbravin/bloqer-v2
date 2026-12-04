@@ -28,6 +28,24 @@ async function login(page: Page, email: string, destination?: string) {
   await expect(page).toHaveURL((url) => url.pathname + url.search === (destination ?? "/dashboard"), { timeout: 100_000 });
 }
 
+test("la búsqueda del selector sobrevive al cambio inmediato de vista y a una página guardada que dejó de existir", async ({ page }) => {
+  await login(page, AI_ADV.emails.ownerA);
+  await companyNav(page).getByRole("link", { name: "Proyectos", exact: true }).click();
+  const main = page.getByRole("main");
+  const search = main.getByRole("textbox", { name: "Buscar proyectos por nombre o código" });
+  await search.fill("AIA-A2");
+  await main.getByRole("button", { name: "Tabla", exact: true }).click();
+  await expect(page).toHaveURL((url) => url.searchParams.get("search") === "AIA-A2" && url.searchParams.get("view") === "table", { timeout: 6_000 });
+  await expect(main.getByRole("row").filter({ hasText: "AIA-A2" })).toBeVisible();
+  await expect(main.getByRole("row").filter({ hasText: "AIA-A1" })).toHaveCount(0);
+  const bookmark = new URL(page.url());
+  bookmark.searchParams.set("page", "8");
+  await page.goto(bookmark.href);
+  await expect(page).toHaveURL((url) => url.pathname === "/proyectos" && !url.searchParams.has("page") && url.searchParams.get("view") === "table");
+  await expect(search).toHaveValue("AIA-A2");
+  await expect(main.getByRole("row").filter({ hasText: "AIA-A2" })).toBeVisible();
+});
+
 test("empresa → tarjetas → obra A → seguimiento → tabla → obra B → empresa", async ({ page }, info) => {
   await login(page, AI_ADV.emails.ownerA);
   await expect(companyNav(page).getByRole("link")).toHaveCount(10);
@@ -52,6 +70,10 @@ test("empresa → tarjetas → obra A → seguimiento → tabla → obra B → e
   await expect(projectNav(page).locator('[aria-current="page"]')).toHaveText("Seguimiento técnico");
   await expect(page.getByRole("complementary").getByText("AIA-A1", { exact: true })).toBeVisible();
   await page.screenshot({ path: info.outputPath("seguimiento-tecnico.png") });
+  await technical.getByRole("link", { name: "Órdenes de cambio" }).click();
+  await main.getByRole("link", { name: "Nueva orden de cambio" }).click();
+  await expect(main.getByRole("heading", { name: "Nueva orden de cambio" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Ubicación" }).getByText("Nueva orden de cambio", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Cambiar de obra" }).click();
   await main.getByRole("button", { name: "Tabla" }).click();
   const row = main.getByRole("row").filter({ hasText: "AIA-A2" });
@@ -81,11 +103,11 @@ test("visor de proyecto en móvil y tablet conserva los accesos de su obra y las
   await page.setViewportSize({ width: 390, height: 844 });
   await login(page, AI_ADV.emails.viewerNoProcA);
   const field = page.getByRole("navigation", { name: "Navegación de campo" });
-  await field.getByRole("link", { name: "Obra" }).click();
+  await field.getByRole("link", { name: "Obra", exact: true }).click();
   const main = page.getByRole("main");
   await expect(main.getByRole("link", { name: /AIA-A2/ })).toHaveCount(0);
   await main.getByRole("link", { name: /AIA-A1/ }).click();
-  await expect(field.getByRole("link", { name: "Obra" })).toHaveAttribute("href", first);
+  await expect(field.getByRole("link", { name: "Obra", exact: true })).toHaveAttribute("href", first);
   await field.getByRole("button", { name: "Más" }).click();
   await expect(page.getByRole("dialog").getByRole("link", { name: "Libro de obra" })).toBeVisible();
   await page.keyboard.press("Escape");
@@ -134,6 +156,69 @@ test("visor de proyecto en móvil y tablet conserva los accesos de su obra y las
   await page.getByRole("button", { name: "Menú de cuenta" }).click();
   await page.getByRole("menuitem", { name: "Preferencias de notificaciones" }).click();
   await expect(page).toHaveURL((url) => url.pathname === "/configuracion/notificaciones");
+});
+
+test("Ayuda vuelve a ofrecer el selector si el usuario perdió la obra recordada", async ({ page }) => {
+  await login(page, AI_ADV.emails.viewerNoProcA, first);
+  const article = new URL("/ayuda/hub-reportes-de-obra", base);
+  await expect.poll(async () => (await page.context().cookies()).find((cookie) => cookie.name === "bloqer-last-project-id")?.value).toBe(AI_ADV.tenantA.projectA1Id);
+  await page.goto(article.href);
+  const main = page.getByRole("main");
+  await expect(main.getByRole("link", { name: "Reportes del proyecto" })).toHaveAttribute("href", first + "/reportes");
+  await page.context().addCookies([{ name: "bloqer-last-project-id", value: AI_ADV.tenantA.projectA2Id, url: base.origin }]);
+  await page.reload();
+  await expect(main.getByRole("link", { name: "Elegí una obra" })).toHaveAttribute("href", "/proyectos");
+  await expect(main.locator('a[href^="' + second + '"]')).toHaveCount(0);
+  await expect(main.getByRole("link", { name: "Reportes de la empresa" })).toHaveAttribute("href", "/reportes");
+});
+
+test.describe("interacción táctil", () => {
+  test.use({ hasTouch: true, viewport: { width: 768, height: 1024 } });
+
+  test("los controles de tablet mantienen 44 px y Registrar revalida la obra antes de mostrar acciones", async ({ page }) => {
+    await login(page, AI_ADV.emails.ownerA);
+    await page.goto(new URL("/proyectos", base).href);
+    await expect(page.getByRole("main").getByRole("button", { name: "Tarjetas" })).toBeEnabled();
+    expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
+    for (const control of [
+      page.locator("#shell-sidebar-toggle"), page.locator('header a[aria-label="Ayuda"]'),
+      page.locator('header button[aria-label^="Notificaciones"]'), page.locator('header button[aria-label="Cambiar tema"]'),
+      page.getByRole("button", { name: "Menú de cuenta" }), page.getByRole("button", { name: "Tarjetas" }),
+      page.getByRole("button", { name: "Tabla" }), page.getByRole("combobox", { name: "Filtrar proyectos por estado" }),
+      page.getByRole("textbox", { name: "Buscar proyectos por nombre o código" }),
+    ]) {
+      await expect(control).toBeVisible();
+      const bounds = await control.boundingBox();
+      expect(bounds?.height).toBeGreaterThanOrEqual(44);
+      expect(bounds?.width).toBeGreaterThanOrEqual(44);
+    }
+    await page.getByRole("main").getByRole("link", { name: /AIA-A1/ }).click();
+    await expect(page).toHaveURL((url) => url.pathname === first);
+    await expect(page.getByRole("heading", { name: "Obra AI Adv A1", exact: true })).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 844 });
+    const field = page.getByRole("navigation", { name: "Navegación de campo" });
+    await expect(field.getByRole("link", { name: "Obra", exact: true })).toHaveAttribute("href", first);
+    let releaseResponse = () => {};
+    const heldResponse = new Promise<void>((resolve) => { releaseResponse = resolve; });
+    await page.route("**/api/field/projects", async (route) => {
+      await heldResponse;
+      await route.fulfill({ status: 503, body: "" });
+    }, { times: 1 });
+    await field.getByRole("button", { name: "Registrar" }).click();
+    const sheet = page.getByRole("dialog", { name: "Registrar", exact: true });
+    try {
+      await expect(sheet.getByRole("status")).toHaveText("Cargando obras…");
+      await expect(sheet.getByRole("button", { name: "Nuevo parte" })).toHaveCount(0);
+    } finally {
+      releaseResponse();
+    }
+    await expect(sheet.getByRole("alert")).toHaveText("No pudimos cargar las obras.");
+    await sheet.getByRole("button", { name: "Reintentar" }).click();
+    await expect(sheet.getByText(/AIA-A1 · /)).toBeVisible();
+    await sheet.getByRole("button", { name: "Nuevo parte" }).click();
+    await expect(page).toHaveURL((url) => url.pathname === first + "/libro-obra/nuevo");
+    await expect(page.getByRole("heading", { name: "Nuevo parte de obra" })).toBeVisible();
+  });
 });
 
 test("el jefe de obra puede cambiar de obra al recibir una segunda asignación", async ({ browser, page }) => {
@@ -227,7 +312,7 @@ test("el panel sigue siendo navegable con el espacio equivalente a 200 % en un e
   const page = await browser.newPage({ viewport: { width: 720, height: 450 }, deviceScaleFactor: 2 });
   try {
     await login(page, AI_ADV.emails.ownerA);
-    const fieldProject = page.getByRole("navigation", { name: "Navegación de campo" }).getByRole("link", { name: "Obra" });
+    const fieldProject = page.getByRole("navigation", { name: "Navegación de campo" }).getByRole("link", { name: "Obra", exact: true });
     await fieldProject.click();
     await page.getByRole("main").getByRole("link", { name: /AIA-A2/ }).click();
     await expect(page).toHaveURL((url) => url.pathname === second);

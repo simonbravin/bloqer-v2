@@ -90,3 +90,18 @@ test("treasury tabs require each bank module and the corporate parent", () => {
   assert.ok(urls(["TREASURER"], ["BANK_ACCOUNTS"]).includes("/tesoreria/conciliacion"));
   assert.ok(urls(["TREASURER"], ["BANK_RECONCILIATION"]).includes("/tesoreria/cuentas"));
 });
+
+test("the company reports entry follows the scope of the available reports", () => {
+  function hasReports(role: UserRole, ...modules: PermissionModule[]) {
+    return sidebar([role], (module) => modules.includes(module)).flatMap(({ items }) => items)
+      .some(({ href }) => href === "/reportes");
+  }
+  assert.equal(hasReports("PROCUREMENT", "PROCUREMENT"), true);
+  assert.equal(hasReports("SITE_FOREMAN", "PROCUREMENT"), false);
+  assert.equal(hasReports("PROJECT_FINANCE", "AR", "AP"), false);
+  assert.equal(hasReports("FINANCE", "AR"), true);
+  assert.equal(hasReports("PROJECT_VIEWER", "PROJECTS"), false);
+  assert.equal(hasReports("PROJECT_VIEWER", "PROJECTS", "BUDGETS"), true);
+  assert.ok(sidebar(["PROJECT_VIEWER"], (module) => module === "PROJECTS")
+    .flatMap(({ items }) => items).some(({ href }) => href === "/proyectos"));
+});

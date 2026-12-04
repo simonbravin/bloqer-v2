@@ -360,17 +360,18 @@ export const SUBCONTRACT_AR_ARTICLES: HelpArticle[] = [
   {
     slug: "anticipo-o-venta-rapida",
     title: "Anticipo / venta rápida de obra",
-    summary: "Factura + CxC (+ cobro opcional) en un paso desde la obra.",
+    summary: "Registrá la factura, la cuenta por cobrar y el cobro del anticipo del cliente de la obra en un paso.",
     intents: ["anticipo", "cobrar"],
     modules: ["finanzas", "certificaciones"],
     level: "project",
-    typicalRoles: ["Finanzas", "Administración", "PM"],
+    typicalRoles: ["Finanzas", "Administración", "Tesorería"],
+    permissionHint: "Necesitás permisos para registrar ventas en la obra y cobros en Tesorería.",
     where: { menu: "Finanzas de obra → Clientes → Facturas emitidas → Anticipo" },
     hrefs: [{ kind: "project", suffix: "/facturas/anticipo/nueva", label: "Nuevo anticipo" }],
     steps: [
       "Abrí Finanzas de obra → Clientes → Facturas emitidas.",
       "Alta de anticipo / venta rápida (`/facturas/anticipo/nueva`).",
-      "Completá cliente, fechas, cuenta y monto. La cuenta determina la moneda; para moneda extranjera ingresá el FX manual. Se resuelve la letra con los datos fiscales de empresa y cliente.",
+      "Verificá el cliente de la obra y completá fechas, cuenta y monto. La cuenta determina la moneda. Para moneda extranjera ingresá el tipo de cambio. La letra depende de los datos fiscales de la empresa y del cliente.",
       "Para facturar una certificación aprobada abrí su detalle → Crear borrador de factura; si ya tiene borrador, Emitir factura abre el documento vinculado.",
     ],
     relatedSlugs: ["facturar-una-certificacion", "cobrar-una-cxc-de-obra"],
@@ -596,6 +597,7 @@ export const AP_ARTICLES: HelpArticle[] = [
     level: "project",
     typicalRoles: ["PM", "Administración", "Finanzas"],
     where: { menu: "Finanzas de obra → Proveedores → Facturas de proveedor → Nueva" },
+    permissionHint: "Podés consultar las facturas con acceso de lectura a Cuentas por pagar. Para elegir una orden al cargar una factura necesitás también acceso a las órdenes de compra.",
     hrefs: [{ kind: "project", suffix: "/facturas-proveedor", label: "Facturas de proveedor" }],
     stepsTitle: "Caminito",
     steps: [
@@ -605,6 +607,7 @@ export const AP_ARTICLES: HelpArticle[] = [
       "Crear → Emitir = Devengado + CxP. En el pie de totales ajustá **Percepción IIBB** (default 3% sobre el neto) si aplica. ¿Pagar ahora? Si sí, hace falta fondos y mes abierto; si no, Bloqer bloquea. Si no pagás ahora, queda CxP.",
       "En el detalle, Cantidad identifica las unidades de cada línea. También ves una pista de proceso (Borrador → Emitir → Pagar) además del badge de estado; el paso Pagar sigue la CxP (parcial / vencida / pagada).",
       "En Facturas proveedor de la obra, Exportar → Excel / PDF conserva búsqueda, estado, clase y tipo de documento e incluye todos los resultados, aunque ocupen varias páginas.",
+      "Al editar un borrador con acceso limitado a sus datos de origen podés corregir fechas y notas. Guardar cambios conserva el proveedor, las órdenes de compra, los renglones y las partidas existentes.",
     ],
     figure: {
       src: "/help/mapa-flujo-costo-obra-si-no.png",

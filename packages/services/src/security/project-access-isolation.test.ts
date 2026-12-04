@@ -2,8 +2,11 @@ import assert from "node:assert/strict";
 import { describe, it, type TestContext } from "node:test";
 
 import { prisma } from "@bloqer/database";
-import { listSupportedTenantModules } from "@bloqer/domain";
+import { listSupportedTenantModules, type PermissionModule, type UserRole } from "@bloqer/domain";
 
+import { getProjectProcurementHub } from "../procurement/project-procurement-hub.service";
+import { getProjectScheduleWorkspace } from "../schedule/schedule-workspace.service";
+import { findScheduleForProject } from "../schedule/schedule.service";
 import {
   activateProject, cancelProject, completeProject, createProject, getProjectById,
   getProjectClientContactId, getProjectShellInfo, isProjectTypeLocked, listProjects,
@@ -129,6 +132,35 @@ describe("project access isolation (actual services, no database)", { concurrenc
     await assert.rejects(() => getProjectClientContactId(projectId, context()), forbidden);
     apEnabled = true;
     assert.equal((await getProjectShellInfo(projectId, context())).id, projectId);
+  });
+
+  it("admits independently readable project areas only for an assigned project", async (t) => {
+    setup(t, "MEMBERSHIP_SCOPED");
+    let assigned = true;
+    stub(t, prisma.projectMembership, "findUnique", async () => assigned ? { id: "membership" } : null);
+    const cases: [PermissionModule, UserRole][] = [
+      ["PROCUREMENT", "SITE_FOREMAN"],
+      ["BUDGETS", "WAREHOUSE"],
+      ["JOBSITE_LOG", "WAREHOUSE"],
+      ["SUBCONTRACTS", "WAREHOUSE"],
+    ];
+    for (const [module, role] of cases) {
+      stub(t, prisma.tenantModuleSetting, "findMany", async () => listSupportedTenantModules()
+        .map(({ moduleKey }) => ({ moduleKey, isEnabled: moduleKey === module })));
+      assigned = true;
+      assert.equal((await getProjectShellInfo(projectId, context({ roles: [role] }))).id, projectId, module);
+      assigned = false;
+      await assert.rejects(() => getProjectShellInfo(projectId, context({ roles: [role] })), forbidden);
+    }
+  });
+
+  it("keeps both schedule readers and the purchasing dashboard unavailable when PROJECTS is disabled", async (t) => {
+    setup(t);
+    stub(t, prisma.tenantModuleSetting, "findMany", async () => [{ moduleKey: "PROJECTS", isEnabled: false }]);
+    const ctx = context({ roles: ["PROJECT_MANAGER"] });
+    await assert.rejects(() => getProjectScheduleWorkspace(projectId, {}, ctx), forbidden);
+    await assert.rejects(() => findScheduleForProject(projectId, ctx), forbidden);
+    await assert.rejects(() => getProjectProcurementHub(projectId, ctx), forbidden);
   });
 
   const primaryOperations: Array<[string, (ctx: ServiceContext) => Promise<unknown>]> = [

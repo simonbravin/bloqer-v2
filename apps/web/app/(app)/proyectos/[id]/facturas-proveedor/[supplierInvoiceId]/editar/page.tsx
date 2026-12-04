@@ -14,7 +14,10 @@ import {
 import { SupplierInvoiceEditForm, LIST_AP_DIRECT_PAYEES, toApPayeeOption, withCurrentApPayee } from "@/features/ap";
 import { PageShell } from "@/components/layout/page-shell";
 import { EditInvoiceOrderShares } from "@/features/ap/components/edit-invoice-order-shares";
+import { EditSupplierInvoiceHeader } from "@/features/ap/components/edit-supplier-invoice-header";
+import { canChooseProjectInvoiceSources } from "@/features/ap/lib/project-invoice-sources";
 import { multiOrderPilotHref } from "@/app/(app)/ayuda/demo-factura-dos-ordenes/demo-environment";
+import { toDateInput } from "@/lib/date-input";
 
 interface PageProps {
   params: Promise<{ id: string; supplierInvoiceId: string }>;
@@ -54,9 +57,9 @@ export default async function EditarFacturaProveedorPage({ params }: PageProps) 
   }
 
   if (invoice.status !== "DRAFT") redirect(detailHref);
+  const gate = await getTenantModuleGate(ctx);
   if (allocatedOrderIds.length) {
     if (referencedCancelled) redirect(detailHref);
-    const gate = await getTenantModuleGate(ctx);
     if (!gate.isEnabled("PROCUREMENT")) redirect(detailHref);
     if (invoice.documentKind !== "INVOICE") redirect(multiOrderPilotHref(allocatedOrderIds, invoice.documentKind) ?? detailHref);
     return <PageShell variant="default" className="space-y-6" breadcrumbLabel={invoice.code}>
@@ -64,6 +67,17 @@ export default async function EditarFacturaProveedorPage({ params }: PageProps) 
       <EditInvoiceOrderShares key={invoice.updatedAt.toISOString()} projectId={id} invoiceId={invoice.id}
         version={invoice.updatedAt.toISOString()} origins={invoice.orderShares} header={invoice.iibbPerceptionAmount} currency={invoice.currency} />
     </PageShell>;
+  }
+
+  const title = `Editar ${fiscalDocumentKindLabel(invoice.documentKind).toLowerCase()} ${invoice.code}`;
+  if (!canChooseProjectInvoiceSources(ctx.roles, gate)) {
+    return (
+      <PageShell variant="default" className="space-y-6" breadcrumbLabel={invoice.code}>
+        <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
+        <EditSupplierInvoiceHeader projectId={id} invoiceId={invoice.id}
+          issueDate={toDateInput(invoice.issueDate)} dueDate={toDateInput(invoice.dueDate)} notes={invoice.notes} />
+      </PageShell>
+    );
   }
 
   let suppliersResult, linkablePOs, wbsNodes;
@@ -126,7 +140,7 @@ export default async function EditarFacturaProveedorPage({ params }: PageProps) 
     <PageShell variant="default" className="space-y-6" breadcrumbLabel={invoice.code}>
       <div className="flex items-center gap-4">
         <h1 className="text-2xl font-bold tracking-tight">
-          Editar {fiscalDocumentKindLabel(invoice.documentKind).toLowerCase()} {invoice.code}
+          {title}
         </h1>
       </div>
 

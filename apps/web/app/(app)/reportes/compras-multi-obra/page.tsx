@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { getMultiProjectProcurementReport, ServiceError } from "@bloqer/services";
+import { can } from "@bloqer/domain";
+import { getMultiProjectProcurementReport, getTenantModuleGate, ServiceError } from "@bloqer/services";
 import { getCurrentUser } from "@/lib/auth";
 import { PageShell } from "@/components/layout/page-shell";
 import { Button } from "@/components/ui/button";
@@ -32,6 +33,8 @@ export default async function ComprasMultiObraPage({ searchParams }: PageProps) 
     roles: current.tenantCtx.roles,
   };
 
+  const gate = await getTenantModuleGate(ctx);
+  const canProjects = gate.isEnabled("PROJECTS") && can(ctx.roles, "VIEW", "PROJECTS");
   let report;
   let filterError: string | null = null;
   try {
@@ -66,9 +69,11 @@ export default async function ComprasMultiObraPage({ searchParams }: PageProps) 
         <Button variant="ghost" size="sm" asChild>
           <Link href="/reportes">← Reportes</Link>
         </Button>
-        <Button variant="ghost" size="sm" asChild>
-          <Link href="/proyectos">Ir a proyectos</Link>
-        </Button>
+        {canProjects && (
+          <Button variant="ghost" size="sm" asChild>
+            <Link href="/proyectos">Ir a proyectos</Link>
+          </Button>
+        )}
       </ReportSubnav>
 
       <ReportDateFilters showBudget={false} />
