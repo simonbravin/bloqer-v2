@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { prisma, type Prisma } from "@bloqer/database";
 import { resolveDisplayTimeZone, toIsoDateInTimeZone } from "@bloqer/utils";
 import { resolveActiveCompanyId } from "../company/company.service";
+import { changeOrdersForRfi } from "../change-orders/change-order-access";
 import { ServiceError, type ServiceContext } from "../types";
 import { canEditRfi, canSuperviseRfi, readableRfiProject, rfiActions, rfiRecipientOptions } from "./rfi-access";
 
@@ -82,7 +83,7 @@ export async function getProjectRfi(projectId: string, id: string, ctx: ServiceC
     ...displayRow(row, toIsoDateInTimeZone(new Date(), resolveDisplayTimeZone(row.tenant.timezone))),
     projectId, description: row.description, priority: row.priority, response: row.response, raisedToContactId: row.raisedToContactId,
     closureWithoutResponseReason: row.closureWithoutResponseReason, responseDays: row.status === "DRAFT" ? row.project.rfiResponseDays : committedDays,
-    version: rfiVersion(row), ...actions,
+    version: rfiVersion(row), ...actions, ...await changeOrdersForRfi(prisma, row, ctx),
     history: events.map(event => ({ action: event.action, createdAt: event.createdAt.toISOString(), actorName: event.actor ? personName(event.actor) : null })),
   };
 }

@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { DetailField, DetailFieldGrid } from "@/components/ui/detail-field-grid";
+import { changeOrderStatusLabels } from "@/features/change-orders/lib/change-order-view";
 import { RfiActions } from "@/features/rfis/components/rfi-actions";
 import { RfiAttachments } from "@/features/rfis/components/rfi-attachments";
 import { handleRfiPageError, rfiContext, rfiStatusLabels } from "@/features/rfis/lib/rfi-view";
@@ -50,6 +51,17 @@ export default async function ProjectRfiPage({ params }: { params: Promise<{ id:
           canClose={item.canClose} canCancel={item.canCancel} changeAction={changeRfiStateAction.bind(null, projectId, rfiId)} /></div>
       )}
     </CardContent></Card>
+    {(item.canCreateChangeOrder || item.changeOrders.length > 0) && <section aria-label="Órdenes de cambio vinculadas"
+      className="space-y-3 rounded-xl border bg-card p-4 sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-semibold">Órdenes de cambio vinculadas</h2>
+        {item.canCreateChangeOrder && <Button asChild className="min-h-11" variant="outline"><Link href={`/proyectos/${projectId}/ordenes-cambio/nueva?consulta=${rfiId}`}>Preparar orden de cambio</Link></Button>}
+      </div>
+      {item.changeOrders.length > 0 && <ul className="divide-y">{item.changeOrders.map(order => <li key={order.id} className="flex flex-wrap items-center gap-2 py-1">
+        <Link className="inline-flex min-h-11 max-w-full items-center break-words font-medium text-primary underline underline-offset-4"
+          href={`/proyectos/${projectId}/ordenes-cambio/${order.id}`}><span className="min-w-0 break-words">{order.description}</span></Link>
+        <Badge variant="secondary">{changeOrderStatusLabels[order.status]}</Badge>
+      </li>)}</ul>}
+    </section>}
     <RfiAttachments projectId={projectId} rfiId={rfiId} ctx={ctx} canUpload={item.canAttach} />
     <section aria-labelledby="rfi-history" className="rounded-xl border bg-card p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">

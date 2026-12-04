@@ -168,7 +168,7 @@ erDiagram
 | Directory | `contact`, `contact_role`, perfiles (`client_profile`, `supplier_profile`, `subcontractor_profile`) |
 | Projects | `project`, `schedule`, `schedule_item` |
 | Budgets | `budget`, `budget_settings`, `wbs_node`, `cost_item`, `cost_analysis_line` |
-| Contracts | `contract`, `addendum`, `change_order` |
+| Contracts | `contracts`, `addenda`, `change_orders`, `change_order_lines` |
 | Certifications | `certification`, `certification_line` |
 | Procurement | `purchase_order`, `purchase_order_line`, `receipt`, `receipt_line`, `purchase_invoice`, `purchase_invoice_line` |
 | Subcontracting | `subcontract`, `subcontract_certification`, `subcontract_certification_line` |
@@ -273,3 +273,9 @@ La regularización histórica D-158 vincula el borrador de reemplazo con la fact
 ### Contratos y adendas de cliente por obra
 
 `Contract` conserva cliente, monto, moneda y fechas del acuerdo original. `Addendum` pertenece al mismo tenant, empresa y obra que su contrato. Registra autor, aprobación, firma, fecha pactada y los valores anteriores y posteriores. Los documentos firmados quedan vinculados a la versión de evidencia de cada instrumento. La consulta de condiciones filtra por fecha de efecto. [ADR-031](./ARCHITECTURE_DECISION_RECORDS.md#adr-031--contrato-original-y-adendas-firmadas-de-cliente)
+
+### Orden de cambio y consulta de origen
+
+`ChangeOrder.sourceRfiId` vincula la consulta mediante tenant, empresa y obra. `ChangeOrderLine` guarda esos tres identificadores y la partida de su presupuesto con clave compuesta. Congela código, nombre, unidad, cantidad base, variación y costo unitario estimado. El servicio calcula cada diferencia monetaria con el redondeo de D-053 y suma los importes de las líneas.
+
+`Addendum.sourceChangeOrderId` identifica la orden dentro del mismo tenant, empresa, obra y contrato. Una consulta puede originar varias órdenes y una orden puede respaldar varias adendas. Al abrir un expediente relacionado se comprueban los permisos de su propio módulo. La versión del original pertenece a la consulta o al instrumento firmado. [Orden de cambio desde la obra](../02-modules/CHANGE_ORDERS.md)

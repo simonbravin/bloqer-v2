@@ -549,17 +549,20 @@ stateDiagram-v2
   SUBMITTED --> APPROVED : aprobar
   SUBMITTED --> REJECTED : rechazar
   REJECTED --> DRAFT : revisar
-  APPROVED --> APPLIED : aplicado al presupuesto / WBS
+  APPROVED --> APPLIED : registrar cierre operativo
   APPROVED --> CANCELLED : cancelar antes de aplicar
   APPLIED --> [*]
-  REJECTED --> [*]
   CANCELLED --> [*]
 ```
 
 ### Reglas
 
-- `APPLIED` significa que el cambio ya impactó WBS o presupuesto. Inmutable.
-- Si requiere adenda, `APPROVED` dispara la creación de Adenda + nueva versión de Budget.
+- `APPLIED` deja constancia del cierre operativo. La orden aplicada es inmutable. Si afecta lo vendido, la ficha debe identificar la adenda derivada para seguir su trámite y vigencia.
+- Al aprobar, el jefe puede preparar la adenda del contrato de esa obra. El instrumento y el presupuesto complementario siguen sus respectivos circuitos de revisión. [BR-CO-002 y BR-CO-003](./BUSINESS_RULES.md#br-co-002--change-order-aprobado-trazabilidad-operativa-no-sustituto-de-adenda)
+
+#### Hallazgo — efecto de aplicar una orden
+
+La redacción histórica de esta sección atribuía a la orden cambios automáticos de presupuesto. D-005 y BR-CO-002/003 reservan el cambio de condiciones vendidas a la adenda y el cambio presupuestario al presupuesto complementario.
 
 ---
 

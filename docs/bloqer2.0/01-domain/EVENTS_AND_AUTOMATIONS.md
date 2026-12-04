@@ -192,10 +192,15 @@ La **facturación** no emite transición de `Certification.status` ([BR-CERT-007
 
 | Evento | Cuándo |
 |---|---|
+| `change_order.created` | creación del borrador con sus partidas y origen |
+| `change_order.updated` | edición del borrador |
 | `change_order.submitted` | enviado para aprobación |
 | `change_order.approved` | aprobado |
 | `change_order.rejected` | rechazado |
-| `change_order.applied` | aplicado al WBS / Budget |
+| `change_order.revised` | retorno de la orden rechazada a borrador para corregirla |
+| `change_order.applied` | cierre operativo registrado, con la derivación a adenda cuando afecta las condiciones vendidas |
+| `change_order.cancelled` | cancelación con motivo |
+| `change_order.addendum_linked` | creación de una adenda con esa orden de origen |
 | `rfi.created` | RFI nuevo en `DRAFT` |
 | `rfi.submitted` | `DRAFT` → `SUBMITTED` |
 | `rfi.answered` | `SUBMITTED` → `ANSWERED` |

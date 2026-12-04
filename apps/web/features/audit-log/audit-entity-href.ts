@@ -84,6 +84,8 @@ export function buildAuditEntityHref(
       return projectId ? `/proyectos/${projectId}/presupuestos/${entityId}` : null;
     case "Contract":
       return projectId ? `/proyectos/${projectId}/contratos/${entityId}` : null;
+    case "ChangeOrder":
+      return projectId ? `/proyectos/${projectId}/ordenes-cambio/${entityId}` : null;
     case "Addendum": {
       const after = options?.after;
       if (!projectId || !after || typeof after !== "object" || !("contractId" in after)) return null;

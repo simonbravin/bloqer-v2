@@ -383,7 +383,7 @@ En **Políticas → Notificaciones**, **Hora mínima del resumen** ofrece las ho
 
 - Acciones jerárquicas: **VER < EDITAR < APROBAR** sobre cada módulo.
 - **Ruta:** `/configuracion/permisos` muestra la matriz de permisos. **Es una vista de solo lectura** (informativa); no se editan asignaciones desde ahí. Un banner lo aclara y remite a **Equipo** para asignar roles. Los grupos de módulos empiezan **replegados**; abrí el que quieras consultar.
-- En la obra podés registrar contratos de cliente y adendas firmadas (§6.4) y tramitar consultas técnicas (§8.6). Siguen pendientes las órdenes de cambio formales y los impuestos dedicados. Para conciliación bancaria y cierre de períodos, ver §4.2 y §15.3.
+- En la obra podés registrar contratos de cliente y adendas firmadas (§6.4), tramitar consultas técnicas (§8.6) y documentar un cambio de alcance desde su consulta (§6.5). El módulo dedicado de impuestos sigue pendiente. Para conciliación bancaria y cierre de períodos, ver §4.2 y §15.3.
 - La autorización se aplica **también en el backend** (servicios), no solo en la interfaz.
 
 <!-- capture:07 matriz-de-permisos-solo-lectura -->
@@ -712,7 +712,7 @@ Al entrar a la obra, el sidebar muestra (según permisos y módulos):
 |---------|----------------------------------|
 | Resumen | Resumen → `/proyectos/[id]` |
 | Planificación | Presupuesto → `/presupuestos` · Cronograma → `/cronograma` · **EDT y costos** → `/control-costos` · Reportes → `/reportes` |
-| Operación | Libro de obra → `/libro-obra` · Observaciones → `/observaciones` · Consultas técnicas → `/consultas-tecnicas` · Contratos → `/contratos` · Certificaciones → `/certificaciones` · **Materiales** → `/materiales` · **Mano de obra** → `/mano-obra` · **Equipos** → `/equipos` · Inventario → `/inventario` · Consumos → `/consumos` · Documentos → `/documentos` |
+| Operación | Libro de obra → `/libro-obra` · Observaciones → `/observaciones` · Consultas técnicas → `/consultas-tecnicas` · Órdenes de cambio → `/ordenes-cambio` · Contratos → `/contratos` · Certificaciones → `/certificaciones` · **Materiales** → `/materiales` · **Mano de obra** → `/mano-obra` · **Equipos** → `/equipos` · Inventario → `/inventario` · Consumos → `/consumos` · Documentos → `/documentos` |
 | Compras | **Tablero de compras** → `/compras` · **Solicitudes de compra** → `/solicitudes-compra` · **Órdenes de compra** → `/ordenes-compra` · **Recepciones** → `/recepciones` · **Subcontratos** → `/subcontratos` |
 | Finanzas del proyecto | **Tablero de finanzas** → `/finanzas` · Flujo de caja → `/flujo-caja` · CxP → `/cuentas-por-pagar` · CxC → `/cuentas-por-cobrar` · Facturas proveedor → `/facturas-proveedor` · Facturas emitidas → `/facturas` |
 | Administración | Configuración → `/editar` (datos de la obra + **Equipo de obra** al final) |
@@ -870,6 +870,14 @@ stateDiagram-v2
 3. Elegí **Enviar a revisión**. Un Administrador o Propietario que no haya creado la adenda ni editado sus condiciones coteja el cambio y elige **Aprobar adenda**. Puede devolverla con observaciones para que el autor corrija y la vuelva a enviar. Después de aprobar, las condiciones vigentes siguen siendo las anteriores.
 4. Cuando ambas partes hayan firmado, Administración o el Propietario adjunta el PDF de **esa adenda** y elige **Registrar firma**. Abrí el contrato para comparar los valores originales, los vigentes y el historial. Si la vigencia pactada es futura, el monto y el fin cambian al llegar esa fecha.
 5. Para reconocer el alcance adicional en el presupuesto de la obra, seguí el procedimiento de §6.3. La aprobación de ese presupuesto tiene su propio historial.
+
+### 6.5 Tramitar una orden de cambio desde una consulta técnica
+
+1. El jefe abre una consulta enviada, respondida o cerrada en **Operación → Consultas técnicas** y elige **Preparar orden de cambio**. La pregunta, la respuesta y los originales se consultan en esa ficha.
+2. Describí el motivo. En **Impacto del cambio**, elegí **Interno de obra** o **Contractual · requiere adenda**. Para un cambio contractual, seleccioná el contrato de cliente de la obra.
+3. En **Partidas y estimación**, seleccioná las partidas afectadas, ingresá la variación de cantidad con su signo y revisá la cantidad resultante y el costo estimado. Elegí **Guardar borrador** y luego **Enviar a aprobación**.
+4. Desde **Operación → Órdenes de cambio → Pendientes de aprobación**, un Administrador o Propietario distinto de quienes prepararon el contenido revisa las partidas y elige **Aprobar orden** o **Rechazar orden**. El motivo del rechazo queda en el historial y el jefe puede corregir la orden.
+5. Si es un cambio interno aprobado, elegí **Registrar aplicación** para cerrar el trámite. Para un cambio contractual, abrí **Preparar adenda** desde la orden e ingresá la diferencia de precio acordada con el cliente o la nueva fecha de fin. La estimación de costo queda en la orden. Podés volver desde **Orden de cambio de origen** y consultar **Adendas vinculadas**. La firma y vigencia se tramitan según §6.4, y el presupuesto adicional según §6.3.
 
 ---
 
@@ -1066,6 +1074,7 @@ La biblioteca, el detalle y los enlaces directos muestran archivos de la empresa
 3. Buscá la consulta en **Entrada**, **Salida** o **Todas**. La **Agenda de vencimientos** permite revisar los compromisos de la obra. Si una consulta enviada sigue sin respuesta después de su fecha, la revisión diaria genera un único aviso en la campana del jefe y de Administración con acceso a esa obra.
 4. Si sos el destinatario interno, abrí la consulta, escribí la **Respuesta** y elegí **Registrar respuesta**. Para un contacto externo, el jefe registra la respuesta recibida por el canal acordado con ese contacto. El alta del destinatario en Bloqer registra a quién se dirigió la pregunta.
 5. El jefe elige **Cerrar consulta** y **Confirmar cierre**. Si todavía espera respuesta y debe cerrar el trámite, usa **Cerrar sin respuesta**, consigna el **Motivo del cierre sin respuesta** y confirma. **Historial** y **Exportar historial** permiten cotejar la pregunta, el vencimiento y qué hizo cada persona.
+6. Si la consulta da lugar a un cambio de obra, el jefe elige **Preparar orden de cambio**. Volvé a esta misma ficha para consultar las órdenes vinculadas y abrir su detalle (§6.5).
 
 ## 9. Compras, materiales y abastecimiento (nivel proyecto)
 
@@ -2175,7 +2184,7 @@ flowchart LR
 |------------|---------|
 | **Contabilidad: sin auto-POST** | Los asientos **sí** se crean en `DRAFT` solos (D-061); hay que **Contabilizar** a mano. Stock/consumos aún **sin** auto-DRAFT. Hay **cierre mensual operativo** (§15.3); **no** hay cierre de ejercicio GL ni numeración correlativa. Reportes gerenciales ≠ AFIP. |
 | **Conciliación bancaria** | **Implementada** (manual + CSV/OFX, §4.2). **No** hay conexión API directa con el banco (integración futura). |
-| **Contratos, adendas y órdenes de cambio** | Contrato de cliente por obra y adendas con aprobación y PDF firmado (§6.4). El presupuesto complementario se gestiona en §6.3. Quedan pendientes los contratos de otros tipos y la orden de cambio formal. |
+| **Contratos, adendas y órdenes de cambio** | El contrato de cliente y sus adendas se tramitan en §6.4. La consulta de obra respalda la orden de cambio y permite seguir hasta la adenda en §6.5. El presupuesto complementario se gestiona en §6.3. Quedan pendientes otras contrapartes y la corrección excepcional de instrumentos ya firmados. |
 | **Respuesta de un contacto externo** | El jefe registra en la consulta técnica la respuesta recibida por el canal acordado con el contacto (§8.6). El acceso directo de clientes corresponde al futuro portal. |
 | **Multi‑moneda en tesorería** | Cobros, pagos y transferencias exigen misma moneda. Contabilidad: bloques por moneda sin consolidación FX. |
 | **Valuación de inventario** | Sin política FIFO/promedio configurable; por eso el costeo de stock no auto-asienta aún. |

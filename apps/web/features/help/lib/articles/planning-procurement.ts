@@ -480,7 +480,7 @@ export const PLANNING_ARTICLES: HelpArticle[] = [
     ],
     effects: ["El envío fija el vencimiento. Si pasa esa fecha y sigue pendiente, el control diario deja un único aviso interno para el jefe y Administración con acceso."],
     pitfalls: ["Antes del primer envío el jefe tiene que definir el plazo.", "Una consulta dirigida a un contacto externo requiere coordinar la entrega por el canal habitual."],
-    relatedSlugs: ["asignar-equipo-de-obra", "cerrar-observacion-de-obra", "ver-y-descargar-documento"],
+    relatedSlugs: ["orden-de-cambio-desde-consulta", "asignar-equipo-de-obra", "cerrar-observacion-de-obra", "ver-y-descargar-documento"],
     keywords: ["RFI", "consulta técnica", "pregunta al cliente", "dirección de obra", "respuesta", "vencimiento", "plazo por obra", "cerrar sin respuesta"],
     guideRef: "§8.6",
   },

@@ -6,6 +6,7 @@ import {
   transitionContractAddendum, updateContractAddendum,
 } from "@bloqer/services";
 import { americasCurrencyCodeSchema, transitionContractAddendumSchema } from "@bloqer/validators";
+import { isUuid } from "@bloqer/utils";
 import { contractContext } from "@/features/contracts/lib/contract-view";
 
 function field(data: FormData, name: string) {
@@ -21,13 +22,14 @@ function addendumFields(data: FormData) {
   };
 }
 
-async function save(projectId: string, contractId: string | null, write: () => Promise<{ id: string }>) {
+async function save(projectId: string, contractId: string | null, write: () => Promise<{ id: string }>, sourceChangeOrderId?: string | null) {
   try {
     const result = await write();
     const list = `/proyectos/${projectId}/contratos`;
     const detail = `${list}/${contractId ?? result.id}`;
     revalidatePath(list);
     revalidatePath(detail);
+    if (sourceChangeOrderId && isUuid(sourceChangeOrderId)) revalidatePath(`/proyectos/${projectId}/ordenes-cambio/${sourceChangeOrderId}`);
     return { id: result.id };
   } catch (error) {
     if (error instanceof ServiceError) return { error: error.message, conflict: error.code === "CONFLICT" };
@@ -51,19 +53,19 @@ export async function activateContractAction(projectId: string, contractId: stri
     { expectedVersion: field(data, "version"), documentId: field(data, "documentId") }, ctx));
 }
 
-export async function createAddendumAction(projectId: string, contractId: string, data: FormData) {
+export async function createAddendumAction(projectId: string, contractId: string, sourceChangeOrderId: string | null, data: FormData) {
   const ctx = await contractContext();
   return save(projectId, contractId, () => createContractAddendum(projectId, contractId,
-    { id: field(data, "id"), ...addendumFields(data) }, ctx));
+    { id: field(data, "id"), ...addendumFields(data), sourceChangeOrderId: sourceChangeOrderId ?? undefined }, ctx), sourceChangeOrderId);
 }
 
-export async function editAddendumAction(projectId: string, contractId: string, addendumId: string, data: FormData) {
+export async function editAddendumAction(projectId: string, contractId: string, addendumId: string, sourceChangeOrderId: string | null, data: FormData) {
   const ctx = await contractContext();
   return save(projectId, contractId, () => updateContractAddendum(projectId, contractId, addendumId,
-    { ...addendumFields(data), expectedVersion: field(data, "version") }, ctx));
+    { ...addendumFields(data), expectedVersion: field(data, "version") }, ctx), sourceChangeOrderId);
 }
 
-export async function changeAddendumAction(projectId: string, contractId: string, addendumId: string, data: FormData) {
+export async function changeAddendumAction(projectId: string, contractId: string, addendumId: string, sourceChangeOrderId: string | null, data: FormData) {
   const ctx = await contractContext();
   const parsed = transitionContractAddendumSchema.safeParse({
     action: field(data, "action"), expectedVersion: field(data, "version"), documentId: field(data, "documentId"), reason: field(data, "reason"),
@@ -72,5 +74,5 @@ export async function changeAddendumAction(projectId: string, contractId: string
     const first = parsed.error.issues[0];
     return { error: first && first.path[0] !== "action" ? first.message : "Elegí una acción válida para la adenda." };
   }
-  return save(projectId, contractId, () => transitionContractAddendum(projectId, contractId, addendumId, parsed.data, ctx));
+  return save(projectId, contractId, () => transitionContractAddendum(projectId, contractId, addendumId, parsed.data, ctx), sourceChangeOrderId);
 }

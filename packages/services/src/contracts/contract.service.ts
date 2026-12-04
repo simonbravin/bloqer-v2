@@ -6,6 +6,7 @@ import {
 } from "@bloqer/validators";
 import { log } from "../audit/audit.service";
 import { resolveDefaultCompanyIdForTenant } from "../company/company.service";
+import { authorizeAddendumChangeOrder } from "../change-orders/change-order-access";
 import { lockProjectForOperationalMutation } from "../project/project-operational-guard";
 import { ServiceError, type ServiceContext } from "../types";
 import {
@@ -120,16 +121,24 @@ function validateTerms(conflict: string | null) {
   if (conflict) throw new ServiceError("CONFLICT", conflict);
 }
 export async function createContractAddendum(projectId: string, contractId: string, raw: CreateContractAddendumInput, ctx: ServiceContext) {
-  const { id, ...draft } = parse(createContractAddendumSchema.safeParse(raw));
+  const { id, sourceChangeOrderId, ...draft } = parse(createContractAddendumSchema.safeParse(raw));
   return withContract(projectId, contractId, ctx, canPrepareContract, async (tx, contract) => {
-    const signature = hashRequest([contractId, draftHash(draft)]);
+    const origin = sourceChangeOrderId ? await authorizeAddendumChangeOrder(tx, contract, sourceChangeOrderId, ctx) : null;
+    // Preserve the fingerprint of preexisting standalone addendum intents.
+    const signature = hashRequest(sourceChangeOrderId ? [contractId, draftHash(draft), sourceChangeOrderId] : [contractId, draftHash(draft)]);
     if (await replay(tx, contract, "Addendum", id, "contract.addendum_added", ctx, signature)) return { id };
+    if (origin && origin.status !== "APPROVED" && origin.status !== "APPLIED") {
+      throw new ServiceError("CONFLICT", "Sólo se inicia una adenda desde una orden de cambio aprobada o aplicada.");
+    }
     const signed = await activeTerms(tx, contract);
     validateTerms(evaluateProposal(contract, signed, draft).conflict);
-    const { count } = await tx.addendum.createMany({ skipDuplicates: true, data: [{ ...auditScope(contract), id, contractId,
+    const { count } = await tx.addendum.createMany({ skipDuplicates: true, data: [{ ...auditScope(contract), id, contractId, sourceChangeOrderId: sourceChangeOrderId ?? null,
       createdByUserId: ctx.actorUserId, ...draftValues(draft) }] });
     if (!count) throw new ServiceError("CONFLICT", "El identificador ya pertenece a otro registro.");
-    await audit(tx, contract, "Addendum", id, "contract.addendum_added", ctx, signature, { contractId, ...draft, status: "DRAFT" });
+    await audit(tx, contract, "Addendum", id, "contract.addendum_added", ctx, signature,
+      { contractId, ...draft, status: "DRAFT", ...(sourceChangeOrderId ? { sourceChangeOrderId } : {}) });
+    if (sourceChangeOrderId) await log({ ...auditScope(contract), actorUserId: ctx.actorUserId, entityType: "ChangeOrder",
+      entityId: sourceChangeOrderId, action: "change_order.addendum_linked", after: { addendumId: id, contractId } }, tx);
     return { id };
   });
 }

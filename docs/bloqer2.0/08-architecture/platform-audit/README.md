@@ -236,3 +236,9 @@ La revisión posterior del circuito de observaciones de obra, con su migración,
 ## Contratos de cliente y primera adenda — 03/12/2026
 
 La revisión de H2 cubre la separación entre autor y aprobador también al editar, la concurrencia de firmas, las condiciones efectivas por fecha y la lectura de originales después de un cambio de empresa o rol. Las pruebas de PostgreSQL usan bases locales independientes. El recorrido de obra y el estado de publicación figuran en el [cierre H2](../../PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md#contrato-y-primera-adenda).
+
+## Orden de cambio desde una consulta técnica
+
+La revisión detectó que la eliminación o subdivisión de una partida referenciada podía terminar en un error de integridad y que agregar los vínculos a una ficha histórica podía impedir su lectura si la empresa estaba inactiva. Se corrigieron la protección de la partida y la lectura independiente de la ficha. La orden conserva las referencias y se vuelven a verificar los permisos de la consulta y de la adenda al abrirlas. [Prueba de alcance y trazabilidad](../../../../packages/services/src/change-orders/change-order-access.live.test.ts) · [Prueba de mutaciones de la EDT](../../../../packages/services/src/budget/budget-wbs-mutations.test.ts) · [Corte del plan](../../PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md#orden-de-cambio-desde-consulta)
+
+En el formulario, reemplazar un costo precargado podía concatenar cifras al cambiar el formato al recibir foco. Se corrigió la selección en el campo decimal y la validación de agrupaciones de miles mal formadas. El recorrido cotejó el costo unitario en pantalla y el cálculo por partida después de guardar. [Campo decimal](../../../../apps/web/components/ui/decimal-input.tsx) · [Regresión del cálculo](../../../../packages/utils/src/money.test.ts)

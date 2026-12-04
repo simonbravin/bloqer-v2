@@ -21,9 +21,11 @@ Cambios de obra frecuentes (replanteos, extras) sin documentarlos generan presup
 ## 6. Entidades principales
 - **ChangeOrder**, líneas de impacto.
 
-## Hallazgo — Implementación formal diferida
+## Orden de cambio a partir de una consulta de obra
 
-La orden de cambio operativa formal y su vínculo con una adenda siguen pendientes en Q-057. H2 incorporó el contrato de cliente por obra y sus adendas firmadas. El presupuesto complementario se tramita en Presupuestos. [D-163](../00-product/DECISION_LOG.md#d-163--adenda-al-contrato-de-cliente-por-obra)
+Desde la ficha de una consulta formal, el jefe prepara el cambio, identifica las partidas afectadas y estima el costo en la moneda del presupuesto. La ficha muestra el vínculo con la pregunta original y permite volver para cotejar la respuesta y sus documentos con los permisos vigentes. Una misma consulta puede respaldar distintos cambios. Cada uno tiene su propio motivo, partidas y decisión.
+
+Para un cambio que afecta lo pactado con el cliente, el jefe identifica el contrato de la misma obra. Una vez aprobada la orden, inicia desde la ficha una adenda cuyo origen se conserva. El precio propuesto al cliente se ingresa en la adenda. El costo estimado de las partidas sirve para evaluar el pedido. Aplicar la orden documenta el cierre operativo y permite seguir la adenda hasta su firma. El presupuesto complementario conserva su circuito. [BR-CO-002/003](../01-domain/BUSINESS_RULES.md#br-co-002--change-order-aprobado-trazabilidad-operativa-no-sustituto-de-adenda) · [Firma de la adenda](./CONTRACTS_AND_ADDENDUMS.md)
 
 ## 7. Estados y transiciones
 Ver [`STATE_MACHINES.md`](../01-domain/STATE_MACHINES.md) § ChangeOrder.
@@ -61,7 +63,7 @@ Ver [`STATE_MACHINES.md`](../01-domain/STATE_MACHINES.md) § ChangeOrder.
 - **Presupuestos**, **Contratos**, **Certificaciones**, **RFIs** (origen del cambio).
 
 ## 16. Permisos
-PM crea; ADMIN/OWNER aprueban según umbral.
+El jefe de obra prepara el cambio. En las órdenes internas y contractuales aprueba un Administrador o Propietario de la obra distinto de quienes crearon o editaron la propuesta. [D-164](../00-product/DECISION_LOG.md#d-164--aprobación-independiente-de-toda-orden-de-cambio)
 
 ## 17. Eventos disparados / consumidos
 - `change_order.*` ([`EVENTS_AND_AUTOMATIONS.md`](../01-domain/EVENTS_AND_AUTOMATIONS.md)).

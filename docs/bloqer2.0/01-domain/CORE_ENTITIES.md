@@ -198,9 +198,9 @@
 ## 7. Comercial
 
 ### ChangeOrder
-- **Propósito:** ajuste de alcance/precio de ítems del WBS sin generar adenda formal.
-- **Atributos clave:** project_id, contract_id (opcional), description, items_affected[], amount_delta, status, document_id.
-- **Estados:** `DRAFT | SUBMITTED | APPROVED | REJECTED | CANCELLED`.
+- **Propósito:** documentar una solicitud operativa de cambio, su costo estimado y la decisión tomada en la obra. La consulta técnica puede ser su origen. Si cambia lo pactado con el cliente, la orden se vincula con la adenda del contrato.
+- **Datos principales:** tenant, empresa, obra, consulta de origen, contrato cuando corresponda, descripción, partidas afectadas, cantidades y costo estimado en la moneda del presupuesto, estado y auditoría.
+- **Estados:** `DRAFT | SUBMITTED | APPROVED | REJECTED | APPLIED | CANCELLED`. [Transiciones](./STATE_MACHINES.md#15-changeorder-orden-de-cambio)
 
 ### Rfi
 - **Propósito:** request for information.

@@ -85,6 +85,7 @@ export type HelpIntent =
   | "dimensiones-avance"
   | "adenda-presupuesto"
   | "contrato-cliente"
+  | "orden-cambio"
   | "anular-documentos"
   | "rentabilidad"
   | "reportes-obra"

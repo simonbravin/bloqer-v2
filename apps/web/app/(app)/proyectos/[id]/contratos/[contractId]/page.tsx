@@ -85,6 +85,10 @@ export default async function ProjectContractDetail({ params }: { params: Promis
           <header className="flex flex-wrap items-center gap-2"><h3 className="font-semibold">{itemTitle}</h3>
             <Badge role="status" variant="secondary">{addendumStatusLabels[item.status]}</Badge></header>
           <DetailFieldGrid>
+            {item.sourceChangeOrderId && <DetailField label="Orden de cambio de origen" fullWidth>
+              <Link className="inline-flex min-h-11 items-center font-medium text-primary underline underline-offset-4"
+                href={`/proyectos/${projectId}/ordenes-cambio/${item.sourceChangeOrderId}`}>Orden de cambio {contractReference(item.sourceChangeOrderId)}</Link>
+            </DetailField>}
             <DetailField label="Motivo de la adenda" fullWidth><span className="whitespace-pre-wrap">{item.reason}</span></DetailField>
             <DetailField label="Vigencia pactada">{formatDbDate(item.effectiveDate)}</DetailField>
             <DetailField label="Variación del monto">{formatSignedMoneyAmount(item.amountDelta)} {contract.currency}</DetailField>
@@ -105,9 +109,9 @@ export default async function ProjectContractDetail({ params }: { params: Promis
           {item.canEdit && <details className="rounded-md border p-3"><summary className="cursor-pointer py-1 font-medium">Editar borrador</summary>
             <div className="mt-4 max-w-2xl"><ContractDraftForm kind="addendum" projectId={projectId} currency={contract.currency} contractId={contractId}
               existing={{ reason: item.reason, amountDelta: item.amountDelta, effectiveDate: item.effectiveDate,
-                newEndDate: item.newEndDate, version: item.version }} saveAction={editAddendumAction.bind(null, projectId, contractId, item.id)} /></div></details>}
+                newEndDate: item.newEndDate, version: item.version }} saveAction={editAddendumAction.bind(null, projectId, contractId, item.id, item.sourceChangeOrderId)} /></div></details>}
           {actions.length > 0 && <ContractTransitionActions actions={actions} originals={item.availableOriginals} version={item.version}
-            saveAction={changeAddendumAction.bind(null, projectId, contractId, item.id)} />}
+            saveAction={changeAddendumAction.bind(null, projectId, contractId, item.id, item.sourceChangeOrderId)} />}
         </article>;
       })}
     </section>

@@ -654,6 +654,7 @@ export async function assertWbsSubtreeDeletable(tx: TxClient, nodeIds: string[])
     invoiceLines,
     stockMoves,
     jobsiteMaterials,
+    linkedChangeOrder,
   ] = await Promise.all([
     tx.certificationLine.count({ where: { wbsNodeId: { in: nodeIds } } }),
     tx.purchaseOrderLine.count({ where: { OR: [{ wbsNodeId: { in: nodeIds } }, { costAnalysisLine: { costItem: { wbsNodeId: { in: nodeIds } } } }] } }),
@@ -664,7 +665,15 @@ export async function assertWbsSubtreeDeletable(tx: TxClient, nodeIds: string[])
     tx.supplierInvoiceLine.count({ where: { OR: [{ wbsNodeId: { in: nodeIds } }, { costAnalysisLine: { costItem: { wbsNodeId: { in: nodeIds } } } }] } }),
     tx.stockMovement.count({ where: { wbsNodeId: { in: nodeIds } } }),
     tx.jobsiteLogMaterialUsage.count({ where: { wbsNodeId: { in: nodeIds } } }),
+    tx.changeOrderLine.findFirst({
+      where: { costItem: { wbsNodeId: { in: nodeIds } } },
+      select: { costItemId: true },
+    }),
   ]);
+
+  if (linkedChangeOrder) {
+    throw new ServiceError("CONFLICT", "Una orden de cambio usa una partida de esta rama de la EDT. Conservá la partida vinculada en su ubicación.");
+  }
 
   if (
     certLines > 0 ||

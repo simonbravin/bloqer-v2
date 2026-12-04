@@ -51,6 +51,7 @@ const PATH_SEGMENT_LABELS: Record<string, string> = {
   "libro-obra": "Libro de obra",
   observaciones: "Observaciones",
   "consultas-tecnicas": "Consultas técnicas",
+  "ordenes-cambio": "Órdenes de cambio",
   contratos: "Contratos",
   adendas: "Adendas",
   certificaciones: "Certificaciones",

@@ -198,11 +198,28 @@ export function DecimalInput({
         className={cn("tabular-nums", className, invalidDraft && "border-destructive")}
         value={focused || invalidDraft ? draft : displayFromCanonical(value, scale)}
         onFocus={(e) => {
-          setFocused(true);
-          if (!invalidDraft) {
-            const t = value.trim();
-            setDraft(t ? formatDecimalEditBuffer(t, precision) : "");
-          }
+          const input = e.currentTarget;
+          const display = input.value;
+          // Chromium finishes native selection after focus handlers return. Let it
+          // place the caret or select the text before removing the grouping marks.
+          queueMicrotask(() => {
+            if (input.ownerDocument.activeElement !== input) return;
+            const start = input.selectionStart;
+            const end = input.selectionEnd;
+            const direction = input.selectionDirection;
+            flushSync(() => {
+              setFocused(true);
+              if (!invalidDraft && input.value === display) {
+                const t = value.trim();
+                setDraft(t ? formatDecimalEditBuffer(t, precision) : "");
+              }
+            });
+            if (input.value !== display && start !== null && end !== null) {
+              const editPosition = (position: number) => position === display.length
+                ? input.value.length : display.slice(0, position).replace(/\./g, "").length;
+              input.setSelectionRange(editPosition(start), editPosition(end), direction ?? undefined);
+            }
+          });
           onFocus?.(e);
         }}
         onChange={(e) => {
