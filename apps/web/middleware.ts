@@ -23,6 +23,7 @@ const PUBLIC_EXACT = new Set([
 
 function isPublicPath(pathname: string): boolean {
   if (pathname === "/api/integrations/whatsapp/webhook") return true;
+  if (pathname === "/api/integrations/document-intake/email") return true;
   if (/^\/cotizar\/[0-9a-f-]{36}(?:\/(?:access|response))?$/.test(pathname)) return true;
   if (PUBLIC_EXACT.has(pathname)) return true;
   if (pathname.startsWith("/invitaciones/aceptar/")) return true;

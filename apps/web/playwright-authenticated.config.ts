@@ -36,7 +36,7 @@ export default defineConfig({
   use: { ...publicSmoke.use, baseURL },
   webServer: {
     ...server,
-    command: "node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3101",
+    command: "node --import ./e2e/fixtures/intake-email-setup.mjs node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3101",
     url: `${baseURL}/login`,
     env: {
       ...serverEnv,

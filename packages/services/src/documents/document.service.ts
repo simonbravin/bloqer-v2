@@ -804,10 +804,14 @@ export async function initiateDocumentUpload(
 export async function confirmDocumentUpload(
   id: string,
   ctx: ServiceContext,
+  authorizeIntakeWrite?: (tx: Prisma.TransactionClient) => Promise<void>,
 ): Promise<DocumentRouteTarget> {
   const doc = await prisma.documentAttachment.findUnique({ where: { id } });
   if (!doc || doc.tenantId !== ctx.tenantId) {
     throw new ServiceError("NOT_FOUND", "Documento no encontrado");
+  }
+  if (authorizeIntakeWrite && doc.linkedEntityType !== "DOCUMENT_INTAKE_ITEM") {
+    throw new ServiceError("CONFLICT", "El original ya cambió de destino.");
   }
   const gate = await getTenantModuleGate(ctx);
   assertLinkedEntityTenantModuleEnabled(gate, doc.linkedEntityType);
@@ -871,7 +875,7 @@ export async function confirmDocumentUpload(
   }
 
   if (contentLength == null || contentLength <= 0 || contentLength > MAX_SIZE_BYTES || contentLength !== doc.sizeBytes) {
-    await replaceRejectedUploadObject(doc, ctx);
+    await replaceRejectedUploadObject(doc, ctx, authorizeIntakeWrite);
     throw new ServiceError(
       "VALIDATION",
       "El tamaño del archivo subido no coincide. Intentá de nuevo.",
@@ -889,7 +893,7 @@ export async function confirmDocumentUpload(
     await assertUploadContentMatchesDeclaredMime(prefix, doc.mimeType);
   } catch (err) {
     if (err instanceof ServiceError) {
-      await replaceRejectedUploadObject(doc, ctx);
+      await replaceRejectedUploadObject(doc, ctx, authorizeIntakeWrite);
       throw err;
     }
     throw new ServiceError("VALIDATION", "No se pudo verificar el archivo en el almacenamiento. Intentá de nuevo.");
@@ -915,7 +919,7 @@ export async function confirmDocumentUpload(
     const bytes = await getObjectByteRange(doc.storageKey, 0, DOCUMENT_INTAKE_MAX_BYTES);
     verifiedSha256 = sha256Hex(bytes);
     if (bytes.length !== doc.sizeBytes || verifiedSha256 !== intake.declaredSourceSha256) {
-      await replaceRejectedUploadObject(doc, ctx);
+      await replaceRejectedUploadObject(doc, ctx, authorizeIntakeWrite);
       throw new ServiceError("VALIDATION", "El archivo no coincide con el original seleccionado. Volvé a subir ese mismo archivo.");
     }
   }
@@ -925,6 +929,7 @@ export async function confirmDocumentUpload(
     await lockDocumentUploadProject(tx, doc.projectId, companyId, ctx, doc);
     if (intake) {
       await tx.$queryRaw`SELECT id FROM companies WHERE id = ${intake.companyId} AND "tenantId" = ${ctx.tenantId} FOR NO KEY UPDATE`;
+      await authorizeIntakeWrite?.(tx);
       await tx.$queryRaw`SELECT id FROM document_intake_items WHERE id = ${intake.id} AND "tenantId" = ${ctx.tenantId} FOR UPDATE`;
       const pending = await tx.documentIntakeItem.findFirst({ where: { id: intake.id, tenantId: ctx.tenantId,
         sourceDocumentId: id, finalizedAt: null, discardedAt: null, declaredSourceSha256: verifiedSha256 } });
@@ -969,7 +974,8 @@ export async function confirmDocumentUpload(
     throw new ServiceError("CONFLICT", "El documento no está en estado UPLOADING");
   }
 
-  await notifyDocumentUploadConfirmed(doc, ctx).catch(() => undefined);
+  // The inbound route only stages a document for review, including when its configured actor rotated after a partial upload.
+  if (!authorizeIntakeWrite) await notifyDocumentUploadConfirmed(doc, ctx).catch(() => undefined);
   return resolveDocumentRouteTarget(doc);
 }
 
@@ -1023,21 +1029,22 @@ async function hashStoredPdf(doc: Pick<DocumentAttachment, "storageKey" | "sizeB
 
 /** Advance the pending attempt before deleting its rejected object. A different
  * confirm can only activate the key it checked, and only one rejection wins. */
-async function replaceRejectedUploadObject(doc: DocumentAttachment, ctx: ServiceContext): Promise<void> {
+async function replaceRejectedUploadObject(doc: DocumentAttachment, ctx: ServiceContext, authorizeIntakeWrite?: (tx: Prisma.TransactionClient) => Promise<void>): Promise<void> {
   const rotate = (db: Prisma.TransactionClient) => db.documentAttachment.updateMany({
     where: { id: doc.id, tenantId: doc.tenantId, status: "UPLOADING", storageKey: doc.storageKey },
     data: { storageKey: buildStorageKey(doc.tenantId, doc.projectId, crypto.randomUUID(), doc.originalFileName) },
   });
-  const replaced = isContractDocumentLink(doc.linkedEntityType)
+  const replaced = isContractDocumentLink(doc.linkedEntityType) || authorizeIntakeWrite
     ? await prisma.$transaction(async tx => {
       await lockDocumentUploadProject(tx, doc.projectId, doc.companyId, ctx, doc);
+      await authorizeIntakeWrite?.(tx);
       return rotate(tx);
     })
     : await rotate(prisma);
   if (replaced.count === 1) await deleteObject(doc.storageKey).catch(() => undefined);
 }
 
-function assertDocumentStorageObject(doc: Pick<DocumentAttachment, "tenantId" | "projectId" | "storageKey">): void {
+export function assertDocumentStorageObject(doc: Pick<DocumentAttachment, "tenantId" | "projectId" | "storageKey">): void {
   const [tenant, project, object, file, ...rest] = doc.storageKey.split("/");
   if (tenant !== doc.tenantId || project !== (doc.projectId ?? "global") || !object || !file || rest.length > 0) {
     throw new ServiceError("NOT_FOUND", "Documento no encontrado");

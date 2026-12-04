@@ -343,6 +343,7 @@ export { configureWhatsAppConnection, disableWhatsAppConnection, recordWhatsAppC
 export { recoverWhatsAppAttempts } from "./communications/whatsapp-delivery.service";
 export { reconcileWhatsAppEvents } from "./communications/whatsapp-status.service";
 export { handleWhatsAppWebhook } from "./communications/whatsapp-webhook-http";
+export { handleDocumentIntakeEmailWebhook } from "./communications/document-intake-email-webhook-http";
 export { getPurchaseOrderWhatsApp, inspectPurchaseOrderWhatsAppTemplate, preparePurchaseOrderWhatsApp, getPurchaseOrderWhatsAppReview, sendPurchaseOrderWhatsApp } from "./communications/purchase-order-whatsapp.service";
 export type { PreparePurchaseOrderWhatsAppInput, PurchaseOrderWhatsAppRenderer } from "./communications/purchase-order-whatsapp.service";
 export { getApprovalWhatsApp, inspectApprovalWhatsAppTemplate, prepareApprovalWhatsApp, getApprovalWhatsAppReview, sendApprovalWhatsApp, discardApprovalWhatsApp } from "./communications/approval-whatsapp.service";
@@ -351,7 +352,14 @@ export { listWhatsAppInboundMessages, listWhatsAppInboundLinkCandidates, linkWha
 export type { WhatsAppInboundMessageDto, WhatsAppInboundListInput, WhatsAppInboundReviewInput, WhatsAppInboundLinkInput } from "./communications/whatsapp-inbound.service";
 export { jobsiteLogPreviewAvailable, transcribeJobsiteLogAudio, previewJobsiteLogText, previewJobsiteLogPhoto } from "./jobsite-log/jobsite-log-preview.service";
 
-export * from "./ap/document-intake.service";
+export {
+  assertDocumentIntakeReadingSource, confirmDocumentIntakeSource, finalizeDocumentIntake, getDocumentIntake, getIntakeParentInvoice,
+  listDocumentIntakes, listIntakeParentInvoices, prepareDocumentIntake, previewDocumentIntakeMatches, recoverDocumentIntake,
+  resumeDocumentIntakeUpload, saveDocumentIntakeReview, setDocumentIntakeDiscarded, type DocumentIntakeView,
+} from "./ap/document-intake.service";
+export { assertDocumentIntakeEmailRoute, type DocumentIntakeEmailRoute } from "./ap/document-intake-email-access";
+export { getCompletedDocumentIntakeEmailAttachment, InvalidDocumentIntakeEmailOriginal, receiveDocumentIntakeEmailAttachment,
+  type DocumentIntakeEmailAttachment, type DocumentIntakeEmailResult } from "./ap/document-intake-email.service";
 
 export * from "./procurement/purchase-order-closure.service";
 

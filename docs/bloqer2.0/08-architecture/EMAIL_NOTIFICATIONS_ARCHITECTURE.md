@@ -4,6 +4,14 @@
 
 Enviar correos transaccionales con **Resend** cuando el proyecto tenga variables de entorno válidas. Las plantillas viven en **`@bloqer/email`** (HTML + texto plano en Phase 8E; React Email puede sustituir o complementar más adelante). Las **notificaciones in-app** siguen el modelo funcional ([`../02-modules/NOTIFICATIONS.md`](../02-modules/NOTIFICATIONS.md)); los **eventos** que disparan correo deben alinearse a [`../01-domain/EVENTS_AND_AUTOMATIONS.md`](../01-domain/EVENTS_AND_AUTOMATIONS.md) §4 y jobs ([`BACKGROUND_JOBS_ARCHITECTURE.md`](./BACKGROUND_JOBS_ARCHITECTURE.md)).
 
+## Correo entrante del piloto I1
+
+En una demo aislada, configurar el dominio de recepción en Resend y suscribir el evento `email.received` a `POST /api/integrations/document-intake/email`. En el servidor de esa demo se configuran `BLOQER_INBOUND_EMAIL_ENABLED`, `BLOQER_INBOUND_EMAIL_SIGNING_SECRET`, `BLOQER_INBOUND_EMAIL_API_KEY` y `BLOQER_INBOUND_EMAIL_ROUTES`. La última variable es una lista JSON con `address`, `tenantId`, `companyId` y `actorUserId` de cada empresa de prueba. Usar la cuenta técnica destinada al piloto, con acceso vigente de edición a AP corporativo. El receptor se apaga en producción y ante configuración incompleta. [Ejemplo de entorno](../../../.env.example) · [Evento oficial](https://resend.com/docs/webhooks/emails/received)
+
+El servidor verifica los bytes firmados antes de interpretar el destino. Una única dirección de la tabla debe figurar en Para. Si figura otra empresa piloto en Para, CC o CCO, la entrega se omite. Se descargan los adjuntos a partir de sus identificadores en Resend. Se comprueban el formato y el límite de 3 MiB durante la descarga. [Recuperación de un adjunto](https://resend.com/docs/api-reference/emails/retrieve-received-email-attachment)
+
+Una entrega terminada responde 204. Ante un fallo temporal de Resend, permisos o almacenamiento, el endpoint responde 503 y un reintento salta los originales ya confirmados. Si supera los 20 adjuntos admitidos se devuelve 422 antes de iniciar la carga. Para comprobar el circuito de correo real, enviar un archivo de prueba a la dirección demo, abrirlo en **Ingreso documental** y reintentar esa entrega desde el proveedor. Debe conservar el mismo renglón y los mismos bytes. [Contrato de recuperación](./DOCUMENT_INTAKE_RECOVERY_CONTRACT.md)
+
 ## Phase 8E — Foundation (implementado)
 
 - **Config (`@bloqer/config`):** `isEmailConfigured()` y `getEmailEnv()` (retorna `null` si faltan o son inválidos `RESEND_API_KEY` + `RESEND_FROM_EMAIL`). No son obligatorias para arrancar la app; no se loguea la API key. `getPublicAppBaseUrl()` para enlaces absolutos en el cuerpo del mail (AUTH_URL, NEXT_PUBLIC_APP_URL, APP_URL).

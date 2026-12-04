@@ -40,3 +40,10 @@ test("a user session and public login reach their destinations", () => {
   assert.equal(request({ user: { id: "synthetic-user" } }).headers.get("x-middleware-next"), "1");
   assert.equal(request(null, "/login").headers.get("x-middleware-next"), "1");
 });
+
+test("only the inbound email delivery endpoint handles its own authentication", () => {
+  assert.equal(request(null, "/api/integrations/document-intake/email").headers.get("x-middleware-next"), "1");
+  for (const path of ["/api/integrations/document-intake", "/api/integrations/document-intake/email/config", "/ingreso-documental"]) {
+    assert.equal(request(null, path).status, 307);
+  }
+});

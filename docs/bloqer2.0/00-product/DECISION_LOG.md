@@ -2274,3 +2274,7 @@ El 03/12/2026 el Owner aprobó que el jefe de obra prepare la adenda y que un Ad
 ## D-164 — Aprobación independiente de toda orden de cambio
 
 El 03/12/2026 el Owner confirmó la misma regla para órdenes internas y contractuales. El jefe de obra prepara el cambio a partir de la consulta técnica. Aprueba un Administrador o Propietario con acceso a la obra, distinto de quienes crearon o editaron la propuesta. Cuando se modifica lo pactado con el cliente, el jefe inicia una adenda vinculada y aplica el circuito de firma de D-163. [Q-057](./OPEN_QUESTIONS.md#q-057--módulo-contract--addendum--changeorder-entidades-legales) · [Flujo de la orden](../05-workflows/CREATE_CHANGE_ORDER.md)
+
+## D-165 — Recepción documental por correo en demo
+
+El 03/12/2026 el Owner aprobó el piloto de I1 en demo. Una dirección exclusiva identifica la empresa y una cuenta técnica con permiso vigente registra los PDF e imágenes recibidos para revisión humana. El reintento de la misma entrega conserva un solo ingreso por adjunto. El operador revisa el original en la bandeja de empresa. La activación para clientes se decide después del piloto. [Q-103](./OPEN_QUESTIONS.md#q-103--destino-y-autor-del-ingreso-documental-por-correo) · [Guía §12.3](../GUIA_OPERATIVA_BLOQER_V2.md#123-ingreso-documental-por-lotes-y-revisión-recuperable--d-154)

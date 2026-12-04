@@ -1,22 +1,55 @@
 import { createServer } from "node:http";
 import { readFile, writeFile } from "node:fs/promises";
 import type { BrowserContext, Route } from "@playwright/test";
+import { apiKey, cdn } from "./intake-email.mjs";
 
 const bucket = "isolated-browser-fixture.00000000000000000000000000000000.r2.cloudflarestorage.com";
 
 /** Keep the actual uploaded bytes. The browser and the server SDK independently read the same object. */
-export async function withIntakeOriginal(context: BrowserContext | BrowserContext[], baseURL: string, file: string, run: () => Promise<void>) {
+type ProviderOriginal = { emailId: string; attachmentId: string; fileName: string; bytes: Buffer };
+
+export async function withIntakeOriginal(context: BrowserContext | BrowserContext[], baseURL: string, file: string, run: () => Promise<void>, email?: ProviderOriginal) {
   const app = new URL(baseURL);
   if (app.hostname !== "127.0.0.1" || process.env.CI !== "true") throw new Error("Se requiere la demo local.");
   const port = Number(app.port) + 10000;
   const contexts = Array.isArray(context) ? context : [context];
-  const objects = new Map<string, { file: string; mimeType: string }>();
+  const objects = new Map<string, { file: string; mimeType: string; ready: Promise<void> }>();
+  let sequence = 0;
+  async function put(path: string, body: Buffer | null, mimeType: string | undefined, condition: string | undefined) {
+    if (!body?.length || condition !== "*") return 400;
+    if (objects.has(path)) return 412;
+    const savedFile = ++sequence === 1 ? file : file + "." + sequence;
+    const ready = writeFile(savedFile, body);
+    objects.set(path, { file: savedFile, mimeType: mimeType ?? "application/octet-stream", ready });
+    try { await ready; } catch (error) { objects.delete(path); throw error; }
+    return 200;
+  }
   const server = createServer(async (req, res) => {
     try {
-      const savedFile = objects.get(new URL(req.url!, app).pathname);
+      const path = new URL(req.url!, app).pathname;
+      if (email && req.method === "GET") {
+        if (path === "/__resend/emails/receiving/" + email.emailId + "/attachments/" + email.attachmentId) {
+          if (req.headers.authorization !== "Bearer " + apiKey) { res.writeHead(401).end(); return; }
+          res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ object: "attachment", id: email.attachmentId,
+            filename: email.fileName, content_type: "application/pdf", content_disposition: "attachment", content_id: null, size: email.bytes.length,
+            download_url: "https://" + cdn + "/" + email.attachmentId })); return;
+        }
+        if (path === "/__resend-original/" + email.attachmentId) {
+          if (req.headers.authorization) { res.writeHead(403).end(); return; }
+          res.writeHead(200, { "Content-Type": "application/pdf", "Content-Length": email.bytes.length }).end(email.bytes); return;
+        }
+      }
+      if (req.method === "PUT" && email && !path.startsWith("/__resend")) {
+        const chunks: Buffer[] = [];
+        for await (const chunk of req) chunks.push(chunk);
+        const status = await put(path, Buffer.concat(chunks), req.headers["content-type"], req.headers["if-none-match"]);
+        res.writeHead(status).end(); return;
+      }
+      const savedFile = objects.get(path);
       if (!savedFile || !["HEAD", "GET"].includes(req.method!)) {
         res.writeHead(404).end(); return;
       }
+      await savedFile.ready;
       const body = await readFile(savedFile.file);
       const range = /^bytes=(\d+)-(\d+)$/.exec(req.headers.range ?? "");
       const start = range ? Number(range[1]) : 0;
@@ -39,9 +72,10 @@ export async function withIntakeOriginal(context: BrowserContext | BrowserContex
     if (response.status() === 302 && location) {
       const target = new URL(location, app);
       const saved = target.origin === `https://${bucket}` ? objects.get(target.pathname) : undefined;
-      if (saved) return route.fulfill({
-        contentType: saved.mimeType, headers: { "Cache-Control": "no-store" }, body: await readFile(saved.file),
-      });
+      if (saved) {
+        await saved.ready;
+        return route.fulfill({ contentType: saved.mimeType, headers: { "Cache-Control": "no-store" }, body: await readFile(saved.file) });
+      }
     }
     return route.fulfill({ response });
   };
@@ -52,16 +86,12 @@ export async function withIntakeOriginal(context: BrowserContext | BrowserContex
       "Access-Control-Allow-Headers": "Content-Type,If-None-Match" };
     if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
     if (request.method() === "PUT") {
-      if (objects.has(path)) return route.fulfill({ status: 412, headers });
-      const body = request.postDataBuffer();
-      if (!body || request.headers()["if-none-match"] !== "*") return route.fulfill({ status: 400, headers });
-      const savedFile = objects.size ? `${file}.${objects.size + 1}` : file;
-      await writeFile(savedFile, body);
-      objects.set(path, { file: savedFile, mimeType: request.headers()["content-type"] ?? "application/octet-stream" });
-      return route.fulfill({ status: 200, headers });
+      const status = await put(path, request.postDataBuffer(), request.headers()["content-type"], request.headers()["if-none-match"]);
+      return route.fulfill({ status, headers });
     }
     const savedFile = objects.get(path);
     if (request.method() !== "GET" || !savedFile) return route.fulfill({ status: 404, headers });
+    await savedFile.ready;
     return route.fulfill({ contentType: savedFile.mimeType, headers, body: await readFile(savedFile.file) });
   };
   try {

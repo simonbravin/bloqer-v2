@@ -97,6 +97,7 @@ jobs:
           pnpm --filter @bloqer/services exec node --import tsx --test src/contracts/contract-lifecycle.live.test.ts
           pnpm --filter @bloqer/services exec node --import tsx --test src/change-orders/change-order-lifecycle.live.test.ts src/change-orders/change-order-access.live.test.ts
           pnpm --filter @bloqer/services exec node --import tsx --test src/ap/document-intake.live.test.ts
+          pnpm --filter @bloqer/services exec node --import tsx --test src/ap/document-intake-email.live.test.ts
           pnpm --filter @bloqer/services exec node --import tsx --test src/procurement/purchase-order-closure.live.test.ts
           pnpm --filter @bloqer/services exec node --import tsx --test src/ai/ai-quota.live.test.ts
 
@@ -121,6 +122,9 @@ jobs:
 
       - name: Unit tests (all workspace test suites)
         run: pnpm test
+
+      - name: Check demo email routing and company inbox visibility
+        run: pnpm --filter @bloqer/services exec node --conditions react-server --import tsx --test ../config/src/inbound-email.test.ts '../../apps/web/app/(app)/ingreso-documental/inbound-email-address.test.ts'
 
       - name: Check AI documentation index
         run: pnpm ai:check-docs-index
