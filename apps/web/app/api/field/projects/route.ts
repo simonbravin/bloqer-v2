@@ -23,7 +23,7 @@ export async function GET() {
   const ctx = await buildTenantServiceContext();
   if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   try {
-    const projects = await listFieldProjects(ctx, { registration: true });
+    const projects = await listFieldProjects(ctx, "registration");
     return NextResponse.json({ projects }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (err) {
     if (err instanceof ServiceError) {

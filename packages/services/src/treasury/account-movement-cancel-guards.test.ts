@@ -99,3 +99,8 @@ test("assertCanCancelAccountMovement allows MANUAL_ADJUSTMENT", () => {
     }),
   );
 });
+
+test("supplier advance cash must be reversed together with its open credit", () => {
+  assert.throws(() => assertCanCancelAccountMovement({ status: "CONFIRMED", sourceType: "SUPPLIER_ADVANCE", transferId: null }),
+    (error: unknown) => error instanceof ServiceError && error.code === "CONFLICT");
+});

@@ -33,9 +33,9 @@ Cada ítem tiene: **Ruta** · **Acción** · **Criterio de éxito**. Los bloques
 | `SALES` (opcional) | §8 |
 | `PROJECT_FINANCE` | §9 |
 
-Roles de proyecto `PROJECT_VIEWER`: fuera de alcance Fase 1 (portal externo).
+`PROJECT_VIEWER` es un rol interno disponible y debe probarse con su matriz y ACL de obra vigentes: lectura de proyecto, cronograma, presupuesto, certificaciones y libro; sin AP ni tesorería. El portal externo sigue pendiente (Q-014), y este rol no implica su disponibilidad.
 
-> **D-056:** company tools (`/finanzas`, `/tesoreria`, `/contabilidad`) solo `OWNER`/`ADMIN`/`FINANCE`/`TREASURER`/`VIEWER`. PM, PROCUREMENT, SALES y `PROJECT_FINANCE` usan finanzas de **proyecto**. `TREASURER` opera caja; sin `APPROVE` en contabilidad.
+> **D-056 / D-111:** `/finanzas` y `/contabilidad` requieren rol financiero de empresa y el permiso de su módulo; `VIEWER` puede consultar AP/AR/GL, pero no Tesorería. `/tesoreria` queda para `OWNER`/`ADMIN`/`FINANCE`/`TREASURER`. PM, PROCUREMENT, SALES y `PROJECT_FINANCE` usan sus capacidades de **proyecto**. `TREASURER` opera caja; sin `APPROVE` en contabilidad.
 
 ---
 
@@ -126,13 +126,15 @@ Usar un usuario con rol de proyecto `PROJECT_MANAGER` (y sin roles globales que 
 | F6 | `/tesoreria` | Subnav | Cuentas / Movimientos / Flujo de caja / Transferencias |
 | F7 | Cobranza o pago | Moneda cuenta ≠ documento | Error `CONFLICT` claro (sin FX) |
 | F8 | Proyecto: `/cobranzas` o CxC | Registrar cobranza | Movimiento tesorería + saldo AR |
+| F9 | `/tesoreria/conciliacion` | Crear sesión, importar CSV u OFX/QFX, revisar par y emparejar; desconciliar y volver a emparejar | Filtros y pendientes se actualizan con el resultado guardado; no hay empareje automático |
+| F10 | Detalle de conciliación | Crear ajuste explícito si corresponde, cerrar sesión cuadrada y reabrir con permiso | Movimiento y auditoría trazables; FX requerido para cuenta extranjera; no se altera el extracto silenciosamente |
 
 ### Negativos / módulos
 
 | # | Acción | Criterio de éxito |
 |---|--------|-------------------|
 | FN1 | Tenant con módulo AR/AP **off** (plataforma) | Rutas financieras bloqueadas / nav oculta |
-| FN2 | Ver “conciliación bancaria” como módulo operativo | No disponible en esta versión |
+| FN2 | Conciliación sin permiso/módulo, extracto de moneda distinta o cierre sin cuadrar | Rechazo sin efectos; `VIEWER` no accede por URL directa |
 
 ---
 
@@ -210,7 +212,7 @@ Usar un usuario con rol de proyecto `PROJECT_MANAGER` (y sin roles globales que 
 | # | Ruta | Acción | Criterio de éxito |
 |---|------|--------|-------------------|
 | PF1 | `/proyectos/[id]/finanzas` | Abrir hub de obra | Visible CxC/CxP de proyecto |
-| PF2 | Cobranza / factura de obra | Registrar | OK sin ver saldos de caja empresa |
+| PF2 | Factura AR / cobranza de obra | Operar según permiso AR y tesorería de la acción | No concede caja de empresa ni edición AP; ingreso y factura de proveedor quedan en consulta |
 | PF3 | `/finanzas`, `/tesoreria`, `/contabilidad` | Abrir | Redirect / sin sidebar company |
 
 ---
@@ -224,11 +226,28 @@ Validar al menos una vez por tenant de capacitación (pueden repartirse entre ro
 | **PR → OC → recepción** | Solicitud → OC confirmada → recepción | Stock / cantidades recibidas |
 | **Certificación → factura → CxC** | Cert `APPROVED` → emitir factura → ver CxC | Cross-links |
 | **Factura proveedor → CxP → pago** | ISSUED → payable → pago | Tesorería OUTFLOW; movimiento visible en Transacciones y detalle contextual del pago |
-| **Documentos PLACEHOLDER** | Subir con R2 off (si aplica) | Badge PLACEHOLDER; descarga con mensaje claro |
+| **Carga sin almacenamiento** | Intentar nueva carga con R2 deshabilitado en prueba | Rechaza antes de crear metadatos; conserva el original para reintentar |
+| **Documentos PLACEHOLDER históricos** | Consultar uno ya existente | Badge y mensaje de original no disponible; no promete descarga |
 | **Reportes programados** | OWNER/ADMIN: ejecutar envío | Historial; Omitido si Resend off |
 | **Empty states / tablas** | Abrir listados densos | CTA en vacíos; scroll horizontal usable |
 
 ---
+
+### 10.1 Primer corte por roles — ingreso y cierre de OC (01/12/2026)
+
+Usar datos sintéticos; no iniciar proveedores IA, R2, correo ni WhatsApp reales. Registrar por separado el resultado automatizado de CI y el piloto humano. El CI existente ejecuta los specs en escritorio, tablet y teléfono; sus usuarios OWNER, PM y VIEWER no acreditan todos los roles ni la adopción real.
+
+| Recorrido | Criterio verificable | Evidencia mantenida |
+|---|---|---|
+| OWNER guarda una revisión incompleta; VIEWER la consulta | Contacto, fechas, líneas, notas y referencia visibles; sin controles de edición; recuperación actualiza la consulta | `document-intake.spec.ts` |
+| OWNER guarda una revisión de obra; PM la consulta | Datos visibles sin permiso de Directorio; sin acceso por URL a Finanzas corporativas/Tesorería; OC accesible sin cierre/reapertura | `document-intake.spec.ts` |
+| VIEWER/PM/PROJECT_FINANCE intentan modificar un ingreso pendiente | Save, finalización, descarte, reanudación y confirmación de original denegados sin cambios/auditoría; obra ajena y membresía revocada denegadas | `document-intake.live.test.ts` |
+| FINANCE/PROCUREMENT operan el ingreso autorizado | Guardado permitido en obra; PROCUREMENT no accede al ingreso corporativo; VIEWER puede recuperar una factura ya creada sin duplicarla | `document-intake.live.test.ts` |
+| Referencias parciales a otros ámbitos | No revela nombre de contacto de otro tenant ni OC/EDT de otra empresa/obra; presupuesto compartido autorizado conserva etiqueta | `document-intake.live.test.ts` |
+| ADMIN cierra/reabre; Compras/PM/VIEWER intentan mutación y replay | ADMIN opera con controles vigentes; los otros roles no alteran ni repiten el cierre/reapertura | `purchase-order-closure.live.test.ts` |
+| OWNER crea borrador y permanece en la misma página | Muestra enlace a factura; no sigue presentando la revisión como pendiente de crear | `document-intake.spec.ts` |
+
+**Hallazgo corregido:** este checklist negaba conciliación disponible, incluía VIEWER en Tesorería, confundía PROJECT_VIEWER con el portal y proponía crear nuevos PLACEHOLDER. Se alinea con los módulos y permisos existentes; no agrega capacidades ni cambia decisiones.
 
 ## 11. Relación con otros docs
 

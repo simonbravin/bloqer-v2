@@ -7,6 +7,8 @@ import { CertificationListSection, NewCertificationDialog } from "@/features/cer
 import { getCurrentUser } from "@/lib/auth";
 import { can } from "@bloqer/domain";
 import {
+  canViewBudgetsArea,
+  getTenantModuleGate,
   listBudgetsByProject,
   listCertificationsByProject,
   pickPrincipalContractualBudget,
@@ -38,13 +40,15 @@ export default async function CertificacionesPage({ params, searchParams }: Page
     await getProjectShellInfo(id, ctx);
   } catch (err) {
     if (err instanceof ServiceError && (err.code === "NOT_FOUND" || err.code === "FORBIDDEN")) notFound();
-    if (err instanceof ServiceError && err.code === "FORBIDDEN") redirect("/dashboard");
     throw err;
   }
 
+  const gate = await getTenantModuleGate(ctx);
+  if (!gate.isEnabled("CERTIFICATIONS") || !can(ctx.roles, "VIEW", "CERTIFICATIONS")) notFound();
+  const canCreate = gate.isEnabled("BUDGETS") && canViewBudgetsArea(ctx.roles) && can(ctx.roles, "EDIT", "CERTIFICATIONS");
   const [certs, allBudgets] = await Promise.all([
     listCertificationsByProject(id, ctx),
-    listBudgetsByProject(id, ctx),
+    canCreate ? listBudgetsByProject(id, ctx) : [],
   ]);
 
   const contractualBudgets = allBudgets.filter(
@@ -70,8 +74,6 @@ export default async function CertificacionesPage({ params, searchParams }: Page
     currency: c.currency,
   }));
 
-  const canEditCert = can(current.tenantCtx.roles, "EDIT", "CERTIFICATIONS");
-
   return (
     <PageShell variant="default" className="space-y-6">
       <ProjectPageHeader
@@ -82,7 +84,7 @@ export default async function CertificacionesPage({ params, searchParams }: Page
             <Suspense fallback={null}>
               <ListViewToggle storageKey={`certificaciones-${id}`} />
             </Suspense>
-            {canEditCert ? (
+            {canCreate ? (
               <Suspense fallback={null}>
                 <NewCertificationDialog
                   projectId={id}

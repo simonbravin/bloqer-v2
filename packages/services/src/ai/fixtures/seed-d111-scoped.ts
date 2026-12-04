@@ -560,10 +560,17 @@ export async function seedD111ScopedFixtures(
   });
   await prisma.supplierInvoiceLine.upsert({
     where: { id: a.supplierInvoiceLineA2Id },
-    update: { description: "Factura A2 90M", unitPrice: a2Amt, lineSubtotal: a2Amt, lineTotal: a2Amt },
+    update: {
+      description: "Factura A2 90M",
+      wbsNodeId: a.wbsA2Id,
+      unitPrice: a2Amt,
+      lineSubtotal: a2Amt,
+      lineTotal: a2Amt,
+    },
     create: {
       id: a.supplierInvoiceLineA2Id,
       invoiceId: a.supplierInvoiceA2Id,
+      wbsNodeId: a.wbsA2Id,
       description: "Factura A2 90M",
       quantity: money(1),
       unitPrice: a2Amt,

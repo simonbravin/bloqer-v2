@@ -119,6 +119,7 @@ export default async function RecepcionDetailPage({ params, searchParams }: Page
   // Align with document service: receipt editors (incl. INVENTORY) may attach evidence.
   const canEditAttachments = canEditReceipt;
 
+  const order = await getPurchaseOrderById(receipt.purchaseOrderId, receiptCtx);
   const isDraft = receipt.status === "DRAFT";
   const isCancelled = receipt.status === "CANCELLED";
 
@@ -150,7 +151,7 @@ export default async function RecepcionDetailPage({ params, searchParams }: Page
 
   let draftEditor: ReactNode = null;
   let otherDraftCount = 0;
-  if (isDraft && canEditReceipt) {
+  if (isDraft && canEditReceipt && !order.balanceClosure) {
     let warehouseOptions: Array<{ id: string; name: string }> = [];
     try {
       const warehouses = await listWarehouses({ status: "ACTIVE", companyId: receipt.companyId }, receiptCtx);
@@ -161,7 +162,6 @@ export default async function RecepcionDetailPage({ params, searchParams }: Page
       }
     }
 
-    const order = await getPurchaseOrderById(receipt.purchaseOrderId, receiptCtx);
     const [formLines, extraDrafts] = await Promise.all([
       getPoLinesForReceiptForm(receipt.purchaseOrderId, order.lines, receiptCtx, {
         excludeReceiptId: receiptId,
@@ -327,9 +327,10 @@ export default async function RecepcionDetailPage({ params, searchParams }: Page
         </DataTableSection>
       )}
 
+      {order.balanceClosure && <p className="rounded-lg border p-3 text-sm">La OC tiene saldo cerrado. Para recibir o anular una recepción confirmada, primero <Link href={poPath} className="underline">revisá su reapertura</Link>.</p>}
       {/* Draft editors use the form CTAs; viewers never get Confirm/Anular here. */}
       <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap">
-        {!isDraft && !isCancelled && canEditReceipt ? (
+        {(!isDraft || !!order.balanceClosure) && !isCancelled && canEditReceipt && (!order.balanceClosure || isDraft) ? (
           <form
             className="w-full sm:w-auto"
             action={async () => {

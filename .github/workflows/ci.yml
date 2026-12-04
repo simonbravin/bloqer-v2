@@ -2,7 +2,9 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.event.pull_request.head.ref || github.ref_name }}
@@ -11,7 +13,8 @@ concurrency:
 jobs:
   quality:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    # Leave room for the 15-minute authenticated suite after a cold production build.
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v5
 
@@ -65,6 +68,10 @@ jobs:
         run: |
           pnpm exec prisma migrate deploy
           node --test scripts/deployment-schema-verification.test.mjs
+          node --test scripts/whatsapp-schema-verification.test.mjs
+          node --test scripts/ai-quota-schema-verification.test.mjs
+          node --test scripts/invoice-allocation-schema-verification.test.mjs
+          node --test scripts/supplier-finance-schema-verification.test.mjs
           pnpm exec tsx src/seed.ts
 
       - name: Document isolation and provenance on disposable SQL
@@ -78,7 +85,20 @@ jobs:
           pnpm --filter @bloqer/database exec prisma migrate deploy
           pnpm --filter @bloqer/services exec node --import tsx --test src/documents/document-access-audit.live.test.ts src/jobsite-log/jobsite-operation-audit.live.test.ts
           pnpm --filter @bloqer/services exec node --import tsx --test src/procurement/supplier-quote-invitation.live.test.ts
+          pnpm --filter @bloqer/services exec node --import tsx --test src/procurement/purchase-requests-audit.live.test.ts
+          pnpm --filter @bloqer/services exec node --import tsx --test src/procurement/procurement-orders-audit.live.test.ts
+          pnpm --filter @bloqer/services exec node --import tsx --test src/communications/whatsapp-delivery.live.test.ts
           pnpm --filter @bloqer/services exec node --import tsx --test src/reports/operational-reports-audit.live.test.ts
+          pnpm --filter @bloqer/services exec node --import tsx --test src/schedule/schedule-audit.live.test.ts
+          pnpm --filter @bloqer/services exec node --import tsx --test src/project-cash-flow/project-cash-position-scenario.live.test.ts
+          pnpm --filter @bloqer/services exec node --import tsx --test src/contact/contact.audit.live.test.ts
+          pnpm --filter @bloqer/services exec node --import tsx --test src/notifications/notification-digest-recovery.live.test.ts
+          pnpm --filter @bloqer/services exec node --import tsx --test src/notifications/rfi-overdue.live.test.ts
+          pnpm --filter @bloqer/services exec node --import tsx --test src/contracts/contract-lifecycle.live.test.ts
+          pnpm --filter @bloqer/services exec node --import tsx --test src/change-orders/change-order-lifecycle.live.test.ts src/change-orders/change-order-access.live.test.ts
+          pnpm --filter @bloqer/services exec node --import tsx --test src/ap/document-intake.live.test.ts
+          pnpm --filter @bloqer/services exec node --import tsx --test src/procurement/purchase-order-closure.live.test.ts
+          pnpm --filter @bloqer/services exec node --import tsx --test src/ai/ai-quota.live.test.ts
 
       - name: Restore rehearsal on disposable SQL and synthetic files
         env:
@@ -106,6 +126,7 @@ jobs:
         run: pnpm ai:check-docs-index
 
       - name: Production build with isolated services
+        id: build
         working-directory: apps/web
         env:
           APP_ENV: test
@@ -122,6 +143,7 @@ jobs:
         run: pnpm build
 
       - name: Install Chromium for public smoke
+        id: browser
         working-directory: apps/web
         run: pnpm exec playwright install --with-deps chromium
 
@@ -140,11 +162,19 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-      - name: Authenticated smoke with disposable Postgres
+      - name: Purchase order closure smoke with disposable Postgres
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.browser.outcome == 'success' }}
         working-directory: apps/web
         env:
           E2E_USER_EMAIL: pilot-ci@example.invalid
-        run: pnpm test:e2e:authenticated
+        run: pnpm test:e2e:authenticated purchase-order-closure.spec.ts --output test-results/closure-smoke
+
+      - name: Remaining authenticated smoke with disposable Postgres
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.browser.outcome == 'success' }}
+        working-directory: apps/web
+        env:
+          E2E_USER_EMAIL: pilot-ci@example.invalid
+        run: pnpm test:e2e:authenticated --grep-invert "closes and reopens the complete remainder"
 
       - name: Upload authenticated smoke evidence
         if: always()
@@ -154,8 +184,27 @@ jobs:
           path: |
             apps/web/playwright-report-authenticated/
             apps/web/test-results/authenticated-smoke/
+            apps/web/test-results/closure-smoke/
           if-no-files-found: ignore
           retention-days: 7
+
+      - name: Show browser failure context
+        if: failure()
+        run: |
+          node <<'NODE'
+          const fs = require("node:fs");
+          const path = require("node:path");
+          const root = "apps/web/test-results";
+          if (fs.existsSync(root)) {
+            for (const file of fs.readdirSync(root, { recursive: true })) {
+              if (!file.endsWith("error-context.md")) continue;
+              const full = path.join(root, file);
+              console.log(`::group::Browser failure: ${file}`);
+              console.log(fs.readFileSync(full, "utf8").slice(0, 20000));
+              console.log("::endgroup::");
+            }
+          }
+          NODE
 
       - name: Stop disposable Postgres
         if: always()

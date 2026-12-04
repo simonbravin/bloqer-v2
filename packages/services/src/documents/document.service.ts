@@ -1,9 +1,11 @@
+import { createHash } from "node:crypto";
 import { prisma } from "@bloqer/database";
 import type { DocumentAttachment, LinkedEntityType, Prisma } from "@bloqer/database";
 import {
   buildStorageKey,
   putObject,
   getObjectBytes,
+  getObjectStream,
   getObjectByteRange,
   getPresignedPutUrl,
   getPresignedGetUrl,
@@ -25,14 +27,18 @@ import {
   resolveDocumentNotificationEntityLabel,
 } from "../notifications/notification-copy";
 import type { CreateDocumentMetadataInput, InitiateUploadInput, ListProjectDocumentsInput } from "@bloqer/validators";
-import { isInlineDocumentPreviewMime, resolveAllowedMimeType } from "@bloqer/validators";
+import { documentIntakeSourceSchema, DOCUMENT_INTAKE_MAX_BYTES, type DocumentIntakeSource, isContractDocumentLink, isInlineDocumentPreviewMime, resolveAllowedMimeType } from "@bloqer/validators";
 import type { AllowedMimeType } from "@bloqer/validators";
 import {
   assertTenantModuleEnabledWithGate,
   getTenantModuleGate,
   type TenantModuleGate,
 } from "../tenant-modules/tenant-module.service";
-import { assertProjectAllowsBudgetPlanning, lockProjectForBudgetPlanning } from "../project/project-operational-guard";
+import { canMutateJobsiteLogAsContributor } from "../jobsite-log/jobsite-log-access";
+import { lockObservationForEvidence, requireOpenObservationAssignee } from "../jobsite-observations/observation-access";
+import { canAttachRfi, lockRfiForAttachment } from "../rfis/rfi-access";
+import { canUploadContractDocument, lockContractForAttachment } from "../contracts/contract-access";
+import { assertProjectAllowsBudgetPlanning, lockProjectForBudgetPlanning, lockProjectForOperationalMutation } from "../project/project-operational-guard";
 import { requireProjectAccess } from "../security/access";
 import { assertOptimisticRowUpdate } from "../finance/optimistic-lock";
 import {
@@ -153,7 +159,7 @@ export type DocumentAttachmentView = {
   uploadedByName?:  string;
   createdAt:        string;
   updatedAt:        string;
-  /** Server-computed: archive/restore/delete/confirm allowed for this row given `linkedEntityType` + roles. */
+  /** Generic document management actions. Observation uploads authorize their assigned contributor separately. */
   canMutate:        boolean;
   /**
    * Soft-delete (or cancel UPLOADING). Library docs (`PROJECT`) only;
@@ -250,14 +256,56 @@ type DocumentUploadPlan = {
   storageKey: string;
   linkedEntityType: LinkedEntityType;
   linkedEntityId: string;
+  category: InitiateUploadInput["category"];
 };
+
+type UploadLink = Pick<DocumentAttachment, "linkedEntityType" | "linkedEntityId">;
+
+function isImmutableOperationalAttachment(type: LinkedEntityType | null | undefined): boolean {
+  return isContractDocumentLink(type) || type === "JOBSITE_OBSERVATION" || type === "RFI";
+}
+
+/** A confirmed upload can acknowledge its own retry after closure. Any new write still takes the parent lock. */
+async function checkObservationUpload(
+  id: string | null, scope: Pick<DocumentLinkScope, "projectId" | "companyId">, ctx: ServiceContext, replayKey?: string | null,
+): Promise<void> {
+  const { projectId, companyId } = scope;
+  if (!id || !projectId || !companyId) throw new ServiceError("NOT_FOUND", "Observación no encontrada.");
+  const observation = await prisma.jobsiteObservation.findFirst({
+    where: { id, projectId, companyId, tenantId: ctx.tenantId },
+    select: { assigneeUserId: true, closedAt: true, project: { select: { status: true } } },
+  });
+  if (!observation) throw new ServiceError("NOT_FOUND", "Observación no encontrada.");
+  if (observation.project.status !== "ACTIVE") throw new ServiceError("CONFLICT", "La obra debe estar activa para aportar evidencia.");
+  if (observation.closedAt && observation.assigneeUserId === ctx.actorUserId && replayKey) {
+    const saved = await prisma.documentAttachment.findFirst({ where: {
+      tenantId: ctx.tenantId, projectId, companyId, idempotencyKey: replayKey, uploadedBy: ctx.actorUserId,
+      linkedEntityType: "JOBSITE_OBSERVATION", linkedEntityId: id, status: "ACTIVE", storageProvider: "R2",
+    }, select: { id: true } });
+    if (saved) return; // The caller still compares the saved upload intent.
+  }
+  requireOpenObservationAssignee(observation, ctx);
+}
 
 async function lockDocumentUploadProject(
   tx: Prisma.TransactionClient,
   projectId: string | null,
   companyId: string | null,
   ctx: ServiceContext,
+  link?: UploadLink,
 ): Promise<void> {
+  if (link && isImmutableOperationalAttachment(link.linkedEntityType)) {
+    if (!projectId || !companyId || !link.linkedEntityId) throw new ServiceError("NOT_FOUND", "Registro de obra no encontrado.");
+    const project = await lockProjectForOperationalMutation(tx, projectId, ctx);
+    if (project.companyId && project.companyId !== companyId) throw new ServiceError("CONFLICT", "La obra cambió de empresa.");
+    const scope = { id: link.linkedEntityId, companyId, projectId };
+    if (isContractDocumentLink(link.linkedEntityType)) {
+      assertTenantModuleEnabledWithGate(await getTenantModuleGate(ctx, tx), "DOCUMENTS");
+      await lockContractForAttachment(tx, { ...scope, type: link.linkedEntityType }, ctx);
+    } else if (link.linkedEntityType === "RFI") await lockRfiForAttachment(tx, scope, ctx);
+    else await lockObservationForEvidence(tx, scope, ctx);
+    return;
+  }
   if (!projectId) return;
   const current = await lockProjectForBudgetPlanning(tx, projectId, ctx);
   if (current.companyId !== null && current.companyId !== companyId) {
@@ -296,7 +344,43 @@ async function resolveDocumentUploadPlan(
     }
   }
 
-  if (!canMutateDocumentByLink(linkedEntityType, ctx.roles, target.projectId)) {
+  if (isContractDocumentLink(linkedEntityType)) {
+    if (input.mimeType !== "application/pdf" || input.replacesAttachmentId) {
+      throw new ServiceError("VALIDATION", "Adjuntá el original en formato PDF. Cada original se conserva por separado.");
+    }
+    if (!canUploadContractDocument(linkedEntityType, ctx.roles)) throw new ServiceError("FORBIDDEN", "Sin permiso para adjuntar el PDF contractual.");
+    const replay = await prisma.documentAttachment.findFirst({
+      where: { tenantId: ctx.tenantId, projectId: target.projectId, companyId: target.companyId, linkedEntityType,
+        linkedEntityId, uploadedBy: ctx.actorUserId, idempotencyKey: input.idempotencyKey, status: "ACTIVE",
+        storageProvider: "R2", mimeType: "application/pdf", contentSha256: { not: null } },
+      select: { id: true },
+    });
+    if (!replay) {
+      await prisma.$transaction(tx => lockDocumentUploadProject(tx, target.projectId, target.companyId, ctx, { linkedEntityType, linkedEntityId }));
+    }
+  } else if (linkedEntityType === "JOBSITE_OBSERVATION") {
+    if (!canMutateJobsiteLogAsContributor(ctx.roles)) throw new ServiceError("FORBIDDEN", "Sin permiso para aportar evidencia.");
+    if (!isInlineDocumentPreviewMime(input.mimeType) || input.replacesAttachmentId) {
+      throw new ServiceError("VALIDATION", "Adjuntá una foto o un PDF original desde la observación.");
+    }
+    await checkObservationUpload(linkedEntityId, target, ctx, input.idempotencyKey);
+  } else if (linkedEntityType === "RFI") {
+    if (input.replacesAttachmentId) throw new ServiceError("VALIDATION", "Conservá el original y adjuntá el nuevo archivo a la consulta.");
+    if (!can(ctx.roles, "EDIT", "RFIS")) throw new ServiceError("FORBIDDEN", "Sin permiso para adjuntar a esta consulta.");
+    const rfi = await prisma.rfi.findFirst({
+      where: { id: linkedEntityId, tenantId: ctx.tenantId, projectId: target.projectId!, companyId: target.companyId! },
+      select: { status: true, raisedByUserId: true, raisedToUserId: true },
+    });
+    if (!rfi) throw new ServiceError("NOT_FOUND", "Consulta técnica no encontrada.");
+    if (!canAttachRfi(rfi, ctx)) {
+      const confirmed = input.idempotencyKey && await prisma.documentAttachment.findFirst({
+        where: { tenantId: ctx.tenantId, companyId: target.companyId, projectId: target.projectId, uploadedBy: ctx.actorUserId,
+          idempotencyKey: input.idempotencyKey, linkedEntityType: "RFI", linkedEntityId, status: "ACTIVE", storageProvider: "R2" },
+        select: { id: true },
+      });
+      if (!confirmed) throw new ServiceError("FORBIDDEN", "La consulta no admite adjuntos de este usuario en su estado actual.");
+    }
+  } else if (!canMutateDocumentByLink(linkedEntityType, ctx.roles, target.projectId)) {
     throw new ServiceError("FORBIDDEN", "Sin permisos para adjuntar archivos a esta entidad");
   }
   assertLinkedEntityTenantModuleEnabled(await getTenantModuleGate(ctx), linkedEntityType);
@@ -321,6 +405,8 @@ async function resolveDocumentUploadPlan(
     storageKey: buildStorageKey(ctx.tenantId, target.projectId, id, input.originalFileName),
     linkedEntityType,
     linkedEntityId,
+    category: isContractDocumentLink(linkedEntityType) ? "CONTRACT" :
+      linkedEntityType === "JOBSITE_OBSERVATION" ? "JOBSITE_EVIDENCE" : input.category ?? "OTHER",
   };
 }
 
@@ -330,6 +416,7 @@ async function resolveCorporateDocumentActionUrl(
   ctx: ServiceContext,
 ): Promise<string | null> {
   if (!linkedEntityType || !linkedEntityId) return null;
+  if (linkedEntityType === "DOCUMENT_INTAKE_ITEM") return `/ingreso-documental/${linkedEntityId}`;
   if (linkedEntityType === "SUPPLIER_INVOICE") {
     return `/finanzas/facturas-proveedor/${linkedEntityId}`;
   }
@@ -360,6 +447,7 @@ async function notifyDocumentUploadConfirmed(
   ctx: ServiceContext,
 ): Promise<void> {
   let scopedRecipients: string[];
+  if (isImmutableOperationalAttachment(doc.linkedEntityType)) return;
   let companyId = doc.companyId;
   try {
     const recipients = await resolveNotificationAudience({
@@ -494,7 +582,7 @@ export async function uploadDocument(
       payloadsMatch,
       create: async () => {
         const row = await prisma.$transaction(async (tx) => {
-          await lockDocumentUploadProject(tx, plan.anchorProjectId, plan.companyId, ctx);
+          await lockDocumentUploadProject(tx, plan.anchorProjectId, plan.companyId, ctx, plan);
           const previous = await lockRevisionPredecessor(tx, input.replacesAttachmentId, {
             id: plan.id, projectId: plan.anchorProjectId, companyId: plan.companyId,
             linkedEntityType: plan.linkedEntityType, linkedEntityId: plan.linkedEntityId,
@@ -512,7 +600,7 @@ export async function uploadDocument(
               sizeBytes:        input.sizeBytes,
               storageProvider:  provider,
               storageKey:       plan.storageKey,
-              category:         input.category ?? "OTHER",
+              category:         plan.category,
               description:      input.description ?? null,
               status:           "ACTIVE",
               linkedEntityType: plan.linkedEntityType,
@@ -574,7 +662,7 @@ function uploadIntentMatches(
     (row.companyId === null || row.companyId === plan.companyId) &&
     row.folderId === folderId && row.originalFileName === input.originalFileName &&
     row.mimeType === input.mimeType && row.sizeBytes === input.sizeBytes &&
-    row.category === (input.category ?? "OTHER") && row.description === (input.description ?? null) &&
+    row.category === plan.category && row.description === (input.description ?? null) &&
     row.linkedEntityType === plan.linkedEntityType && row.linkedEntityId === plan.linkedEntityId;
 }
 
@@ -583,7 +671,13 @@ async function uploadResponse(doc: DocumentAttachment, configured: boolean, crea
   let uploadUrl: string | null = null;
   if (configured && doc.status === "UPLOADING" && doc.storageProvider === "R2") {
     assertDocumentStorageObject(doc);
-    uploadUrl = await getPresignedPutUrl(doc.storageKey, doc.mimeType, doc.sizeBytes, 300);
+    const sign = () => getPresignedPutUrl(doc.storageKey, doc.mimeType, doc.sizeBytes, 300);
+    uploadUrl = isImmutableOperationalAttachment(doc.linkedEntityType)
+      ? await prisma.$transaction(async tx => {
+        await lockDocumentUploadProject(tx, doc.projectId, doc.companyId, ctx, doc);
+        return sign();
+      })
+      : await sign();
   }
   return {
     documentId: doc.id,
@@ -657,7 +751,7 @@ export async function initiateDocumentUpload(
     payloadsMatch,
     create: async () => {
       const row = await prisma.$transaction(async (tx) => {
-        await lockDocumentUploadProject(tx, plan.anchorProjectId, plan.companyId, ctx);
+        await lockDocumentUploadProject(tx, plan.anchorProjectId, plan.companyId, ctx, plan);
         await lockRevisionPredecessor(tx, input.replacesAttachmentId, {
           id: plan.id, projectId: plan.anchorProjectId, companyId: plan.companyId,
           linkedEntityType: plan.linkedEntityType, linkedEntityId: plan.linkedEntityId,
@@ -675,7 +769,7 @@ export async function initiateDocumentUpload(
             sizeBytes: input.sizeBytes,
             storageProvider: provider,
             storageKey: plan.storageKey,
-            category: input.category ?? "OTHER",
+            category: plan.category,
             description: input.description ?? null,
             status,
             linkedEntityType: plan.linkedEntityType,
@@ -717,11 +811,36 @@ export async function confirmDocumentUpload(
   }
   const gate = await getTenantModuleGate(ctx);
   assertLinkedEntityTenantModuleEnabled(gate, doc.linkedEntityType);
-  if (!canMutateDocumentByLink(doc.linkedEntityType, ctx.roles, doc.projectId)) {
+  if (isContractDocumentLink(doc.linkedEntityType)) {
+    if (doc.uploadedBy !== ctx.actorUserId || !canUploadContractDocument(doc.linkedEntityType, ctx.roles)) {
+      throw new ServiceError("FORBIDDEN", "Solo quien inició la carga puede confirmar el PDF contractual.");
+    }
+    if (doc.mimeType !== "application/pdf" || doc.replacesAttachmentId) throw new ServiceError("VALIDATION", "Se requiere el PDF original.");
+  } else if (doc.linkedEntityType === "JOBSITE_OBSERVATION") {
+    if (doc.uploadedBy !== ctx.actorUserId || !canMutateJobsiteLogAsContributor(ctx.roles)) {
+      throw new ServiceError("FORBIDDEN", "Solo el responsable puede confirmar su evidencia.");
+    }
+    if (!isInlineDocumentPreviewMime(doc.mimeType) || doc.replacesAttachmentId) throw new ServiceError("VALIDATION", "La evidencia debe ser una foto o un PDF original.");
+  } else if (doc.linkedEntityType === "RFI") {
+    if (doc.uploadedBy !== ctx.actorUserId || !can(ctx.roles, "EDIT", "RFIS")) {
+      throw new ServiceError("FORBIDDEN", "Solo quien inició la carga puede confirmar este adjunto.");
+    }
+  } else if (!canMutateDocumentByLink(doc.linkedEntityType, ctx.roles, doc.projectId)) {
     throw new ServiceError("FORBIDDEN", "Sin permisos para confirmar subida");
   }
   const companyId = await requireDocumentLinkAccess(doc, ctx);
+  const intake = doc.linkedEntityType === "DOCUMENT_INTAKE_ITEM" ? await prisma.documentIntakeItem.findFirst({
+    where: { id: doc.linkedEntityId!, tenantId: ctx.tenantId, sourceDocumentId: doc.id },
+  }) : null;
+  if (doc.linkedEntityType === "DOCUMENT_INTAKE_ITEM" && (!intake || intake.finalizedAt || intake.discardedAt)) {
+    throw new ServiceError("CONFLICT", "El ingreso no admite esta subida. Recargá la bandeja.");
+  }
+  if (intake && (doc.sizeBytes > DOCUMENT_INTAKE_MAX_BYTES || !intake.declaredSourceSha256)) {
+    throw new ServiceError("CONFLICT", "El original no corresponde a este ingreso");
+  }
   if (doc.status === "ACTIVE" && doc.storageProvider === "R2") {
+    if (isContractDocumentLink(doc.linkedEntityType) && !doc.contentSha256) throw new ServiceError("CONFLICT", "El original todavía no tiene una huella verificada.");
+    if (intake && doc.contentSha256 !== intake.declaredSourceSha256) throw new ServiceError("CONFLICT", "El original todavía no está verificado");
     return resolveDocumentRouteTarget(doc);
   }
   if (doc.status !== "UPLOADING") {
@@ -731,12 +850,19 @@ export async function confirmDocumentUpload(
     throw new ServiceError("CONFLICT", "Solo se confirman subidas al almacenamiento R2");
   }
 
+  if (isContractDocumentLink(doc.linkedEntityType)) {
+    await prisma.$transaction(tx => lockDocumentUploadProject(tx, doc.projectId, companyId, ctx, doc));
+  } else if (doc.linkedEntityType === "JOBSITE_OBSERVATION") {
+    await checkObservationUpload(doc.linkedEntityId, doc, ctx);
+  }
   assertDocumentStorageObject(doc);
 
   let contentLength: number | undefined;
+  let contentType: string | undefined;
   try {
     const head = await headObject(doc.storageKey);
     contentLength = head.contentLength;
+    contentType = head.contentType;
   } catch {
     throw new ServiceError(
       "VALIDATION",
@@ -745,7 +871,7 @@ export async function confirmDocumentUpload(
   }
 
   if (contentLength == null || contentLength <= 0 || contentLength > MAX_SIZE_BYTES || contentLength !== doc.sizeBytes) {
-    await replaceRejectedUploadObject(doc);
+    await replaceRejectedUploadObject(doc, ctx);
     throw new ServiceError(
       "VALIDATION",
       "El tamaño del archivo subido no coincide. Intentá de nuevo.",
@@ -763,15 +889,47 @@ export async function confirmDocumentUpload(
     await assertUploadContentMatchesDeclaredMime(prefix, doc.mimeType);
   } catch (err) {
     if (err instanceof ServiceError) {
-      await replaceRejectedUploadObject(doc);
+      await replaceRejectedUploadObject(doc, ctx);
       throw err;
     }
     throw new ServiceError("VALIDATION", "No se pudo verificar el archivo en el almacenamiento. Intentá de nuevo.");
   }
 
+  let verifiedSha256: string | undefined;
+  if (isContractDocumentLink(doc.linkedEntityType)) {
+    if (contentType?.trim().toLowerCase() !== "application/pdf") {
+      await replaceRejectedUploadObject(doc, ctx);
+      throw new ServiceError("VALIDATION", "El archivo almacenado debe ser PDF.");
+    }
+    try {
+      verifiedSha256 = await hashStoredPdf(doc, prefix);
+    } catch (error) {
+      if (error instanceof ServiceError) {
+        await replaceRejectedUploadObject(doc, ctx);
+        throw error;
+      }
+      throw new ServiceError("VALIDATION", "No se pudo verificar el original. Reintentá la confirmación.");
+    }
+  }
+  if (intake) {
+    const bytes = await getObjectByteRange(doc.storageKey, 0, DOCUMENT_INTAKE_MAX_BYTES);
+    verifiedSha256 = sha256Hex(bytes);
+    if (bytes.length !== doc.sizeBytes || verifiedSha256 !== intake.declaredSourceSha256) {
+      await replaceRejectedUploadObject(doc, ctx);
+      throw new ServiceError("VALIDATION", "El archivo no coincide con el original seleccionado. Volvé a subir ese mismo archivo.");
+    }
+  }
+
   // Atomic transition: only one concurrent confirm wins and notifies.
   const activated = await prisma.$transaction(async (tx) => {
-    await lockDocumentUploadProject(tx, doc.projectId, companyId, ctx);
+    await lockDocumentUploadProject(tx, doc.projectId, companyId, ctx, doc);
+    if (intake) {
+      await tx.$queryRaw`SELECT id FROM companies WHERE id = ${intake.companyId} AND "tenantId" = ${ctx.tenantId} FOR NO KEY UPDATE`;
+      await tx.$queryRaw`SELECT id FROM document_intake_items WHERE id = ${intake.id} AND "tenantId" = ${ctx.tenantId} FOR UPDATE`;
+      const pending = await tx.documentIntakeItem.findFirst({ where: { id: intake.id, tenantId: ctx.tenantId,
+        sourceDocumentId: id, finalizedAt: null, discardedAt: null, declaredSourceSha256: verifiedSha256 } });
+      if (!pending) throw new ServiceError("CONFLICT", "El ingreso cambió. Recargá la bandeja.");
+    }
     // A concurrent successful replay must not try to archive its predecessor twice.
     await tx.$queryRaw`SELECT "id" FROM "document_attachments" WHERE "id" = ${id} AND "tenantId" = ${ctx.tenantId} FOR UPDATE`;
     const current = await tx.documentAttachment.findFirst({ where: { id, tenantId: ctx.tenantId } });
@@ -785,7 +943,7 @@ export async function confirmDocumentUpload(
         storageProvider: "R2",
         storageKey: doc.storageKey,
       },
-      data: { status: "ACTIVE" },
+      data: { status: "ACTIVE", ...(verifiedSha256 ? { contentSha256: verifiedSha256 } : {}) },
     });
     if (result.count === 1) {
       await archiveRevisionPredecessor(tx, previous, id, ctx);
@@ -821,7 +979,13 @@ async function resolveDocumentRouteTarget(doc: DocumentAttachment): Promise<Docu
   const { id, projectId, linkedEntityType, linkedEntityId } = doc;
   const target: DocumentRouteTarget = { id, projectId, linkedEntityType, linkedEntityId };
   if (!linkedEntityId) return target;
-  if (linkedEntityType === "SUBCONTRACT_CERTIFICATION" && projectId) {
+  if (linkedEntityType === "ADDENDUM" && projectId && doc.companyId) {
+    const parent = await prisma.addendum.findFirst({
+      where: { id: linkedEntityId, tenantId: doc.tenantId, projectId, companyId: doc.companyId },
+      select: { contractId: true },
+    });
+    if (parent) target.relatedEntityId = parent.contractId;
+  } else if (linkedEntityType === "SUBCONTRACT_CERTIFICATION" && projectId) {
     const parent = await prisma.subcontractCertification.findFirst({
       where: { id: linkedEntityId, tenantId: doc.tenantId, projectId }, select: { subcontractId: true },
     });
@@ -842,13 +1006,34 @@ async function resolveDocumentRouteTarget(doc: DocumentAttachment): Promise<Docu
   return target;
 }
 
+/** Read bounded ranges to fingerprint the full PDF; the signed PUT only permits initial creation. */
+async function hashStoredPdf(doc: Pick<DocumentAttachment, "storageKey" | "sizeBytes">, prefix: Buffer): Promise<string> {
+  const wrongSize = () => new ServiceError("VALIDATION", "El tamaño del PDF almacenado no coincide con el original.");
+  if (prefix.length !== Math.min(CONFIRM_SNIFF_MAX_BYTES, doc.sizeBytes)) throw wrongSize();
+  const hash = createHash("sha256").update(prefix);
+  const chunkSize = 4 * 1024 * 1024;
+  for (let start = prefix.length; start < doc.sizeBytes; start += chunkSize) {
+    const end = Math.min(start + chunkSize, doc.sizeBytes);
+    const bytes = await getObjectByteRange(doc.storageKey, start, end - 1);
+    if (bytes.length !== end - start) throw wrongSize();
+    hash.update(bytes);
+  }
+  return hash.digest("hex");
+}
+
 /** Advance the pending attempt before deleting its rejected object. A different
  * confirm can only activate the key it checked, and only one rejection wins. */
-async function replaceRejectedUploadObject(doc: DocumentAttachment): Promise<void> {
-  const replaced = await prisma.documentAttachment.updateMany({
+async function replaceRejectedUploadObject(doc: DocumentAttachment, ctx: ServiceContext): Promise<void> {
+  const rotate = (db: Prisma.TransactionClient) => db.documentAttachment.updateMany({
     where: { id: doc.id, tenantId: doc.tenantId, status: "UPLOADING", storageKey: doc.storageKey },
     data: { storageKey: buildStorageKey(doc.tenantId, doc.projectId, crypto.randomUUID(), doc.originalFileName) },
   });
+  const replaced = isContractDocumentLink(doc.linkedEntityType)
+    ? await prisma.$transaction(async tx => {
+      await lockDocumentUploadProject(tx, doc.projectId, doc.companyId, ctx, doc);
+      return rotate(tx);
+    })
+    : await rotate(prisma);
   if (replaced.count === 1) await deleteObject(doc.storageKey).catch(() => undefined);
 }
 
@@ -916,6 +1101,13 @@ export async function verifyStoredDocument(id: string, ctx: ServiceContext) {
 }
 
 async function readVerifiedDocument(id: string, ctx: ServiceContext): Promise<DocumentFileBytes & { checksumVerified: boolean }> {
+  const doc = await readableStoredDocument(id, ctx);
+  const { body } = await getObjectBytes(doc.storageKey);
+  const checksumVerified = verifyDocumentBytes(body, doc.sizeBytes, doc.contentSha256);
+  return { body, checksumVerified, mimeType: doc.mimeType, originalFileName: doc.originalFileName, sizeBytes: doc.sizeBytes };
+}
+
+async function readableStoredDocument(id: string, ctx: ServiceContext) {
   const doc = await prisma.documentAttachment.findUnique({ where: { id } });
   if (!doc || doc.tenantId !== ctx.tenantId) throw new ServiceError("NOT_FOUND", "Documento no encontrado");
   if (!canViewDocumentByLink(doc.linkedEntityType, ctx.roles, doc.projectId)) {
@@ -936,15 +1128,33 @@ async function readVerifiedDocument(id: string, ctx: ServiceContext): Promise<Do
   if (!Number.isSafeInteger(doc.sizeBytes) || doc.sizeBytes <= 0 || doc.sizeBytes > MAX_SIZE_BYTES) {
     throw new ServiceError("CONFLICT", "El tamaño registrado del archivo no es válido");
   }
-  const { body } = await getObjectBytes(doc.storageKey);
-  const checksumVerified = verifyDocumentBytes(body, doc.sizeBytes, doc.contentSha256);
-  return {
-    body,
-    checksumVerified,
-    mimeType: doc.mimeType,
-    originalFileName: doc.originalFileName,
-    sizeBytes: doc.sizeBytes,
-  };
+  return doc;
+}
+
+export async function openDocumentPdfStream(id: string, ctx: ServiceContext, rangeHeader: string | null) {
+  const doc = await readableStoredDocument(id, ctx);
+  if (doc.mimeType !== "application/pdf") throw new ServiceError("NOT_FOUND", "PDF no encontrado");
+  let range: { start: number; end: number } | undefined;
+  if (rangeHeader !== null) {
+    const parts = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader);
+    const first = parts?.[1], last = parts?.[2];
+    const start = first ? Number(first) : Math.max(0, doc.sizeBytes - Number(last));
+    const end = first && last ? Math.min(Number(last), doc.sizeBytes - 1) : doc.sizeBytes - 1;
+    if ((!first && !last) || !Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start > end) {
+      return { status: 416 as const, size: doc.sizeBytes };
+    }
+    range = { start, end };
+  }
+  const object = await getObjectStream(doc.storageKey, range);
+  const size = doc.sizeBytes;
+  const expectedLength = range ? range.end - range.start + 1 : size;
+  const contentRange = range ? "bytes " + range.start + "-" + range.end + "/" + size : undefined;
+  if (object.length !== expectedLength || (range && object.contentRange !== contentRange)) {
+    await object.body.cancel();
+    throw new ServiceError("CONFLICT", "El tamaño del original no coincide con el registrado.");
+  }
+  return { status: range ? 206 as const : 200 as const, body: object.body, size, contentRange, length: expectedLength,
+    disposition: buildContentDispositionHeader("inline", doc.originalFileName) };
 }
 
 async function changeDocumentStatus(
@@ -966,6 +1176,7 @@ async function changeDocumentStatus(
       data: { status },
     });
     assertOptimisticRowUpdate(flipped.count, "El documento ya fue modificado. Recargá e intentá de nuevo.");
+    if (status === "DELETED") await tx.documentSearchPage.deleteMany({ where: { tenantId: ctx.tenantId, documentId: doc.id } });
     await log({
       tenantId: ctx.tenantId,
       actorUserId: ctx.actorUserId,
@@ -1195,9 +1406,11 @@ async function getOwned(id: string, ctx: ServiceContext, gate: TenantModuleGate)
 function linkedEntityTypeToPermissionModule(linkedEntityType: string | null): PermissionModule {
   const t = linkedEntityType ?? "PROJECT";
   if (t === "PROJECT") return "PROJECTS";
-  if (t === "JOBSITE_LOG") return "JOBSITE_LOG";
+  if (t === "JOBSITE_LOG" || t === "JOBSITE_OBSERVATION") return "JOBSITE_LOG";
+  if (t === "RFI") return "RFIS";
+  if (isContractDocumentLink(t)) return "CONTRACTS";
   if (t === "CERTIFICATION") return "CERTIFICATIONS";
-  if (t === "SUPPLIER_INVOICE") return "AP";
+  if (t === "SUPPLIER_INVOICE" || t === "DOCUMENT_INTAKE_ITEM") return "AP";
   if (t === "SALES_INVOICE") return "AR";
   if (t === "PURCHASE_ORDER" || t === "PURCHASE_RECEIPT" || t === "PROCUREMENT_QUOTE") {
     return "PROCUREMENT";
@@ -1257,4 +1470,37 @@ function serialize(
       }),
     ...(moduleDisabled ? { disabledLinkedModule: mod } : {}),
   };
+}
+
+/** Internal D-154 composition. Caller holds project/company/intake locks; no network I/O here. */
+export async function createDocumentIntakeSourceMetadata(
+  tx: Prisma.TransactionClient,
+  item: { id: string; tenantId: string; companyId: string; projectId: string | null },
+  source: DocumentIntakeSource, folderId: string | null, ctx: ServiceContext,
+): Promise<DocumentAttachment> {
+  source = documentIntakeSourceSchema.parse(source);
+  requireConfiguredFileStorage(isStorageConfigured());
+  const mimeType = canonicalizeDeclaredUploadMime(source.originalFileName, source.mimeType);
+  if (item.tenantId !== ctx.tenantId || (ctx.companyId && item.companyId !== ctx.companyId) ||
+      !canMutateDocumentByLink("DOCUMENT_INTAKE_ITEM", ctx.roles, item.projectId)) {
+    throw new ServiceError("FORBIDDEN", "Sin permisos para adjuntar a este ingreso");
+  }
+  const parent = await tx.documentIntakeItem.findFirst({ where: { id: item.id, tenantId: ctx.tenantId,
+    companyId: item.companyId, projectId: item.projectId, finalizedAt: null, discardedAt: null, sourceDocumentId: null } });
+  if (!parent) throw new ServiceError("CONFLICT", "El ingreso ya tiene un original");
+  if (item.projectId && (!folderId || !await tx.documentFolder.findFirst({ where: { id: folderId,
+    tenantId: ctx.tenantId, projectId: item.projectId, kind: "SYSTEM", systemKey: "SUPPLIER_INVOICE" } }))) {
+    throw new ServiceError("CONFLICT", "Carpeta de facturas no disponible");
+  }
+  const id = crypto.randomUUID();
+  const doc = await tx.documentAttachment.create({ data: { id, tenantId: ctx.tenantId, companyId: item.companyId,
+    projectId: item.projectId, folderId, originalFileName: source.originalFileName,
+    fileName: source.originalFileName.replace(/[^a-zA-Z0-9._-]/g, "_"), mimeType, sizeBytes: source.sizeBytes,
+    storageProvider: "R2", storageKey: buildStorageKey(ctx.tenantId, item.projectId, id, source.originalFileName),
+    status: "UPLOADING", category: "INVOICE", linkedEntityType: "DOCUMENT_INTAKE_ITEM", linkedEntityId: item.id,
+    idempotencyKey: crypto.randomUUID(), uploadedBy: ctx.actorUserId,
+  } });
+  await log({ ...ctx, action: "document.upload_initiated", entityType: "DocumentAttachment", entityId: id,
+    projectId: item.projectId, companyId: item.companyId, after: { intakeItemId: item.id, status: "UPLOADING" } }, tx);
+  return doc;
 }

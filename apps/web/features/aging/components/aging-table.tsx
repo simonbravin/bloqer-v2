@@ -35,6 +35,7 @@ const STATUS_LABELS: Record<string, string> = {
 };
 
 function ItemRows({ items }: { items: AgingItem[] }) {
+  const showAdvances = items.some(item => item.advanceAppliedAmount && isPositiveMoneyAmount(item.advanceAppliedAmount));
   return (
     <TableRow>
       <TableCell colSpan={8} className="whitespace-normal p-0">
@@ -49,6 +50,7 @@ function ItemRows({ items }: { items: AgingItem[] }) {
                 <TableHead className="text-right font-normal">Original</TableHead>
                 <TableHead className="text-right font-normal">Pagado</TableHead>
                 <TableHead className="text-right font-normal">Créditos NC</TableHead>
+                {showAdvances && <TableHead className="text-right font-normal">Anticipo aplicado</TableHead>}
                 <TableHead className="text-right font-normal">Saldo</TableHead>
                 <TableHead className="font-normal">Estado</TableHead>
               </TableRow>
@@ -76,6 +78,7 @@ function ItemRows({ items }: { items: AgingItem[] }) {
                   <TableCell className="text-right tabular-nums text-muted-foreground">
                     {formatAmount(item.creditedAmount)}
                   </TableCell>
+                  {showAdvances && <TableCell className="text-right tabular-nums text-muted-foreground">{formatAmount(item.advanceAppliedAmount ?? "0.00")}</TableCell>}
                   <TableCell className="text-right tabular-nums font-medium">
                     {formatAmount(item.balanceDue)}
                   </TableCell>

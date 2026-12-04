@@ -9,6 +9,7 @@ type ObligationScope = {
   originalAmount: Prisma.Decimal;
   paidAmount?: Prisma.Decimal;
   creditedAmount?: Prisma.Decimal;
+  advanceAppliedAmount?: Prisma.Decimal;
 };
 
 /** Check the persisted graph before exposing labels or money from related records. */
@@ -19,14 +20,14 @@ export function assertObligationReadIntegrity(
     contact: { id: string; tenantId: string };
     contactId: string;
     project: { id: string; tenantId: string; companyId: string | null } | null;
-    invoice: Omit<ObligationScope, "originalAmount" | "paidAmount" | "creditedAmount"> & { id: string; contactId: string; totalAmount: Prisma.Decimal; documentKind: string; status: string };
+    invoice: Omit<ObligationScope, "originalAmount" | "paidAmount" | "creditedAmount" | "advanceAppliedAmount"> & { id: string; contactId: string; totalAmount: Prisma.Decimal; documentKind: string; status: string };
     invoiceId: string;
   },
 ): void {
   const { company, contact, project, invoice } = parents;
   if (
-    row.originalAmount.lte(0) || row.paidAmount?.lt(0) || row.creditedAmount?.lt(0) ||
-    (row.paidAmount && row.creditedAmount && row.paidAmount.plus(row.creditedAmount).minus(row.originalAmount).gte("0.01")) ||
+    row.originalAmount.lte(0) || row.paidAmount?.lt(0) || row.creditedAmount?.lt(0) || row.advanceAppliedAmount?.lt(0) ||
+    (row.paidAmount && row.creditedAmount && row.paidAmount.plus(row.creditedAmount).plus(row.advanceAppliedAmount ?? 0).minus(row.originalAmount).gte("0.01")) ||
     company.id !== row.companyId || company.tenantId !== row.tenantId ||
     contact.id !== parents.contactId || contact.tenantId !== row.tenantId ||
     (row.projectId === null ? project !== null : !project || project.id !== row.projectId || project.tenantId !== row.tenantId || (project.companyId !== null && project.companyId !== row.companyId)) ||

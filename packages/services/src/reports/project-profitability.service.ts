@@ -18,6 +18,7 @@ import { ServiceContext, ServiceError } from "../types";
 import type { CostVarianceLayer } from "./budget-variance.service";
 import { parseCostVarianceLayer } from "./budget-variance.service";
 import { resolveApprovedBudgetForProject } from "./report-budget-resolve";
+import { canViewProjectProfitabilityReport } from "./report-hub-access";
 import {
   parseCurrencyView,
   type CurrencyView,
@@ -76,10 +77,7 @@ function canViewNetMargin(roles: UserRole[]): boolean {
   return roles.includes("OWNER") || roles.includes("ADMIN");
 }
 
-/** Gross margin (R-003) is a separate ceiling from access to operational cost control. */
-export function canViewProjectProfitabilityReport(roles: UserRole[]): boolean {
-  return roles.some((role) => role === "OWNER" || role === "ADMIN" || role === "FINANCE" || role === "PROJECT_MANAGER");
-}
+export { canViewProjectProfitabilityReport };
 
 function getDirectCost(
   totals: {

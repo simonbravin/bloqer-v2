@@ -97,6 +97,7 @@ enum JournalEntryStatus {
 }
 
 enum JournalEntrySourceType {
+  SUPPLIER_ADVANCE_APPLICATION
   MANUAL
   SALES_INVOICE
   SALES_CREDIT_NOTE
@@ -117,6 +118,9 @@ enum JournalEntrySourceType {
 
 /// Drives `AccountingMappingRule.eventType` — which operational event selects the rule.
 enum AccountingMappingEventType {
+  SUPPLIER_ADVANCE_DISBURSED
+  SUPPLIER_ADVANCE_REFUNDED
+  SUPPLIER_ADVANCE_APPLIED
   COLLECTION_CONFIRMED
   PAYMENT_CONFIRMED
   TREASURY_INFLOW
@@ -349,6 +353,7 @@ enum BankStatementLineDirection {
 }
 
 enum AccountMovementSourceType {
+  SUPPLIER_ADVANCE
   COLLECTION
   INTERNAL_TRANSFER
   MANUAL_ADJUSTMENT
@@ -559,6 +564,10 @@ enum WarehouseTransferStatus {
 // ─── Auth.js v5 adapter tables ────────────────────────────────────────────────
 
 model User {
+  purchaseOrderClosuresClosed PurchaseOrderClosure[] @relation("PurchaseOrderClosureAuthor")
+  purchaseOrderClosuresReopened PurchaseOrderClosure[] @relation("PurchaseOrderClosureReopener")
+  reviewedSupplierInvoices SupplierInvoice[] @relation("SupplierInvoiceFiscalReviewer")
+  whatsAppRecipients WhatsAppRecipient[]
   id                String     @id @default(uuid())
   name              String?
   email             String     @unique
@@ -639,6 +648,18 @@ model VerificationToken {
 // ─── Tenant & company ─────────────────────────────────────────────────────────
 
 model Tenant {
+  changeOrders ChangeOrder[]
+  contracts Contract[]
+  addenda Addendum[]
+  rfis Rfi[]
+  jobsiteObservations JobsiteObservation[]
+  supplierAdvances            SupplierAdvance[]
+  supplierAdvanceApplications SupplierAdvanceApplication[]
+  aiQuotaBucket AiTenantQuotaBucket?
+  aiUserQuotaBuckets AiUserQuotaBucket[]
+  purchaseOrderClosures PurchaseOrderClosure[]
+  purchaseOrderClosureLines PurchaseOrderClosureLine[]
+  documentIntakeItems DocumentIntakeItem[]
   quoteInvitations ProcurementQuoteInvitation[]
   id                    String             @id @default(uuid())
   name                  String
@@ -684,6 +705,7 @@ model Tenant {
   bankReconciliationMatches   BankReconciliationMatch[]
   collections                 Collection[]
   internalTransfers           InternalTransfer[]
+  supplierInvoiceOrderAllocations SupplierInvoiceOrderAllocation[]
   supplierInvoices            SupplierInvoice[]
   payables                    Payable[]
   payableCreditApplications   PayableCreditApplication[]
@@ -700,6 +722,7 @@ model Tenant {
   jobsiteLogs                 JobsiteLog[]
   warehouseTransfers          WarehouseTransfer[]
   documentAttachments         DocumentAttachment[]
+  documentSearchPages         DocumentSearchPage[]
   documentFolders             DocumentFolder[]
   notifications               Notification[]
   emailDeliveryLogs           EmailDeliveryLog[]
@@ -771,6 +794,20 @@ model PlatformAuditLog {
 }
 
 model Company {
+  changeOrders ChangeOrder[]
+  contracts Contract[]
+  addenda Addendum[]
+  rfis Rfi[]
+  jobsiteObservations JobsiteObservation[]
+  supplierAdvances SupplierAdvance[]
+  documentIntakeItems DocumentIntakeItem[]
+  whatsAppConnections WhatsAppConnection[]
+  whatsAppRecipients WhatsAppRecipient[]
+  whatsAppDeliveries WhatsAppDelivery[]
+  whatsAppAttempts WhatsAppDeliveryAttempt[]
+  whatsAppEvents WhatsAppDeliveryEvent[]
+  whatsAppInboundMessages WhatsAppInboundMessage[]
+  @@unique([tenantId, id])
   quoteInvitations ProcurementQuoteInvitation[]
   id                     String                 @id @default(uuid())
   tenantId               String
@@ -937,6 +974,18 @@ model OverheadAutoPeriodSnapshot {
 // ─── RBAC ─────────────────────────────────────────────────────────────────────
 
 model UserMembership {
+  createdChangeOrders ChangeOrder[] @relation("ChangeOrderAuthor")
+  preparedContracts Contract[] @relation("ContractAuthor")
+  activatedContracts Contract[] @relation("ContractActivator")
+  preparedAddenda Addendum[] @relation("AddendumAuthor")
+  approvedAddenda Addendum[] @relation("AddendumApprover")
+  signedAddenda Addendum[] @relation("AddendumSigner")
+  raisedRfis Rfi[] @relation("RfiRaisedBy")
+  receivedRfis Rfi[] @relation("RfiRaisedTo")
+  assignedObservations JobsiteObservation[] @relation("ObservationAssignee")
+  registeredObservations JobsiteObservation[] @relation("ObservationCreator")
+  closedObservations JobsiteObservation[] @relation("ObservationCloser")
+  aiQuotaBucket AiUserQuotaBucket?
   id        String           @id @default(uuid())
   userId    String
   tenantId  String
@@ -1017,6 +1066,11 @@ model AuditLog {
 // BR-DIR-001: tax_id unique per tenant when non-null (Postgres allows multiple NULLs in unique index).
 
 model Contact {
+  clientContracts Contract[]
+  receivedRfis Rfi[]
+  @@unique([tenantId, id])
+  supplierAdvances SupplierAdvance[]
+  whatsAppRecipients WhatsAppRecipient[]
   quoteInvitations ProcurementQuoteInvitation[]
   id           String        @id @default(uuid())
   tenantId     String
@@ -1134,6 +1188,16 @@ model SubcontractorProfile {
 // BR-PROJ-003: COMPLETED/CANCELLED projects are read-only.
 
 model Project {
+  changeOrders ChangeOrder[]
+  contracts Contract[]
+  addenda Addendum[]
+  rfis Rfi[]
+  rfiResponseDays Int?
+  jobsiteObservations JobsiteObservation[]
+  supplierAdvances SupplierAdvance[]
+  @@unique([tenantId, id])
+  documentIntakeItems DocumentIntakeItem[]
+  whatsAppDeliveries WhatsAppDelivery[]
   quoteInvitations ProcurementQuoteInvitation[]
   id                       String         @id @default(uuid())
   tenantId                 String
@@ -1346,6 +1410,8 @@ model ScheduleItemWbsLink {
 /// `budgets_one_approved_root_per_project_key` (migration 20260923180000). Not a Prisma @@unique
 /// (that would incorrectly block multiple DRAFT/CLOSED). No extra table.
 model Budget {
+  changeOrderLines ChangeOrderLine[]
+  @@unique([tenantId, projectId, id], map: "budgets_change_order_scope_key")
   id             String       @id @default(uuid())
   tenantId       String
   companyId      String?
@@ -1433,6 +1499,8 @@ model WbsNode {
 }
 
 model CostItem {
+  changeOrderLines ChangeOrderLine[]
+  @@unique([budgetId, id], map: "cost_items_budget_id_key")
   id              String   @id @default(uuid())
   budgetId        String
   wbsNodeId       String   @unique
@@ -1838,6 +1906,7 @@ model JournalEntryLine {
 // Balance is NEVER manually edited — always derived from movements.
 
 model TreasuryAccount {
+  supplierAdvances SupplierAdvance[]
   id             String                @id @default(uuid())
   tenantId       String
   companyId      String?
@@ -2085,6 +2154,15 @@ model InternalTransfer {
 // Phase 16B: projectId null = company-level AP (general expenses), not a fake project.
 // D-115: documentKind + referencedSupplierInvoiceId for NC/ND.
 model SupplierInvoice {
+  documentIntakeResult DocumentIntakeItem?
+  fiscalReferenceText String? @db.VarChar(160)
+  fiscalIssuerCuit String? @db.VarChar(11)
+  fiscalPointOfSale String? @db.VarChar(16)
+  fiscalVoucherNumber String? @db.VarChar(32)
+  fiscalReferenceReviewedAt DateTime?
+  fiscalReferenceReviewedBy String?
+  fiscalReferenceReviewer User? @relation("SupplierInvoiceFiscalReviewer", fields: [fiscalReferenceReviewedBy], references: [id], onDelete: Restrict)
+  @@unique([tenantId, id])
   id                String                @id @default(uuid())
   tenantId          String
   companyId         String
@@ -2095,6 +2173,10 @@ model SupplierInvoice {
   documentKind      FiscalDocumentKind    @default(INVOICE)
   /// Required for CREDIT_NOTE / DEBIT_NOTE — must reference an ISSUED INVOICE ([BR-NC-001]).
   referencedSupplierInvoiceId String?
+  /// D-158: immutable chain of reviewed historical corrections, distinct from fiscal notes.
+  replacesSupplierInvoiceId String?
+  replacementReason         String? @db.VarChar(1000)
+  replacementEvidence       String? @db.VarChar(500)
   /// Letra de comprobante A/B/C/E del comprobante recibido ([D-084]).
   invoiceLetter     InvoiceLetter?
   issueDate         DateTime              @db.Date
@@ -2130,6 +2212,9 @@ model SupplierInvoice {
   purchaseOrder               PurchaseOrder?            @relation(fields: [purchaseOrderId], references: [id])
   subcontractCertification    SubcontractCertification? @relation(fields: [subcontractCertificationId], references: [id])
   referencedSupplierInvoice   SupplierInvoice?          @relation("SupplierInvoiceCreditDebitOf", fields: [referencedSupplierInvoiceId], references: [id])
+  replacesSupplierInvoice     SupplierInvoice?          @relation("SupplierInvoiceHistoricalReplacement", fields: [tenantId, replacesSupplierInvoiceId], references: [tenantId, id], onDelete: NoAction, onUpdate: NoAction)
+  replacementSupplierInvoice  SupplierInvoice?          @relation("SupplierInvoiceHistoricalReplacement")
+  orderAllocations            SupplierInvoiceOrderAllocation[]
   creditDebitNotes            SupplierInvoice[]         @relation("SupplierInvoiceCreditDebitOf")
   lines                       SupplierInvoiceLine[]
   payable                     Payable?
@@ -2138,6 +2223,7 @@ model SupplierInvoice {
   creditApplicationAsNote     PayableCreditApplication?
 
   @@unique([tenantId, companyId, documentKind, number])
+  @@unique([tenantId, replacesSupplierInvoiceId], map: "supplier_invoices_one_historical_replacement")
   @@index([tenantId, projectId])
   @@index([tenantId, status])
   @@index([tenantId, supplierContactId])
@@ -2148,6 +2234,22 @@ model SupplierInvoice {
 }
 
 // Uniqueness of SupplierInvoice.idempotencyKey is a partial unique index in SQL (see migration 20260819200000).
+
+/// Confirmed header perception per origin on a consolidated supplier invoice (Q-062).
+model SupplierInvoiceOrderAllocation {
+  tenantId         String
+  invoiceId        String
+  purchaseOrderId  String
+  perceptionAmount Decimal @db.Decimal(18, 2)
+
+  tenant        Tenant          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  invoice       SupplierInvoice @relation(fields: [tenantId, invoiceId], references: [tenantId, id], onDelete: Restrict)
+  purchaseOrder PurchaseOrder   @relation(fields: [tenantId, purchaseOrderId], references: [tenantId, id], onDelete: Restrict)
+
+  @@id([tenantId, invoiceId, purchaseOrderId])
+  @@index([tenantId, purchaseOrderId])
+  @@map("supplier_invoice_order_allocations")
+}
 
 model SupplierInvoiceLine {
   id                  String   @id @default(uuid())
@@ -2187,10 +2289,12 @@ model SupplierInvoiceLine {
 }
 
 // BR-AP-002: Payable created from issued SupplierInvoice INVOICE or DEBIT_NOTE (1:1).
-// BR-AP-004: status derived from balanceDue = original − paid − credited — service layer.
+// BR-AP-004 / D-157: balanceDue = original − paid − credited − advanceAppliedAmount.
 // OVERDUE computed on read if dueDate passed and balanceDue > 0 (same as ReceivableStatus / D5).
 // D-115: creditedAmount from PayableCreditApplication (NC); paidAmount = treasury only.
 model Payable {
+  advanceAppliedAmount Decimal @default(0) @db.Decimal(18, 4)
+  advanceApplications  SupplierAdvanceApplication[]
   id                String        @id @default(uuid())
   tenantId          String
   companyId         String
@@ -2219,10 +2323,74 @@ model Payable {
   payments           Payment[]
   creditApplications PayableCreditApplication[]
 
+  @@unique([tenantId, id])
+
   @@index([tenantId, projectId])
   @@index([tenantId, supplierContactId, dueDate])
   @@index([tenantId, status])
   @@map("payables")
+}
+
+model SupplierAdvance {
+  id                 String    @id @default(uuid())
+  tenantId           String
+  companyId          String
+  projectId          String
+  purchaseOrderId    String
+  supplierContactId  String
+  accountId          String
+  paymentDate        DateTime  @db.Date
+  currency           String
+  fxRate             Decimal   @db.Decimal(18, 6)
+  amount             Decimal   @db.Decimal(18, 4)
+  amountArs          Decimal   @db.Decimal(18, 4)
+  appliedAmount      Decimal   @default(0) @db.Decimal(18, 4)
+  refundedAmount     Decimal   @default(0) @db.Decimal(18, 4)
+  idempotencyKey     String    @db.VarChar(36)
+  notes              String?
+  createdBy          String
+  updatedBy          String
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  cancelledAt        DateTime?
+  cancelledBy        String?
+  cancellationReason String?
+
+  tenant          Tenant                     @relation(fields: [tenantId], references: [id])
+  company         Company                    @relation(fields: [companyId], references: [id])
+  project         Project                    @relation(fields: [projectId], references: [id])
+  purchaseOrder   PurchaseOrder              @relation(fields: [tenantId, purchaseOrderId], references: [tenantId, id])
+  supplierContact Contact                    @relation(fields: [supplierContactId], references: [id])
+  account         TreasuryAccount            @relation(fields: [accountId], references: [id])
+  applications    SupplierAdvanceApplication[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, idempotencyKey])
+  @@index([tenantId, purchaseOrderId, paymentDate])
+  @@index([tenantId, companyId, supplierContactId, currency])
+  @@map("supplier_advances")
+}
+
+model SupplierAdvanceApplication {
+  id                String    @id @default(uuid())
+  tenantId          String
+  supplierAdvanceId String
+  payableId         String
+  applicationDate   DateTime  @db.Date
+  amount            Decimal   @db.Decimal(18, 4)
+  createdAt         DateTime  @default(now())
+  createdBy         String
+  reversedAt        DateTime?
+  reversedBy        String?
+  reversalReason    String?
+
+  tenant          Tenant          @relation(fields: [tenantId], references: [id])
+  supplierAdvance SupplierAdvance @relation(fields: [tenantId, supplierAdvanceId], references: [tenantId, id])
+  payable         Payable         @relation(fields: [tenantId, payableId], references: [tenantId, id])
+
+  @@unique([supplierAdvanceId, payableId])
+  @@index([tenantId, payableId])
+  @@map("supplier_advance_applications")
 }
 
 /// Non-cash application of a supplier CREDIT_NOTE onto a Payable ([D-115] / BR-NC-003).
@@ -2527,6 +2695,10 @@ model ProcurementQuoteLine {
 }
 
 model PurchaseOrder {
+  supplierAdvances SupplierAdvance[]
+  closures PurchaseOrderClosure[]
+  @@unique([tenantId, companyId, projectId, id])
+  whatsAppDeliveries WhatsAppDelivery[]
   id                         String              @id @default(uuid())
   tenantId                   String
   companyId                  String
@@ -2574,8 +2746,10 @@ model PurchaseOrder {
   lines                    PurchaseOrderLine[]
   awardedRequestLines      PurchaseRequestLine[] @relation("PrLineAwardedPo")
   receipts                 PurchaseReceipt[]
+  invoiceAllocations       SupplierInvoiceOrderAllocation[]
   supplierInvoices         SupplierInvoice[]
 
+  @@unique([tenantId, id])
   @@unique([tenantId, companyId, number])
   @@index([tenantId, projectId])
   @@index([tenantId, status])
@@ -2588,6 +2762,8 @@ model PurchaseOrder {
 // productId optional — only product-linked lines generate StockMovement IN on receipt confirm.
 // receivedQuantity is maintained by service when receipts are confirmed/cancelled.
 model PurchaseOrderLine {
+  closureLines PurchaseOrderClosureLine[]
+  @@unique([purchaseOrderId, id])
   id                     String                    @id @default(uuid())
   purchaseOrderId        String
   wbsNodeId              String?
@@ -2962,6 +3138,238 @@ model SubcontractCertificationLine {
 // BR-JL-002: attachments use `DocumentAttachment` + `linkedEntityType=JOBSITE_LOG` (see documents module).
 // logDate not future (enforced at service layer).
 
+enum ContractType {
+  CLIENT
+  SUPPLIER
+  SUBCONTRACTOR
+}
+
+enum ContractStatus {
+  DRAFT
+  ACTIVE
+  EXPIRED
+  CANCELLED
+}
+
+enum AddendumStatus {
+  DRAFT
+  IN_REVIEW
+  APPROVED
+  SIGNED
+  CANCELLED
+}
+
+/// H2: legal original independent of budgets, certification and cash.
+model Contract {
+  changeOrders ChangeOrder[]
+  id                String         @id @default(uuid())
+  tenantId          String
+  companyId         String
+  projectId         String
+  clientContactId   String
+  type              ContractType   @default(CLIENT)
+  status            ContractStatus @default(DRAFT)
+  baseAmount        Decimal        @db.Decimal(18, 4)
+  currency          String         @db.VarChar(3)
+  startDate         DateTime       @db.Date
+  endDate           DateTime       @db.Date
+  originalDocumentId String?
+  createdByUserId   String
+  activatedByUserId String?
+  activatedAt       DateTime?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  company  Company @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  project  Project @relation(fields: [tenantId, projectId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  client   Contact @relation(fields: [tenantId, clientContactId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  original DocumentAttachment? @relation("ContractOriginal", fields: [tenantId, companyId, projectId, originalDocumentId], references: [tenantId, companyId, projectId, id], onDelete: Restrict, onUpdate: Restrict)
+  author   UserMembership @relation("ContractAuthor", fields: [createdByUserId, tenantId], references: [userId, tenantId], onDelete: Restrict, onUpdate: Restrict)
+  activator UserMembership? @relation("ContractActivator", fields: [activatedByUserId, tenantId], references: [userId, tenantId], onDelete: Restrict, onUpdate: Restrict)
+  addenda Addendum[]
+
+  @@unique([tenantId, companyId, projectId, id], map: "contracts_scope_id_key")
+  @@index([tenantId, projectId, companyId, createdAt], map: "contracts_project_list_idx")
+  @@map("contracts")
+}
+
+model Addendum {
+  sourceChangeOrderId String?
+  sourceChangeOrder ChangeOrder? @relation(fields: [tenantId, companyId, projectId, contractId, sourceChangeOrderId], references: [tenantId, companyId, projectId, contractId, id], onDelete: Restrict, onUpdate: Restrict, map: "addenda_change_order_scope_fkey")
+  @@index([tenantId, companyId, projectId, sourceChangeOrderId], map: "addenda_source_change_order_idx")
+  id                  String         @id @default(uuid())
+  tenantId            String
+  companyId           String
+  projectId           String
+  contractId          String
+  status              AddendumStatus @default(DRAFT)
+  reason              String
+  amountDelta         Decimal        @db.Decimal(18, 4)
+  effectiveDate       DateTime       @db.Date
+  newEndDate          DateTime?      @db.Date
+  originalDocumentId  String?
+  createdByUserId     String
+  approvedByUserId    String?
+  approvedAt          DateTime?
+  signedByUserId      String?
+  signedAt            DateTime?
+  /// Deterministic tie-break for adendas signed with the same effective date.
+  signedSequence      Int?
+  beforeAmount        Decimal?       @db.Decimal(18, 4)
+  afterAmount         Decimal?       @db.Decimal(18, 4)
+  beforeEndDate       DateTime?      @db.Date
+  afterEndDate        DateTime?      @db.Date
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  company   Company  @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  project   Project  @relation(fields: [tenantId, projectId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  contract  Contract @relation(fields: [tenantId, companyId, projectId, contractId], references: [tenantId, companyId, projectId, id], onDelete: Restrict, onUpdate: Restrict)
+  original  DocumentAttachment? @relation("AddendumOriginal", fields: [tenantId, companyId, projectId, originalDocumentId], references: [tenantId, companyId, projectId, id], onDelete: Restrict, onUpdate: Restrict)
+  author    UserMembership @relation("AddendumAuthor", fields: [createdByUserId, tenantId], references: [userId, tenantId], onDelete: Restrict, onUpdate: Restrict)
+  approver  UserMembership? @relation("AddendumApprover", fields: [approvedByUserId, tenantId], references: [userId, tenantId], onDelete: Restrict, onUpdate: Restrict)
+  signer    UserMembership? @relation("AddendumSigner", fields: [signedByUserId, tenantId], references: [userId, tenantId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([contractId, signedSequence], map: "addenda_signed_sequence_key")
+  @@index([tenantId, companyId, projectId, contractId, status, effectiveDate], map: "addenda_contract_effect_idx")
+  @@map("addenda")
+}
+
+enum ChangeOrderStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  REJECTED
+  APPLIED
+  CANCELLED
+}
+
+model ChangeOrder {
+  id                 String @id @default(uuid())
+  tenantId           String
+  companyId          String
+  projectId          String
+  contractId         String?
+  sourceRfiId        String?
+  createdByUserId    String
+  description        String
+  currency           String @db.VarChar(3)
+  requiresAddendum   Boolean
+  estimatedCostDelta Decimal @db.Decimal(18, 4)
+  status             ChangeOrderStatus @default(DRAFT)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  company Company @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  project Project @relation(fields: [tenantId, projectId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  contract Contract? @relation(fields: [tenantId, companyId, projectId, contractId], references: [tenantId, companyId, projectId, id], onDelete: Restrict, onUpdate: Restrict, map: "change_orders_contract_scope_fkey")
+  sourceRfi Rfi? @relation(fields: [tenantId, companyId, projectId, sourceRfiId], references: [tenantId, companyId, projectId, id], onDelete: Restrict, onUpdate: Restrict, map: "change_orders_rfi_scope_fkey")
+  author UserMembership @relation("ChangeOrderAuthor", fields: [createdByUserId, tenantId], references: [userId, tenantId], onDelete: Restrict, onUpdate: Restrict)
+  lines ChangeOrderLine[]
+  addenda Addendum[]
+
+  @@unique([tenantId, companyId, projectId, id], map: "change_orders_scope_id_key")
+  @@unique([tenantId, companyId, projectId, contractId, id], map: "change_orders_contract_scope_key")
+  @@index([tenantId, projectId, companyId, createdAt], map: "change_orders_project_list_idx")
+  @@index([tenantId, companyId, projectId, sourceRfiId], map: "change_orders_source_rfi_idx")
+  @@map("change_orders")
+}
+
+/// Snapshot of one budget item and the proposed variation. Its live budget is never updated by the change order.
+model ChangeOrderLine {
+  tenantId           String
+  companyId          String
+  projectId          String
+  changeOrderId      String
+  budgetId           String
+  costItemId         String
+  wbsCode            String
+  wbsName            String
+  unit               String
+  baseQuantity       Decimal @db.Decimal(18, 4)
+  quantityDelta      Decimal @db.Decimal(18, 4)
+  estimatedUnitCost  Decimal @db.Decimal(18, 4)
+  estimatedCostDelta Decimal @db.Decimal(18, 4)
+  position           Int
+
+  changeOrder ChangeOrder @relation(fields: [tenantId, companyId, projectId, changeOrderId], references: [tenantId, companyId, projectId, id], onDelete: Restrict, onUpdate: Restrict, map: "change_order_lines_order_scope_fkey")
+  budget Budget @relation(fields: [tenantId, projectId, budgetId], references: [tenantId, projectId, id], onDelete: Restrict, onUpdate: Restrict, map: "change_order_lines_budget_scope_fkey")
+  costItem CostItem @relation(fields: [budgetId, costItemId], references: [budgetId, id], onDelete: Restrict, onUpdate: Restrict, map: "change_order_lines_item_budget_fkey")
+
+  @@id([changeOrderId, costItemId])
+  @@unique([changeOrderId, position])
+  @@map("change_order_lines")
+}
+
+enum RfiStatus {
+  DRAFT
+  SUBMITTED
+  ANSWERED
+  CLOSED
+  CANCELLED
+}
+
+/// H1 / D-162. The due date is frozen on submission. Overdue is derived from this date and the status.
+model Rfi {
+  changeOrders ChangeOrder[]
+  @@unique([tenantId, companyId, projectId, id], map: "rfis_change_order_scope_key")
+  id                           String    @id @default(uuid())
+  tenantId                     String
+  companyId                    String
+  projectId                    String
+  raisedByUserId               String
+  raisedToUserId               String?
+  raisedToContactId            String?
+  subject                      String
+  description                  String
+  priority                     String?
+  response                     String?
+  closureWithoutResponseReason String?
+  status                       RfiStatus @default(DRAFT)
+  dueDate                      DateTime? @db.Date
+  createdAt                    DateTime  @default(now())
+  updatedAt                    DateTime  @updatedAt
+
+  tenant         Tenant          @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  company        Company         @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  project        Project         @relation(fields: [tenantId, projectId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  raisedBy       UserMembership  @relation("RfiRaisedBy", fields: [raisedByUserId, tenantId], references: [userId, tenantId], onDelete: Restrict, onUpdate: Restrict)
+  raisedToUser   UserMembership? @relation("RfiRaisedTo", fields: [raisedToUserId, tenantId], references: [userId, tenantId], onDelete: Restrict, onUpdate: Restrict)
+  raisedToContact Contact?       @relation(fields: [tenantId, raisedToContactId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([tenantId, projectId, companyId, createdAt], map: "rfis_project_list_idx")
+  @@index([tenantId, status, dueDate, id], map: "rfis_due_date_idx")
+  @@map("rfis")
+}
+
+/// G4 / D-161. A closed observation retains the note and all confirmed originals.
+model JobsiteObservation {
+  id              String   @id @default(uuid())
+  tenantId        String
+  companyId       String
+  projectId       String
+  description     String
+  assigneeUserId  String
+  createdByUserId String
+  createdAt       DateTime @default(now())
+  resolutionNote  String?
+  closedAt        DateTime?
+  closedByUserId  String?
+
+  tenant   Tenant          @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  company  Company         @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  project  Project         @relation(fields: [tenantId, projectId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  assignee UserMembership  @relation("ObservationAssignee", fields: [assigneeUserId, tenantId], references: [userId, tenantId], onDelete: Restrict, onUpdate: Restrict)
+  creator  UserMembership  @relation("ObservationCreator", fields: [createdByUserId, tenantId], references: [userId, tenantId], onDelete: Restrict, onUpdate: Restrict)
+  closer   UserMembership? @relation("ObservationCloser", fields: [closedByUserId, tenantId], references: [userId, tenantId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([tenantId, projectId, companyId, createdAt], map: "jobsite_observations_project_list_idx")
+  @@map("jobsite_observations")
+}
+
 model JobsiteLog {
   id           String           @id @default(uuid())
   tenantId     String
@@ -3118,6 +3526,9 @@ enum DocumentStatus {
 }
 
 enum LinkedEntityType {
+  CONTRACT
+  ADDENDUM
+  DOCUMENT_INTAKE_ITEM
   PROJECT
   BUDGET
   CERTIFICATION
@@ -3130,6 +3541,8 @@ enum LinkedEntityType {
   SUBCONTRACT
   SUBCONTRACT_CERTIFICATION
   JOBSITE_LOG
+  JOBSITE_OBSERVATION
+  RFI
   WAREHOUSE_TRANSFER
   SCHEDULED_REPORT
   OTHER
@@ -3235,6 +3648,11 @@ model DocumentFolder {
 }
 
 model DocumentAttachment {
+  contractOriginals Contract[] @relation("ContractOriginal")
+  addendumOriginals Addendum[] @relation("AddendumOriginal")
+  @@unique([tenantId, companyId, projectId, id], map: "document_attachments_scope_id_key")
+  documentIntakeSource DocumentIntakeItem?
+  whatsAppDeliveries WhatsAppDelivery[]
   id               String            @id @default(uuid())
   tenantId         String
   companyId        String?
@@ -3269,6 +3687,7 @@ model DocumentAttachment {
   folder  DocumentFolder?  @relation(fields: [folderId], references: [id], onDelete: Restrict)
   replacesAttachment DocumentAttachment? @relation("DocumentRevisions", fields: [tenantId, replacesAttachmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict, map: "document_attachments_revision_tenant_fkey")
   revisions DocumentAttachment[] @relation("DocumentRevisions")
+  searchPages DocumentSearchPage[]
 
   @@unique([tenantId, id])
   @@index([tenantId, replacesAttachmentId])
@@ -3279,9 +3698,24 @@ model DocumentAttachment {
   @@map("document_attachments")
 }
 
+/// Opt-in G3 search. Each confirmed attachment is an immutable file revision (D-146).
+model DocumentSearchPage {
+  tenantId   String
+  documentId String
+  pageNumber Int
+  text       String @db.Text
+
+  tenant   Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  document DocumentAttachment @relation(fields: [tenantId, documentId], references: [tenantId, id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@id([tenantId, documentId, pageNumber])
+  @@map("document_search_pages")
+}
+
 // ─── In-app notifications (Phase 8A) ──────────────────────────────────────────
 
 enum NotificationType {
+  RFI_OVERDUE
   DOCUMENT_UPLOAD_CONFIRMED
   JOBSITE_LOG_RETURNED
   /// Parte enviado a revisión ([D-091]).
@@ -3363,6 +3797,7 @@ enum EmailProvider {
 }
 
 model Notification {
+  whatsAppDeliveries WhatsAppDelivery[]
   id               String               @id @default(uuid())
   tenantId         String
   companyId        String?
@@ -3558,4 +3993,321 @@ model ScheduledReportRecipient {
   @@unique([scheduledReportId, recipientUserId])
   @@index([tenantId, scheduledReportId])
   @@map("scheduled_report_recipients")
+}
+
+enum WhatsAppConnectionStatus {
+  ACTIVE
+  DISABLED
+}
+
+enum WhatsAppAttemptStatus {
+  PREPARED
+  DISPATCHING
+  ACCEPTED
+  REJECTED
+  UNKNOWN
+}
+
+enum WhatsAppInboundReviewStatus {
+  PENDING_REVIEW
+  REVIEWED
+  DISMISSED
+}
+
+/// D-151 / ADR-022. Credentials never leave the server.
+model WhatsAppConnection {
+  id String @id @default(uuid())
+  tenantId String
+  companyId String
+  wabaId String @db.VarChar(40)
+  phoneNumberId String @unique @db.VarChar(40)
+  displayPhoneNumber String @db.VarChar(40)
+  status WhatsAppConnectionStatus @default(ACTIVE)
+  accessTokenCiphertext String?
+  credentialKeyVersion String? @db.VarChar(64)
+  verifiedAt DateTime
+  disabledAt DateTime?
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  company Company @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  recipients WhatsAppRecipient[]
+  deliveries WhatsAppDelivery[]
+  events WhatsAppDeliveryEvent[]
+  inboundMessages WhatsAppInboundMessage[]
+  @@unique([tenantId, companyId, id])
+  @@index([tenantId, companyId, createdAt])
+  @@map("whatsapp_connections")
+}
+
+model WhatsAppRecipient {
+  id String @id @default(uuid())
+  tenantId String
+  companyId String
+  connectionId String
+  contactId String?
+  recipientUserId String?
+  phoneNumber String @db.VarChar(15)
+  businessScopedUserId String? @db.VarChar(256)
+  consentGrantedAt DateTime
+  consentEvidence String @db.VarChar(1000)
+  optedOutAt DateTime?
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  company Company @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  connection WhatsAppConnection @relation(fields: [tenantId, companyId, connectionId], references: [tenantId, companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  contact Contact? @relation(fields: [contactId], references: [id], onDelete: Restrict)
+  recipientUser User? @relation(fields: [recipientUserId], references: [id], onDelete: Restrict)
+  deliveries WhatsAppDelivery[]
+  @@unique([tenantId, companyId, connectionId, id])
+  @@index([tenantId, companyId, connectionId])
+  @@map("whatsapp_recipients")
+}
+
+model WhatsAppDelivery {
+  id String @id @default(uuid())
+  tenantId String
+  companyId String
+  connectionId String
+  recipientId String
+  projectId String?
+  purchaseOrderId String?
+  notificationId String?
+  requestKey String @db.VarChar(36)
+  payloadHash String @db.VarChar(64)
+  templateName String @db.VarChar(512)
+  templateLanguage String @db.VarChar(20)
+  templateParameters Json
+  documentId String?
+  documentSha256 String? @db.VarChar(64)
+  cancelledAt DateTime?
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  company Company @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  connection WhatsAppConnection @relation(fields: [tenantId, companyId, connectionId], references: [tenantId, companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  recipient WhatsAppRecipient @relation(fields: [tenantId, companyId, connectionId, recipientId], references: [tenantId, companyId, connectionId, id], onDelete: Restrict, onUpdate: Restrict)
+  project Project? @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  purchaseOrder PurchaseOrder? @relation(fields: [purchaseOrderId], references: [id], onDelete: Restrict)
+  notification Notification? @relation(fields: [notificationId], references: [id], onDelete: Restrict)
+  document DocumentAttachment? @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  attempts WhatsAppDeliveryAttempt[]
+  inboundMessages WhatsAppInboundMessage[]
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, connectionId, id], map: "whatsapp_deliveries_scope_connection_id_key")
+  @@unique([tenantId, companyId, requestKey])
+  @@index([tenantId, companyId, createdAt])
+  @@index([tenantId, purchaseOrderId])
+  @@map("whatsapp_deliveries")
+}
+
+model WhatsAppDeliveryAttempt {
+  id String @id @default(uuid())
+  tenantId String
+  companyId String
+  deliveryId String
+  number Int
+  status WhatsAppAttemptStatus @default(PREPARED)
+  callbackToken String @unique @db.VarChar(36)
+  providerMessageId String? @unique @db.VarChar(512)
+  leaseToken String? @db.VarChar(36)
+  leaseUntil DateTime?
+  dispatchStartedAt DateTime?
+  completedAt DateTime?
+  errorCode String? @db.VarChar(64)
+  mediaId String? @db.VarChar(40)
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  company Company @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  delivery WhatsAppDelivery @relation(fields: [tenantId, companyId, deliveryId], references: [tenantId, companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  events WhatsAppDeliveryEvent[]
+  @@unique([tenantId, companyId, id])
+  @@unique([deliveryId, number])
+  @@index([tenantId, companyId, status, leaseUntil])
+  @@map("whatsapp_delivery_attempts")
+}
+
+model WhatsAppDeliveryEvent {
+  id String @id @default(uuid())
+  tenantId String
+  companyId String
+  connectionId String
+  attemptId String?
+  providerMessageId String @db.VarChar(512)
+  providerStatus String @db.VarChar(16)
+  occurredAt DateTime
+  receivedAt DateTime @default(now())
+  recipientPhoneNumber String? @db.VarChar(40)
+  recipientBusinessScopedUserId String? @db.VarChar(256)
+  callbackToken String? @db.VarChar(512)
+  errorCodes Int[]
+  eventHash String @db.VarChar(64)
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  company Company @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  connection WhatsAppConnection @relation(fields: [tenantId, companyId, connectionId], references: [tenantId, companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  attempt WhatsAppDeliveryAttempt? @relation(fields: [tenantId, companyId, attemptId], references: [tenantId, companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  @@unique([connectionId, eventHash])
+  @@index([tenantId, companyId, connectionId, providerMessageId])
+  @@index([tenantId, companyId, connectionId, callbackToken])
+  @@index([attemptId, providerStatus, occurredAt])
+  @@map("whatsapp_delivery_events")
+}
+
+model WhatsAppInboundMessage {
+  id String @id @default(uuid())
+  tenantId String
+  companyId String
+  connectionId String
+  providerMessageId String @db.VarChar(512)
+  payloadHash String @db.VarChar(64)
+  senderPhoneNumber String? @db.VarChar(15)
+  senderBusinessScopedUserId String? @db.VarChar(256)
+  inReplyToMessageId String? @db.VarChar(512)
+  messageType String @db.VarChar(32)
+  textBody String? @db.VarChar(4096)
+  occurredAt DateTime
+  receivedAt DateTime @default(now())
+  deliveryId String?
+  reviewStatus WhatsAppInboundReviewStatus @default(PENDING_REVIEW)
+  reviewedAt DateTime?
+  reviewedBy String?
+  optOutAppliedAt DateTime?
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  company Company @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict, map: "whatsapp_inbound_company_fkey")
+  connection WhatsAppConnection @relation(fields: [tenantId, companyId, connectionId], references: [tenantId, companyId, id], onDelete: Restrict, onUpdate: Restrict, map: "whatsapp_inbound_connection_fkey")
+  delivery WhatsAppDelivery? @relation(fields: [tenantId, companyId, connectionId, deliveryId], references: [tenantId, companyId, connectionId, id], onDelete: Restrict, onUpdate: Restrict, map: "whatsapp_inbound_delivery_fkey")
+  @@unique([connectionId, providerMessageId], map: "whatsapp_inbound_connection_message_key")
+  @@index([tenantId, companyId, reviewStatus, receivedAt, id], map: "whatsapp_inbound_review_idx")
+  @@index([tenantId, companyId, deliveryId, id], map: "whatsapp_inbound_delivery_idx")
+  @@map("whatsapp_inbound_messages")
+}
+
+/// D-154 / ADR-024: one durable reviewed manual AP INVOICE ARS creation intent.
+model DocumentIntakeItem {
+  id String @id @default(uuid())
+  tenantId String
+  companyId String
+  projectId String?
+  idempotencyKey String @db.VarChar(36)
+  batchKey String? @db.VarChar(36)
+  sourceDocumentId String? @unique
+  declaredSourceSha256 String? @db.VarChar(64)
+  reviewPayload Json?
+  reviewVersion Int @default(0)
+  submittedPayloadHash String? @db.VarChar(64)
+  resultInvoiceId String? @unique
+  finalizedAt DateTime?
+  discardedAt DateTime?
+  createdBy String
+  updatedBy String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  company Company @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  project Project? @relation(fields: [tenantId, projectId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  sourceDocument DocumentAttachment? @relation(fields: [tenantId, sourceDocumentId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  resultInvoice SupplierInvoice? @relation(fields: [tenantId, resultInvoiceId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, idempotencyKey])
+  @@unique([tenantId, sourceDocumentId])
+  @@unique([tenantId, resultInvoiceId])
+  @@index([tenantId, companyId, createdAt, id])
+  @@index([tenantId, companyId, batchKey])
+  @@map("document_intake_items")
+}
+
+/// D-155: immutable original/retained/released snapshot; reopening fills its group once.
+model PurchaseOrderClosure {
+  id String @id @default(uuid())
+  tenantId String
+  companyId String
+  projectId String
+  purchaseOrderId String
+  requestKey String @db.Uuid
+  requestHash String @db.VarChar(64)
+  reviewFingerprint String @db.VarChar(64)
+  reason String @db.VarChar(2000)
+  closedAt DateTime @default(now())
+  closedByUserId String
+  currency String @db.VarChar(3)
+  fxRate Decimal @db.Decimal(18,6)
+  amountsSnapshot Json
+  reopenedAt DateTime?
+  reopenedByUserId String?
+  reopenReason String? @db.VarChar(2000)
+  reopenRequestKey String? @db.Uuid
+  reopenRequestHash String? @db.VarChar(64)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  createdBy String
+  updatedBy String
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  purchaseOrder PurchaseOrder @relation(fields: [tenantId, companyId, projectId, purchaseOrderId], references: [tenantId, companyId, projectId, id], onDelete: Restrict)
+  closedBy User @relation("PurchaseOrderClosureAuthor", fields: [closedByUserId], references: [id], onDelete: Restrict)
+  reopenedBy User? @relation("PurchaseOrderClosureReopener", fields: [reopenedByUserId], references: [id], onDelete: Restrict)
+  lines PurchaseOrderClosureLine[]
+  @@unique([tenantId, requestKey])
+  @@unique([tenantId, reopenRequestKey])
+  @@unique([tenantId, purchaseOrderId, id])
+  @@index([tenantId, companyId, projectId])
+  @@index([tenantId, purchaseOrderId, closedAt])
+  @@map("purchase_order_closures")
+}
+model PurchaseOrderClosureLine {
+  id String @id @default(uuid())
+  tenantId String
+  closureId String
+  purchaseOrderId String
+  purchaseOrderLineId String
+  originalQuantity Decimal @db.Decimal(18,4)
+  receivedQuantity Decimal @db.Decimal(18,4)
+  closedQuantity Decimal @db.Decimal(18,4)
+  retainedQuantity Decimal @db.Decimal(18,4)
+  amountsSnapshot Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  createdBy String
+  updatedBy String
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  closure PurchaseOrderClosure @relation(fields: [tenantId, purchaseOrderId, closureId], references: [tenantId, purchaseOrderId, id], onDelete: Restrict)
+  purchaseOrderLine PurchaseOrderLine @relation(fields: [purchaseOrderId, purchaseOrderLineId], references: [purchaseOrderId, id], onDelete: Restrict)
+  @@unique([closureId, purchaseOrderLineId])
+  @@index([tenantId, purchaseOrderId])
+  @@map("purchase_order_closure_lines")
+}
+
+
+/// D-156: bounded request counters, no prompt/document history.
+model AiTenantQuotaBucket {
+  tenantId String @id
+  count Int @default(0)
+  resetAt DateTime @db.Timestamptz(3)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  @@map("ai_tenant_quota_buckets")
+}
+
+model AiUserQuotaBucket {
+  tenantId String
+  userId String
+  count Int @default(0)
+  resetAt DateTime @db.Timestamptz(3)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  membership UserMembership @relation(fields: [userId, tenantId], references: [userId, tenantId], onDelete: Cascade)
+  @@id([tenantId, userId])
+  @@unique([userId, tenantId])
+  @@map("ai_user_quota_buckets")
 }

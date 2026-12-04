@@ -1,16 +1,16 @@
 import { notFound, redirect } from "next/navigation";
+import { can } from "@bloqer/domain";
 import { AdvanceInvoiceForm } from "@/features/sales-invoices";
+import { getActiveProjectInvoiceClient } from "@/features/sales-invoices/project-invoice-client";
 import { getCurrentUser } from "@/lib/auth";
 import {
   canEditArArea,
-  getProjectClientContactId,
   getProjectShellInfo,
-  listAllContacts,
+  getTenantModuleGate,
   listSelectableTreasuryAccounts,
   ServiceError,
 } from "@bloqer/services";
 import { PageShell } from "@/components/layout/page-shell";
-import { toContactPickerOption } from "@/lib/searchable-options";
 
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -28,32 +28,24 @@ export default async function NuevaAnticipoPage({ params }: PageProps) {
     roles: current.tenantCtx.roles,
   };
 
-  if (!canEditArArea(ctx.roles)) {
-    redirect(`/proyectos/${projectId}/finanzas`);
-  }
-
   try {
     await getProjectShellInfo(projectId, ctx);
   } catch (err) {
     if (err instanceof ServiceError && (err.code === "NOT_FOUND" || err.code === "FORBIDDEN")) notFound();
-    if (err instanceof ServiceError && err.code === "FORBIDDEN") redirect("/dashboard");
     throw err;
   }
 
-  let defaultClientId: string;
-  try {
-    defaultClientId = await getProjectClientContactId(projectId, ctx);
-  } catch (err) {
-    if (err instanceof ServiceError && (err.code === "NOT_FOUND" || err.code === "FORBIDDEN")) notFound();
-    throw err;
+  const gate = await getTenantModuleGate(ctx);
+  if (!gate.isEnabled("AR") || !can(ctx.roles, "VIEW", "AR")) notFound();
+  if (!canEditArArea(ctx.roles) || !gate.isEnabled("TREASURY") || !can(ctx.roles, "EDIT", "TREASURY")) {
+    redirect(`/proyectos/${projectId}/facturas`);
   }
 
-  const [contacts, accounts] = await Promise.all([
-    listAllContacts({ role: "CLIENT", status: "ACTIVE" }, ctx),
+  const canReadDirectory = gate.isEnabled("DIRECTORY") && can(ctx.roles, "VIEW", "DIRECTORY");
+  const [client, accounts] = await Promise.all([
+    getActiveProjectInvoiceClient(projectId, ctx, canReadDirectory),
     listSelectableTreasuryAccounts(ctx),
   ]);
-
-  const clients = contacts.map(toContactPickerOption);
 
   const treasuryAccounts = accounts
     .filter(
@@ -70,9 +62,9 @@ export default async function NuevaAnticipoPage({ params }: PageProps) {
 
       <AdvanceInvoiceForm
         projectId={projectId}
-        clients={clients}
+        clients={client ? [client] : []}
         accounts={treasuryAccounts}
-        defaultClientId={defaultClientId}
+        defaultClientId={client?.id}
       />
     </PageShell>
   );

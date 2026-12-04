@@ -1,4 +1,6 @@
-import type { PermissionModule } from "@bloqer/domain";
+import { can, type PermissionModule } from "@bloqer/domain";
+import { canReadConfigNav } from "@/lib/configuracion-subnav";
+import { canViewProjectDocuments } from "@bloqer/services";
 import type { Session } from "next-auth";
 import type { TenantContext } from "@/lib/tenant";
 import { ShellLayout } from "./shell-layout";
@@ -48,6 +50,10 @@ export function AppLayout({
           user={user}
           tenantName={tenantCtx?.tenantName}
           hasTenantContext={Boolean(tenantCtx)}
+          breadcrumbRootAccess={{
+            projects: moduleGateSnapshot?.PROJECTS !== false && can(roles, "VIEW", "PROJECTS"),
+            settings: canReadConfigNav(roles, (module) => moduleGateSnapshot?.[module] !== false),
+          }}
           notificationUnreadCount={notificationUnreadCount}
           showPlatformLink={showPlatformLink}
         />
@@ -59,7 +65,7 @@ export function AppLayout({
     >
       {children}
       {tenantCtx ? (
-        <BloqerAiLauncher key={JSON.stringify([user?.id, tenantCtx.tenantId, tenantCtx.companyId, [...roles].sort()])} />
+        <BloqerAiLauncher canSearchDocuments={canViewProjectDocuments(roles)} key={JSON.stringify([user?.id, tenantCtx.tenantId, tenantCtx.companyId, [...roles].sort()])} />
       ) : null}
     </ShellLayout>
   );

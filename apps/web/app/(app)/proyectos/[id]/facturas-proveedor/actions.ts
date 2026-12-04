@@ -2,6 +2,8 @@
 
 import {
   createSupplierInvoice,
+  createProjectOrderInvoice,
+  updateProjectInvoiceOrderShares,
   createSupplierInvoiceDraftFromPurchaseOrder,
   getPurchaseOrderInvoiceDraftPreview,
   updateSupplierInvoice,
@@ -13,6 +15,8 @@ import {
   issueSupplierDebitNote,
   cancelSupplierCreditNote,
   getSupplierInvoiceById,
+  prepareSupplierInvoiceReplacement,
+  previewSupplierInvoiceReplacementDraft,
   listSupplierInvoicesByProject,
   registerApExpense,
   ServiceError,
@@ -25,8 +29,11 @@ import {
   updateSupplierInvoiceSchema,
   registerApExpenseSchema,
   type CreateSupplierInvoiceInput,
+  type CreateProjectOrderInvoiceInput,
+  type UpdateInvoiceOrderSharesInput,
   type RegisterApExpenseInput,
   type UpdateSupplierInvoiceInput,
+  type PrepareSupplierInvoiceReplacementInput,
 } from "@bloqer/validators";
 import { getCurrentUser } from "@/lib/auth";
 import {
@@ -68,6 +75,31 @@ function revalidateProjectApPaths(projectId: string, extra?: string[]) {
   for (const p of extra ?? []) revalidatePath(p);
 }
 
+export async function prepareSupplierInvoiceReplacementAction(
+  projectId: string, originalId: string, input: PrepareSupplierInvoiceReplacementInput,
+) {
+  const ctx = await getCtx();
+  try {
+    const replacement = await prepareSupplierInvoiceReplacement(originalId, projectId, input, ctx);
+    revalidateProjectApPaths(projectId, [
+      `/proyectos/${projectId}/facturas-proveedor/${originalId}`,
+      `/proyectos/${projectId}/facturas-proveedor/${replacement.id}`,
+    ]);
+    return { id: replacement.id };
+  } catch (error) {
+    return handle(error);
+  }
+}
+
+export async function previewSupplierInvoiceReplacementDraftAction(projectId: string, originalId: string, number: number) {
+  const ctx = await getCtx();
+  try {
+    return { draft: await previewSupplierInvoiceReplacementDraft(originalId, projectId, number, ctx) };
+  } catch (error) {
+    return handle(error);
+  }
+}
+
 export async function listProjectSupplierNoteParentsAction(projectId: string, search: string, page = 1) {
   const ctx = await getCtx();
   if (!can(ctx.roles, "EDIT", "AP")) return { error: "Sin permisos para crear notas de crédito/débito" };
@@ -75,6 +107,7 @@ export async function listProjectSupplierNoteParentsAction(projectId: string, se
     const result = await listSupplierInvoicesByProject(projectId, ctx, {
       status: "ISSUED",
       documentKind: "INVOICE",
+      excludeConsolidated: true,
       search: typeof search === "string" ? search.trim() : "",
       page: Number.isSafeInteger(page) && page > 0 ? page : 1,
       pageSize: 10,
@@ -187,6 +220,31 @@ export async function createSupplierInvoiceAction(
   });
 }
 
+export async function createProjectOrderInvoiceAction(projectId: string, data: CreateProjectOrderInvoiceInput) {
+  const ctx = await getCtx();
+  const result = await resolveSupplierInvoiceDraftCreation({
+    create: () => createProjectOrderInvoice(projectId, data, ctx),
+    revalidate: id => revalidateProjectApPaths(projectId, [
+      `/proyectos/${projectId}/facturas-proveedor/${id}`,
+      ...data.allocations.map(row => `/proyectos/${projectId}/ordenes-compra/${row.purchaseOrderId}`),
+    ]),
+    rejectionMessage: error => error instanceof ServiceError ? error.message : null,
+  });
+  if (data.payNow && "uncertain" in result) return { error: "No se pudo confirmar el pago. Reintentá desde este formulario con los mismos datos." };
+  return result;
+}
+
+export async function updateProjectInvoiceOrderSharesAction(projectId: string, id: string, data: UpdateInvoiceOrderSharesInput) {
+  const ctx = await getCtx();
+  try {
+    const result = await updateProjectInvoiceOrderShares(projectId, id, data, ctx);
+    revalidateProjectApPaths(projectId, [`/proyectos/${projectId}/facturas-proveedor/${id}`]);
+    return result;
+  } catch (error) {
+    return handle(error);
+  }
+}
+
 export async function updateSupplierInvoiceAction(
   invoiceId: string,
   projectId: string,
@@ -207,10 +265,11 @@ export async function updateSupplierInvoiceAction(
 export async function issueSupplierInvoiceAction(
   invoiceId: string,
   projectId: string,
+  expectedVersion?: string,
 ): Promise<{ ok: true } | { error: string }> {
   const ctx = await getCtx();
   try {
-    await issueSupplierInvoice(invoiceId, ctx, projectId);
+    await issueSupplierInvoice(invoiceId, ctx, projectId, expectedVersion);
     revalidateProjectApPaths(projectId, [`/proyectos/${projectId}/facturas-proveedor/${invoiceId}`]);
     return { ok: true };
   } catch (err) {
@@ -294,10 +353,11 @@ export async function createSupplierDebitNoteFromInvoiceAction(
 export async function issueSupplierCreditNoteAction(
   invoiceId: string,
   projectId: string,
+  expectedVersion?: string,
 ): Promise<{ ok: true } | { error: string }> {
   const ctx = await getCtx();
   try {
-    const note = await issueSupplierCreditNote(invoiceId, ctx, projectId);
+    const note = await issueSupplierCreditNote(invoiceId, ctx, projectId, expectedVersion);
     revalidateProjectApPaths(projectId, [
       `/proyectos/${projectId}/facturas-proveedor/${invoiceId}`,
       ...(note.referencedSupplierInvoiceId ? [`/proyectos/${projectId}/facturas-proveedor/${note.referencedSupplierInvoiceId}`] : []),
@@ -311,10 +371,11 @@ export async function issueSupplierCreditNoteAction(
 export async function issueSupplierDebitNoteAction(
   invoiceId: string,
   projectId: string,
+  expectedVersion?: string,
 ): Promise<{ ok: true } | { error: string }> {
   const ctx = await getCtx();
   try {
-    const note = await issueSupplierDebitNote(invoiceId, ctx, projectId);
+    const note = await issueSupplierDebitNote(invoiceId, ctx, projectId, expectedVersion);
     revalidateProjectApPaths(projectId, [
       `/proyectos/${projectId}/facturas-proveedor/${invoiceId}`,
       ...(note.referencedSupplierInvoiceId ? [`/proyectos/${projectId}/facturas-proveedor/${note.referencedSupplierInvoiceId}`] : []),

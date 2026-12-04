@@ -163,7 +163,10 @@ export function buildProjectProgressExportSheets(report: ProjectProgressReport):
       "Importe sugerido por certificar",
     );
   if (showCost) rowHeaders.push("Costo presupuestado", "Devengado", "Exposición", "Pagado");
-  rowHeaders.push("Observaciones", "Acceso a evidencia");
+  rowHeaders.push("Observaciones", "Acceso a evidencia", "Por ejecutar (%)");
+  const canCompare = report.sourceAccess.jobsite && report.sourceAccess.schedule;
+  if (report.sourceAccess.schedule) rowHeaders.push("Tarea vinculada");
+  if (canCompare) rowHeaders.push("Desvío físico menos plan (pp)");
   const detailRows = report.rows.map((r) => {
     const cells = [
       r.wbsCode,
@@ -185,7 +188,14 @@ export function buildProjectProgressExportSheets(report: ProjectProgressReport):
       );
     if (showCost)
       cells.push(r.budgetCost ?? "", r.costAccrued ?? "", r.costExposure ?? "", r.costPaid ?? "");
-    return [...cells, r.issues.join(" · "), r.href];
+    cells.push(
+      r.issues.join(" · "),
+      r.href,
+      report.sourceAccess.jobsite ? (r.physicalRemainingPct ?? "") : "",
+    );
+    if (report.sourceAccess.schedule) cells.push(r.scheduleTask?.name ?? "");
+    if (canCompare) cells.push(r.variancePp ?? "");
+    return cells;
   });
   const seriesHeaders = [
     "Período",
@@ -226,6 +236,12 @@ export function buildProjectProgressExportSheets(report: ProjectProgressReport):
       headers: rowHeaders,
       rows: detailRows,
       preamble: meta,
+      numericFormats: {
+        "Físico (%)": "0.0000%",
+        "Plan vigente (%)": "0.0000%",
+        "Por ejecutar (%)": "0.0000%",
+        "Desvío físico menos plan (pp)": "0.0000",
+      },
       freeze: { xSplit: 2, ySplit: meta.length + 2 },
     },
     { sheetName: "Evolución", headers: seriesHeaders, rows: seriesRows, preamble: meta },

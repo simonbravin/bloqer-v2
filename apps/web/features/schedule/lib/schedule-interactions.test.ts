@@ -44,6 +44,43 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
+test("the Gantt cut only offers book measurements and comparisons when the jobsite source is available", async () => {
+  const report = {
+    type: "REPORT", budgetName: "Base", currency: "USD", dateTo: "2026-11-06",
+    sourceAccess: { schedule: true, jobsite: false }, plan: { coveragePct: "75" },
+    physical: { coveragePct: "0" }, rows: [{ scheduleTask: { id: "task" }, wbsNodeId: "row", planPct: "40" }],
+  };
+  const deps = {
+    "next/link": { default: "Link" },
+    "@/lib/format": { formatDate: (value: string) => value },
+    "@/lib/format-money": { formatRatePctWithSymbol: (value: string) => value + "%", formatRatePctDisplay: String },
+  };
+  const { ScheduleReportReview } = load<{ ScheduleReportReview: (props: unknown) => Promise<Element> }>(
+    "../components/schedule-report-review.tsx", {
+      ...deps, "@bloqer/services": { getProjectProgressReport: async () => report },
+      "./schedule-progress-cut": { ScheduleProgressCutProvider: "provider" },
+    },
+  );
+  let cut: unknown;
+  const { ScheduleTaskProgressCut } = load<{ ScheduleTaskProgressCut: (props: unknown) => Element }>(
+    "../components/schedule-progress-cut.tsx", { ...deps, react: { createContext: () => ({}), useContext: () => cut } },
+  );
+  for (const available of [false, true]) {
+    report.sourceAccess.jobsite = available;
+    const review = await ScheduleReportReview({ reportHref: "/reporte", children: "Tareas" });
+    cut = review.props.cut;
+    const task = ScheduleTaskProgressCut({ taskId: "task" });
+    assert.match(text(review), /Cobertura del plan 75%/);
+    assert.match(text(task), /Plan vigente40%/);
+    assert.equal(text(review).includes("Cobertura física"), available);
+    assert.equal(text(review).includes("comparar"), available);
+    assert.equal(text(task).includes("Libro aprobado"), available);
+    assert.equal(text(task).includes("Desvío"), available);
+    assert.equal(text(task).includes("Libro de obra no disponible"), !available);
+    assert.equal(elements(task, "Link")[0]!.props.href, "/reporte");
+  }
+});
+
 /** Exercise real event callbacks and effects; browser smoke covers layout and native input. */
 function environment() {
   const slots: unknown[] = [];
@@ -83,6 +120,7 @@ function environment() {
     react,
     sonner: { toast: { error: (message: string) => errors.push(message), success() {}, warning() {} } },
     "next/navigation": { useRouter: () => ({ refresh() { refreshes++; } }) },
+    "./schedule-progress-cut": { ScheduleTaskProgressCut: "ScheduleTaskProgressCut" },
   };
   const action = load<Record<string, unknown>>("./use-schedule-action.ts", dependencies);
   dependencies["../lib/use-schedule-action"] = action;
@@ -255,7 +293,7 @@ test("an old task response cannot overwrite the selected task history", async ()
     ...env.dependencies,
     "next/link": { default: "link" },
     "@/lib/searchable-options": { toSearchableOptions: (value: unknown) => value },
-    "./schedule-progress-dimensions": {}, "../adapters/schedule-progress-values": {}, "./schedule-procurement-chips": {}, "./schedule-cancel-dialog": {}, "./schedule-wbs-picker": {}, "./schedule-missing-edt-badge": {}, "./schedule-reorder-controls": {},
+    "./schedule-progress-dimensions": {}, "../adapters/schedule-progress-values": {}, "./schedule-procurement-details": {}, "./schedule-cancel-dialog": {}, "./schedule-wbs-picker": {}, "./schedule-missing-edt-badge": {}, "./schedule-reorder-controls": {},
     "../adapters/schedule-view-types": { STATUS_LABELS: { PLANNED: "Planificado" } },
     "@/features/certifications/components/certification-status-badge": {},
     "@/lib/gantt-date-format": {}, "@/lib/format-money": {},
@@ -274,6 +312,7 @@ test("an old task response cannot overwrite the selected task history", async ()
   history.get("A")!.resolve(response("A")); contexts.get("A")!.resolve({ context: {} }); await env.settle();
   assert.match(text(render()), /Historial B/);
   assert.doesNotMatch(text(render()), /Historial A/);
+  assert.equal(elements(render(), "ScheduleTaskProgressCut")[0]?.props.taskId, "B");
 });
 
 test("refreshing task integrations preserves unsaved dates in the same task", async () => {
@@ -283,7 +322,7 @@ test("refreshing task integrations preserves unsaved dates in the same task", as
     "next/link": { default: "Link" },
     "@/lib/searchable-options": { toSearchableOptions: (value: unknown) => value },
     "./schedule-progress-dimensions": {}, "../adapters/schedule-progress-values": { PROGRESS_DIMENSION_HINTS },
-    "./schedule-procurement-chips": {}, "./schedule-cancel-dialog": {}, "./schedule-wbs-picker": {}, "./schedule-missing-edt-badge": {}, "./schedule-reorder-controls": {},
+    "./schedule-procurement-details": {}, "./schedule-cancel-dialog": {}, "./schedule-wbs-picker": {}, "./schedule-missing-edt-badge": {}, "./schedule-reorder-controls": {},
     "../adapters/schedule-view-types": { STATUS_LABELS: { PLANNED: "Planificado" } },
     "@/features/certifications/components/certification-status-badge": {},
     "@/lib/gantt-date-format": { formatDateAr: String }, "@/lib/format-money": {},

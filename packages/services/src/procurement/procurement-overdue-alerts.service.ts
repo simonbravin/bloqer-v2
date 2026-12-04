@@ -161,6 +161,7 @@ export async function runPurchaseOrderDeliveryOverdueAlert(
         project: { tenantId: ctx.tenantId, OR: [{ companyId: company.id }, { companyId: null }] },
         supplierContact: { tenantId: ctx.tenantId },
         status: { in: ["CONFIRMED", "PARTIALLY_RECEIVED"] },
+        closures: { none: { reopenedAt: null } },
         expectedDeliveryDate: { lt: cutoff },
       },
       select: {

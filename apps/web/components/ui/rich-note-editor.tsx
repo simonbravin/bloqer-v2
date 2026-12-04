@@ -22,6 +22,7 @@ type Props = {
   name: string;
   id?: string;
   defaultValue?: string | null;
+  onValueChange?: (html: string) => void;
   disabled?: boolean;
   placeholder?: string;
   "aria-label"?: string;
@@ -30,6 +31,7 @@ type Props = {
 export type RichNoteEditorHandle = {
   /** Flush contenteditable → hidden field. Call before FormData on programmatic submit. */
   sync: () => string;
+  setValue: (html: string) => void;
 };
 
 function runEditorCommand(command: string) {
@@ -49,6 +51,7 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, Props>(function R
     name,
     id,
     defaultValue,
+    onValueChange,
     disabled,
     placeholder = "Tareas del día, pendientes, problemas…",
     "aria-label": ariaLabel,
@@ -77,8 +80,9 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, Props>(function R
     const raw = editorRef.current?.innerHTML ?? "";
     const next = normalizeRichNote(raw) ?? "";
     applySerialized(next, raw);
+    onValueChange?.(next);
     return next;
-  }, [applySerialized]);
+  }, [applySerialized, onValueChange]);
 
   const syncForSubmit = useCallback((): string => {
     const raw = editorRef.current?.innerHTML ?? "";
@@ -87,7 +91,17 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, Props>(function R
     return next;
   }, [applySerialized]);
 
-  useImperativeHandle(ref, () => ({ sync: syncForSubmit }), [syncForSubmit]);
+  useImperativeHandle(ref, () => ({
+    sync: syncForSubmit,
+    setValue(html) {
+      const el = editorRef.current;
+      if (!el || disabled) return;
+      const next = normalizeRichNote(html) ?? "";
+      el.innerHTML = next;
+      applySerialized(next, next);
+      onValueChange?.(next);
+    },
+  }), [applySerialized, disabled, onValueChange, syncForSubmit]);
 
   useLayoutEffect(() => {
     const el = editorRef.current;

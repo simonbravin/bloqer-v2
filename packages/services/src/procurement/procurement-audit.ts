@@ -5,6 +5,8 @@ import type { ServiceContext } from "../types";
 
 export const PROCUREMENT_AUDIT_ACTIONS = [
   "purchase_order.created",
+  "purchase_order.balance_closed",
+  "purchase_order.balance_reopened",
   "purchase_order.updated",
   "purchase_order.issued",
   "purchase_order.submitted",
@@ -38,6 +40,18 @@ export type ProcurementEntityType =
   | "PurchaseReceipt"
   | "PurchaseRequest"
   | "ProcurementQuote";
+
+/** Receipts link their request in after, deletions retain it in before. */
+export function requestQuoteAuditFilter(tenantId: string, requestIds: string[]): Prisma.AuditLogWhereInput {
+  const references = requestIds.map(id => ({ path: ["purchaseRequestId"], equals: id }));
+  return {
+    tenantId, entityType: "ProcurementQuote",
+    OR: [
+      { action: "procurement_quote.deleted", OR: references.map(before => ({ before })) },
+      { action: { in: ["procurement_quote.received", "procurement_quote.created"] }, OR: references.map(after => ({ after })) },
+    ],
+  };
+}
 
 export async function auditProcurement(
   ctx: ServiceContext,

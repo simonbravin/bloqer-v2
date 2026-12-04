@@ -18,7 +18,7 @@ const PATH_SEGMENT_LABELS: Record<string, string> = {
   "facturas-proveedor": "Facturas y gastos",
   "cuentas-por-cobrar": "Cuentas por cobrar",
   "cuentas-por-pagar": "Cuentas por pagar",
-  "gastos-generales": "Imputación GG",
+  "gastos-generales": "Imputación de gastos generales",
   "pagos-proveedor": "Pagos a proveedor",
   tesoreria: "Tesorería",
   cuentas: "Cuentas",
@@ -49,12 +49,19 @@ const PATH_SEGMENT_LABELS: Record<string, string> = {
   cronograma: "Cronograma",
   "control-costos": "EDT y costos",
   "libro-obra": "Libro de obra",
+  observaciones: "Observaciones",
+  "consultas-tecnicas": "Consultas técnicas",
+  "ordenes-cambio": "Órdenes de cambio",
+  contratos: "Contratos",
+  adendas: "Adendas",
   certificaciones: "Certificaciones",
   documentos: "Documentos",
   "solicitudes-compra": "Solicitudes de compra",
   "ordenes-compra": "Órdenes de compra",
   compras: "Tablero de compras",
   materiales: "Materiales",
+  "mano-obra": "Mano de obra",
+  equipos: "Equipos",
   subcontratos: "Subcontratos",
   facturas: "Facturas emitidas",
   cobranzas: "Cobranzas",
@@ -94,6 +101,7 @@ function labelForSegment(segment: string): string {
 function isNonPageContainer(path: string): boolean {
   return (
     path === "/finanzas/pagos-proveedor" ||
+    /^\/proyectos\/[^/]+\/contratos\/[^/]+\/adendas$/.test(path) ||
     /^\/proyectos\/[^/]+\/subcontratos\/[^/]+\/certificaciones$/.test(path) ||
     /^\/proyectos\/[^/]+\/ordenes-compra\/[^/]+\/recepciones$/.test(path)
   );
@@ -110,11 +118,27 @@ function indexOfTailEntityUuid(segments: string[]): number {
   return -1;
 }
 
+export type BreadcrumbRootAccess = { projects: boolean; settings: boolean };
+
+const COMPANY_BREADCRUMB_LABELS: Record<string, string> = {
+  "/finanzas/facturas": "Comprobantes de venta",
+  "/configuracion/notificaciones": "Preferencias de notificaciones",
+  "/configuracion/reportes": "Reportes programados",
+};
+
+const PROJECT_BREADCRUMB_LABELS: Record<string, string> = {
+  "facturas-proveedor": "Facturas de proveedor",
+  certificaciones: "Certificaciones de cliente",
+  finanzas: "Finanzas de obra",
+  editar: "Configuración de obra",
+};
+
 export type AppBreadcrumbContext = {
   tenantName: string;
   projectName?: string | null;
   tailLabel?: string | null;
   segmentLabels?: Readonly<Record<string, string>>;
+  rootAccess?: BreadcrumbRootAccess;
 };
 
 export function resolveAppShellBreadcrumbs(
@@ -128,7 +152,11 @@ export function resolveAppShellBreadcrumbs(
   }
 
   const segments = path.split("/").filter(Boolean);
-  const tailEntityUuidIndex = ctx.tailLabel?.trim() ? indexOfTailEntityUuid(segments) : -1;
+  const tailLabel = ctx.tailLabel?.trim();
+  const tailEntityUuidIndex = tailLabel ? indexOfTailEntityUuid(segments) : -1;
+  const tailEntity = segments[tailEntityUuidIndex];
+  // Edit pages can use the override for their parent entity. An explicitly named parent leaves it for the form.
+  const formLabel = tailEntity && !ctx.segmentLabels?.[tailEntity]?.trim() ? undefined : tailLabel;
   const items: ShellBreadcrumbItem[] = [{ label: ctx.tenantName, href: "/dashboard" }];
   let acc = "";
 
@@ -138,6 +166,12 @@ export function resolveAppShellBreadcrumbs(
     const isLast = i === segments.length - 1;
     acc += `/${seg}`;
 
+    // A citation is a single destination inside the selected file revision.
+    if (seg === "paginas" && segments[i - 2] === "documentos" && i === segments.length - 2) {
+      items.push({ label: `Página ${segments[i + 1]}` });
+      break;
+    }
+
     if (seg === "dashboard") {
       items.push({ label: "Inicio", href: isLast ? undefined : acc });
       continue;
@@ -146,24 +180,28 @@ export function resolveAppShellBreadcrumbs(
     if (isProjectIdSegment(seg) && prev === "proyectos") {
       items.push({
         label: ctx.projectName?.trim() || "Proyecto",
-        href: isLast ? undefined : acc,
+        href: isLast || ctx.rootAccess?.projects === false ? undefined : acc,
       });
       continue;
     }
 
     if (isUuid(seg)) {
       const segmentLabel = ctx.segmentLabels?.[seg]?.trim();
-      const trimmedTail = ctx.tailLabel?.trim();
       const label =
         segmentLabel ||
-        (trimmedTail && (i === tailEntityUuidIndex || isLast) ? trimmedTail : "Detalle");
+        (tailLabel && i === tailEntityUuidIndex ? tailLabel : "Detalle");
       items.push({ label, href: isLast ? undefined : acc });
       continue;
     }
 
+    const projectPage = i === 2 && segments[0] === "proyectos" && isProjectIdSegment(segments[1]!);
+    const unavailableParent = (acc === "/proyectos" && ctx.rootAccess?.projects === false) ||
+      (acc === "/configuracion" && ctx.rootAccess?.settings === false);
+    const isForm = seg === "nuevo" || seg === "nueva" || (seg === "editar" && tailEntity !== undefined);
+    const pageLabel = (projectPage ? PROJECT_BREADCRUMB_LABELS[seg] : COMPANY_BREADCRUMB_LABELS[acc]) ?? labelForSegment(seg);
     items.push({
-      label: acc === "/finanzas/facturas" ? "Comprobantes de venta" : labelForSegment(seg),
-      href: isLast || isNonPageContainer(acc) ? undefined : acc,
+      label: isLast && isForm && formLabel ? formLabel : pageLabel,
+      href: isLast || unavailableParent || isNonPageContainer(acc) ? undefined : acc,
     });
   }
 

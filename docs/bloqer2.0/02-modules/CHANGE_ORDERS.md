@@ -21,9 +21,11 @@ Cambios de obra frecuentes (replanteos, extras) sin documentarlos generan presup
 ## 6. Entidades principales
 - **ChangeOrder**, líneas de impacto.
 
-## Hallazgo — Implementación formal diferida
+## Orden de cambio a partir de una consulta de obra
 
-AG-05 revalida la ausencia de `ChangeOrder` como entidad, servicio y ruta operativa. Q-057 mantiene diferidos contratos, adendas legales y órdenes de cambio formales; el límite de AG-05 fue aprobado en D-122. Los presupuestos complementarios existentes son adendas económicas; no sustituyen este ciclo ni modifican un contrato legal automáticamente.
+Desde la ficha de una consulta formal, el jefe prepara el cambio, identifica las partidas afectadas y estima el costo en la moneda del presupuesto. La ficha muestra el vínculo con la pregunta original y permite volver para cotejar la respuesta y sus documentos con los permisos vigentes. Una misma consulta puede respaldar distintos cambios. Cada uno tiene su propio motivo, partidas y decisión.
+
+Para un cambio que afecta lo pactado con el cliente, el jefe identifica el contrato de la misma obra. Una vez aprobada la orden, inicia desde la ficha una adenda cuyo origen se conserva. El precio propuesto al cliente se ingresa en la adenda. El costo estimado de las partidas sirve para evaluar el pedido. Aplicar la orden documenta el cierre operativo y permite seguir la adenda hasta su firma. El presupuesto complementario conserva su circuito. [BR-CO-002/003](../01-domain/BUSINESS_RULES.md#br-co-002--change-order-aprobado-trazabilidad-operativa-no-sustituto-de-adenda) · [Firma de la adenda](./CONTRACTS_AND_ADDENDUMS.md)
 
 ## 7. Estados y transiciones
 Ver [`STATE_MACHINES.md`](../01-domain/STATE_MACHINES.md) § ChangeOrder.
@@ -61,7 +63,7 @@ Ver [`STATE_MACHINES.md`](../01-domain/STATE_MACHINES.md) § ChangeOrder.
 - **Presupuestos**, **Contratos**, **Certificaciones**, **RFIs** (origen del cambio).
 
 ## 16. Permisos
-PM crea; ADMIN/OWNER aprueban según umbral.
+El jefe de obra prepara el cambio. En las órdenes internas y contractuales aprueba un Administrador o Propietario de la obra distinto de quienes crearon o editaron la propuesta. [D-164](../00-product/DECISION_LOG.md#d-164--aprobación-independiente-de-toda-orden-de-cambio)
 
 ## 17. Eventos disparados / consumidos
 - `change_order.*` ([`EVENTS_AND_AUTOMATIONS.md`](../01-domain/EVENTS_AND_AUTOMATIONS.md)).

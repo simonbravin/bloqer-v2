@@ -4,8 +4,7 @@ import {
   canEditPurchaseRequests,
   getPurchaseRequestById,
   getProjectShellInfo,
-  listProcurementWbsOptions,
-  listProcurementQuotesForRequest,
+  listPurchaseRequestWbsOptions,
   ServiceError,
 } from "@bloqer/services";
 import { PageShell } from "@/components/layout/page-shell";
@@ -58,12 +57,11 @@ export default async function EditarSolicitudCompraPage({ params }: PageProps) {
   const distinctWbsIds = [
     ...new Set(pr.lines.map((line) => line.wbsNodeId).filter((wbsId): wbsId is string => Boolean(wbsId))),
   ];
-  const historicalQuotes = await listProcurementQuotesForRequest(prId, ctx);
-  const readOnlyLines = historicalQuotes.length > 0 || distinctWbsIds.length > 1;
+  const readOnlyLines = pr.hasQuoteHistory || distinctWbsIds.length > 1;
 
   let wbsOptions: WbsOption[] = [];
   try {
-    const wbsNodes = readOnlyLines ? [] : await listProcurementWbsOptions(id, ctx);
+    const wbsNodes = readOnlyLines ? [] : await listPurchaseRequestWbsOptions(id, ctx);
     wbsOptions = wbsNodes.map((n) => ({
       id: n.id,
       code: n.code,

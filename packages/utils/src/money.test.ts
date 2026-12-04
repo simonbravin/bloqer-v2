@@ -94,6 +94,14 @@ describe("parseUserDecimal and formatGroupedDecimal", () => {
   it("parses US integers with multiple grouping commas", () => {
     assert.equal(parseUserDecimal("1,234,567"), "1234567");
   });
+
+  it("rejects malformed grouping instead of concatenating decimals into a larger value", () => {
+    for (const raw of ["2800,00002800,05", "95000,00001000,10", "2.800.05", "1,23,456.78", "1.23.456,78"]) {
+      assert.throws(() => parseUserDecimal(raw, "commit"), /INVALID_AMOUNT/);
+    }
+    assert.equal(parseUserDecimal("-2.800,0500"), "-2800.0500");
+    assert.equal(parseUserDecimal("(1,234,567.8901)"), "-1234567.8901");
+  });
 });
 
 describe("compareDecimal", () => {

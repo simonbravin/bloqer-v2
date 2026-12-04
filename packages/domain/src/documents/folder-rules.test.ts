@@ -17,6 +17,9 @@ function mapOf(nodes: FolderTreeNode[]): Map<string, FolderTreeNode> {
 describe("resolveSystemKeyForLinkedEntity", () => {
   it("maps operational types and subcontract cert to SUBCONTRACT", () => {
     assert.equal(resolveSystemKeyForLinkedEntity("JOBSITE_LOG"), "JOBSITE_LOG");
+    assert.equal(resolveSystemKeyForLinkedEntity("JOBSITE_OBSERVATION"), "JOBSITE_LOG");
+    assert.equal(resolveSystemKeyForLinkedEntity("CONTRACT"), "GENERAL");
+    assert.equal(resolveSystemKeyForLinkedEntity("ADDENDUM"), "GENERAL");
     assert.equal(resolveSystemKeyForLinkedEntity("PURCHASE_ORDER"), "PURCHASE_ORDER");
     assert.equal(resolveSystemKeyForLinkedEntity("SUBCONTRACT_CERTIFICATION"), "SUBCONTRACT");
     assert.equal(resolveSystemKeyForLinkedEntity("PROJECT"), "GENERAL");

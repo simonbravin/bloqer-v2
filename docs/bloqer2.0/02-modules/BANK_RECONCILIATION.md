@@ -37,6 +37,8 @@ Saldos que no cuadran con banco real; cheques/pagos no acreditados.
 ## 9. Pantallas y vistas necesarias
 - Vista dos columnas: extracto vs sistema.
 - Resumen diferencias.
+- La revisión asistida F2 ofrece **Pendientes / Todas**, páginas de diez filas y la revisión del par antes de **Emparejar seleccionados**. La búsqueda de candidatos admite parte de la descripción o de la referencia del pago o cobranza de origen (D-074). El resumen identifica por separado las referencias del extracto y del movimiento cuando existen. **Todas** permite recuperar una línea conciliada por cualquiera de las dos, incluso con la sesión cerrada.
+- Los candidatos conservan el importe, dirección, cuenta, moneda y período existentes. El operador compara y confirma cada par. El contador de coincidencias, los saldos y las condiciones de cierre son independientes de la búsqueda. Cambiar de línea, búsqueda o página descarta la selección correspondiente. El servicio revalida la disponibilidad al confirmar. En pantallas angostas, elegir una línea lleva al panel de coincidencias con el contexto del extracto visible.
 - **R-020:** tabla estado por cuenta/período en `/tesoreria/conciliacion` + export CSV `/api/reports/tesoreria/conciliacion.csv`.
 
 ## 10. Reglas de negocio

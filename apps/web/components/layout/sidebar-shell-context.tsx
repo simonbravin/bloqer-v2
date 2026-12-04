@@ -16,9 +16,8 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
 import { useIsMdUp } from "@/lib/media-query";
+import { readSidebarOpen, subscribeSidebarOpen, writeSidebarOpen } from "./sidebar-preference";
 
-const STORAGE_KEY = "bloqer:sidebar-open";
-const STORE_CHANGE_EVENT = "bloqer:sidebar-store-change";
 export const SHELL_SIDEBAR_WIDTH_CLASS = "w-64";
 export const SHELL_SIDEBAR_ID = "app-shell-sidebar";
 const SHELL_SIDEBAR_TOGGLE_ID = "shell-sidebar-toggle";
@@ -36,41 +35,6 @@ type SidebarShellContextValue = {
 };
 
 const SidebarShellContext = createContext<SidebarShellContextValue | null>(null);
-
-function readStoredOpen(): boolean {
-  try {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    if (stored === "false") return false;
-    if (stored === "true") return true;
-  } catch {
-    /* private mode */
-  }
-  return true;
-}
-
-function persistOpen(open: boolean) {
-  try {
-    localStorage.setItem(STORAGE_KEY, String(open));
-  } catch {
-    /* ignore */
-  }
-}
-
-function notifyStoreChange() {
-  window.dispatchEvent(new Event(STORE_CHANGE_EVENT));
-}
-
-function subscribe(onStoreChange: () => void) {
-  const onStorage = (event: StorageEvent) => {
-    if (event.key === STORAGE_KEY || event.key === null) onStoreChange();
-  };
-  window.addEventListener(STORE_CHANGE_EVENT, onStoreChange);
-  window.addEventListener("storage", onStorage);
-  return () => {
-    window.removeEventListener(STORE_CHANGE_EVENT, onStoreChange);
-    window.removeEventListener("storage", onStorage);
-  };
-}
 
 function getServerSnapshot(): boolean {
   return true;
@@ -94,17 +58,16 @@ export function SidebarShellProvider({
   children: ReactNode;
   motionReady?: boolean;
 }) {
-  const open = useSyncExternalStore(subscribe, readStoredOpen, getServerSnapshot);
+  const open = useSyncExternalStore(subscribeSidebarOpen, readSidebarOpen, getServerSnapshot);
   const isMdUp = useIsMdUp();
   const pathname = usePathname();
   const [overlayOpen, setOverlayOpenState] = useState(false);
 
   const setOpen = useCallback((next: boolean) => {
-    const prev = readStoredOpen();
+    const prev = readSidebarOpen();
     if (prev === next) return;
-    persistOpen(next);
     if (!next) restoreFocusIfInsideSidebar();
-    notifyStoreChange();
+    writeSidebarOpen(next);
   }, []);
 
   const setOverlayOpen = useCallback((next: boolean) => {
@@ -117,7 +80,7 @@ export function SidebarShellProvider({
 
   const toggle = useCallback(() => {
     if (window.matchMedia("(min-width: 768px)").matches) {
-      setOpen(!readStoredOpen());
+      setOpen(!readSidebarOpen());
       return;
     }
     setOverlayOpenState((prev) => !prev);
@@ -199,7 +162,7 @@ export function ShellSidebarToggle({ className }: { className?: string }) {
       variant="ghost"
       size="icon"
       className={cn(
-        "h-11 w-11 min-h-11 min-w-11 shrink-0 text-muted-foreground hover:text-foreground md:h-9 md:w-9 md:min-h-9 md:min-w-9",
+        "h-11 w-11 shrink-0 text-muted-foreground hover:text-foreground md:[@media_(pointer:fine)]:size-9",
         className,
       )}
       onClick={toggle}

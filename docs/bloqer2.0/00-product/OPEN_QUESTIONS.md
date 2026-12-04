@@ -96,7 +96,7 @@
 ### Q-006 — RFIs con SLA
 
 - **Categoría:** RFIs
-- **Estado:** ABIERTA
+- **Estado:** RESUELTA el 03/12/2026 en D-162. El Owner eligió días corridos configurables por obra y un único aviso interno al vencer para el jefe y Administración con acceso a la obra.
 - **Impacto:** complejidad del módulo.
 - **Opciones:**
   1. Sin SLA, solo estados manuales.
@@ -473,14 +473,9 @@
 ### Q-057 — Módulo Contract / Addendum / ChangeOrder (entidades legales)
 
 - **Categoría:** Contratos / presupuesto
-- **Estado:** ABIERTA — diferida
-- **Contexto:** docs de dominio mencionan `Contract`, adendas legales y change orders; en Prisma hoy solo existe `Budget.parentBudgetId` (adenda/fase económica). No hay tablas ni services de contrato comercial.
-- **Impacto si no se resuelve:** no se implementa el flujo documental cliente↔obra más allá del budget hijo; riesgo de inventar entidades si se “completa” el audit sin decisión.
-- **Opciones identificadas:**
-  1. Modelar `Contract` + `Addendum` + `ChangeOrder` como módulo propio (migración + estados).
-  2. Seguir solo con **budget complementario** (`parentBudgetId`) como adenda económica (status quo operativo).
-  3. Contratos fuera de Bloqer (PDF externo) + budget hijo interno.
-- **Recomendación inicial:** opción 2 hasta priorizar fase de contratos; no inventar el módulo en código.
+- **Resuelta para el contrato de cliente por obra y sus adendas.** El 03/12/2026 el Owner aprobó que el jefe de obra prepare la adenda, que otro usuario con rol Administrador o Propietario la apruebe y que el PDF firmado por las partes respalde el cambio desde la fecha pactada. Se conservan el original, el motivo, la diferencia con signo en la moneda original, el nuevo fin cuando corresponda y los valores antes y después. El presupuesto complementario conserva su aprobación propia. [D-163](./DECISION_LOG.md#d-163--adenda-al-contrato-de-cliente-por-obra)
+- **Resuelta para la orden derivada de una consulta técnica.** El Owner confirmó la aprobación por otro Administrador o Propietario para todos los cambios, incluidos los internos. El jefe inicia una adenda vinculada cuando cambia lo pactado con el cliente. [D-164](./DECISION_LOG.md#d-164--aprobación-independiente-de-toda-orden-de-cambio)
+- **Quedan abiertos** los contratos con proveedores o subcontratistas y las correcciones excepcionales de instrumentos ya firmados.
 
 ---
 
@@ -536,30 +531,33 @@
 ### Q-061 — Regularización de compras históricas y unidades con documentos posteriores
 
 - **Categoría:** Compras / operación histórica
-- **Estado:** ABIERTA — relevamiento INDARI, 21/10/2026; no modifica BR-PUR-024/025.
+- **Estado:** RESUELTA por D-158. Finanzas y Compras regularizan con reversión y reemplazo trazables. Un débito externo sin respaldo queda pendiente de identificar.
 - **Contexto:** hay compras ya realizadas/pagadas con cotización vencida y SC con unidad incorrecta que ya tienen cotizaciones. Los controles actuales no equivalen a un circuito de regularización histórica.
 - **Pregunta:** ¿qué casos deben resolverse con los flujos vigentes y cuáles requieren un procedimiento excepcional, con qué permisos, fechas, evidencias y efectos en compromiso, recepción, costos y deuda?
 - **Recomendación para evaluar:** documentar primero el procedimiento soportado; diseñar una excepción trazable solo donde resulte insuficiente. No renovar vigencias ficticias, habilitar edición libre ni asumir conversión barras/kg.
 - **Bloquea:** ampliación B05, no mejoras acotadas de UI. Ver [plan INDARI, fase 3](../08-architecture/INDARI_CASA_HOGAR_IMPROVEMENT_PLAN.md#7-fase-3--decisiones-de-producto-antes-de-ampliar-el-modelo).
+- **Cierre del 03/12/2026.** En demo, la OC-1079 conservó su recepción confirmada de cuatro unidades. La FP-09116 quedó anulada con motivo y vinculada a FP-09120. El reemplazo dejó una sola deuda de ARS 101,00 y caja de ARS 200,00 tras revertir exclusivamente el apunte de prueba. Un pago real conciliado conserva su respaldo. [Guía de Compras, §9.1.1](../GUIA_OPERATIVA_BLOQER_V2.md#911-oferta-vencida-compra-ya-pagada-o-unidad-incorrecta)
 
 ### Q-062 — Factura de proveedor que cubre varias órdenes de compra
 
 - **Categoría:** AP / Compras / Costos
-- **Estado:** ABIERTA — relevamiento INDARI, 21/10/2026.
+- **Estado:** Alcance aprobado en ARS implementado y verificado en demo. El seguimiento de publicación y aceptación operativa está en el plan.
 - **Contexto:** Prisma y los servicios actuales enlazan una OC opcional por factura y validan sus líneas. El cliente puede recibir un documento fiscal que consolida varias compras.
-- **Pregunta:** ¿se habilita multi-OC y con qué alcance de empresa/proyecto/proveedor/moneda, asignación de renglones y percepciones, correcciones y cobertura de recepciones?
-- **Recomendación para evaluar:** asignación por líneas de alcance acotado, conservando una factura, una CxP y sus pagos parciales. La representación persistida requiere diseño/ADR; no está aprobada por esta pregunta.
-- **Bloquea:** B06 y su migración; no justifica duplicar facturas ni quitar la validación de cabecera/líneas.
+- **Decisión del Owner, 02/12/2026.** Probar en demo sintética una factura del mismo proveedor, empresa, obra y moneda, con un origen de OC por renglón. Finanzas indica la percepción por orden, con sugerencia de prorrateo y control de suma al centavo. El pago se conserva en la factura y su única CxP. No se requiere un comprobante real de INDARI para cerrar la simulación.
+- **Cierre parcial, 02/12/2026.** En demo, una NC corrige un renglón identificable de la factura. Finanzas indica la cantidad y la percepción correspondiente a su OC. Al emitir se acredita una sola vez la CxP original. La recepción y la cantidad facturada se conservan.
+- **ND por diferencia de precio en demo, 02/12/2026.** La segunda OC admite un ajuste neto unitario sobre el renglón ya facturado, con su IVA y sin percepción adicional en el caso probado. La ND abre una CxP propia y mantiene el saldo de la factura original y la cobertura física de ambas órdenes.
+- **Anulación en demo, 02/12/2026.** Aplican los controles de D-115. Revertir el pago confirmado y las notas emitidas permite anular la factura. Las recepciones se conservan y cada orden recupera la cantidad disponible para facturar. El reemplazo usa un número nuevo y su propia cuenta por pagar. Queda pendiente la carga consolidada en los canales habituales. [Caso y criterios del piloto](../08-architecture/SUPPLIER_INVOICE_MULTI_PO_PROPOSAL.md)
+- **Alta habitual de obra, 02/12/2026.** Nueva factura permite elegir los renglones recibidos en ARS, reabrir el reparto por OC y emitir una CxP. El piloto cubre pago, NC parcial, ND por diferencia de precio, anulación y refacturación.
+- **Ingreso documental, 02/12/2026.** La revisión de obra guarda los vínculos por renglón y la percepción de cada OC. Al finalizar adopta el original y permite emitir una única deuda desde el borrador. Queda **Emitir y pagar ahora** para la factura consolidada. [Plan vigente](../PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md)
+- **Pago inmediato, 03/12/2026.** Desde Nueva factura, emitir y pagar una factura consolidada en ARS crea una sola CxP saldada por el total, un pago y un egreso. La confirmación exige el reparto exacto y fondos suficientes. Los reintentos de la misma operación recuperan el comprobante original.
 - **Referencia:** [plan INDARI](../08-architecture/INDARI_CASA_HOGAR_IMPROVEMENT_PLAN.md).
 
 ### Q-063 — Prioridad y reglas de aplicación del anticipo a proveedor sin factura
 
 - **Categoría:** AP / Tesorería / Contabilidad
-- **Estado:** ABIERTA — detalle y priorización de implementación; ADR-013 continúa vigente.
-- **Contexto:** ADR-013 acepta una cuenta puente diferida. El validador existe y `registerSupplierAdvance` todavía rechaza la operación con `CONFLICT`. Anticipo con factura real y pago parcial es un supuesto distinto.
-- **Pregunta:** ¿se prioriza ahora la cuenta puente y cómo se aplican, devuelven, cancelan y concilian sus importes, con qué moneda, alcance y tratamiento de períodos cerrados?
-- **Recomendación para evaluar:** reutilizar ADR-013 y completar los casos financieros antes del modelo y la migración. No crear `Payment` sin `Payable` ni simular una recepción.
-- **Bloquea:** B07 sin factura, no el circuito vigente de factura real/pago parcial cuando corresponda.
+- **Estado:** RESUELTA por D-157. Implementación verificada con una entrega, aplicación automática y devolución en la demo local del 03/12/2026.
+- **Decisión del Owner.** Aplicar al emitir únicamente los anticipos de la compra asociada, en la misma empresa, obra, proveedor y moneda. El estado por proveedor agrupa sus obras visibles y separa las monedas.
+- **Caso de demo.** OC-1081 recibió ARS 150,01. FP-09118 aplicó ARS 121,21 y la devolución de ARS 28,80 dejó saldo cero. OC-1082 conservó íntegra su deuda. Entrega, aplicación y devolución dejaron tres asientos de borrador vinculados. Publicación y aceptación de operadores se siguen en el plan.
 - **Referencia:** [plan INDARI](../08-architecture/INDARI_CASA_HOGAR_IMPROVEMENT_PLAN.md), [ADR-013](../08-architecture/ARCHITECTURE_DECISION_RECORDS.md#adr-013--anticipos-a-proveedor-cuenta-puente-fase-2).
 
 ### Q-064 — Renglón no cotizado frente a renglón bonificado
@@ -685,6 +683,7 @@
 - **Hallazgo:** BR-PUR-013 anuncia el cierre de saldo no recibido, pero no tiene acción implementada ni representación física/regla de compromiso completa. «Cierre» en el diagrama es conceptual, no enum persistido.
 - **Propuesta:** [desarrollo separado con especificación previa; sin simularlo modificando OC confirmadas](../08-architecture/platform-audit/2026-11-04-ag-06-partial-close-scope-proposal.md). Alternativa: mantener AG-06 abierta hasta diseñar/aprobar/implementar esa funcionalidad.
 - **Continuación:** D-128 delimita el cierre correctivo AG-06 y registra el desarrollo separado en PENDING_ARCHITECTURE_ITEMS. La funcionalidad de cierre parcial no está implementada ni aprobada en su diseño; su alcance ya no bloquea AG-06.
+- **Diseño concreto preparado el 30/11/2026:** [contrato de cierre de saldo](../08-architecture/PURCHASE_ORDER_PARTIAL_CLOSE_CONTRACT.md) y [fórmulas propuestas](../04-formulas/PURCHASE_ORDER_CLOSURE_FORMULAS.md), ADR-025 propuesto. Recomienda cerrar todo el remanente, reducir compromiso vigente sin alterar obligaciones, reabrir con motivo antes de nuevas recepciones/reversas y conservar adjudicaciones SC. Pendiente aprobación de esta regla y persistencia; no volver a consultar la separación de alcance ya aprobada ni permisos de herramientas.
 
 ### Q-077 — Unidad maestra y compatibilidad física al afectar stock
 
@@ -792,12 +791,16 @@
 
 ### Q-093 — Referencia fiscal y duplicados en captura de facturas
 
+**Resolución 30/11/2026: RESUELTA → D-154 / ADR-024.** Contrato A1/A4 aprobado explícitamente; el texto siguiente conserva el planteo histórico.
+
 - **Fecha:** 19/11/2026. **Estado:** ABIERTA; no bloquea el prellenado efímero de ADR-019.
 - **Hallazgo:** `SupplierInvoice.number` es el correlativo interno. No hay referencia fiscal externa persistida que permita comprobar un mismo comprobante entre web, correo y WhatsApp. La lectura inicial muestra la referencia y conserva el original, sin poblar campos alternativos ni afirmar deduplicación fiscal.
 - **Decisión pendiente:** definir alcance de una clave comercial (empresa, emisor, tipo, punto de venta y número cuando corresponda), comportamiento ante duplicados e históricos incompletos. Alternativas: advertencia revisable con referencia opcional, o unicidad obligatoria para nuevos comprobantes con circuito de excepción. No crear campo ni índice hasta aprobar representación y casos de uso.
 - **Seguimiento:** [primer paquete, A2/A4](../PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md).
 
 ### Q-094 — Idempotencia durable del alta manual de borrador AP
+
+**Resolución 30/11/2026: RESUELTA → D-154 / ADR-024.** Contrato A1/A4 aprobado explícitamente; el texto siguiente conserva el planteo histórico.
 
 - **Fecha:** 19/11/2026. **Estado:** ABIERTA.
 - **Hallazgo:** `registerApExpense` tiene idempotencia pero emite/genera obligación; no reemplaza el alta DRAFT. El primer paquete conserva un ID confirmado frente a fallos de adjunto/refresco y bloquea repetición ante resultado incierto. No garantiza recuperación entre dispositivos ni después de perder una respuesta y cerrar el formulario.
@@ -829,9 +832,54 @@
 - **Alternativas:** (a) enlace limitado y revisión interna, con menor fricción y riesgo de reenvío explícito; (b) acceso con cuenta/identidad verificada, con alta y administración de usuarios externos y diseño adicional; (c) diferir E2 y conservar carga interna/lectura de archivo, avanzando E3.
 - **Aprobación solicitada:** opción (a), vencimiento de siete días, respuesta única con revisión interna y la migración aditiva descrita en ADR-021. No contratar servicios, enviar invitaciones reales ni activar el piloto por esta aprobación. Antes de migrar portal, aplicar el procedimiento de producción documentado y verificar el destino.
 
+### Q-098 — Fecha de referencia para cobranzas vencidas en escenarios de caja
+
+- **Fecha:** 27/11/2026. **Estado:** RESUELTA → D-150, por elección explícita del Owner.
+- **Alcance autorizado:** comparar la proyección puntual de obra con un atraso hipotético global de las CxC pendientes, sin modificar obligaciones, caja real ni vencimientos guardados. El Owner autorizó continuar las tres entregas propuestas (F4, abastecimiento G1 e índice documental H4).
+- **Definición aprobada:** «Desde hoy para las vencidas; desde el vencimiento para las futuras (recomendado)». El escenario desplaza cada cobranza pendiente desde el mayor entre hoy y su vencimiento, con el mismo número de días corridos. La proyección elegida debe ser hoy o futura para comparar ese escenario; la consulta base conserva su alcance existente.
+- **Límite:** sin probabilidades, cambios de importes/FX, nuevas tablas ni mutaciones financieras. La elección no autoriza corregir vencimientos reales ni ejecutar cobranzas.
+- **Seguimiento:** [plan, cierre seleccionado](../PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md#25-cierre-seleccionado--27112026).
+
+### Q-099 — Identidad y alcance del canal oficial de WhatsApp
+
+- **Fecha:** 28/11/2026. **Estado:** RESUELTA → D-151 el 29/11/2026. Owner: «sí apruebo el contrato, continúa; el número de WhatsApp lo tendré pronto». Se aprueba íntegramente ADR-022 y su contrato, no solo la elección del proveedor. El texto siguiente conserva el planteo histórico; ya no exige otra aprobación del mismo diseño.
+- **Continuación 29/11:** el Owner autorizó avanzar con el siguiente paso sugerido después de A2. Se preparó la opción recomendada de número propio por Company en [ADR-022/contrato](../08-architecture/WHATSAPP_DELIVERY_CONTRACT.md), incluyendo persistencia, consentimiento/baja, permisos y tratamiento de incertidumbre. Se solicita aprobar ese contrato concreto antes de nuevas tablas y permisos; la orden de continuar no se registra como aprobación de campos que todavía no se habían presentado.
+- **Base comprobada:** B1 genera PDF/mensaje y usa el share nativo del dispositivo. No existen conector oficial, recepción de webhooks ni registro operativo de mensajes de WhatsApp.
+- **Decisión inmediata consultada:** número propio por empresa (recomendado para identidad y separación) o un número general de Bloqer. La recomendación no se considera aprobación mientras no haya respuesta. Precisar también si «empresa» corresponde a `Company` dentro del tenant o si varios emisores legales compartirán identidad antes del ADR.
+- **Alternativas:** (1) identidad/número por empresa, con conexión y gestión por sus administradores; (2) número de plataforma, con identificación explícita de cada empresa y reglas de enrutamiento/replies; (3) conservar el envío manual mientras se habilita el canal oficial. Ninguna opción autoriza enviar a contactos reales sin el alcance operativo correspondiente.
+- **Diseño que sigue a la elección:** acceso del administrador a Meta o partner, titularidad, destinos y consentimiento, plantillas, baja, quién asume costos, límites de uso y tratamiento de respuestas. Comparar Cloud API directa con partner oficial antes de contratar o agregar dependencias; no fijar precios ni onboarding como ya disponibles.
+- **Límite de negocio propuesto:** mensaje entregado/leído no confirma una OC, no aprueba una compra ni acredita recepción física. B3 notifica y abre una ruta autenticada; B4 conserva la respuesta externa para revisión interna.
+- **Seguimiento:** [plan integral, B/C/J](../PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md#cierre-integral) y P-COMMS-01. La pregunta no bloquea la auditoría ni las tareas independientes del plan.
+
+### Q-100 — Persistencia y revisión de respuestas WhatsApp B4
+
+- **Fecha:** 29/11/2026. **Estado:** RESUELTA → D-152, 30/11/2026. El Owner indicó completar B4 después de recibir la propuesta y aclaró que aún no dispone del número; se aprueba el contrato presentado y su migración aditiva, manteniendo el canal sin activar. Los permisos de desarrollo y publicación continúan vigentes.
+- **Propuesta completa:** [WHATSAPP_INBOUND_CONTRACT.md](../08-architecture/WHATSAPP_INBOUND_CONTRACT.md). Una raíz con tenant/empresa, mensaje y remitente, vínculo opcional a entrega, revisión interna y evidencia de baja. Texto/botones/listas; otros medios solo metadatos. Asociación por cita verificada o selección interna; `BAJA`/`STOP` exactos sobre consentimientos anteriores al mensaje; nunca alterar una OC desde WhatsApp.
+- **Decisión:** implementar el contrato aprobado: persistencia, bandeja, vínculo/revisión y baja automática. Probar con SQL y transporte aislados; conexión/piloto externo pendientes del número. No volver a solicitar esta aprobación.
+
 ## Cómo se resuelve una pregunta
+
 
 1. Discusión con Owner / equipo.
 2. Decisión tomada → se mueve a [`DECISION_LOG.md`](./DECISION_LOG.md) con ID `D-NNN`.
 3. Acá se marca `RESUELTA → D-NNN`.
 4. Se actualiza el documento bloqueado.
+
+
+### Aprobación de cierre de saldo — 30/11/2026
+
+D-155 acepta íntegramente ADR-025 y el contrato de cierre/reapertura de OC, incluidas fórmulas y UX/UI. Q-076 y P-AG06-01 tienen su decisión resuelta; la implementación y validación completa siguen pendientes de publicación. No se vuelve a pedir aprobación del alcance.
+
+
+### Q-101 — Cuota de IA compartida entre instancias
+
+- **Fecha:** 01/12/2026. **Estado:** RESUELTA → D-156 / ADR-026 aceptado. El Owner aprobó íntegramente el contrato. El planteo siguiente conserva el historial de la decisión.
+- **Propuesta concreta:** [AI_SHARED_QUOTA_CONTRACT.md](../08-architecture/AI_SHARED_QUOTA_CONTRACT.md). Neon existente, dos contadores con tenant obligatorio, límites actuales 20/minuto por usuario y 200/hora por tenant; admisión atómica sin devolución, 503 sin llamar al proveedor cuando el contador falla. Alternativa manual conservada.
+- **Decisión requerida:** aprobar persistencia y política ante fallos. Los nuevos intentos explícitos consumen otra unidad; un fallo después de admitir puede consumir cupo sin devolver resultado. Sin presupuesto monetario, nuevo proveedor ni activación de funciones apagadas.
+- **Alcance revisable:** ventanas, seis canales, validación previa, concurrencia, incertidumbre de commit, migración, UX y pruebas detallados en el contrato. No se presenta como implementado.
+
+### Q-102 — Evidencia de cierre de una observación de obra (G4)
+
+El Owner pidió registrar una observación, asignar un responsable y mostrarle la evidencia al jefe al cerrar. La ficha pertenece a una obra y conserva descripción, responsable, autor y fecha de registro, evidencia y autor y fecha de cierre. El responsable debe tener acceso vigente a la obra. El capataz o el jefe registra y asigna, el responsable aporta la resolución y el jefe la revisa al cerrar.
+
+Resuelta el 03/12/2026 en D-161. El Owner exigió una foto o un PDF para cerrar y dejó la nota opcional. [Plan §66](../PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md#observaciones-de-obra)

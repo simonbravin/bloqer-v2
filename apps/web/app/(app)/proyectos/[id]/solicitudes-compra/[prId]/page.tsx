@@ -47,6 +47,7 @@ import { ProcurementSubmitButton } from "@/features/procurement/components/procu
 import { EntityDocumentsPanel } from "@/features/documents";
 import { ProcessStepper } from "@/components/ui/process-stepper";
 import { purchaseRequestProcessSteps } from "@/features/procurement/lib/purchase-request-process-steps";
+import { purchaseRequestWbsLabel } from "@/features/procurement/lib/purchase-request-wbs-label";
 import { isStorageConfigured, supplierQuoteLinksEnabled } from "@bloqer/config";
 import { listSupplierQuoteInvitations } from "@bloqer/services";
 import { SupplierQuoteInvitationsPanel } from "@/features/procurement/components/supplier-quote-invitations-panel";
@@ -86,6 +87,7 @@ export default async function SolicitudCompraDetailPage({ params, searchParams }
     status: string;
     projectId: string;
     selectedProcurementQuoteId: string | null;
+    balanceClosed: boolean;
   }> = [];
   let hasAnyPo;
   let awardedLineCount = 0;
@@ -129,6 +131,7 @@ export default async function SolicitudCompraDetailPage({ params, searchParams }
   const canReturnToDraft =
     canEditPr &&
     pr.status === "SUBMITTED" &&
+    !pr.hasQuoteHistory &&
     quotes.length === 0 &&
     linkedOrders.length === 0 &&
     awardedLineCount === 0;
@@ -237,7 +240,7 @@ export default async function SolicitudCompraDetailPage({ params, searchParams }
                   {po.code}
                 </Link>
                 {" "}<PurchaseOrderStatusBadge status={po.status} />
-                <PurchaseOrderNextStep status={po.status} />
+                {po.balanceClosed ? <p className="mt-1 font-medium">Saldo cerrado: no se espera el remanente. La adjudicación se conserva; si hace falta reemplazar la compra, creá una nueva SC u OC directa con los controles habituales.</p> : <PurchaseOrderNextStep status={po.status} />}
               </li>
             ))}
           </ul>
@@ -262,14 +265,13 @@ export default async function SolicitudCompraDetailPage({ params, searchParams }
 
       {showQuotes ? (
         <details className="rounded-lg border px-4 py-3 text-sm">
-          <summary className="cursor-pointer font-medium">Si la compra ya se realizó o la oferta venció</summary>
+          <summary className="cursor-pointer font-medium">Oferta vencida, compra ya pagada o unidad incorrecta</summary>
           <p className="mt-2 text-muted-foreground">
-            Para una compra nueva, pedí al proveedor condiciones y vigencia reales. Si ya compraron o pagaron,
-            reuní factura, remito y comprobante de pago y revisá los registros existentes antes de crear otros.
-            No cambies fechas solo para superar un bloqueo.
+            Si todavía falta comprar, pedí la oferta vigente. Si ya pagaron, buscá la factura y el pago
+            original. Si la unidad cotizada es incorrecta, revisá las OC vinculadas antes de pedir el material de nuevo.
           </p>
           <Link href="/ayuda/revisar-compra-realizada-o-cotizacion-vencida" className="mt-2 inline-block underline">
-            Ver qué revisar antes de continuar
+            Consultar el procedimiento de Compras
           </Link>
         </details>
       ) : null}
@@ -336,6 +338,7 @@ export default async function SolicitudCompraDetailPage({ params, searchParams }
             <TableHeader>
               <TableRow>
                 <TableHead>Descripción</TableHead>
+                <TableHead>Partida EDT</TableHead>
                 <TableHead className="text-right">Cant.</TableHead>
                 <TableHead className="text-right">Unidad</TableHead>
                 <TableHead className="text-right">Ref. presup.</TableHead>
@@ -350,6 +353,7 @@ export default async function SolicitudCompraDetailPage({ params, searchParams }
                       <span className="ml-2 text-xs text-muted-foreground">(adjudicado)</span>
                     ) : null}
                   </TableCell>
+                  <TableCell>{purchaseRequestWbsLabel(line) ?? "Sin partida registrada"}</TableCell>
                   <TableCell className="text-right tabular-nums">{formatQtyFromString(line.quantity)}</TableCell>
                   <TableCell className="text-right">{line.unit}</TableCell>
                   <TableCell className="text-right tabular-nums text-muted-foreground">

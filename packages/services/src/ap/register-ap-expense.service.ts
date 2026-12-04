@@ -1,10 +1,14 @@
+import { assertRemainingSharedCoverage } from "./invoice-order-allocations";
 import { Prisma, prisma } from "@bloqer/database";
 import { DEFAULT_IIBB_PERCEPTION_RATE_PCT } from "@bloqer/domain";
 import { registerApExpenseSchema, type RegisterApExpenseInput } from "@bloqer/validators";
 import { parseApInput } from "./ap-input";
 import { apInvoiceParents, apPaymentParents, assertApReadRoot, assertApPaymentReadParents, assertApPayableMatchesInvoice, assertApInvoiceParents, assertApPayeeInTransaction, assertApTransactionModules } from "./ap-integrity";
 import { auditAp } from "./ap-audit";
-import { applyPaymentToPayable } from "./apply-payment-to-payable";
+import { applyPaymentToPayable, validateAdvanceCoveredPayment } from "./apply-payment-to-payable";
+import { applySupplierAdvancesAtIssue } from "./supplier-advance-application";
+import { outstandingPayableBalance } from "../finance/obligation-balance";
+import { ensureDraftJournalsFromInvoiceAdvances } from "../accounting/supplier-advance-journal.service";
 import { computeDocumentFxAmounts } from "../finance/fx-amount.service";
 import { buildFinancialHref } from "../finance/financial-trace.service";
 import type { FinancialTraceLink, RegisterTransactionResult } from "../finance/register-transaction.types";
@@ -17,6 +21,7 @@ import { assertProjectAllowsOperationalMutation, lockProjectForOperationalMutati
 import { isCrossCompany } from "../company-scope";
 import { ServiceContext, ServiceError } from "../types";
 import {
+  advanceCoveredPaymentFingerprint,
   isIdempotencyUniqueConflict,
   pickCompositePayment,
   registerApExpenseReplayMatches,
@@ -24,7 +29,7 @@ import {
   withIdempotentCreate,
 } from "../idempotency/idempotency";
 import { canMutateApForScope, canRegisterApPayment } from "./ap-access";
-import { notifyPayableReadyToPay, notifyPaymentConfirmed } from "./ap-notifications.service";
+import { notifyPayableReadyToPay, notifySavedApPayment } from "./ap-notifications.service";
 import { recalcSupplierInvoiceTotals } from "./supplier-invoice-calc.service";
 import { serializeMoneyDecimal, toMoneyDecimal } from "../finance/money-decimal";
 import { assertApInvoicePayee } from "../contact/assert-contact-role";
@@ -107,6 +112,7 @@ function buildApExpenseTraceChain(outcome: ApExpenseOutcome): FinancialTraceLink
 
 type ApExpenseReplay = {
   outcome: ApExpenseOutcome;
+  coveredPaymentFingerprint?: string;
   status: string;
   supplierContactId: string;
   projectId: string | null;
@@ -209,7 +215,17 @@ async function loadApExpenseReplay(
     movementId = movement?.id;
   }
 
+  const registration = invoice.payable?.advanceAppliedAmount?.gt(0) && !payment
+    ? await prisma.auditLog.findFirst({
+      where: { tenantId, companyId: invoice.companyId, projectId: invoice.projectId,
+        action: "supplier_invoice.registered_expense", entityType: "SupplierInvoice", entityId: invoice.id },
+      select: { after: true },
+    }) : null;
+  const after = registration?.after;
+  const coveredPaymentFingerprint = after && typeof after === "object" && !Array.isArray(after) && typeof after.coveredPaymentFingerprint === "string"
+    ? after.coveredPaymentFingerprint : undefined;
   return {
+    coveredPaymentFingerprint,
     outcome: {
       invoiceId: invoice.id,
       payableId: invoice.payable?.id ?? "",
@@ -245,12 +261,12 @@ async function notifyApExpenseCreated(outcome: ApExpenseOutcome, ctx: ServiceCon
       where: { id: outcome.invoiceId },
       select: {
         number: true,
-        totalAmount: true,
+        payable: { select: { status: true, originalAmount: true, paidAmount: true, creditedAmount: true, advanceAppliedAmount: true } },
         currency: true,
         purchaseOrderId: true,
       },
     });
-    if (inv) {
+    if (inv?.payable && outstandingPayableBalance(inv.payable).gt(0)) {
       let purchaseOrderCode: string | null = null;
       if (inv.purchaseOrderId) {
         const po = await prisma.purchaseOrder.findUnique({
@@ -268,31 +284,12 @@ async function notifyApExpenseCreated(outcome: ApExpenseOutcome, ctx: ServiceCon
         invoiceNumber: inv.number,
         purchaseOrderId: inv.purchaseOrderId,
         purchaseOrderCode,
-        amountLabel: `${serializeMoneyDecimal(inv.totalAmount)} ${inv.currency}`,
+        amountLabel: `${serializeMoneyDecimal(outstandingPayableBalance(inv.payable))} ${inv.currency}`,
       });
     }
   }
 
-  if (outcome.paymentId) {
-    const payment = await prisma.payment.findUnique({
-      where: { id: outcome.paymentId },
-      include: {
-        account: { select: { name: true } },
-        supplierInvoice: { select: { number: true } },
-      },
-    });
-    if (payment) {
-      await notifyPaymentConfirmed({
-        ctx,
-        supplierInvoiceId: payment.supplierInvoiceId,
-        projectId: payment.projectId,
-        companyId: payment.companyId,
-        invoiceNumber: payment.supplierInvoice.number,
-        amountLabel: `${serializeMoneyDecimal(payment.amount)} ${payment.currency}`,
-        accountName: payment.account.name,
-      });
-    }
-  }
+  if (outcome.paymentId) await notifySavedApPayment(outcome.paymentId, ctx);
 }
 
 /**
@@ -460,6 +457,7 @@ export async function registerApExpense(
             await assertSupplierInvoiceLinesWbs(projectId, input.lines, ctx.tenantId, tx);
             await assertSupplierInvoiceLinesApu(projectId, input.lines, ctx.tenantId, tx);
             await assertSupplierInvoiceLinesPoLink(projectId, input.purchaseOrderId, input.lines, ctx.tenantId, tx);
+            await assertRemainingSharedCoverage(tx, scope, input.lines);
             // Share the company INVOICE sequence with manual and subcontract drafts.
             const maxNum = await tx.supplierInvoice.aggregate({
               where: { tenantId: ctx.tenantId, companyId, documentKind: "INVOICE" },
@@ -543,7 +541,7 @@ export async function registerApExpense(
               },
             });
 
-            const payable = await tx.payable.create({
+            const freshPayable = await tx.payable.create({
               data: {
                 tenantId: refreshed.tenantId,
                 companyId: refreshed.companyId,
@@ -564,14 +562,12 @@ export async function registerApExpense(
             let paymentId: string | undefined;
             let movementId: string | undefined;
             let payAccountId: string | undefined;
+            const payable = await applySupplierAdvancesAtIssue(tx, freshPayable, refreshed.purchaseOrderId, [], ctx);
+            const remaining = outstandingPayableBalance(payable);
+            const payAmount = input.payNow && !input.payNow.payFullBalance && input.payNow.amount != null
+              ? toMoneyDecimal(input.payNow.amount) : remaining;
 
-            if (input.payNow) {
-              // D-053: payFullBalance / omitted amount → stored invoice total.
-              const payAmount =
-                input.payNow.payFullBalance || input.payNow.amount == null
-                  ? refreshed.totalAmount
-                  : toMoneyDecimal(input.payNow.amount);
-
+            if (input.payNow && (remaining.gt(0) || payAmount.gt(0))) {
               const applied = await applyPaymentToPayable(
                 tx,
                 {
@@ -591,6 +587,8 @@ export async function registerApExpense(
               paymentId = applied.paymentId;
               movementId = applied.movementId;
               payAccountId = applied.accountId;
+            } else if (input.payNow) {
+              await validateAdvanceCoveredPayment(tx, payable, input.payNow, ctx);
             }
 
             await auditAp(
@@ -599,7 +597,8 @@ export async function registerApExpense(
               "SupplierInvoice",
               refreshed.id,
               { companyId, projectId },
-              { after: { number, issued: true, paid: Boolean(input.payNow) }, tx },
+              { after: { number, issued: true, paid: Boolean(paymentId),
+                ...(input.payNow && !paymentId ? { coveredPaymentKey: requireIdempotencyKey(input.payNow.idempotencyKey), coveredPaymentFingerprint: advanceCoveredPaymentFingerprint(input.payNow) } : {}) }, tx },
             );
 
             if (paymentId) {
@@ -655,6 +654,7 @@ export async function registerApExpense(
   const outcome = replay.outcome;
 
   await ensureDraftJournalFromSupplierInvoice(outcome.invoiceId, ctx);
+  await ensureDraftJournalsFromInvoiceAdvances(outcome.invoiceId, ctx);
   if (outcome.paymentId) {
     await ensureDraftJournalFromPayment(outcome.paymentId, ctx);
   }

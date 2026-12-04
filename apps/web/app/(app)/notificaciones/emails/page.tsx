@@ -22,6 +22,7 @@ import {
   EMAIL_DELIVERY_STATUS_HINT,
   EMAIL_DELIVERY_STATUS_LABEL,
   deliveryStatusBadgeVariant,
+  digestDeliveryPresentation,
   scheduledReportDeliveryDetail,
   scheduledReportDeliveryHint,
   scheduledReportDeliveryLabel,
@@ -239,12 +240,11 @@ export default async function EmailDeliveryLogsPage({ searchParams }: PageProps)
                   <TableCell className="text-xs">
                     <Badge
                       variant={deliveryStatusBadgeVariant(row.status)}
-                      title={row.emailType === "REPORT_SCHEDULED"
+                      title={row.emailType === "NOTIFICATION_DIGEST" ? digestDeliveryPresentation(row).hint : row.emailType === "REPORT_SCHEDULED"
                         ? scheduledReportDeliveryHint(row.status, row.errorMessage)
                         : EMAIL_DELIVERY_STATUS_HINT[row.status]}
                     >
-                      {row.emailType === "REPORT_SCHEDULED"
-                        ? scheduledReportDeliveryLabel(row.status)
+                      {row.emailType === "NOTIFICATION_DIGEST" ? digestDeliveryPresentation(row).label : row.emailType === "REPORT_SCHEDULED" ? scheduledReportDeliveryLabel(row.status)
                         : EMAIL_DELIVERY_STATUS_LABEL[row.status]}
                     </Badge>
                   </TableCell>
@@ -255,14 +255,14 @@ export default async function EmailDeliveryLogsPage({ searchParams }: PageProps)
                   <TableCell
                     className="max-w-[220px] truncate text-xs text-muted-foreground"
                     title={
-                      row.emailType === "REPORT_SCHEDULED" ? scheduledReportDeliveryDetail(row) :
+                      row.emailType === "NOTIFICATION_DIGEST" ? digestDeliveryPresentation(row).hint : row.emailType === "REPORT_SCHEDULED" ? scheduledReportDeliveryDetail(row) :
                       row.skippedReason ??
                       row.errorMessage ??
                       row.providerMessageId ??
                       EMAIL_DELIVERY_STATUS_HINT[row.status]
                     }
                   >
-                    {row.emailType === "REPORT_SCHEDULED" ? scheduledReportDeliveryDetail(row) :
+                    {row.emailType === "NOTIFICATION_DIGEST" ? digestDeliveryPresentation(row).hint : row.emailType === "REPORT_SCHEDULED" ? scheduledReportDeliveryDetail(row) :
                       row.skippedReason ??
                       row.errorMessage ??
                       row.providerMessageId ??

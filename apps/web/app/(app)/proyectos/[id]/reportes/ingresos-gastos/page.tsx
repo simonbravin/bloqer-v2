@@ -2,13 +2,14 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import {
-  canViewProjectProfitabilityReport,
+  getTenantModuleGate,
   getProjectIncomeExpenseReport,
   getProjectShellInfo,
   listApprovedBudgetsForProject,
   parseIncomeExpenseFilters,
   ServiceError,
 } from "@bloqer/services";
+import { getProjectReportAccess } from "@bloqer/services/report-hub-access";
 import { IncomeExpenseChart, ReportDateFilters, ReportExportActions, ReportSubnav } from "@/features/reports";
 import { PageShell } from "@/components/layout/page-shell";
 import { ProjectPageHeader } from "@/components/layout/project-page-header";
@@ -46,6 +47,7 @@ export default async function ReporteIngresosGastosPage({ params, searchParams }
     throw err;
   }
 
+  const { canProfitability } = getProjectReportAccess(ctx.roles, await getTenantModuleGate(ctx));
   let report;
   let availableBudgets: Awaited<ReturnType<typeof listApprovedBudgetsForProject>> = [];
   let filterError: string | null = null;
@@ -90,7 +92,7 @@ export default async function ReporteIngresosGastosPage({ params, searchParams }
         <Button variant="ghost" size="sm" asChild>
           <Link href={`/proyectos/${projectId}/reportes`}>← Reportes</Link>
         </Button>
-        {canViewProjectProfitabilityReport(ctx.roles) ? (
+        {canProfitability ? (
           <Button variant="ghost" size="sm" asChild>
             <Link href={`/proyectos/${projectId}/reportes/rentabilidad`}>Rentabilidad</Link>
           </Button>

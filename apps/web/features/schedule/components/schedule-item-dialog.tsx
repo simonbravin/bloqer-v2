@@ -31,7 +31,8 @@ import { PROGRESS_DIMENSION_HINTS } from "../adapters/schedule-progress-values";
 import {
   TooltipProvider,
 } from "@/components/ui/tooltip";
-import { ScheduleProcurementChips } from "./schedule-procurement-chips";
+import { ScheduleProcurementDetails } from "./schedule-procurement-details";
+import { ScheduleTaskProgressCut } from "./schedule-progress-cut";
 import {
   addScheduleDependencyAction,
   copyProgressFromPhysicalAction,
@@ -412,6 +413,8 @@ export function ScheduleItemDialog({
           </DialogDescription>
         </DialogHeader>
 
+        {item && <ScheduleTaskProgressCut taskId={item.id} />}
+
         {contextLoading ? <p role="status" className="text-xs text-muted-foreground">Cargando historial e integraciones…</p> : null}
         {contextError ? <p role="alert" className="text-xs text-destructive">{contextError}</p> : null}
         <fieldset disabled={pending} className="min-w-0">
@@ -678,8 +681,9 @@ export function ScheduleItemDialog({
                 <ScheduleHint hint="Pasá el mouse por cada valor. En el Gantt: relleno oscuro = Real, borde ámbar = Cert., barra roja = atrasado." />
               </div>
               <ScheduleProgressDimensions item={item} />
-              <ScheduleProcurementChips item={item} />
             </section>
+
+            <ScheduleProcurementDetails projectId={projectId} procurement={item.procurement} />
 
             {m && (
               <section className="space-y-2">

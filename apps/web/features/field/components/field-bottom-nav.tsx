@@ -4,10 +4,9 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ClipboardList, HardHat, Home, Menu, Plus } from "lucide-react";
-import { can, type PermissionModule, type UserRole } from "@bloqer/domain";
+import type { PermissionModule, UserRole } from "@bloqer/domain";
 import { cn } from "@/lib/utils";
 import { isFieldImmersivePath } from "@/lib/field-immersive-routes";
-import { isPendingInboxPath } from "@/lib/field-pending-path";
 import { useFieldProjectContext } from "@/lib/field-project-context";
 import { pendingCountAriaLabel } from "@/lib/pending-count-badge";
 import { usePendingInboxCount } from "@/lib/pending-inbox-count-context";
@@ -31,7 +30,7 @@ function restoreFieldMenuFocus(event: Event, trigger: HTMLButtonElement | null) 
 export function FieldBottomNav({ roles, moduleGateSnapshot }: Props) {
   const pathname = usePathname();
   const isMdUp = useMediaQuery(MD_UP_QUERY);
-  const { convenienceProjectId, pathProjectId } = useFieldProjectContext();
+  const { canViewProjects, convenienceProjectId, pathProjectId } = useFieldProjectContext();
   const { tenantCount } = usePendingInboxCount();
   const [openMenu, setOpenMenu] = useState<{ kind: "plus" | "more"; pathname: string } | null>(null);
   const plusOpen = openMenu?.pathname === pathname && openMenu.kind === "plus";
@@ -46,10 +45,9 @@ export function FieldBottomNav({ roles, moduleGateSnapshot }: Props) {
   if (isFieldImmersivePath(pathname)) return null;
 
   const obraHref = pathProjectId ? `/proyectos/${pathProjectId}` : "/proyectos";
-  const canViewProjects = moduleGateSnapshot.PROJECTS !== false && can(roles, "VIEW", "PROJECTS");
   const homeActive = pathname === "/dashboard";
-  const pendingActive = isPendingInboxPath(pathname);
-  const obraActive = (pathname === "/proyectos" || pathname.startsWith("/proyectos/")) && !pendingActive;
+  const pendingActive = pathname === "/pendientes";
+  const obraActive = pathname === "/proyectos" || pathname.startsWith("/proyectos/");
   const obraClassName = cn(
     "flex min-h-11 flex-col items-center justify-center gap-0.5 px-1 pt-2 text-[11px]",
     obraActive ? "font-semibold text-foreground" : "text-muted-foreground",
@@ -81,7 +79,7 @@ export function FieldBottomNav({ roles, moduleGateSnapshot }: Props) {
             {canViewProjects ? (
               <Link
                 href={obraHref}
-                aria-current={obraActive ? "page" : undefined}
+                aria-current={obraActive ? (pathname === obraHref ? "page" : "location") : undefined}
                 aria-label="Obra"
                 className={obraClassName}
               >
@@ -113,7 +111,7 @@ export function FieldBottomNav({ roles, moduleGateSnapshot }: Props) {
             <Link
               href="/pendientes"
               aria-current={pendingActive ? "page" : undefined}
-              aria-label={tenantCount > 0 ? pendingCountAriaLabel(tenantCount) : undefined}
+              aria-label={pendingCountAriaLabel(tenantCount, pathProjectId ? "Pendientes · todas las obras" : "Pendientes")}
               className={cn(
                 "relative flex min-h-11 flex-col items-center justify-center gap-0.5 px-1 pt-2 text-[11px]",
                 pendingActive ? "font-semibold text-foreground" : "text-muted-foreground",

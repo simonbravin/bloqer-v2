@@ -14,6 +14,7 @@ Traducir la **fuente de verdad funcional** (producto, dominio, finanzas, fórmul
 3. [`MODULAR_MONOLITH.md`](./MODULAR_MONOLITH.md) — límites de módulos dentro del monolito.
 4. [`BACKEND_LAYERING.md`](./BACKEND_LAYERING.md) + [`SERVICE_LAYER.md`](./SERVICE_LAYER.md) — dónde vive la lógica de negocio.
 5. [`FRONTEND_ARCHITECTURE.md`](./FRONTEND_ARCHITECTURE.md) — UI, datos y prohibiciones.
+   [Navegación de empresa y obra](./PLAN_NAVEGACION_MULTIOBRA.md) y [matriz de accesos por rol](./NAVEGACION_MULTIOBRA_MATRIZ_ACCESOS.md).
 6. [`MULTITENANCY_ARCHITECTURE.md`](./MULTITENANCY_ARCHITECTURE.md) — aislamiento por `tenant_id`.
 7. [`AUTH_ARCHITECTURE.md`](./AUTH_ARCHITECTURE.md) — identidad y sesión.
 8. [`FILE_STORAGE_ARCHITECTURE.md`](./FILE_STORAGE_ARCHITECTURE.md) — documentos y adjuntos.
@@ -25,6 +26,8 @@ Traducir la **fuente de verdad funcional** (producto, dominio, finanzas, fórmul
 13. [`OBSERVABILITY_ARCHITECTURE.md`](./OBSERVABILITY_ARCHITECTURE.md) — logs, métricas, trazas.
 14. [`SECURITY_ARCHITECTURE.md`](./SECURITY_ARCHITECTURE.md) — amenazas y controles.
 15. [`ARCHITECTURE_DECISION_RECORDS.md`](./ARCHITECTURE_DECISION_RECORDS.md) — ADRs iniciales e índice.
+
+Integración aprobada D-151: [`WHATSAPP_DELIVERY_CONTRACT.md`](./WHATSAPP_DELIVERY_CONTRACT.md) — contrato B2/B3 por empresa (ADR-022 aceptado; canal pendiente de activación); la preparación del protocolo no implica activación del canal.
 
 ### Modelo de datos / ERD técnico (PostgreSQL · listo para Prisma, sin schema)
 

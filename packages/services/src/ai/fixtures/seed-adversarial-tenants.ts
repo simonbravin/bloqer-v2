@@ -573,10 +573,11 @@ async function seedTenantBundle(prisma: PrismaClient, b: TenantBundle): Promise<
   });
   await prisma.supplierInvoiceLine.upsert({
     where: { id: b.supplierInvoiceLineId },
-    update: { description: `Factura proveedor AI Adv ${b.label}` },
+    update: { description: `Factura proveedor AI Adv ${b.label}`, wbsNodeId: b.wbsItemId },
     create: {
       id: b.supplierInvoiceLineId,
       invoiceId: b.supplierInvoiceId,
+      wbsNodeId: b.wbsItemId,
       description: `Factura proveedor AI Adv ${b.label}`,
       quantity: money(1),
       unitPrice: invTotal,

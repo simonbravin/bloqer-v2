@@ -1,5 +1,6 @@
 import type { NotificationType } from "@bloqer/database";
 import { prisma } from "@bloqer/database";
+import { serializeMoneyDecimal } from "../finance/money-decimal";
 import { createSystemNotification } from "../notifications/notification.service";
 import { sendNotificationEmailAsSystem } from "../notifications/notification-email.service";
 import {
@@ -15,6 +16,18 @@ import { formatNotificationTitle, formatSupplierInvoiceCode } from "../notificat
 import { filterUserIdsByProjectAccess } from "../security/access";
 import type { ServiceContext } from "../types";
 import { canRegisterApPayment } from "./ap-access";
+
+export async function notifySavedApPayment(paymentId: string, ctx: ServiceContext): Promise<void> {
+  const payment = await prisma.payment.findFirst({
+    where: { id: paymentId, tenantId: ctx.tenantId },
+    include: { account: { select: { name: true } }, supplierInvoice: { select: { number: true } } },
+  });
+  if (payment) await notifyPaymentConfirmed({
+    ctx, supplierInvoiceId: payment.supplierInvoiceId, projectId: payment.projectId,
+    companyId: payment.companyId, invoiceNumber: payment.supplierInvoice.number,
+    amountLabel: `${serializeMoneyDecimal(payment.amount)} ${payment.currency}`, accountName: payment.account.name,
+  });
+}
 
 /** Active members who can debit treasury for AP payments ([D-069]). */
 export async function findActiveApPaymentAudience(tenantId: string): Promise<string[]> {

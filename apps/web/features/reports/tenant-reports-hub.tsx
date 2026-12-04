@@ -10,7 +10,7 @@ import {
 import { ReportsHubSections, type ReportHubCard } from "./reports-hub-sections";
 
 type Props = {
-  canProjects: boolean;
+  canPortfolio: boolean;
   canAr: boolean;
   canAp: boolean;
   canTreasury: boolean;
@@ -21,7 +21,7 @@ type Props = {
 };
 
 export function TenantReportsHub({
-  canProjects,
+  canPortfolio,
   canAr,
   canAp,
   canTreasury,
@@ -74,7 +74,7 @@ export function TenantReportsHub({
       description: "Visión consolidada: presupuesto, comprometido, devengado, exposición y varianza por obra.",
       href: "/reportes/portafolio",
       icon: <PieChart className="h-5 w-5" />,
-      available: canProjects,
+      available: canPortfolio,
     },
     {
       title: "Compras multi-obra",

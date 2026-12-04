@@ -77,19 +77,19 @@ export const SCHEDULED_REPORT_KEY_META: Record<ScheduledReportKey, ScheduledRepo
     scope: "TENANT",
     labelEs: "Portafolio de proyectos",
     group: "operational",
-    requiredModules: ["PROJECTS"],
+    requiredModules: ["PROJECTS", "BUDGETS"],
   },
   TENANT_MULTI_PROJECT_RENTABILITY: {
     scope: "TENANT",
     labelEs: "Rentabilidad multi-obra",
     group: "financial",
-    requiredModules: ["PROJECTS"],
+    requiredModules: ["PROJECTS", "BUDGETS"],
   },
   TENANT_OVERHEAD_BY_PROJECT: {
     scope: "TENANT",
     labelEs: "Gastos generales por proyecto",
     group: "financial",
-    requiredModules: ["AP"],
+    requiredModules: ["PROJECTS", "AP"],
   },
   TENANT_MULTI_PROJECT_PROCUREMENT: {
     scope: "TENANT",

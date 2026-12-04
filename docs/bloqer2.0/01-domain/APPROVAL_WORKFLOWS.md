@@ -140,7 +140,7 @@ flowchart LR
   Apply --> Applied([APPLIED])
 ```
 
-**Quién aprueba:** OWNER, ADMIN, PM (configurable).  
+En todas las órdenes, internas y contractuales, aprueba un OWNER o ADMIN habilitado para la obra que no sea su autor ni haya editado el contenido propuesto. [D-164](../00-product/DECISION_LOG.md#d-164--aprobación-independiente-de-toda-orden-de-cambio)
 **Implicancias:**
 - **`APPLIED`** documenta el cierre operativo del pedido de cambio; **no** reemplaza **Adenda** si el impacto es sobre **precio vendido, alcance contractual o WBS contractual** cerrada ([BR-CO-003]).
 - Ese impacto contractual pasa por **Addendum + Budget complementario** ([BR-CO-002], [D-005]).
@@ -294,9 +294,11 @@ flowchart LR
 | Certification | registrar aprobación/rechazo cliente | PM, ADMIN, OWNER | — |
 | Certification | acción “facturar” (emite `SalesInvoice` vinculada; no cambia `Certification.status` a estado facturado) | FINANCE, ADMIN, OWNER | — |
 | SalesInvoice | emitir | SALES, FINANCE, ADMIN, OWNER | — |
-| Contract | activar | ADMIN, OWNER | — |
-| Addendum | activar | ADMIN, OWNER | — |
-| ChangeOrder | aprobar | PM, ADMIN, OWNER | configurable |
+| Contract (cliente por obra) | activar con el PDF original firmado | ADMIN, OWNER | Acceso vigente a la obra |
+| Addendum | preparar y enviar a revisión | PM, ADMIN, OWNER | Acceso vigente a la obra |
+| Addendum | aprobar | ADMIN, OWNER | Persona distinta del creador y de quienes editaron las condiciones propuestas (D-163) |
+| Addendum | registrar la firma | ADMIN, OWNER | Adenda aprobada y PDF firmado por las partes. Rige desde la fecha pactada. |
+| ChangeOrder | aprobar | ADMIN, OWNER | Revisión independiente en la obra para toda orden (D-164). |
 | Subcontract | activar | ADMIN, OWNER | — |
 | SubcontractCertification | aprobar | PM, ADMIN, OWNER | — |
 | JobsiteLogEntry | aprobar | PM, ADMIN, OWNER | — |

@@ -38,6 +38,9 @@ export function assertCanCancelAccountMovement(input: CancelAccountMovementGuard
       "Este movimiento fue generado por un pago. Cancelá el pago en su lugar.",
     );
   }
+  if (input.sourceType === "SUPPLIER_ADVANCE") {
+    throw new ServiceError("CONFLICT", "Revertí este movimiento desde Anticipos a proveedores de la obra.");
+  }
   if (input.sourceType === "OPENING_BALANCE") {
     throw new ServiceError(
       "CONFLICT",

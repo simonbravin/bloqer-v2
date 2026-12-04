@@ -1,11 +1,14 @@
 import type { LinkedEntityType, NotificationSeverity, NotificationStatus, NotificationType } from "@bloqer/database";
 import { Prisma, prisma } from "@bloqer/database";
+import { can } from "@bloqer/domain";
 import { isUuid } from "@bloqer/utils";
 import { companyScopeFilter } from "../company-scope";
+import { canSuperviseRfi } from "../rfis/rfi-access";
 import { resolveAccessibleProjectScope } from "../security/access";
 import { assertTenantModuleEnabled, isTenantModuleEnabled } from "../tenant-modules/tenant-module.service";
 import { ServiceContext, ServiceError } from "../types";
 import { activeNotificationMembershipWhere } from "./notification-audience.service";
+import { getPurchaseOrderApprovalNotificationActions, type NotificationApprovalAction } from "./notification-approval-action";
 
 export type NotificationInboxFilter = "all" | "unread" | "read" | "archived";
 
@@ -41,6 +44,8 @@ export type NotificationListItem = {
   createdAt: string;
   readAt: string | null;
   archivedAt: string | null;
+  /** Current source eligibility; never persisted or used to change read/archive status. */
+  approvalAction?: Omit<NotificationApprovalAction, "actionUrl">;
 };
 
 async function assertRecipientInTenant(recipientUserId: string, tenantId: string, db: Prisma.TransactionClient): Promise<void> {
@@ -194,13 +199,33 @@ export type ListMyNotificationsResult = {
   pageSize: number;
 };
 
+function overdueRfiAccessWhere(ctx: ServiceContext): Prisma.NotificationWhereInput {
+  const otherTypes: Prisma.NotificationWhereInput = { type: { not: "RFI_OVERDUE" } };
+  if (!canSuperviseRfi(ctx.roles) || !can(ctx.roles, "VIEW", "NOTIFICATIONS")) return otherTypes;
+  const isAdministration = ctx.roles.some((role) => role === "OWNER" || role === "ADMIN");
+  return {
+    OR: [otherTypes, {
+      tenant: { tenantModuleSettings: { none: { moduleKey: { in: ["RFIS", "NOTIFICATIONS"] }, isEnabled: false } } },
+      project: {
+        tenantId: ctx.tenantId,
+        ...companyScopeFilter(ctx),
+        ...(isAdministration ? {} : { teamMembers: { some: {
+          tenantId: ctx.tenantId, userId: ctx.actorUserId, kind: "PROJECT_MANAGER",
+        } } }),
+      },
+    }],
+  };
+}
+
 /** Re-evaluate access when reading, including notifications created before an ACL revocation. */
-export async function notificationAccessWhere(ctx: ServiceContext): Promise<Prisma.NotificationWhereInput> {
+export async function notificationAccessWhere(ctx: ServiceContext, types?: readonly NotificationType[]): Promise<Prisma.NotificationWhereInput> {
   const scope = await resolveAccessibleProjectScope(ctx);
   return {
     tenantId: ctx.tenantId,
+    ...(types ? { type: { in: [...types] } } : {}),
     AND: [
       companyScopeFilter(ctx),
+      ...(!types || types.includes("RFI_OVERDUE") ? [overdueRfiAccessWhere(ctx)] : []),
       ...(scope === "ALL"
         ? []
         : [{ OR: [{ projectId: null }, { projectId: { in: scope.projectIds } }] }]),
@@ -208,8 +233,8 @@ export async function notificationAccessWhere(ctx: ServiceContext): Promise<Pris
   };
 }
 
-async function myNotificationAccessWhere(ctx: ServiceContext): Promise<Prisma.NotificationWhereInput> {
-  return { ...await notificationAccessWhere(ctx), recipientUserId: ctx.actorUserId };
+async function myNotificationAccessWhere(ctx: ServiceContext, types?: readonly NotificationType[]): Promise<Prisma.NotificationWhereInput> {
+  return { ...await notificationAccessWhere(ctx, types), recipientUserId: ctx.actorUserId };
 }
 
 export async function listMyNotifications(
@@ -248,9 +273,10 @@ export async function listMyNotifications(
     skip: (page - 1) * pageSize,
     take: pageSize,
   });
+  const approvalActions = await getPurchaseOrderApprovalNotificationActions(rows, ctx);
 
   return {
-    items: rows.map(serializeRow),
+    items: rows.map((row) => serializeRow(row, approvalActions.get(row.id))),
     total,
     page,
     pageSize,
@@ -264,9 +290,8 @@ export async function getUnreadNotificationCount(
   if (!(await isTenantModuleEnabled(ctx, "NOTIFICATIONS"))) return 0;
   return prisma.notification.count({
     where: {
-      ...await myNotificationAccessWhere(ctx),
+      ...await myNotificationAccessWhere(ctx, types),
       status: "UNREAD",
-      ...(types ? { type: { in: types } } : {}),
     },
   });
 }
@@ -294,7 +319,8 @@ export async function getNotificationBellSnapshot(ctx: ServiceContext): Promise<
     }),
   ]);
 
-  return { unreadCount, items: rows.map(serializeRow) };
+  const approvalActions = await getPurchaseOrderApprovalNotificationActions(rows, ctx);
+  return { unreadCount, items: rows.map((row) => serializeRow(row, approvalActions.get(row.id))) };
 }
 
 function assertOwnNotificationId(notificationId: string): void {
@@ -376,7 +402,7 @@ function serializeRow(row: {
   createdAt: Date;
   readAt: Date | null;
   archivedAt: Date | null;
-}): NotificationListItem {
+}, approvalAction?: NotificationApprovalAction): NotificationListItem {
   return {
     id: row.id,
     type: row.type,
@@ -387,9 +413,12 @@ function serializeRow(row: {
     linkedEntityType: row.linkedEntityType,
     linkedEntityId: row.linkedEntityId,
     projectId: row.projectId,
-    actionUrl: row.actionUrl,
+    actionUrl: approvalAction ? approvalAction.actionUrl : row.actionUrl,
     createdAt: row.createdAt.toISOString(),
     readAt: row.readAt?.toISOString() ?? null,
     archivedAt: row.archivedAt?.toISOString() ?? null,
+    ...(approvalAction ? { approvalAction: {
+      canApprove: approvalAction.canApprove, summary: approvalAction.summary, actionLabel: approvalAction.actionLabel,
+    } } : {}),
   };
 }

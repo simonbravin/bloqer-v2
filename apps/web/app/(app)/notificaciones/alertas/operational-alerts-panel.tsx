@@ -17,6 +17,7 @@ const SINGLE_ALERTS: ReadonlyArray<{ type: OperationalAlertType; label: string }
   { type: "purchaseOrderDeliveryOverdue", label: "OC con entrega vencida" },
   { type: "purchaseRequestNeededByOverdue", label: "SC con fecha requerida vencida" },
   { type: "purchaseOrderReceivedWithoutInvoice", label: "OC recibida sin factura" },
+  { type: "overdueRfis", label: "Consultas técnicas vencidas" },
 ];
 
 function ResultPanel({ state }: { state: OperationalAlertsActionState }) {

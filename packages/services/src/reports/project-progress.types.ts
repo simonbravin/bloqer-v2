@@ -70,6 +70,8 @@ export type ProjectProgressRow = {
   physicalRemainingQty: string | null;
   physicalRemainingPct: string | null;
   planPct: string | null;
+  scheduleTask: { id: string; name: string } | null;
+  variancePp: string | null;
   certifiedQty: string | null;
   certifiedAmount: string | null;
   pendingCertifyQty: string | null;

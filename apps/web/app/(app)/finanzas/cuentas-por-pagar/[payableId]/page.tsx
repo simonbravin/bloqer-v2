@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { formatDate } from "@/lib/format";
-import { formatMoneyAmount } from "@/lib/format-money";
+import { formatMoneyAmount, isPositiveMoneyAmount } from "@/lib/format-money";
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
@@ -91,6 +91,7 @@ export default async function FinanzasPayableDetailPage({ params, searchParams }
           originalAmount={payable.originalAmount}
           paidAmount={payable.paidAmount}
           creditedAmount={payable.creditedAmount}
+          advanceAppliedAmount={payable.advanceAppliedAmount}
           balanceDue={payable.balanceDue}
           status={payable.status}
           payments={payments.map((p) => ({
@@ -194,6 +195,14 @@ export default async function FinanzasPayableDetailPage({ params, searchParams }
               {formatMoneyAmount(payable.paidAmount, payable.currency)}
             </p>
           </div>
+          {isPositiveMoneyAmount(payable.advanceAppliedAmount) ? (
+            <div>
+              <p className="text-muted-foreground">Anticipo aplicado</p>
+              <p className="font-medium tabular-nums">
+                {formatMoneyAmount(payable.advanceAppliedAmount, payable.currency)}
+              </p>
+            </div>
+          ) : null}
           {Number(payable.creditedAmount) > 0 ? (
             <div>
               <p className="text-muted-foreground">Créditos NC</p>

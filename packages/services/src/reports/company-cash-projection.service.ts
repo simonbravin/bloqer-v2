@@ -78,6 +78,7 @@ export async function getCompanyCashProjectionReport(
           originalAmount: true,
           paidAmount: true,
           creditedAmount: true,
+          advanceAppliedAmount: true,
           status: true,
         },
       }));
@@ -120,7 +121,7 @@ export function isCorporatePayableInProjectionHorizon(
   row: CorporatePayableSnapshotRow,
   horizonEnd: string,
 ): boolean {
-  const bal = row.originalAmount.minus(row.paidAmount).minus(row.creditedAmount);
+  const bal = row.originalAmount.minus(row.paidAmount).minus(row.creditedAmount).minus(row.advanceAppliedAmount ?? 0);
   if (bal.lessThanOrEqualTo(0)) return false;
   if (!ACTIVE_OBLIGATION_STATUSES.includes(row.status as (typeof ACTIVE_OBLIGATION_STATUSES)[number])) {
     return false;

@@ -2,6 +2,29 @@ import type { HelpArticle } from "../types";
 
 export const SUBCONTRACT_AR_ARTICLES: HelpArticle[] = [
   {
+    slug: "anticipo-a-proveedor-por-oc",
+    title: "Anticipar a un proveedor y devolver el saldo",
+    summary: "Registrá una entrega sin factura en su OC, consultá cuánto se aplicó al emitir y devolvé el sobrante a la cuenta de origen.",
+    intents: ["anticipo", "pagar-cxp", "orden-compra"],
+    modules: ["finanzas", "tesoreria", "compras"],
+    level: "both",
+    typicalRoles: ["Finanzas", "Tesorería"],
+    permissionHint: "Para operar necesitás acceso a la obra activa y permiso para registrar pagos.",
+    where: { menu: "Finanzas de obra → Proveedores → Facturas de proveedor → Anticipos a proveedores. Finanzas → Cuentas por pagar → Estado de anticipos por proveedor." },
+    hrefs: [{ kind: "project", suffix: "/anticipos-proveedor", label: "Anticipos de la obra" },
+      { kind: "company", path: "/finanzas/anticipos-proveedor", label: "Estado por proveedor" }],
+    steps: [
+      "Elegí la OC y la cuenta de origen en su moneda. Cargá la entrega efectiva, fecha e importe. En moneda extranjera ingresá el tipo de cambio manual.",
+      "Emití la factura de esa compra. Revisá Anticipo aplicado y Saldo en la CxP. Emitir y pagar ahora registra sólo la diferencia que quede.",
+      "Cuando el proveedor devuelva el sobrante, abrí Devolver saldo. Ingresá la fecha, el importe y la referencia bancaria. El ingreso vuelve a la cuenta de origen.",
+      "Abrí el estado por proveedor para consultar entregas, aplicaciones, devoluciones y saldo de cada obra. Los totales se agrupan por empresa y moneda.",
+    ],
+    pitfalls: ["Ante un apunte equivocado, abrí Movimientos de tesorería → Corregir movimiento y explicá el motivo. Revisá conciliaciones, período y asientos antes de revertir."],
+    keywords: ["anticipo proveedor", "adelanto por OC", "cuenta puente", "aplicación automática", "devolver anticipo", "estado de cuenta proveedor"],
+    relatedSlugs: ["gasto-de-obra-sin-oc", "emitir-y-pagar-ahora"],
+    guideRef: "Anticipos a proveedores · D-157",
+  },
+  {
     slug: "crear-un-subcontrato",
     title: "Crear un subcontrato",
     summary: "Paquete de ejecución con subcontratista del Directorio. No es una OC.",
@@ -11,11 +34,11 @@ export const SUBCONTRACT_AR_ARTICLES: HelpArticle[] = [
     typicalRoles: ["PM", "Compras", "Administración"],
     permissionHint:
       "Necesitás editar Subcontratos y tener acceso a la obra; sólo lectura no habilita alta ni edición.",
-    where: { menu: "Compras → Subcontratos" },
+    where: { menu: "Abastecimiento → Subcontratos" },
     hrefs: [{ kind: "project", suffix: "/subcontratos", label: "Subcontratos" }],
     steps: [
       "Prerrequisito: contacto con rol Subcontratista.",
-      "Compras → Subcontratos → Nuevo subcontrato (buscá al subcontratista por razón social o nombre fantasía). Elegí la moneda y completá alcance, fechas y líneas. Cantidad y precio unitario admiten cuatro decimales; el importe se redondea a dos después de multiplicarlos.",
+      "Abastecimiento → Subcontratos → Nuevo subcontrato (buscá al subcontratista por razón social o nombre fantasía). Elegí la moneda y completá alcance, fechas y líneas. Cantidad y precio unitario admiten cuatro decimales; el importe se redondea a dos después de multiplicarlos.",
       "Alcance e imputación: cada línea con partida EDT (obligatoria antes de aprobar certificaciones). Si hay adenda, la opción incluye el presupuesto (nombre vN).",
       "Ítems con subcontrato en presupuesto muestra cada referencia en su moneda original. Usar sólo se habilita si coincide con la moneda elegida. Moneda no comparable con… no convierte precios; podés cargar manualmente el precio pactado en la moneda del subcontrato.",
       "Crear subcontrato abre su detalle en Borrador. Activar habilita + Certificación. En Editar, el subcontratista y la moneda se conservan y están bloqueados.",
@@ -58,10 +81,10 @@ export const SUBCONTRACT_AR_ARTICLES: HelpArticle[] = [
     typicalRoles: ["PM", "Finanzas"],
     permissionHint:
       "Editar Subcontratos permite operar la certificación; consultar factura y liquidación también requiere Cuentas por pagar habilitado y permiso de consulta AP.",
-    where: { menu: "Compras → Subcontratos" },
+    where: { menu: "Abastecimiento → Subcontratos" },
     hrefs: [
       { kind: "project", suffix: "/subcontratos", label: "Subcontratos" },
-      { kind: "project", suffix: "/facturas-proveedor", label: "Facturas proveedor" },
+      { kind: "project", suffix: "/facturas-proveedor", label: "Facturas de proveedor" },
     ],
     stepsTitle: "Caminito",
     steps: [
@@ -119,7 +142,7 @@ export const SUBCONTRACT_AR_ARTICLES: HelpArticle[] = [
     typicalRoles: ["PM"],
     permissionHint:
       "Necesitás Certificaciones habilitado y acceso a la obra. Medir/emitir y aprobar/rechazar dependen de sus permisos; las referencias requieren sus propios módulos y consulta.",
-    where: { menu: "Operación → Certificaciones" },
+    where: { menu: "Contratos y certificaciones → Certificaciones de cliente" },
     hrefs: [{ kind: "project", suffix: "/certificaciones", label: "Certificaciones" }],
     steps: [
       "Prerrequisito: presupuesto APPROVED o CLOSED.",
@@ -175,7 +198,7 @@ export const SUBCONTRACT_AR_ARTICLES: HelpArticle[] = [
     modules: ["certificaciones", "finanzas"],
     level: "project",
     typicalRoles: ["PM", "Finanzas", "Administración"],
-    where: { menu: "Operación → Certificaciones / Facturas emitidas" },
+    where: { menu: "Contratos y certificaciones → Certificaciones de cliente · Finanzas de obra → Clientes → Facturas emitidas" },
     hrefs: [
       { kind: "project", suffix: "/certificaciones", label: "Certificaciones" },
       { kind: "project", suffix: "/facturas", label: "Facturas emitidas" },
@@ -232,18 +255,18 @@ export const SUBCONTRACT_AR_ARTICLES: HelpArticle[] = [
     typicalRoles: ["Finanzas", "Administración"],
     permissionHint: "Necesitás editar facturas de venta (CxC) o facturas de proveedor (CxP).",
     where: {
-      menu: "Oficina → Finanzas → Comprobantes de venta / Facturas y gastos · Proyecto → Facturas / Facturas proveedor",
+      menu: "Oficina → Finanzas → Comprobantes de venta / Facturas y gastos · Finanzas de obra → Clientes → Facturas emitidas o Proveedores → Facturas de proveedor",
     },
     hrefs: [
       { kind: "project", suffix: "/facturas", label: "Facturas emitidas" },
-      { kind: "project", suffix: "/facturas-proveedor", label: "Facturas proveedor" },
+      { kind: "project", suffix: "/facturas-proveedor", label: "Facturas de proveedor" },
       { kind: "company", path: "/finanzas/facturas", label: "Comprobantes de venta" },
       { kind: "company", path: "/finanzas/cuentas-por-cobrar", label: "CxC (empresa)" },
       { kind: "company", path: "/finanzas/facturas-proveedor", label: "Facturas y gastos" },
     ],
     steps: [
       "En Oficina → Finanzas, entrá a Comprobantes de venta para clientes o Facturas y gastos para proveedores. CxC empresa también tiene Ver comprobantes. Estos listados documentales muestran comprobantes de empresa sin proyecto.",
-      "Elegí Nueva nota de crédito o Nueva nota de débito. En Factura de referencia, buscá por código o cliente/proveedor y seleccioná una factura emitida. En Oficina se ofrecen solo facturas de empresa sin proyecto; en Proyecto → Facturas emitidas / Facturas proveedor, los mismos botones ofrecen solo facturas de esa obra. También podés usar las acciones del detalle de la factura.",
+      "Elegí Nueva nota de crédito o Nueva nota de débito. En Factura de referencia, buscá por código o por cliente/proveedor y seleccioná una factura emitida. En la empresa se ofrecen facturas sin proyecto. Dentro de Finanzas de obra, la selección corresponde a las facturas de esa obra. También podés usar las acciones del detalle.",
       "Nota de crédito: en el diálogo ves el saldo pendiente y elegís el monto (total o parcial). Se crea borrador NC; emitila. Baja el saldo sin caja.",
       "Nota de débito: confirmá en el diálogo; se crea borrador ND con las líneas y los importes guardados de la factura, incluido el redondeo de IVA. Editá lo necesario antes de emitir; al emitir abre CxC/CxP nueva.",
       "En el detalle de la factura padre aparecen las Notas vinculadas. Las acciones (NC/ND, Emitir, Anular) están en el encabezado.",
@@ -254,8 +277,11 @@ export const SUBCONTRACT_AR_ARTICLES: HelpArticle[] = [
     ],
     effects: [
       "Saldo = original − cobrado/pagado − créditos NC.",
+      "En el piloto local de factura para dos órdenes, Finanzas elige el renglón y la percepción de la OC. El borrador permite revisar neto, IVA y percepción. Al emitir se acredita una sola vez la cuenta por pagar de la factura y se conserva el movimiento bancario del pago.",
       "Tipo de documento ≠ Clase financiera.",
       "En una certificación vinculada, NC/ND participan del saldo derivado: una NC aplicada puede saldar sin caja y una ND emitida puede dejar una obligación adicional. No modifican la medición física ni el estado operativo del certificado.",
+      "Al anular el pago se cancela su egreso. Anular la NC restituye el crédito al saldo pendiente y anular la ND cancela su propia deuda. En la copia del piloto, Finanzas puede consultar el importe original y el saldo exigible de cada cuenta incluso después de anular la factura.",
+      "En esa demo, la ND por diferencia de precio lleva la cantidad ya facturada y el IVA del renglón. Al emitir abre su propia cuenta por pagar. Abrí ambas cuentas para cotejar los saldos del original y de la nota.",
     ],
     pitfalls: [
       "La NC no puede superar el saldo pendiente. Si la factura se saldó mientras creabas la nota, el alta se rechaza; volvé a consultar el saldo.",
@@ -266,6 +292,7 @@ export const SUBCONTRACT_AR_ARTICLES: HelpArticle[] = [
       "No uses anular factura si solo necesitás corregir un monto: usá NC.",
     ],
     relatedSlugs: [
+      "factura-desde-oc",
       "facturar-una-certificacion",
       "ingreso-corporativo-con-factura",
       "cobrar-una-cxc-de-obra",
@@ -274,6 +301,9 @@ export const SUBCONTRACT_AR_ARTICLES: HelpArticle[] = [
     ],
     keywords: [
       "nota de credito",
+      "nota parcial para dos ordenes de compra",
+      "cuenta por pagar propia de la nota de debito",
+      "revertir pago y notas para anular factura",
       "nota de debito",
       "nc",
       "nd",
@@ -298,7 +328,7 @@ export const SUBCONTRACT_AR_ARTICLES: HelpArticle[] = [
     modules: ["finanzas", "tesoreria"],
     level: "project",
     typicalRoles: ["Finanzas", "Administración", "Tesorería"],
-    where: { menu: "Finanzas del proyecto → Cuentas por cobrar → Cobrar" },
+    where: { menu: "Finanzas de obra → Clientes → Cuentas por cobrar → Cobrar" },
     hrefs: [{ kind: "project", suffix: "/cuentas-por-cobrar", label: "Cuentas por cobrar" }],
     steps: [
       "CxC del proyecto → detalle → Cobrar.",
@@ -330,17 +360,18 @@ export const SUBCONTRACT_AR_ARTICLES: HelpArticle[] = [
   {
     slug: "anticipo-o-venta-rapida",
     title: "Anticipo / venta rápida de obra",
-    summary: "Factura + CxC (+ cobro opcional) en un paso desde la obra.",
+    summary: "Registrá la factura, la cuenta por cobrar y el cobro del anticipo del cliente de la obra en un paso.",
     intents: ["anticipo", "cobrar"],
     modules: ["finanzas", "certificaciones"],
     level: "project",
-    typicalRoles: ["Finanzas", "Administración", "PM"],
-    where: { menu: "Finanzas del proyecto → Facturas emitidas → Anticipo" },
+    typicalRoles: ["Finanzas", "Administración", "Tesorería"],
+    permissionHint: "Necesitás permisos para registrar ventas en la obra y cobros en Tesorería.",
+    where: { menu: "Finanzas de obra → Clientes → Facturas emitidas → Anticipo" },
     hrefs: [{ kind: "project", suffix: "/facturas/anticipo/nueva", label: "Nuevo anticipo" }],
     steps: [
-      "Entrá a la obra → Facturas emitidas.",
+      "Abrí Finanzas de obra → Clientes → Facturas emitidas.",
       "Alta de anticipo / venta rápida (`/facturas/anticipo/nueva`).",
-      "Completá cliente, fechas, cuenta y monto. La cuenta determina la moneda; para moneda extranjera ingresá el FX manual. Se resuelve la letra con los datos fiscales de empresa y cliente.",
+      "Verificá el cliente de la obra y completá fechas, cuenta y monto. La cuenta determina la moneda. Para moneda extranjera ingresá el tipo de cambio. La letra depende de los datos fiscales de la empresa y del cliente.",
       "Para facturar una certificación aprobada abrí su detalle → Crear borrador de factura; si ya tiene borrador, Emitir factura abre el documento vinculado.",
     ],
     relatedSlugs: ["facturar-una-certificacion", "cobrar-una-cxc-de-obra"],
@@ -411,13 +442,61 @@ export const SUBCONTRACT_AR_ARTICLES: HelpArticle[] = [
 
 export const AP_ARTICLES: HelpArticle[] = [
   {
+    slug: "comparar-atrasos-de-cobranza",
+    title: "Comparar atrasos de cobranza en la obra",
+    summary: "Compará el capital proyectado con un atraso hipotético en días corridos, por moneda y sin cambiar los saldos reales.",
+    intents: ["tablero-finanzas"], modules: ["finanzas"], level: "project",
+    typicalRoles: ["OWNER / ADMIN", "Finanzas", "PM"],
+    permissionHint: "Requiere acceso financiero a la obra y consulta de Cuentas por cobrar. Sin Cuentas por pagar, la comparación indica su alcance parcial.",
+    where: { menu: "Finanzas de obra → Panorama → Flujo de caja → Proyección de caja" },
+    hrefs: [{ kind: "project", suffix: "/flujo-caja", label: "Flujo de caja de la obra" }],
+    steps: [
+      "Abrí Proyección de caja. Elegí Fecha de proyección de hoy o posterior; hoy se calcula con la zona horaria de la organización.",
+      "Activá Comparar atraso de cobranza y completá Atraso hipotético (días corridos). Los días son enteros no negativos; el límite técnico visible es 3650 días.",
+      "Para las CxC vencidas, el atraso empieza hoy. Para las futuras, empieza en su vencimiento. Se aplica a todas las CxC abiertas del alcance; cero días reproduce la base.",
+      "Presioná Aplicar. Compará Capital con atraso y Diferencia frente a la base. CxC desplazadas después de la fecha muestra qué importe y cuántos documentos quedan fuera de la fecha elegida.",
+      "Cambiar un campo deja los resultados anteriores visibles con Cambios sin aplicar hasta que presiones Aplicar. Limpiar quita la proyección y el atraso, conservando los otros filtros de Flujo de caja.",
+      "Ver CxC y Ver CxP abren las fuentes disponibles. Si una entrada es inválida, corregila y volvé a aplicar; el aviso conserva solamente la base.",
+    ],
+    effects: ["La comparación es de consulta: conserva pagos y cobros confirmados, no cambia vencimientos, documentos ni saldos y no guarda un escenario financiero."],
+    pitfalls: [
+      "Los saldos son los actuales, después de pagos y créditos. La base no reconstruye saldos históricos. No se mezclan monedas ni se agregan OC sin facturar.",
+      "Comparación parcial avisa que falta una fuente; no significa saldo cero. Sin Cuentas por cobrar, la comparación no está disponible.",
+      "El importe desplazado sigue siendo deuda; sólo queda después de la fecha simulada. La exportación de Flujo de caja corresponde a movimientos reales, no a este escenario.",
+    ],
+    relatedSlugs: ["cobrar-una-cxc-de-obra", "pagar-una-cuenta-por-pagar", "revisar-avisos-financieros"],
+    keywords: ["escenario de caja", "atraso de cobranza", "días corridos", "proyección de caja", "capital con atraso", "diferencia frente a la base", "cxc desplazadas", "comparación parcial"],
+    guideRef: "§14",
+  },
+  {
+    slug: "revisar-avisos-financieros",
+    title: "Revisar avisos de caja y proyección",
+    summary: "Abrí las fuentes de una alerta y distinguí caja actual de una proyección con datos incompletos.",
+    intents: ["tablero-finanzas"], modules: ["finanzas", "tesoreria"], level: "company",
+    typicalRoles: ["OWNER / ADMIN", "Finanzas"],
+    permissionHint: "Cada fuente requiere sus permisos de Tesorería o Cuentas por pagar.",
+    where: { menu: "Finanzas o Transacciones → Avisos para revisar" },
+    hrefs: [{ kind: "company", path: "/finanzas", label: "Finanzas" }],
+    steps: [
+      "Leé el importe y la moneda del aviso. En una proyección, comprobá también el período y las fuentes disponibles.",
+      "Usá Revisar cuentas y movimientos para consultar el saldo real, o Revisar obligaciones corporativas para consultar C×P empresa.",
+      "Los enlaces abren la vista completa. Compará su moneda, fechas y alcance con el aviso; no aplican filtros automáticamente.",
+      "Si aparece Proyección parcial, revisá qué fuente no está disponible antes de decidir. Cualquier corrección se hace por el circuito normal del documento.",
+    ],
+    effects: ["Consultar los avisos no crea ajustes, pagos ni nuevas notificaciones."],
+    pitfalls: ["La proyección usa caja de la organización y C×P corporativas del alcance activo. No incluye cobranzas futuras ni obligaciones de obras.", "Una proyección negativa no es el saldo bancario actual. La ausencia de avisos no acredita una auditoría completa."],
+    relatedSlugs: ["resumen-financiero-para-decidir", "ver-movimientos-de-tesoreria"],
+    keywords: ["avisos", "anomalías", "caja negativa", "proyección parcial", "fuentes", "saldo proyectado"],
+    guideRef: "§12",
+  },
+  {
     slug: "resumen-financiero-para-decidir",
     title: "Revisar qué cobrar y pagar desde Finanzas",
     summary: "Resumen actual de vencimientos con saldos por moneda y acceso a las obligaciones originales.",
     intents: ["tablero-finanzas", "pagar-cxp", "cobrar"], modules: ["finanzas"], level: "company",
     typicalRoles: ["OWNER / ADMIN", "Finanzas"],
     permissionHint: "Requiere acceso al tablero de Finanzas. Cada fuente y documento conserva sus permisos AR/AP.",
-    where: { menu: "Finanzas → Tablero → Resumen para decidir" },
+    where: { menu: "Finanzas → Resumen → Resumen para decidir" },
     hrefs: [{ kind: "company", path: "/finanzas", label: "Tablero de Finanzas" }],
     steps: [
       "Comprobá el alcance (empresa activa u organización) y la fecha del resumen.",
@@ -490,15 +569,15 @@ export const AP_ARTICLES: HelpArticle[] = [
     modules: ["finanzas", "directorio"],
     level: "both",
     typicalRoles: ["Administración", "Finanzas", "PM"],
-    where: { menu: "Transacciones / Facturas proveedor (obra)" },
+    where: { menu: "Finanzas → Transacciones (empresa) o Finanzas de obra → Proveedores → Facturas de proveedor" },
     hrefs: [
       { kind: "company", path: "/finanzas/transacciones", label: "Transacciones (empresa)" },
-      { kind: "project", suffix: "/facturas-proveedor", label: "Facturas proveedor (obra)" },
+      { kind: "project", suffix: "/facturas-proveedor", label: "Facturas de proveedor (obra)" },
     ],
     steps: [
       "Empleado en Directorio con rol Empleado.",
       "Empresa: Transacciones → Gasto / factura → payee = empleado → Pagar ahora.",
-      "Obra: Facturas proveedor del proyecto, sin OC, líneas con partida EDT, payee = empleado.",
+      "En Finanzas de obra → Proveedores → Facturas de proveedor, cargá una factura sin OC, con líneas asignadas a la partida EDT y el empleado como beneficiario.",
     ],
     pitfalls: [
       "No uses Solo caja (ingreso) para reintegrar.",
@@ -517,8 +596,9 @@ export const AP_ARTICLES: HelpArticle[] = [
     modules: ["finanzas", "compras"],
     level: "project",
     typicalRoles: ["PM", "Administración", "Finanzas"],
-    where: { menu: "Finanzas del proyecto → Facturas proveedor → Nueva" },
-    hrefs: [{ kind: "project", suffix: "/facturas-proveedor", label: "Facturas proveedor" }],
+    where: { menu: "Finanzas de obra → Proveedores → Facturas de proveedor → Nueva" },
+    permissionHint: "Podés consultar las facturas con acceso de lectura a Cuentas por pagar. Para elegir una orden al cargar una factura necesitás también acceso a las órdenes de compra.",
+    hrefs: [{ kind: "project", suffix: "/facturas-proveedor", label: "Facturas de proveedor" }],
     stepsTitle: "Caminito",
     steps: [
       "¿Es material con OC o un paquete de ejecución? Si sí → usá el caminito de compras o el de subcontrato. Este camino es gasto directo.",
@@ -527,6 +607,7 @@ export const AP_ARTICLES: HelpArticle[] = [
       "Crear → Emitir = Devengado + CxP. En el pie de totales ajustá **Percepción IIBB** (default 3% sobre el neto) si aplica. ¿Pagar ahora? Si sí, hace falta fondos y mes abierto; si no, Bloqer bloquea. Si no pagás ahora, queda CxP.",
       "En el detalle, Cantidad identifica las unidades de cada línea. También ves una pista de proceso (Borrador → Emitir → Pagar) además del badge de estado; el paso Pagar sigue la CxP (parcial / vencida / pagada).",
       "En Facturas proveedor de la obra, Exportar → Excel / PDF conserva búsqueda, estado, clase y tipo de documento e incluye todos los resultados, aunque ocupen varias páginas.",
+      "Al editar un borrador con acceso limitado a sus datos de origen podés corregir fechas y notas. Guardar cambios conserva el proveedor, las órdenes de compra, los renglones y las partidas existentes.",
     ],
     figure: {
       src: "/help/mapa-flujo-costo-obra-si-no.png",
@@ -580,7 +661,7 @@ export const AP_ARTICLES: HelpArticle[] = [
     permissionHint:
       "Necesitás editar facturas de proveedor en la empresa u obra correspondiente. La lectura asistida y el almacenamiento de archivos deben estar habilitados.",
     where: {
-      menu: "Proyecto → Facturas proveedor → Nueva → Costo directo · Oficina → Finanzas → Facturas y gastos → Nueva factura de gasto",
+      menu: "Finanzas de obra → Proveedores → Facturas de proveedor → Nueva → Costo directo · Oficina → Finanzas → Facturas y gastos → Nueva factura de gasto",
     },
     hrefs: [
       { kind: "project", suffix: "/facturas-proveedor/nueva", label: "Nueva factura proveedor" },
@@ -591,7 +672,7 @@ export const AP_ARTICLES: HelpArticle[] = [
       "Pulsá Leer comprobante: recién entonces se envía ese archivo al proveedor de IA configurado para proponer datos. Cancelar lectura interrumpe la espera sin registrar una factura.",
       "Revisá la lectura muestra el resumen y Para completar o verificar. Ver todos los datos leídos despliega el detalle; Ver original (otra pestaña) abre el archivo sin perder el formulario. La referencia fiscal es informativa: revisá el listado para no duplicar la factura.",
       "Marcá Revisé la lectura y sus observaciones… y pulsá Usar datos y completar. Reemplaza los datos y renglones del formulario, sin guardar. Los campos no leídos quedan vacíos. Pendientes para guardar te lleva a cada campo: proveedor, letra, fechas, precios con/sin IVA y renglones; en obra, partida EDT y tipo de costo.",
-      "Completá descuentos, IVA e IIBB: ingresá 0 si no corresponden. El total muestra Por completar mientras falten importes. Comparalo con Total leído del original y el archivo, y marcá Verifiqué proveedor, fechas, renglones, impuestos y total contra el original…; editar esos datos invalida la confirmación.",
+      "Completá descuentos, IVA e IIBB: ingresá 0 si no corresponden. El total muestra Por completar mientras falten importes. Comparalo con Total leído del original y el archivo, y marcá Verifiqué proveedor, fechas, renglones, impuestos y total contra el original…; editar esos datos invalida la confirmación, aunque después vuelvas al valor anterior. Volvé a revisar y marcar la casilla para guardar.",
       "Guardar borrador crea la factura sin emitir ni pagar y adjunta el original obligatorio al mismo documento. Si encontrás cargos fuera de los registrados, no confirmes: cancelá y revisá su carga manual.",
       "Si falla el adjunto, usá Reintentar adjunto o Abrir borrador sobre la factura ya creada. Si no se pudo comprobar el resultado de creación, usá Revisar listado antes de repetir el alta.",
     ],
@@ -703,7 +784,7 @@ export const AP_ARTICLES: HelpArticle[] = [
     hrefs: [
       { kind: "company", path: "/finanzas/facturas-proveedor", label: "Facturas y gastos" },
       { kind: "company", path: "/finanzas/transacciones", label: "Transacciones" },
-      { kind: "project", suffix: "/facturas-proveedor", label: "Facturas proveedor (obra)" },
+      { kind: "project", suffix: "/facturas-proveedor", label: "Facturas de proveedor (obra)" },
     ],
     steps: [
       "En listados y detalle vas a ver un badge Clase (venta de obra, compra comprometida, costo directo, gasto general, etc.). En caja, Pago es rojo e Ingreso / Cobranza verdes.",
@@ -751,16 +832,17 @@ export const AP_ARTICLES: HelpArticle[] = [
     where: { menu: "Factura proveedor / Transacciones" },
     hrefs: [
       { kind: "company", path: "/finanzas/transacciones", label: "Transacciones" },
-      { kind: "project", suffix: "/facturas-proveedor", label: "Facturas proveedor (obra)" },
+      { kind: "project", suffix: "/facturas-proveedor", label: "Facturas de proveedor (obra)" },
     ],
     steps: [
       "Al crear/emitir, activá Emitir y pagar ahora (egreso de caja) / Pagar ahora.",
+      "En Nueva factura de obra, Contra varias OC también admite el pago total en ARS. Marcá los renglones recibidos de ambas órdenes y confirmá el reparto de percepción antes de elegir la cuenta de pago.",
       "Elegí cuenta y fecha; si el comprobante está en moneda extranjera, ingresá el FX manual del pago (ARS por 1 unidad, hasta 6 decimales). La cuenta debe ser compatible con moneda y empresa de la deuda.",
       "Si no hay fondos suficientes, el sistema bloquea.",
     ],
     effects: ["Devengado + pagado + OUTFLOW; asientos DRAFT de factura y pago."],
-    relatedSlugs: ["pagar-una-cuenta-por-pagar", "por-que-un-pago-se-bloquea"],
-    keywords: ["emitir y pagar", "pagar ahora", "pago inmediato"],
+    relatedSlugs: ["factura-desde-oc", "pagar-una-cuenta-por-pagar", "por-que-un-pago-se-bloquea"],
+    keywords: ["emitir y pagar", "pagar ahora", "pago inmediato", "pago de dos órdenes", "una cuenta saldada"],
     guideRef: "§12.2",
   },
   {
@@ -825,16 +907,16 @@ export const AP_ARTICLES: HelpArticle[] = [
     level: "both",
     typicalRoles: ["OWNER / ADMIN", "Finanzas", "PM"],
     permissionHint: "Company finance para /finanzas; en obra, permiso de finanzas del proyecto.",
-    where: { menu: "Finanzas → Tablero · o Finanzas del proyecto → Tablero de finanzas" },
+    where: { menu: "Finanzas → Resumen · Finanzas de obra → Panorama → Tablero de finanzas" },
     hrefs: [
       { kind: "company", path: "/finanzas", label: "Tablero de finanzas (empresa)" },
       { kind: "project", suffix: "/finanzas", label: "Tablero de finanzas (obra)" },
       { kind: "project", suffix: "/reportes/ingresos-gastos", label: "Ingresos vs gastos (obra)" },
     ],
     steps: [
-      "Empresa: Finanzas → Tablero. Indicadores (4+4): egresos obra/corp, facturas borrador, pagos esperados 90d; luego C×P y C×C. Saldo e ingresos/egresos del mes están en Tesorería.",
+      "Empresa: Finanzas → Resumen. Indicadores (4+4): egresos obra/corp, facturas borrador, pagos esperados 90d; luego C×P y C×C. Saldo e ingresos/egresos del mes están en Tesorería.",
       "Después de Indicadores está Tendencia mensual (todo el ancho).",
-      "Obra: Finanzas del proyecto → Tablero de finanzas. El mismo gráfico va después de la visión rápida del mes.",
+      "Obra: Finanzas de obra → Panorama → Tablero de finanzas. El mismo gráfico va después de la visión rápida del mes.",
       "Rango: Este mes · 3 meses · 6 meses · 12 meses (queda en la URL como ?months=).",
       "En obra, cada serie se muestra con su moneda. Si hay varias monedas, el margen queda sin calcular. El reporte permite descargar el desglose por moneda.",
       "En empresa, la tendencia Económico indica su moneda y avisa si existen movimientos de otras monedas. Los importes de fuentes sin acceso se omiten.",
@@ -873,7 +955,7 @@ export const AP_ARTICLES: HelpArticle[] = [
     where: { menu: "Líneas de OC, cotización, factura de gasto o factura de venta" },
     hrefs: [
       { kind: "project", suffix: "/ordenes-compra", label: "Órdenes de compra" },
-      { kind: "project", suffix: "/facturas-proveedor", label: "Facturas proveedor" },
+      { kind: "project", suffix: "/facturas-proveedor", label: "Facturas de proveedor" },
       { kind: "company", path: "/finanzas/transacciones", label: "Transacciones" },
     ],
     steps: [

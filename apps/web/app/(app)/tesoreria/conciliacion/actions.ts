@@ -10,11 +10,13 @@ import {
   importBankStatementLinesFromCsv,
   importBankStatementLinesFromOfx,
   matchBankReconciliationLine,
+  listCandidateMovementsForReconciliation,
   removeBankStatementLine,
   reopenBankReconciliation,
   startBankReconciliation,
   unmatchBankReconciliationLine,
   ServiceError,
+  type BankReconciliationView,
 } from "@bloqer/services";
 import {
   addBankStatementLineSchema,
@@ -67,6 +69,15 @@ function handle(err: unknown): { error: string } {
 function revalidateSession(id: string) {
   revalidatePath("/tesoreria/conciliacion");
   revalidatePath(`/tesoreria/conciliacion/${id}`);
+}
+
+/** Matching changes reconciliation status, not cash amounts or accounting entries. */
+function revalidateReconciliationMatch(session: Pick<BankReconciliationView, "accountId">) {
+  revalidatePath("/tesoreria/conciliacion");
+  // Cancelled sessions may overlap this period and display the same candidates.
+  revalidatePath("/tesoreria/conciliacion/[reconciliationId]", "page");
+  revalidatePath(`/tesoreria/cuentas/${session.accountId}`);
+  revalidatePath("/finanzas/transacciones");
 }
 
 export async function createBankReconciliationAction(
@@ -197,16 +208,15 @@ export async function removeBankStatementLineAction(
 
 export async function matchBankReconciliationLineAction(
   data: MatchBankReconciliationInput,
-): Promise<{ ok: true } | { error: string }> {
+) {
   const ctx = await getCtx();
   const parsed = matchBankReconciliationSchema.safeParse(data);
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
   try {
-    await matchBankReconciliationLine(parsed.data, ctx);
-    revalidateOperationalFinancePaths();
-    revalidatePath("/dashboard");
-    revalidateSession(parsed.data.reconciliationId);
-    return { ok: true };
+    const session = await matchBankReconciliationLine(parsed.data, ctx);
+    revalidateReconciliationMatch(session);
+    const candidates = await listCandidateMovementsForReconciliation(session.id, ctx);
+    return { ok: true as const, view: { session, candidates } };
   } catch (err) {
     return handle(err);
   }
@@ -215,16 +225,15 @@ export async function matchBankReconciliationLineAction(
 export async function unmatchBankReconciliationLineAction(
   matchId: string,
   reconciliationId: string,
-): Promise<{ ok: true } | { error: string }> {
+) {
   const parsed = matchAndSessionSchema.safeParse({ matchId, reconciliationId });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Id inválido" };
   const ctx = await getCtx();
   try {
-    await unmatchBankReconciliationLine(parsed.data.matchId, ctx);
-    revalidateOperationalFinancePaths();
-    revalidatePath("/dashboard");
-    revalidateSession(parsed.data.reconciliationId);
-    return { ok: true };
+    const session = await unmatchBankReconciliationLine(parsed.data.matchId, ctx);
+    revalidateReconciliationMatch(session);
+    const candidates = await listCandidateMovementsForReconciliation(session.id, ctx);
+    return { ok: true as const, view: { session, candidates } };
   } catch (err) {
     return handle(err);
   }

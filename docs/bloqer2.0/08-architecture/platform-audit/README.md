@@ -6,6 +6,28 @@ Este registro permite retomar la auditoría global de Bloqer o revisar un área 
 
 **AG-00 a AG-13 publicadas.** [Publicación AG-13](./2026-11-05-ag-13-publication.md), PR #11 y Production `f3b76b37`. [AG-14 cerrada localmente](./2026-11-05-ag-14-cross-regression.md). La revisión integral de UX/UI queda pendiente.
 
+## Navegación entre empresa y obra · 04/12/2026
+
+La [auditoría de navegación multiobra](./2026-12-04-navegacion-multiobra.md) registra las correcciones de permisos, reportes, selector de obras, Campo y ayuda sobre la revisión local `5f225f10`.
+
+## Cierre del plan prioritario · 04/12/2026
+
+La [auditoría de Gantt, R-002 y la recepción por correo en demo](./2026-12-04-cierre-prioritario.md) registra las correcciones y el entorno en el que se verificó cada recorrido. El [plan](../../PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md#cierre-semanal-gantt-r002) conserva el seguimiento operativo.
+
+## Revisión del parte diario por voz — 03/12/2026
+
+El PR #75 llegó a producción. La auditoría posterior corrigió localmente diez defectos de edición, guardado y grabación. El caso más grave permitía reemplazar el trabajo ya guardado por otro operador. [Informe de la auditoría](./2026-12-03-parte-diario-voz.md) · [Cierre del piloto y pendientes](../../PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md#cierre-parte-voz)
+
+## Revisión de Compras y Finanzas — 02/12/2026
+
+La [auditoría de la factura de proveedor con varias OC](./2026-12-02-factura-multi-oc.md) abarca servicios financieros, informes y pantallas que consumen el piloto. Las correcciones están en la rama de trabajo. El [plan de continuidad](../../PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md#57-auditoría-de-la-factura-para-varias-oc--02122026) registra el próximo cierre de desarrollo.
+
+## Revisión incremental competitiva — 28/11/2026
+
+**Continuidad integral de automatización:** [conciliación del alcance y del checkout](./2026-11-28-automation-scope-reconciliation.md), sobre `main 7cd5140`. Se verificaron los 2.919 blobs de la copia base y se clasificaron 318 archivos de fuente locales; no se identificó funcionalidad inédita pendiente de publicar en ese conjunto. WhatsApp oficial y otras capacidades siguen por desarrollar. El [plan integral A–J](../../PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md#cierre-integral) organiza la terminación; esta revisión es estática/de planificación y no acredita una auditoría funcional global.
+
+[Informe UX/UI, reutilización y ERD](./2026-11-28-competitive-ux-erd.md): correcciones en abastecimiento, importación bancaria e índice de entrega; documentación de revisiones alineada con D-146 y plan actualizado. Tipos, lint, 31 pruebas de ayuda e índice AI comprobados localmente. La CI y publicación se registran en la entrega de la rama `codex/competitive-quality-20261128`. La conexión productiva no respondió: no se certifican datos históricos ni se cierra una auditoría global.
+
 ## Corte inicial: 03/11/2026
 
 **Actualización de publicación, 04/11/2026:** AG-00 a AG-04 y los cambios previos pendientes se integraron en [PR #3](https://github.com/simonbravin/bloqer-v2/pull/3) y Vercel confirmó Production para `3407c023`. [Registro de publicación](./2026-11-04-ag-00-ag-04-publication.md): CI, build y 2.129 pruebas aprobadas; 70 migraciones productivas existentes verificadas solo en lectura, sin pendientes. Smoke público de acceso/recuperación aprobado; workflows autenticados del portal no ejecutados. Los cierres locales siguientes se conservan como evidencia de su momento.
@@ -214,5 +236,17 @@ Base limpia b05fa722, posterior a la entrega AG-07. [Informe](./2026-11-05-ag-08
 
 ## Auditoría integral de UX/UI del 05/11/2026
 
+La revisión posterior del circuito de observaciones de obra, con su migración, permisos, casos SQL y recorrido de escritorio y móvil, está en el [cierre G4 del plan de automatización](../../PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md#observaciones-de-obra).
+
 - [Informe](./2026-11-05-ux-ui-integral.md) y [registro estructurado](./2026-11-05-ux-ui-integral.json). Diez grupos corregidos en navegación, formularios, tablas, reportes y accesibilidad.
 - La matriz amplia incluyó 65 escenarios y 227 visitas en escritorio, tablet y teléfono. Pasaron 42 comprobaciones de interacción, 2.793 pruebas generales, tipos, lint y compilación. El lote de UX/UI queda verificado localmente.
+
+## Contratos de cliente y primera adenda — 03/12/2026
+
+La revisión de H2 cubre la separación entre autor y aprobador también al editar, la concurrencia de firmas, las condiciones efectivas por fecha y la lectura de originales después de un cambio de empresa o rol. Las pruebas de PostgreSQL usan bases locales independientes. El recorrido de obra y el estado de publicación figuran en el [cierre H2](../../PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md#contrato-y-primera-adenda).
+
+## Orden de cambio desde una consulta técnica
+
+La revisión detectó que la eliminación o subdivisión de una partida referenciada podía terminar en un error de integridad y que agregar los vínculos a una ficha histórica podía impedir su lectura si la empresa estaba inactiva. Se corrigieron la protección de la partida y la lectura independiente de la ficha. La orden conserva las referencias y se vuelven a verificar los permisos de la consulta y de la adenda al abrirlas. [Prueba de alcance y trazabilidad](../../../../packages/services/src/change-orders/change-order-access.live.test.ts) · [Prueba de mutaciones de la EDT](../../../../packages/services/src/budget/budget-wbs-mutations.test.ts) · [Corte del plan](../../PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md#orden-de-cambio-desde-consulta)
+
+En el formulario, reemplazar un costo precargado podía concatenar cifras al cambiar el formato al recibir foco. Se corrigió la selección en el campo decimal y la validación de agrupaciones de miles mal formadas. El recorrido cotejó el costo unitario en pantalla y el cálculo por partida después de guardar. [Campo decimal](../../../../apps/web/components/ui/decimal-input.tsx) · [Regresión del cálculo](../../../../packages/utils/src/money.test.ts)

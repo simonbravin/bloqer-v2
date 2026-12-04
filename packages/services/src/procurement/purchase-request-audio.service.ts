@@ -1,3 +1,4 @@
+import { admitAiRequest } from "../ai/ai-quota.service";
 import { z } from "zod";
 import {
   createAiProviderFromEnv, getBloqerAiEnv, getPurchaseRequestTranscriptionModel,
@@ -9,8 +10,10 @@ import { assertProjectAllowsOperationalMutation } from "../project/project-opera
 import { assertProcurementTenantModule } from "../tenant-modules/tenant-module-enforcement";
 import { isCrossCompany } from "../company-scope";
 import { canEditPurchaseRequests } from "./procurement-access";
+import { validateAudioPreview } from "../ai/audio-input";
 
 type Dependencies = {
+  admit: (ctx: ServiceContext) => Promise<void>;
   enabled: typeof isPurchaseRequestAudioEnabled;
   assertModule: typeof assertProcurementTenantModule;
   assertProject: typeof assertProjectAllowsOperationalMutation;
@@ -19,6 +22,7 @@ type Dependencies = {
   transcriptionModel: typeof getPurchaseRequestTranscriptionModel;
 };
 const defaults: Dependencies = {
+  admit: admitAiRequest,
   enabled: isPurchaseRequestAudioEnabled, assertModule: assertProcurementTenantModule,
   assertProject: assertProjectAllowsOperationalMutation, provider: createAiProviderFromEnv,
   config: getBloqerAiEnv, transcriptionModel: getPurchaseRequestTranscriptionModel,
@@ -49,15 +53,7 @@ function boundedSignal(signal: AbortSignal | undefined, timeoutMs: number): Abor
 }
 
 export function validatePurchaseRequestAudio(bytes: Uint8Array, declaredMime: string): "audio/webm" | "audio/mp4" | "audio/wav" {
-  if (!bytes.length || bytes.length > PURCHASE_REQUEST_AUDIO_MAX_BYTES) throw new ServiceError("VALIDATION", "Elegí un audio de hasta 3 MiB.");
-  const mime = declaredMime.split(";")[0]!.trim().toLowerCase();
-  const buffer = Buffer.from(bytes);
-  const valid = mime === "audio/webm" ? buffer.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]))
-    : mime === "audio/mp4" ? buffer.length >= 12 && buffer.toString("ascii", 4, 8) === "ftyp"
-    : mime === "audio/wav" ? buffer.length >= 12 && buffer.toString("ascii", 0, 4) === "RIFF" && buffer.toString("ascii", 8, 12) === "WAVE"
-    : false;
-  if (!valid) throw new ServiceError("VALIDATION", "El archivo debe ser audio WebM, MP4 o WAV válido.");
-  return mime as "audio/webm" | "audio/mp4" | "audio/wav";
+  return validateAudioPreview(bytes, declaredMime, PURCHASE_REQUEST_AUDIO_MAX_BYTES);
 }
 
 /** No creation path: authorization always precedes provider work. */
@@ -70,6 +66,8 @@ export async function transcribePurchaseRequestAudio(input: {
   if (!provider.transcribeAudio) throw new ServiceError("VALIDATION", "El proveedor no admite transcripción. Podés escribir el texto.");
   const signal = boundedSignal(input.signal, deps.config().timeoutMs);
   signal.throwIfAborted();
+  await deps.admit(ctx);
+  signal.throwIfAborted();
   const transcript = await provider.transcribeAudio({ model: deps.transcriptionModel(), bytes: input.bytes, mimeType, signal });
   signal.throwIfAborted();
   return validatePurchaseRequestTranscript(transcript);
@@ -81,6 +79,9 @@ export async function previewPurchaseRequestTranscript(input: {
   await authorize(input.projectId, ctx, deps);
   const transcript = validatePurchaseRequestTranscript(input.transcript);
   const config = deps.config();
+  input.signal?.throwIfAborted();
+  await deps.admit(ctx);
+  input.signal?.throwIfAborted();
   return preparePurchaseRequestTranscript({
     provider: deps.provider(), model: config.model, transcript,
     signal: boundedSignal(input.signal, config.timeoutMs),

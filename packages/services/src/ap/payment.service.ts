@@ -1,3 +1,4 @@
+import { assertAllocationOrigins, orderAllocationInclude } from "./invoice-order-allocations";
 import { Prisma, prisma, Payment } from "@bloqer/database";
 import { createPaymentSchema, type CreatePaymentInput } from "@bloqer/validators";
 import { parseApInput, requireApCancellationReason } from "./ap-input";
@@ -298,6 +299,7 @@ export async function createPayment(
           payable.originalAmount,
           payable.paidAmount,
           payable.creditedAmount,
+          payable.advanceAppliedAmount,
         );
         // D-053: payFullBalance applies stored balance; never round-then-reapply from UI.
         // Also treat amount that rounds to the same 2dp as balance as full (API clients).
@@ -314,7 +316,7 @@ export async function createPayment(
 
         const supplierInvoice = await tx.supplierInvoice.findUnique({
           where: { id: payable.supplierInvoiceId },
-          include: { lines: { include: apInvoiceLineParents } },
+          include: { lines: { include: apInvoiceLineParents }, orderAllocations: orderAllocationInclude },
         });
         if (!supplierInvoice) {
           throw new ServiceError("CONFLICT", "La factura de proveedor asociada no existe");
@@ -324,6 +326,7 @@ export async function createPayment(
         }
         assertApPayableMatchesInvoice(payable, supplierInvoice);
         await assertApInvoiceParents(supplierInvoice, tx);
+        assertAllocationOrigins(supplierInvoice, supplierInvoice.orderAllocations ?? []);
         assertApInvoiceLineParents(supplierInvoice, supplierInvoice.lines);
 
         const applied = await applyPaymentToPayable(
@@ -559,6 +562,7 @@ export async function cancelPayment(
         newPaid,
         payable.originalAmount,
         payable.creditedAmount,
+        payable.advanceAppliedAmount,
       );
       const payableReverse = await tx.payable.updateMany({
         where: {
@@ -566,6 +570,7 @@ export async function cancelPayment(
           tenantId: ctx.tenantId,
           paidAmount: payable.paidAmount,
           creditedAmount: payable.creditedAmount,
+          advanceAppliedAmount: payable.advanceAppliedAmount,
           status: { not: "CANCELLED" },
         },
         data: { paidAmount: newPaid, status: newStatus, updatedBy: ctx.actorUserId },

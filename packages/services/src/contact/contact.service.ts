@@ -194,9 +194,15 @@ async function queryContacts(
     : [];
   const page = filters.page ?? 1;
   const pageSize = filters.pageSize ?? 20;
+  // Writers normalize blanks to null; include historical empty strings without
+  // treating a populated value as valid or inferring communication consent.
+  const missingFields: Prisma.ContactWhereInput[] = [];
+  if (filters.missingEmail) missingFields.push({ OR: [{ email: null }, { email: "" }] });
+  if (filters.missingPhone) missingFields.push({ OR: [{ phone: null }, { phone: "" }] });
 
   const where: Prisma.ContactWhereInput = {
     tenantId: ctx.tenantId,
+    ...(missingFields.length ? { AND: missingFields } : {}),
     ...(filters.status ? { status: filters.status } : {}),
     ...(search
       ? {

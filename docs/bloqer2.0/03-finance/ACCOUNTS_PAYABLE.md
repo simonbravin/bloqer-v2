@@ -14,7 +14,7 @@ Obligación de la empresa hacia **proveedores/subcontratos/servicios** por factu
 Una CxP admite varios `Payment` parciales ([D-010]); cada pago actual se aplica a una `Payable`. **Pagar saldo total** usa el saldo guardado en el servidor ([D-053]).
 
 ## Estados y aging
-Igual patrón que Receivable. Saldo: `balanceDue = originalAmount − paidAmount − creditedAmount` ([D-115]). La etiqueta **Saldada** (`PAID`) puede combinar pagos y créditos NC; no acredita por sí sola una salida de caja. Las consultas derivan la presentación sin regularizar importes históricos ni cambiar el ciclo documental `DRAFT/ISSUED/CANCELLED` de la factura.
+El saldo exigible de una CxP se calcula como `balanceDue = originalAmount − paidAmount − creditedAmount − advanceAppliedAmount` (D-115 y D-157). **Saldada** (`PAID`) indica saldo cero. Pagos, notas de crédito y anticipos aplicados quedan identificados por separado. El depósito inicial del anticipo y su devolución se consultan en Tesorería. La factura conserva su propio ciclo documental `DRAFT/ISSUED/CANCELLED`.
 
 ## Notas de crédito / débito ([D-115])
 - **ND** en `SupplierInvoice`: al emitir crea `Payable` propia.
@@ -30,7 +30,7 @@ Igual patrón que Receivable. Saldo: `balanceDue = originalAmount − paidAmount
 - IVA y percepción no negativos en facturas y notas conforme D-133; los borradores inválidos deben corregirse antes de emitir y no se recalculan documentos históricos.
 
 ## Reportes
-Aging AP, proyección egresos ([`CASHFLOW_PROJECTION.md`](./CASHFLOW_PROJECTION.md)). Totales por moneda, sin sumar ARS con USD. Detalle y CSV distinguen original, pagos, crédito NC y saldo; proyecciones usan ese saldo neto.
+Aging AP y proyección de egresos presentan totales por moneda. El detalle y el CSV distinguen importe original, pagos, crédito por NC, anticipo aplicado y saldo exigible. Las proyecciones usan ese saldo neto. [Proyección de caja](./CASHFLOW_PROJECTION.md)
 
 ## Clase financiera derivada ([D-102])
 

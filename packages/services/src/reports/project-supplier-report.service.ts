@@ -1,3 +1,4 @@
+import { loadPurchaseOrderClosureProjection } from "../procurement/purchase-order-closure-read";
 import { Prisma, prisma } from "@bloqer/database";
 import { can } from "@bloqer/domain";
 import { computeObligationBalanceDue } from "../finance/obligation-balance";
@@ -9,6 +10,7 @@ import { ServiceContext, ServiceError } from "../types";
 import { requireProjectAccess } from "../security/access";
 import { validateResourceVarianceDates } from "../resources/resource-variance-filters";
 import { parseFilterDate } from "./report-month";
+import { getInvoiceOrderAccrual, invoiceOrderAccrualSelect } from "./invoice-order-accrual";
 import { buildSupplierDeliveryEvidence, type SupplierDeliveryEvidence } from "./supplier-delivery-evidence";
 export type { SupplierDeliveryEvidence } from "./supplier-delivery-evidence";
 import {
@@ -123,8 +125,8 @@ export async function getProjectSupplierReport(
           select: {
             id: true,
             issueDate: true,
-            companyId: true, currency: true, subtotal: true, documentKind: true,
-            purchaseOrderId: true,
+            ...invoiceOrderAccrualSelect,
+            purchaseOrder: { select: { tenantId: true, companyId: true, projectId: true, supplierContactId: true, currency: true } },
             referencedSupplierInvoice: { select: { tenantId: true, projectId: true, companyId: true, supplierContactId: true, purchaseOrderId: true } },
             supplierContact: { select: { id: true, legalName: true, fantasyName: true } },
             payable: {
@@ -167,6 +169,7 @@ export async function getProjectSupplierReport(
             originalAmount: true,
             paidAmount: true,
             creditedAmount: true,
+            advanceAppliedAmount: true,
             dueDate: true,
             currency: true, companyId: true,
             supplierInvoice: { select: { companyId: true, supplierContactId: true, currency: true } },
@@ -192,14 +195,18 @@ export async function getProjectSupplierReport(
     warnings.push("No hay documentos en la moneda seleccionada para el período.");
   }
 
+  const closures = await loadPurchaseOrderClosureProjection(ctx.tenantId, purchaseOrders.map(po => po.id));
+  if (closures.orders.size) warnings.push("El compromiso vigente descuenta saldos cerrados. El período selecciona OC por emisión; no representa un cierre histórico. Las obligaciones conservan sus documentos.");
+  if (closures.orders.size) warnings.push("La evidencia de entrega excluye OC con saldo cerrado; no las considera completamente recibidas.");
   const built = buildProjectSupplierReport({
     purchaseOrders: purchaseOrders.filter((po) => po.currency === currency).map((po) => ({
       id: po.id,
       supplierContactId: po.supplierContact.id,
       supplierName: supplierLabel(po.supplierContact),
       status: po.status,
+      balanceClosed: closures.orders.has(po.id),
       issueDate: po.issueDate,
-      lineSubtotal: po.lines.reduce((s, l) => s.add(l.lineSubtotal), new Prisma.Decimal(0)),
+      lineSubtotal: closures.orders.has(po.id) ? new Prisma.Decimal(closures.orders.get(po.id)!.amounts.retained.subtotal) : po.lines.reduce((s, l) => s.add(l.lineSubtotal), new Prisma.Decimal(0)),
     })),
     invoices: invoices.filter((inv) => inv.currency === currency).map((inv) => {
       const payable = inv.payable;
@@ -211,6 +218,10 @@ export async function getProjectSupplierReport(
       const origin = inv.referencedSupplierInvoice;
       const validOrigin = origin?.tenantId === ctx.tenantId && origin.projectId === projectId &&
         origin.companyId === inv.companyId && origin.supplierContactId === inv.supplierContact.id;
+      const order = inv.purchaseOrder;
+      const validOrder = order?.tenantId === ctx.tenantId && order.projectId === projectId &&
+        order.companyId === inv.companyId && order.supplierContactId === inv.supplierContactId && order.currency === inv.currency;
+      const orderId = validOrder ? inv.purchaseOrderId : validOrigin ? origin.purchaseOrderId : null;
       return {
         id: inv.id,
         supplierContactId: inv.supplierContact.id,
@@ -218,7 +229,7 @@ export async function getProjectSupplierReport(
         issueDate: inv.issueDate,
         netAmount: inv.subtotal.mul(inv.documentKind === "CREDIT_NOTE" ? -1 : 1),
         paidAmount: paid,
-        purchaseOrderId: inv.purchaseOrderId ?? (validOrigin ? origin.purchaseOrderId : null),
+        netByOrder: getInvoiceOrderAccrual(inv, orderId),
         countsAsInvoice: inv.documentKind === "INVOICE",
       };
     }),
@@ -228,7 +239,7 @@ export async function getProjectSupplierReport(
       receiptDate: r.receiptDate,
     })),
     payables: scopedPayables.filter((p) => p.currency === currency).map((p) => {
-      const raw = computeObligationBalanceDue(p.originalAmount, p.paidAmount, p.creditedAmount);
+      const raw = computeObligationBalanceDue(p.originalAmount, p.paidAmount, p.creditedAmount, p.advanceAppliedAmount);
       const balance = hasOpenObligationBalance(raw) ? raw : new Prisma.Decimal(0);
       const overdue = isObligationOverdue(p.dueDate) && hasOpenObligationBalance(balance);
       return {
@@ -247,7 +258,7 @@ export async function getProjectSupplierReport(
     apAvailable,
     warnings,
     sectionsExcluded,
-    deliveryEvidence: buildSupplierDeliveryEvidence(purchaseOrders.filter(po => po.currency === currency).map(po => ({
+    deliveryEvidence: buildSupplierDeliveryEvidence(purchaseOrders.filter(po => po.currency === currency && !closures.orders.has(po.id)).map(po => ({
       id: po.id, number: po.number, supplierContactId: po.supplierContact.id,
       supplierName: supplierLabel(po.supplierContact), status: po.status, issueDate: po.issueDate,
       expectedDeliveryDate: po.expectedDeliveryDate,

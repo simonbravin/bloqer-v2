@@ -12,6 +12,7 @@ import * as money from "../../../lib/format-money";
 import * as options from "../../../lib/searchable-options";
 import * as costCategories from "../../../lib/cost-category-colors";
 import type { InvoiceLine } from "../components/invoice-lines-editor";
+import * as projectOrderInvoice from "./project-order-invoice";
 import * as prefill from "./supplier-invoice-document-prefill";
 import * as review from "./supplier-invoice-document-review";
 import * as submission from "./supplier-invoice-draft-submission";
@@ -49,6 +50,7 @@ function environment() {
   let index = 0;
   const slots: unknown[] = [], effects: Array<() => void> = [], jobs: Promise<unknown>[] = [], navigation: string[] = [];
   const react = {
+    useId() { return `test-id-${index++}`; },
     useState(initial: unknown) {
       const i = index++;
       if (!(i in slots)) slots[i] = typeof initial === "function" ? initial() : initial;
@@ -79,6 +81,7 @@ function environment() {
     "@/lib/use-idempotency-key": { useIdempotencyKey: () => ({ idempotencyKey: "same-key", rotateIdempotencyKey() {} }) },
     "next/navigation": { useRouter: () => ({ push: (href: string) => navigation.push(href), back() {} }) },
     sonner: { toast: { success() {}, warning() {}, error() {} } },
+    "../lib/project-order-invoice": projectOrderInvoice,
     "../lib/supplier-invoice-document-prefill": prefill,
     "../lib/supplier-invoice-document-review": review,
     "../lib/supplier-invoice-draft-submission": submission,
@@ -91,6 +94,7 @@ function environment() {
     const exports = {};
     const jsx = (type: string, props: Record<string, unknown>) => ({ type, props });
     runInNewContext(compiled, { exports, ...globals, require(name: string) {
+      if (name === "@/lib/use-ai-quota-cooldown") return { useAiQuotaCooldown: () => ({ blocked: false, isBlocked: () => false, onResponse: (_response: unknown, message: string) => message }) };
       if (name === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "fragment" };
       if (Object.hasOwn(dependencies, name)) return dependencies[name];
       if (name.startsWith("@/components/") || name.startsWith("@/features/") || name.startsWith("./") || name === "lucide-react") return components;
@@ -156,6 +160,10 @@ test("company capture: partial prefill requires completion/reconfirmation and re
   assert.equal(named(render(), "Button", "Guardar borrador").props.disabled, false);
   editor().props.onChange([{ ...editor().props.lines[0], unitPrice: "99" }]);
   assert.equal(confirm().props.checked, false);
+  // Returning to the previous amount is another edit, not a new human review.
+  editor().props.onChange([{ ...editor().props.lines[0], unitPrice: "100" }]);
+  assert.equal(confirm().props.checked, false);
+  assert.equal(named(render(), "Button", "Guardar borrador").props.disabled, true);
   submit(render()); assert.equal(creates.length, 0);
   confirm().props.onChange({ target: { checked: true } });
   tree = render(); submit(tree); submit(tree); await env.settle();

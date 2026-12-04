@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
+import { isContractDocumentLink, resolveAllowedMimeType } from "@bloqer/validators";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Label } from "@/components/ui/label";
@@ -41,6 +42,9 @@ export type DocumentFormProps = {
   replacesAttachmentId?: string;
   storageConfigured: boolean;
   linkedEntity?:
+    | { type: "RFI"; id: string }
+    | { type: "CONTRACT"; id: string }
+    | { type: "ADDENDUM"; id: string; contractId: string }
     | { type: "JOBSITE_LOG"; id: string }
     | { type: "CERTIFICATION"; id: string }
     | { type: "SUPPLIER_INVOICE"; id: string }
@@ -91,8 +95,14 @@ export function DocumentForm({
   const categoryId = useId();
   const descriptionId = useId();
   const { idempotencyKey, rotateIdempotencyKey } = useIdempotencyKey();
+  const contractualPdf = isContractDocumentLink(linkedEntity?.type);
 
   function handleFileSelect(file: File | null) {
+    if (contractualPdf && file && resolveAllowedMimeType(file.name, file.type) !== "application/pdf") {
+      setSelectedFile(null);
+      setError("Seleccioná el original en formato PDF.");
+      return;
+    }
     setSelectedFile(file);
     if (file) rotateIdempotencyKey();
   }
@@ -183,9 +193,12 @@ export function DocumentForm({
         onFileSelect={handleFileSelect}
         onValidationError={setError}
         disabled={pending || attemptStarted}
+        fileInputAccept={contractualPdf ? "application/pdf,.pdf" : undefined}
+        formatsHint={contractualPdf ? "PDF · máx. 50 MB" : undefined}
+        allowCamera={!contractualPdf}
       />
 
-      <div className="space-y-1">
+      {!contractualPdf && <div className="space-y-1">
         <Label htmlFor={categoryId}>Categoría</Label>
         <Select value={category} onValueChange={setCategory} disabled={pending || attemptStarted}>
           <SelectTrigger id={categoryId}>
@@ -199,7 +212,7 @@ export function DocumentForm({
             ))}
           </SelectContent>
         </Select>
-      </div>
+      </div>}
 
       <div className="space-y-1">
         <Label htmlFor={descriptionId}>Descripción</Label>

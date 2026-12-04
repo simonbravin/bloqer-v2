@@ -26,7 +26,9 @@ El hub de obra (`/proyectos/[id]/reportes`) usa las mismas secciones: financiero
 
 ## Nav
 
-Ítem **Reportes** en General (`global-workspace-nav.ts`), visible con VIEW de PROJECTS | AR | AP | TREASURY | INVENTORY.
+**Empresa → Reportes** aparece cuando al menos una tarjeta del catálogo está disponible. Portafolio requiere lectura de proyectos y los módulos Proyectos y Presupuestos activos. Compras multi-obra exige el módulo Compras y lectura de compras u órdenes de compra. Los aging de CxC y CxP aplican el permiso corporativo de cada cuenta. Flujo de caja, inventario, gastos generales y rentabilidad conservan las condiciones de sus pantallas.
+
+Dentro de una obra, **Documentación y reportes → Reportes** reúne las tarjetas disponibles para esa obra. Los aging de CxC y CxP y los reportes de compras se pueden abrir con sus módulos activos aunque Presupuestos esté desactivado. El análisis completo de costos de las compras requiere también Proyectos y Presupuestos.
 
 ## Exports / programados
 

@@ -2,6 +2,7 @@
 
 import { FileText } from "lucide-react";
 import type { DocumentAttachmentView } from "@bloqer/services";
+import { isContractDocumentLink } from "@bloqer/validators";
 import { DocumentProvenance } from "./document-provenance";
 import { cn } from "@/lib/utils";
 import { DocumentCategoryBadge } from "./document-category-badge";
@@ -213,6 +214,9 @@ function EntityDocumentMobileList({
 }
 
 export type EntityDocumentsLink =
+  | { type: "RFI"; id: string }
+  | { type: "CONTRACT"; id: string }
+  | { type: "ADDENDUM"; id: string; contractId: string }
   | { type: "JOBSITE_LOG"; id: string }
   | { type: "CERTIFICATION"; id: string }
   | { type: "SUPPLIER_INVOICE"; id: string }
@@ -259,6 +263,24 @@ function getPanelPaths(scope: EntityDocumentsPanelScope, linkedEntity: EntityDoc
   const projectId = scope.projectId;
 
   switch (linkedEntity.type) {
+    case "CONTRACT":
+    case "ADDENDUM": {
+      const isContract = linkedEntity.type === "CONTRACT";
+      const contractId = isContract ? linkedEntity.id : linkedEntity.contractId;
+      return {
+        afterUploadPath: `/proyectos/${projectId}/contratos/${contractId}`,
+        emptyMessage: isContract ? "Todavía no se adjuntó el PDF del contrato." : "Todavía no se adjuntó el PDF firmado de la adenda.",
+        defaultCategory: "CONTRACT",
+        uploadHint: isContract ? "Seleccioná el PDF original del contrato." : "Seleccioná la adenda firmada por las partes en PDF.",
+      };
+    }
+    case "RFI":
+      return {
+        afterUploadPath: `/proyectos/${projectId}/consultas-tecnicas/${linkedEntity.id}`,
+        emptyMessage: "Esta consulta todavía no tiene adjuntos.",
+        defaultCategory: "TECHNICAL",
+        uploadHint: "Plano, foto o documento de la consulta técnica",
+      };
     case "JOBSITE_LOG": {
       const p = `/proyectos/${projectId}/libro-obra/${linkedEntity.id}`;
       return {
@@ -378,12 +400,15 @@ export function EntityDocumentsPanel({
 }: Props) {
   const { afterUploadPath, emptyMessage, defaultCategory, uploadHint } =
     getPanelPaths(scope, linkedEntity);
+  const contractualPdf = isContractDocumentLink(linkedEntity.type);
 
   const isCompany = scope.kind === "company-finanzas";
   const projectIdForForm = scope.kind === "project" ? scope.projectId : null;
   const projectIdForTable = scope.kind === "project" ? scope.projectId : null;
 
-  const subtitle = isCompany
+  const subtitle = contractualPdf
+    ? "Visibles para quienes tienen acceso a Contratos y Documentos de esta obra y empresa."
+    : isCompany
     ? "Adjuntos del comprobante corporativo."
     : "También visibles en la biblioteca de documentos del proyecto.";
 
@@ -392,7 +417,7 @@ export function EntityDocumentsPanel({
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="text-base font-semibold">Adjuntos</h2>
+            <h2 className="text-base font-semibold">{contractualPdf ? "Originales en PDF" : "Adjuntos"}</h2>
             <p className="mt-0.5 text-xs text-muted-foreground">{subtitle}</p>
           </div>
           {canEdit && (
@@ -402,8 +427,8 @@ export function EntityDocumentsPanel({
               linkedEntity={linkedEntity}
               defaultCategory={defaultCategory}
               afterUploadPath={afterUploadPath}
-              triggerLabel="Adjuntar"
-              title="Adjuntar archivo"
+              triggerLabel={contractualPdf ? "Adjuntar PDF" : "Adjuntar"}
+              title={contractualPdf ? "Adjuntar PDF original" : "Adjuntar archivo"}
               description={uploadHint ?? undefined}
               submitLabel="Subir adjunto"
               placeholderWarning="El almacenamiento no está disponible. Conservá el original; podrás subirlo cuando se restablezca."

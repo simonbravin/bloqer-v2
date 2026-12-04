@@ -1,21 +1,23 @@
 "use client";
 
 import Link from "next/link";
-import { TenantBrandLogo } from "@/components/brand/tenant-brand-logo";
-import { useEffect, useMemo, useState } from "react";
 import { usePathname } from "next/navigation";
-import { CollapsibleNavSection } from "@/features/shell/components/collapsible-nav-section";
+import { useMemo } from "react";
+import { can, type PermissionModule, type UserRole } from "@bloqer/domain";
 import {
-  buildProjectWorkspaceNavSections,
+  buildProjectWorkspaceNavigation,
+  findProjectNavigationSelection,
+  type ProjectNavigationGroup,
 } from "@bloqer/services/project-workspace-nav";
-import { tenantGateFromSnapshot } from "@/features/projects/tenant-gate-from-snapshot";
+import { TenantBrandLogo } from "@/components/brand/tenant-brand-logo";
 import { ProjectStatusBadge } from "@/features/projects/components/project-status-badge";
-import type { PermissionModule, UserRole } from "@bloqer/domain";
-import { useProjectShell } from "@/lib/project-shell-context";
-import { ProjectNavIcon } from "@/lib/project-nav-icons";
-import { isNavLinkActive } from "@/lib/nav-link-active";
-import { HelpSidebarFooter } from "./help-sidebar-footer";
+import { tenantGateFromSnapshot } from "@/features/projects/tenant-gate-from-snapshot";
+import { NavItem } from "@/features/shell/components/nav-item";
+import { WorkspaceNavSection } from "@/features/shell/components/workspace-nav-section";
 import { usePendingInboxCount } from "@/lib/pending-inbox-count-context";
+import { ProjectNavIcon } from "@/lib/project-nav-icons";
+import { useProjectShell } from "@/lib/project-shell-context";
+import { HelpSidebarFooter } from "./help-sidebar-footer";
 
 interface ProjectWorkspaceSidebarProps {
   projectId: string;
@@ -37,38 +39,38 @@ export function ProjectWorkspaceSidebar({
   const { projectCount } = usePendingInboxCount();
   const gate = useMemo(() => tenantGateFromSnapshot(moduleGateSnapshot), [moduleGateSnapshot]);
   const sections = useMemo(
-    () => buildProjectWorkspaceNavSections(projectId, gate, roles),
+    () => buildProjectWorkspaceNavigation(projectId, gate, roles),
     [projectId, gate, roles],
   );
-
-  const [openByTitle, setOpenByTitle] = useState<Record<string, boolean>>({});
-
-  useEffect(() => {
-    setOpenByTitle((prev) => {
-      const next: Record<string, boolean> = {};
-      for (const s of sections) {
-        const hasActive = s.items.some((item) =>
-          isNavLinkActive(pathname, null, item.href, {
-            matchExact: item.matchExact,
-            activeWhenPathPrefix: item.activeWhenPathPrefix,
-          }),
-        );
-        const defaultOpen =
-          s.title === "Resumen" || s.title === "Operación" || s.title === "Compras";
-        next[s.title] = hasActive ? true : (prev[s.title] ?? defaultOpen);
-      }
-      return next;
-    });
-  }, [pathname, projectId, sections]);
-
+  const activeArea = findProjectNavigationSelection(sections, pathname)?.area.id;
+  const footer = sections.find((section) => section.id === "footer");
+  const canChangeProject = gate.isEnabled("PROJECTS") && can(roles, "VIEW", "PROJECTS");
   const shellForProject =
     shellState.status !== "idle" && shellState.projectId === projectId ? shellState : null;
+
+  function renderGroup(section: ProjectNavigationGroup) {
+    return (
+      <WorkspaceNavSection key={section.id} title={section.title}>
+        {section.areas.map((area) => (
+          <NavItem
+            key={area.id}
+            href={area.href}
+            label={area.label}
+            active={activeArea === area.id}
+            icon={<ProjectNavIcon areaId={area.id} />}
+            badgeCount={area.id === "pending" ? projectCount ?? 0 : undefined}
+          />
+        ))}
+      </WorkspaceNavSection>
+    );
+  }
 
   return (
     <aside className="flex h-full min-h-0 w-full flex-col bg-sidebar text-sidebar-foreground">
       <div className="flex h-14 shrink-0 items-center border-b border-sidebar-border/80 px-3 py-1">
         <Link
           href="/dashboard"
+          aria-label="Inicio de empresa"
           className="flex h-full items-center rounded-md outline-none ring-offset-sidebar focus-visible:ring-2 focus-visible:ring-ring"
         >
           <TenantBrandLogo
@@ -94,7 +96,7 @@ export function ProjectWorkspaceSidebar({
         {shellForProject?.status === "ok" && (
           <>
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="min-w-0 flex-1 truncate text-base font-semibold leading-tight tracking-tight">
+              <h2 className="min-w-0 flex-1 break-words text-base font-semibold leading-tight tracking-tight">
                 {shellForProject.shell.name}
               </h2>
               <ProjectStatusBadge status={shellForProject.shell.status} />
@@ -102,35 +104,23 @@ export function ProjectWorkspaceSidebar({
             <p className="mt-1 font-mono text-xs text-muted-foreground">{shellForProject.shell.code}</p>
           </>
         )}
+        {canChangeProject ? (
+          <Link
+            href="/proyectos"
+            className="inline-flex min-h-11 items-center rounded text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:min-h-8 [@media(pointer:coarse)]:min-h-11"
+          >
+            Cambiar de obra
+          </Link>
+        ) : null}
       </div>
 
-      <nav
-        aria-label="Navegación del proyecto"
-        className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-y-contain px-2 pb-3 pr-1"
-      >
-        {sections.map((section, sectionIndex) => {
-          const open = openByTitle[section.title] ?? false;
-          return (
-            <CollapsibleNavSection
-              key={section.title}
-              title={section.title}
-              sectionIndex={sectionIndex}
-              open={open}
-              onToggle={() =>
-                setOpenByTitle((prev) => ({
-                  ...prev,
-                  [section.title]: !(prev[section.title] ?? false),
-                }))
-              }
-              items={section.items.map((item) => ({
-                ...item,
-                icon: <ProjectNavIcon label={item.label} />,
-                badgeCount:
-                  item.href === `/proyectos/${projectId}/pendientes` ? (projectCount ?? 0) : undefined,
-              }))}
-            />
-          );
-        })}
+      <nav aria-label="Navegación del proyecto" className="flex min-h-0 flex-1 flex-col">
+        <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-y-contain px-2 pb-3">
+          {sections.filter((section) => section.id !== "footer").map(renderGroup)}
+        </div>
+        {footer ? (
+          <div className="shrink-0 border-t border-sidebar-border/80 px-2 py-1">{renderGroup(footer)}</div>
+        ) : null}
       </nav>
       <HelpSidebarFooter />
     </aside>

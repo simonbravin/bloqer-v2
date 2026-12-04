@@ -3,6 +3,10 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import type { JobsiteLogProposal } from "@bloqer/ai";
+import { createJobsiteLogSchema } from "@bloqer/validators";
+import { JobsiteLogPreparation } from "./jobsite-log-preparation";
+import { narrativeToNotes } from "../lib/jobsite-log-proposal";
 import { Button }   from "@/components/ui/button";
 import { DecimalInput } from "@/components/ui/decimal-input";
 import { Input }    from "@/components/ui/input";
@@ -19,9 +23,13 @@ import {
 } from "@/lib/searchable-options";
 import { ListEmptyState } from "@/components/ui/list-empty-state";
 import type { WbsIncrementalProgressSnapshot } from "@bloqer/services";
-import { addDecimal, compareDecimal, formatDateLong, multiplyDecimal, QTY_DECIMALS, roundQty, toIsoDateInTimeZone } from "@bloqer/utils";
+import { addDecimal, compareDecimal, formatDateLong, multiplyDecimal, QTY_DECIMALS, roundQty, richNoteToPlainText, toIsoDateInTimeZone } from "@bloqer/utils";
 import { compareQty, formatQtyDisplay, formatRatePctFromString } from "@/lib/format-money";
 import { useIdempotencyKey } from "@/lib/use-idempotency-key";
+import {
+  captureJobsiteSubmission, restoreJobsiteSubmission,
+  type JobsiteLogDraftRecovery, type JobsiteLogDraftValues, type JobsiteLogFormDraft,
+} from "../lib/jobsite-log-tab-draft";
 import {
   JOBSITE_SHIFT_OPTIONS,
   JOBSITE_WEATHER_OPTIONS,
@@ -55,6 +63,7 @@ export type WarehouseOption = { id: string; name: string };
 export type SubcontractOption = { id: string; code: string; title: string };
 
 type ProgressLine = JobsiteLogProgressDraft & { rowKey: string };
+type JobsiteLogSubmission = { data: FormData; progress: JobsiteLogProgressDraft[] };
 type LaborLine    = { rowKey: string; contactId: string; subcontractId: string; crewDescription: string; workersCount: string; hoursWorked: string; notes: string };
 type MaterialLine = JobsiteLogMaterialDraft & { rowKey: string };
 type IssueLine    = { rowKey: string; type: string; severity: string; description: string; status: string; notes: string };
@@ -72,8 +81,8 @@ const DEFAULT_LABOR: Omit<LaborLine, "rowKey">        = { contactId: "__none__",
 const DEFAULT_MATERIAL: Omit<MaterialLine, "rowKey">  = { productId: "__none__", warehouseId: "__none__", description: "", quantity: "", notes: "" };
 const DEFAULT_ISSUE: Omit<IssueLine, "rowKey">        = { type: "INCIDENT", severity: "MEDIUM", description: "", status: "OPEN", notes: "" };
 
-function useSyncedList<T>(initial: T[]) {
-  const [items, setItems] = useState(initial);
+function useSyncedList<T>(initial: () => T[]) {
+  const [items, setItems] = useState<T[]>(initial);
   const ref = useRef(items);
   const set = useCallback((updater: T[] | ((prev: T[]) => T[])) => {
     const prev = ref.current;
@@ -160,21 +169,12 @@ type Props = {
   legacyPhysicalPctWarning?: boolean;
   stockPreviewAction?: (warehouseId: string, productId: string) => Promise<{ balance?: string; error?: string }>;
   action: (fd: FormData) => Promise<{ error: string } | { id: string }>;
-  defaultValues?: {
-    logDate: string;
-    title: string;
-    workFront: string;
-    shift: string;
-    weather: string;
-    generalNotes: string;
-    progress: JobsiteLogProgressDraft[];
-    labor: Omit<LaborLine, "rowKey">[];
-    materials: JobsiteLogMaterialDraft[];
-    issues: Omit<IssueLine, "rowKey">[];
-  };
+  defaultValues?: JobsiteLogDraftValues;
+  recovery?: JobsiteLogDraftRecovery;
   submitLabel?: string;
   mode?: "create" | "edit";
   cancelHref?: string;
+  onSourcePhoto?: (photo: File | null) => void;
   extraSections?: (saving: boolean) => ReactNode;
   onCancel?: () => void;
   onSavingChange?: (saving: boolean) => void;
@@ -197,9 +197,9 @@ export function JobsiteLogForm({
   inventoryModuleEnabled = false,
   legacyPhysicalPctWarning = false,
   stockPreviewAction,
-  action, defaultValues, submitLabel = "Crear parte", mode = "create",
+  action, defaultValues: incomingValues, recovery, submitLabel = "Crear parte", mode = "create",
   cancelHref = `/proyectos/${projectId}/libro-obra`,
-  extraSections,
+  extraSections, onSourcePhoto,
   onCancel,
   onSavingChange,
   onSuccess,
@@ -207,22 +207,50 @@ export function JobsiteLogForm({
 }: Props) {
   const router = useRouter();
   const formId = useId();
-  const { idempotencyKey } = useIdempotencyKey();
+  const { idempotencyKey: freshKey } = useIdempotencyKey();
+  const restored = recovery?.restored?.stage === "form" ? recovery.restored : null;
+  const idempotencyKey = restored?.key ?? freshKey;
   const generalNotesRef = useRef<RichNoteEditorHandle>(null);
+  // A route refresh must keep both the edited fields and the version the user opened.
+  const openedValues = useRef(restored?.values ?? incomingValues);
+  const defaultValues = openedValues.current;
+  const [title, setTitle] = useState(defaultValues?.title ?? "");
+  const [workFront, setWorkFront] = useState(defaultValues?.workFront ?? "");
+  const initialNotes = defaultValues?.generalNotes ??
+    (recovery?.restored?.stage === "narrative" ? narrativeToNotes(recovery.restored.text) : "");
+  const [generalNotes, setGeneralNotes] = useState(initialNotes);
+  const [assistanceBusy, setAssistanceBusy] = useState(false);
+  const dateEdited = useRef(Boolean(restored));
 
-  const [progress,  setProgress, progressRef]  = useSyncedList<ProgressLine>(withRowKeys(defaultValues?.progress  ?? []));
-  const [labor,     setLabor, laborRef]        = useSyncedList<LaborLine>(withRowKeys(defaultValues?.labor     ?? []));
-  const [materials, setMaterials, materialsRef] = useSyncedList<MaterialLine>(withRowKeys(defaultValues?.materials ?? []));
-  const [issues,    setIssues, issuesRef]      = useSyncedList<IssueLine>(withRowKeys(defaultValues?.issues    ?? []));
+  const [progress,  setProgress, progressRef]  = useSyncedList<ProgressLine>(() => withRowKeys(defaultValues?.progress ?? []));
+  const [labor,     setLabor, laborRef]        = useSyncedList<LaborLine>(() => withRowKeys(defaultValues?.labor ?? []));
+  const [materials, setMaterials, materialsRef] = useSyncedList<MaterialLine>(() => withRowKeys(defaultValues?.materials ?? []));
+  const [issues,    setIssues, issuesRef]      = useSyncedList<IssueLine>(() => withRowKeys(defaultValues?.issues ?? []));
   const initialLogDate = defaultValues?.logDate ?? (mode === "create" ? todayLocalInputDate() : "");
   const [selectedLogDate, setSelectedLogDate] = useState(initialLogDate);
   const [shift, setShift] = useState(defaultValues?.shift ?? "");
   const [weather, setWeather] = useState(defaultValues?.weather ?? "");
   const [error,     setError]     = useState<string | null>(null);
+  const [canCompare, setCanCompare] = useState(false);
   const [pending,   setPending]   = useState(false);
+  const [unconfirmedCreate, setUnconfirmedCreate] = useState<JobsiteLogSubmission | null>(() =>
+    mode === "create" && restored?.sent ? { data: restoreJobsiteSubmission(restored.sent), progress: restored.values.progress } : null);
+  const committed = useRef(false);
   const saving = useRef(false);
+  const fieldsLocked = pending || unconfirmedCreate !== null;
   const [stockByKey, setStockByKey] = useState<Record<string, string | null>>({});
   const stockTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const values = useMemo<JobsiteLogDraftValues>(() => ({
+    title, workFront, logDate: selectedLogDate, shift, weather, generalNotes, progress, labor, materials, issues,
+    reviewedVersion: defaultValues?.reviewedVersion,
+  }), [title, workFront, selectedLogDate, shift, weather, generalNotes, progress, labor, materials, issues, defaultValues?.reviewedVersion]);
+  const firstValues = useRef(values);
+  const saveCopy = recovery?.save;
+  useEffect(() => {
+    if (!saveCopy || saving.current || committed.current || unconfirmedCreate) return;
+    if (values === firstValues.current && (mode === "edit" || !defaultValues) && !recovery?.restored) return;
+    saveCopy({ stage: "form", key: idempotencyKey, values });
+  }, [values, saveCopy, mode, defaultValues, recovery?.restored, idempotencyKey, unconfirmedCreate]);
 
   const shiftSelectValue = !shift
     ? SELECT_NONE
@@ -351,9 +379,7 @@ export function JobsiteLogForm({
     setIssues((prev) => prev.map((r, idx) => idx === i ? { ...r, [field]: val } : r));
   }
 
-  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    if (saving.current) return;
+  function prepareSubmission(form: HTMLFormElement): JobsiteLogSubmission | undefined {
     const generalNotesSerialized = generalNotesRef.current?.sync() ?? "";
     const prepared = prepareProgressLinesForSubmit(progressRef.current, wbsOptions);
     if ("error" in prepared) {
@@ -377,14 +403,12 @@ export function JobsiteLogForm({
       return;
     }
 
-    saving.current = true;
-    setPending(true);
-    onSavingChange?.(true);
-    setError(null);
-    const fd = new FormData(e.currentTarget);
+    const fd = new FormData(form);
+    if (mode === "edit" && defaultValues?.reviewedVersion) fd.set("reviewedVersion", defaultValues.reviewedVersion);
     fd.set("generalNotes", generalNotesSerialized);
     fd.set("projectId", projectId);
     fd.set("companyId", companyId);
+    if (recovery) fd.set("draftScope", recovery.scope);
     if (mode !== "edit") {
       fd.set("idempotencyKey", idempotencyKey);
     }
@@ -408,14 +432,45 @@ export function JobsiteLogForm({
       notes: iss.notes || undefined,
       sortOrder: i,
     }))));
+    return { data: fd, progress: prepared.filled };
+  }
 
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (saving.current || assistanceBusy) return;
+    if (recovery && typeof navigator !== "undefined" && navigator.onLine === false) {
+      setError("Estás sin conexión. Cuando vuelva la señal, guardá desde esta pestaña.");
+      return;
+    }
+    const submission = unconfirmedCreate ?? prepareSubmission(e.currentTarget);
+    if (!submission) return;
+    const copy: JobsiteLogFormDraft = { stage: "form", key: idempotencyKey, values };
+    if (recovery && mode === "create") {
+      recovery.save({ ...copy, sent: captureJobsiteSubmission(submission.data) });
+    }
+    saving.current = true;
+    setPending(true);
+    onSavingChange?.(true);
+    setError(null);
+    setCanCompare(false);
+    let resultReceived = false;
     try {
-      const result = await action(fd);
+      const result = await action(submission.data);
+      resultReceived = true;
+      if (unconfirmedCreate && "sessionChanged" in result && result.sessionChanged && "error" in result) {
+        setError(result.error);
+        return;
+      }
+      setUnconfirmedCreate(null);
       if ("error" in result) {
+        const savedInTab = recovery?.save(copy);
+        if (savedInTab && "conflict" in result && result.conflict) setCanCompare(true);
         setError(result.error);
       } else {
+        committed.current = true;
+        recovery?.clear();
         setProgress(
-          prepared.filled.map((line, i) => ({
+          submission.progress.map((line, i) => ({
             ...line,
             rowKey: progressRef.current[i]?.rowKey ?? newRowKey(),
           })),
@@ -440,7 +495,12 @@ export function JobsiteLogForm({
         router.replace(`/proyectos/${projectId}/libro-obra/${result.id}`);
       }
     } catch {
-      setError("Error inesperado al guardar el parte.");
+      if (mode === "create" && !resultReceived) {
+        setUnconfirmedCreate(submission);
+        setError("No se pudo confirmar el guardado. Elegí Reintentar guardado para recuperar el resultado con los mismos datos.");
+      } else {
+        setError("Error inesperado al guardar el parte.");
+      }
     } finally {
       saving.current = false;
       setPending(false);
@@ -458,8 +518,27 @@ export function JobsiteLogForm({
     return `Disponible: ${formatQtyDisplay(balance)}${unit ? ` ${unit}` : ""}`;
   }
 
-  return (
-    <form onSubmit={handleSubmit} className="space-y-8" aria-busy={pending}>
+  function appendNotes(text: string): boolean {
+    const editor = generalNotesRef.current;
+    if (!editor || fieldsLocked) return false;
+    const next = editor.sync() + narrativeToNotes(text);
+    if (!createJobsiteLogSchema.shape.generalNotes.safeParse(next).success) return false;
+    editor.setValue(next);
+    return true;
+  }
+
+  function applyProposal(proposal: JobsiteLogProposal, photo: File | null): boolean {
+    if (photo && proposal.generalNotes && !appendNotes(proposal.generalNotes)) return false;
+    setTitle(previous => previous || proposal.title || "");
+    setWorkFront(previous => previous || proposal.workFront || "");
+    setShift(previous => previous || proposal.shift || "");
+    setWeather(previous => previous || proposal.weather || "");
+    if (!dateEdited.current) setSelectedLogDate(proposal.logDate ?? "");
+    return true;
+  }
+
+  const fields = (
+    <>
       {legacyPhysicalPctWarning && (
         <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-950 dark:text-amber-100">
           Hay partidas con avance físico acumulado mayor a 100% en datos históricos. Revisá partes aprobados anteriores
@@ -467,15 +546,20 @@ export function JobsiteLogForm({
         </div>
       )}
       <section className="form-section space-y-4 p-4 sm:p-5">
+        {onSourcePhoto && (
+          <JobsiteLogPreparation projectId={projectId} text={richNoteToPlainText(generalNotes)}
+            onTranscript={appendNotes} onApply={applyProposal} onSourcePhoto={onSourcePhoto}
+            onPendingChange={value => { setAssistanceBusy(value); onSavingChange?.(value); }} />
+        )}
         <h2 className="font-semibold">Encabezado</h2>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="space-y-1">
             <Label htmlFor="title">Título</Label>
-            <Input id="title" name="title" placeholder="Ej: Jornada — Frente A" defaultValue={defaultValues?.title} />
+            <Input id="title" name="title" placeholder="Ej: Jornada — Frente A" value={title} onChange={event => setTitle(event.target.value)} />
           </div>
           <div className="space-y-1">
             <Label htmlFor="workFront">Frente de trabajo</Label>
-            <Input id="workFront" name="workFront" defaultValue={defaultValues?.workFront} />
+            <Input id="workFront" name="workFront" value={workFront} onChange={event => setWorkFront(event.target.value)} />
           </div>
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -488,8 +572,8 @@ export function JobsiteLogForm({
               required
               max={todayLocalInputDate()}
               className="min-h-11 md:min-h-10"
-              defaultValue={initialLogDate}
-              onChange={(event) => setSelectedLogDate(event.currentTarget.value)}
+              value={selectedLogDate}
+              onChange={(event) => { dateEdited.current = true; setSelectedLogDate(event.currentTarget.value); }}
               aria-describedby={selectedLogDate ? `${formId}-log-date-label` : undefined}
             />
             {selectedLogDate && (
@@ -553,8 +637,9 @@ export function JobsiteLogForm({
             ref={generalNotesRef}
             id="generalNotes"
             name="generalNotes"
-            defaultValue={defaultValues?.generalNotes}
-            disabled={pending}
+            defaultValue={initialNotes}
+            onValueChange={setGeneralNotes}
+            disabled={fieldsLocked}
             aria-label="Notas generales"
             placeholder="Tareas del día, pendientes, problemas…"
           />
@@ -860,7 +945,7 @@ export function JobsiteLogForm({
         )}
       </section>
 
-      {extraSections?.(pending)}
+      {extraSections?.(fieldsLocked)}
 
       {/* ── Issues ── */}
       <section className="form-section space-y-3 p-4 sm:p-5">
@@ -938,16 +1023,23 @@ export function JobsiteLogForm({
           </div>
         )}
       </section>
-
+    </>
+  );
+  return (
+    <form onSubmit={handleSubmit} className="space-y-8" aria-busy={pending}>
+      <fieldset disabled={fieldsLocked} className="min-w-0 space-y-8">{fields}</fieldset>
+      {recovery && <p className="text-sm text-muted-foreground">La copia de trabajo dura mientras esta pestaña siga abierta. Para compartir el borrador en la obra, guardalo con conexión. Si recargás, volvé a seleccionar los adjuntos pendientes.</p>}
+      {unconfirmedCreate && !error && <p role="status">Hay un guardado por confirmar. Reintentá para recuperar el mismo parte.</p>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      {canCompare && <Button type="button" variant="outline" onClick={() => window.location.reload()}>Revisar versión en la obra</Button>}
 
       <div className="sticky bottom-0 z-20 -mx-1 flex flex-col gap-2 border-t bg-background/95 p-3 backdrop-blur sm:flex-row md:static md:mx-0 md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-none">
         <Button
           type="submit"
           className="min-h-11 md:min-h-9"
-          disabled={pending}
+          disabled={pending || assistanceBusy}
         >
-          {pending ? "Guardando…" : submitLabel}
+          {pending ? "Guardando…" : unconfirmedCreate ? "Reintentar guardado" : submitLabel}
         </Button>
         <Button
           type="button"

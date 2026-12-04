@@ -16,6 +16,8 @@ test("login renders without overflow, loads bundled fonts and supports keyboard 
   await expect(page.getByRole("button", { name: "Iniciar sesión", exact: true })).toBeVisible();
   await expect(page.getByLabel("Email", { exact: true })).toBeVisible();
   const password = page.getByLabel("Contraseña", { exact: true });
+  const credentialsForm = page.locator("form").filter({ has: password });
+  await expect(credentialsForm).toHaveAttribute("method", "post");
   await password.fill("fixture-only-not-a-real-password");
   const reveal = page.getByRole("button", { name: "Mostrar contraseña", exact: true });
   await reveal.focus();
@@ -56,7 +58,8 @@ test("middleware rejects anonymous document extraction and PDF requests before t
   for (const { method, path } of cases) {
     const response = await request.fetch(path, { method, maxRedirects: 0 });
     expect(response.status()).toBe(307);
-    const target = new URL(response.headers().location!);
+    const target = new URL(response.headers().location!, response.url());
+    expect(target.origin).toBe(new URL(response.url()).origin);
     expect(target.pathname).toBe("/login");
     expect(target.searchParams.get("callbackUrl")).toBe(path);
     expect(response.headers()["content-disposition"]).toBeUndefined();

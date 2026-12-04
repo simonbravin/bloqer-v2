@@ -3,11 +3,13 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
+import * as reportHubAccess from "@bloqer/services/report-hub-access";
 import { compareDecimal } from "@bloqer/utils";
 import * as orderProcess from "./purchase-order-process-steps";
+import { purchaseRequestWbsLabel } from "./purchase-request-wbs-label";
 
-type Element = { type: string; props: Record<string, unknown> };
-const jsx = (type: string, props: Record<string, unknown>): Element => ({ type, props });
+type Element = { type: string; props: Record<string, unknown>; key?: string };
+const jsx = (type: string, props: Record<string, unknown>, key?: string): Element => ({ type, props, ...(key === undefined ? {} : { key }) });
 function elements(tree: unknown, type: string): Element[] {
   if (Array.isArray(tree)) return tree.flatMap((entry) => elements(entry, type));
   if (!tree || typeof tree !== "object" || !("props" in tree)) return [];
@@ -38,6 +40,7 @@ function load<T>(file: string, services: Record<string, unknown>, dependencies: 
     if (name === "@/lib/format") return { formatDbDate: () => "date", formatDate: () => "date" };
     if (name === "@/lib/date-input") return { toDateInput: () => "date" };
     if (name === "@/lib/searchable-options") return { toContactPickerOption: (value: unknown) => value };
+    if (name.endsWith("/purchase-request-wbs-label")) return { purchaseRequestWbsLabel };
     if (name === "@/features/procurement/lib/purchase-order-process-steps") return dependencies[name] ?? { purchaseOrderProcessSteps: () => ["draft", "approve", "confirm", "receive", "invoice", "pay"].map((id) => ({ id })) };
     if (name === "@/features/procurement/lib/procurement-ui") return { procurementActionBtnClass: "action", procurementAmberBannerClass: "warning" };
     if (name === "@bloqer/services/purchase-variance-pure") return { varianceJustificationReasonEs: () => "reason" };
@@ -72,6 +75,34 @@ test("procurement analysis shortcut respects the budget module required by its d
   const tree = await Page({ params: Promise.resolve({ id: "project" }) });
   const hrefs = elements(tree, "Link").map((node) => node.props.href);
   assert.ok(!hrefs.includes("/analysis")); assert.ok(hrefs.includes("/suppliers-report")); assert.ok(hrefs.includes("/orders"));
+});
+
+test("the purchasing report can show order history when budgets and cost links are unavailable", async () => {
+  let historyReads = 0;
+  const { default: Page } = load<{ default: (props: unknown) => Promise<Element> }>(
+    "../../../app/(app)/proyectos/[id]/reportes/compras-proveedores/page.tsx",
+    {
+      ServiceError,
+      getProjectShellInfo: async () => ({ id: "project" }),
+      getTenantModuleGate: async () => ({ isEnabled: (module: string) => module === "PROCUREMENT" }),
+      listApprovedBudgetsForProject: () => assert.fail("unexpected budget lookup"),
+      getProcurementDeviationReport: () => assert.fail("unexpected cost lookup"),
+      getPurchaseOrderVarianceReport: async () => { historyReads++; return { rows: [] }; },
+    },
+    {
+      "@bloqer/services/report-hub-access": reportHubAccess,
+      "@/lib/auth": { getCurrentUser: async () => ({
+        session: { user: { id: "actor" } }, tenantCtx: { tenantId: "tenant", companyId: "company", roles: ["PROCUREMENT"] },
+      }) },
+    },
+  );
+  const tree = await Page({ params: Promise.resolve({ id: "project" }), searchParams: Promise.resolve({}) });
+  assert.equal(historyReads, 1);
+  assert.equal(elements(tree, "PurchaseOrderVarianceTable").length, 1);
+  assert.ok(!elements(tree, "p").some(({ props }) => props.role === "alert"));
+  assert.deepEqual(elements(tree, "Link").map(({ props }) => props.href), [
+    "/proyectos/project/reportes", "/proyectos/project/reportes/proveedores", "/proyectos/project/ordenes-compra",
+  ]);
 });
 
 function followUpPanel(rows: unknown[], page = 1, total = rows.length) {
@@ -129,6 +160,7 @@ test("follow-up preserves unavailable billing and pagination rather than claimin
 function orderServices(overrides: Record<string, unknown> = {}) {
   return {
     ServiceError,
+    getPurchaseOrderClosureHistory: async () => [],
     getPurchaseOrderById: async () => ({ id: "order", projectId: "project", companyId: "company", code: "OC-001", currency: "USD", status: "CONFIRMED", lines: [], supplierName: "Supplier", totalAmount: "0", taxAmount: "0", subtotal: "0" }),
     listReceiptsByPurchaseOrder: async () => [], getProjectShellInfo: async () => ({ code: "P", name: "Project" }), getCompanyProcurementSettingsForProject: async () => ({}),
     getPurchaseOrderBillingSummary: async () => { throw new ServiceError("FORBIDDEN", "AP hidden"); }, listSupplierInvoicesByPurchaseOrder: async () => { throw new ServiceError("FORBIDDEN", "AP hidden"); }, listEntityDocuments: async () => [],
@@ -233,6 +265,32 @@ for (const scenario of [
 
 const globalUser = { getCurrentUser: async () => ({ session: { user: { id: "actor" } }, tenantCtx: { tenantId: "tenant", companyId: null, roles: ["OWNER"] } }) };
 
+test("closed balance replaces receiving guidance while keeping the original status and billing panel", async () => {
+  for (const balanceClosure of [{ id: "closure" }, null]) {
+    const order = { id: "order", projectId: "project", companyId: "company", code: "OC-001", currency: "ARS", status: "PARTIALLY_RECEIVED", lines: [], supplierName: "Supplier", totalAmount: "1000.00", taxAmount: "0.00", subtotal: "1000.00", balanceClosure };
+    const history = [{ id: "closure", reason: "No se espera el remanente" }];
+    const { default: Page } = load<{ default: (props: unknown) => Promise<Element> }>("../../../app/(app)/proyectos/[id]/ordenes-compra/[poId]/page.tsx", orderServices({
+      getPurchaseOrderById: async () => order,
+      getPurchaseOrderClosureHistory: async (_id: string, ctx: { companyId: string }) => {
+        assert.equal(ctx.companyId, "company");
+        return history;
+      },
+      canEditPurchaseReceipts: () => true,
+      getPurchaseOrderBillingSummary: async () => ({ currency: "ARS", receivedAmount: "600.00", invoicedAmount: "800.00", draftReservedAmount: "0.00", paidAmount: "0.00", pendingToInvoice: "0.00", hasReceivedQuantity: true, draftInvoiceCount: 0, unlinkedInvoiceCount: 0, openDraftInvoiceId: null, lineMatches: [], matchWarningCount: 0, allIssuedInvoicesSettled: false, allReceivedAmountIssued: true, allReceivedInvoiceLinesIssued: true, pendingInvoiceLineIds: [] }),
+      listSupplierInvoicesByPurchaseOrder: async () => [],
+    }), { "@/lib/auth": globalUser });
+    const tree = await Page({ params: Promise.resolve({ id: "project", poId: "order" }), searchParams: Promise.resolve({}) });
+    assert.equal(elements(tree, "ProcessStepper").length, balanceClosure ? 0 : 1);
+    assert.equal(elements(tree, "PurchaseOrderNextStep").length, balanceClosure ? 0 : 1);
+    assert.equal(elements(tree, "Button").some(node => node.props["data-testid"] === "po-register-receipt"), !balanceClosure);
+    const panel = elements(tree, "PurchaseOrderClosurePanel")[0]!;
+    assert.equal(panel.props.order, order);
+    assert.equal(panel.props.history, history);
+    assert.equal(order.status, "PARTIALLY_RECEIVED");
+    assert.equal(elements(tree, "PoBillingNextStepPanel").length, 1);
+  }
+});
+
 test("global context resolves policy and linked documents from the readable order company", async () => {
   const reads: [string, unknown][] = [];
   const { default: Page } = load<{ default: (props: unknown) => Promise<Element> }>("../../../app/(app)/proyectos/[id]/ordenes-compra/[poId]/page.tsx", orderServices({
@@ -310,8 +368,36 @@ for (const row of [receiptRows[0]!, receiptRows[2]!]) {
   });
 }
 
-test("SC desktop and mobile preserve per-line currencies across multiple budgets and historical quotes", async () => {
-  const lines = ["USD", "ARS", null].map((budgetCurrency, index) => ({ id: `line-${index}`, description: `Item ${index}`, quantity: "1", unit: "un", wbsNodeId: `wbs-${index}`, wbsNodeCode: `${index + 1}`, budgetUnitCostSnapshot: `${index + 10}`, budgetCurrency, awardedPurchaseOrderId: null }));
+test("SC return and draft editing respect deleted quotation history when the visible list is empty", async () => {
+  const pr = { id: "request", projectId: "project", code: "SC-001", status: "SUBMITTED", hasQuoteHistory: false, lines: [], createdAt: new Date() };
+  const services = {
+    ServiceError, getPurchaseRequestById: async () => pr, getProjectShellInfo: async () => ({}),
+    listProcurementQuotesDetailedForRequest: async () => [], getPurchaseRequestPoLinks: async () => ({ activeOrders: [], hasAny: false, awardedLineCount: 0, totalLineCount: 0 }),
+    canEditPurchaseRequests: () => true, canManageProcurementQuotes: () => false, listEntityDocuments: async () => [], listPurchaseRequestWbsOptions: async () => [],
+  };
+  type Page = { default: (props: unknown) => Promise<Element> };
+  const base = "../../../app/(app)/proyectos/[id]/solicitudes-compra/[prId]";
+  const detail = load<Page>(base + "/page.tsx", services, {
+    "@/features/procurement/lib/purchase-request-process-steps": { purchaseRequestProcessSteps: () => [] },
+  });
+  const edit = load<Page>(base + "/editar/page.tsx", services);
+  const props = { params: Promise.resolve({ id: "project", prId: "request" }), searchParams: Promise.resolve({}) };
+  for (const historical of [false, true]) {
+    pr.hasQuoteHistory = historical;
+    pr.status = "SUBMITTED";
+    assert.equal(elements(await detail.default(props), "PurchaseRequestReturnActions").length, historical ? 0 : 1);
+    pr.status = "DRAFT";
+    assert.equal(elements(await edit.default(props), "PurchaseRequestForm")[0]!.props.readOnlyLines, historical);
+  }
+});
+
+test("SC desktop and mobile preserve each line's own WBS and currency across current and historical requests", async () => {
+  const lines = ["USD", "ARS", null].map((budgetCurrency, index) => ({
+    id: `line-${index}`, description: `Item ${index}`, quantity: "1", unit: "un",
+    wbsNodeId: budgetCurrency ? `wbs-${index}` : null, wbsNodeCode: budgetCurrency ? `${index + 1}` : null,
+    wbsNodeName: budgetCurrency ? `Partida ${index + 1}` : null,
+    budgetUnitCostSnapshot: `${index + 10}`, budgetCurrency, awardedPurchaseOrderId: null,
+  }));
   const quotes = [{ id: "quote", supplierName: "Supplier", status: "REJECTED", totalAmount: "30", currency: "ARS", leadTimeDays: null, validUntil: null, iibbPerceptionAmount: "0", lines: lines.map((line) => ({ purchaseRequestLineId: line.id, description: line.description, quantity: "1", unit: "un", offerKind: "QUOTED", unitPrice: "10", discountPct: "0", taxRate: "0", lineTotal: "10", budgetCurrency: line.budgetCurrency })) }];
   const pr = { id: "request", projectId: "project", code: "SC-001", status: "DRAFT", lines, notes: null, createdAt: new Date("2026-11-04"), submittedAt: null, neededByDate: null };
   const { default: Page } = load<{ default: (props: unknown) => Promise<Element> }>("../../../app/(app)/proyectos/[id]/solicitudes-compra/[prId]/page.tsx", {
@@ -326,6 +412,12 @@ test("SC desktop and mobile preserve per-line currencies across multiple budgets
     "../lib/purchase-request-award-selection": { canQuickAwardQuoteLine: () => false, quoteLineOfferLabel: () => "Cotizado" }, "./purchase-request-status-badge": components, "./procurement-quote-status-badge": components, "./procurement-quote-form": components, "./po-line-budget-ref": components,
   });
   const mobile = PurchaseRequestDetailMobileSections(elements(desktop, "PurchaseRequestDetailMobileSections")[0]!.props);
+  for (const [index, expected] of ["1 — Partida 1", "2 — Partida 2", "Sin partida registrada"].entries()) {
+    const row = elements(desktop, "TableRow").find(node => text(node).includes(`Item ${index}`));
+    const card = elements(mobile, "article").find(node => node.props["aria-label"] === `Item ${index}`);
+    assert.ok(text(row).includes(expected));
+    assert.ok(text(card).includes(expected));
+  }
   assert.ok(text(mobile).includes("Cotizaciones"));
   const mobileRefs = elements(mobile, "PoLineBudgetRef");
   assert.deepEqual(Array.from(mobileRefs, (node) => node.props.currency), ["USD", "ARS", null, "USD", "ARS", null]);
@@ -354,4 +446,28 @@ test("new and draft receipt warehouse options bind the source company and exclud
     const form = elements(tree, mode === "create" ? "ReceiptCreateComposer" : "ReceiptForm")[0]!;
     assert.deepEqual(Array.from(form.props.warehouseOptions as { id: string }[], (warehouse) => warehouse.id), ["general", "site"]);
   }
+});
+
+test("receipt create revalidation keeps the same client boundary instead of redirecting away from its files", async () => {
+  let draftId: string | null = null;
+  const reservations: Array<{ excludeReceiptId?: string } | undefined> = [];
+  const services = { ...orderServices(), canEditPurchaseReceipts: () => true,
+    findActiveDraftReceiptId: async () => draftId,
+    getPoLinesForReceiptForm: async (_id: string, _lines: unknown, ctx: { companyId: string }, options?: { excludeReceiptId?: string }) => {
+      assert.equal(ctx.companyId, "company"); reservations.push(options); return [];
+    }, listWarehouses: async () => [],
+  };
+  const { default: Page } = load<{ default: (props: unknown) => Promise<Element> }>(
+    "../../../app/(app)/proyectos/[id]/ordenes-compra/[poId]/recepciones/nueva/page.tsx", services, { "@/lib/auth": globalUser });
+  const props = { params: Promise.resolve({ id: "project", poId: "order" }) };
+  const initial = elements(await Page(props), "ReceiptCreateComposer")[0]!;
+  draftId = "created-receipt";
+  // This is the route render generated by a successful Server Action's path
+  // revalidation, which can arrive before its client upload callback completes.
+  const refreshed = elements(await Page(props), "ReceiptCreateComposer")[0]!;
+  assert.equal(initial.key, "project:order"); assert.equal(refreshed.key, initial.key);
+  assert.equal(initial.props.existingDraftReceiptId, null);
+  assert.equal(refreshed.props.existingDraftReceiptId, draftId);
+  assert.equal(reservations[0], undefined);
+  assert.deepEqual({ ...reservations[1] }, { excludeReceiptId: draftId });
 });

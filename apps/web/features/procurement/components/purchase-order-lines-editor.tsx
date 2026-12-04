@@ -613,6 +613,7 @@ export function PurchaseOrderLinesEditor({
                   <Label htmlFor={`po-line-${lineKey}-unit`} className="text-xs">Unidad</Label>
                   <UnitSelect id={`po-line-${lineKey}-unit`}
                     value={line.unit}
+                    suggestedUnit={productOptions.find((product) => product.id === line.productId)?.unit}
                     onChange={(v) => update(i, "unit", v)}
                     placeholder="un"
                     className={`${LINE_FIELD_CLASS} w-full`}

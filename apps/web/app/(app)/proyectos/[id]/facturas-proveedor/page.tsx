@@ -20,6 +20,7 @@ import {
   type SupplierOption,
   type TreasuryAccountOption,
 } from "@/features/ap";
+import { canChooseProjectInvoiceSources } from "@/features/ap/lib/project-invoice-sources";
 import { getCurrentUser } from "@/lib/auth";
 import { can, isFiscalDocumentKind } from "@bloqer/domain";
 import { isStorageConfigured } from "@bloqer/config";
@@ -89,7 +90,6 @@ export default async function FacturasProveedorPage({ params, searchParams }: Pa
     shell = await getProjectShellInfo(id, ctx);
   } catch (err) {
     if (err instanceof ServiceError && (err.code === "NOT_FOUND" || err.code === "FORBIDDEN")) notFound();
-    if (err instanceof ServiceError && err.code === "FORBIDDEN") redirect(`/proyectos/${id}`);
     throw err;
   }
 
@@ -131,18 +131,17 @@ export default async function FacturasProveedorPage({ params, searchParams }: Pa
   }));
 
   const canCreateInvoice = can(ctx.roles, "EDIT", "AP");
+  const gate = canCreateInvoice ? await getTenantModuleGate(ctx) : null;
+  const canChooseInvoiceSources = gate !== null && canChooseProjectInvoiceSources(ctx.roles, gate);
   let suppliers: SupplierOption[] = [];
   let poOptions: POOption[] = [];
   let wbsOptions: InvoiceWbsOption[] = [];
   let treasuryAccounts: TreasuryAccountOption[] = [];
-  let canPayNow = false;
+  const canPayNow = Boolean(gate?.isEnabled("TREASURY") && canRegisterApPayment(ctx.roles));
   let companyCountry: string | null = null;
   let companyIvaCondition: string | null = null;
 
-  if (canCreateInvoice) {
-    const gate = await getTenantModuleGate(ctx);
-    canPayNow = gate.isEnabled("TREASURY") && canRegisterApPayment(ctx.roles);
-
+  if (canChooseInvoiceSources) {
     try {
       const [suppliersResult, linkablePOs, wbsNodes] = await Promise.all([
         listAllContacts(LIST_AP_DIRECT_PAYEES, ctx),
@@ -152,7 +151,7 @@ export default async function FacturasProveedorPage({ params, searchParams }: Pa
       suppliers = suppliersResult.map(toApPayeeOption);
       poOptions = linkablePOs.map((po) => ({
         id: po.id,
-        code: po.code,
+        code: po.code, balanceClosed: po.balanceClosed,
         supplierContactId: po.supplierContactId,
         currency: po.currency,
       }));
@@ -232,9 +231,10 @@ export default async function FacturasProveedorPage({ params, searchParams }: Pa
             primarySlot={
               canCreateInvoice ? (
                 <Suspense fallback={<Button size="sm" disabled>Nueva factura</Button>}>
+                  <Button asChild variant="outline"><Link href={`/ingreso-documental?projectId=${id}`}>Ingreso documental</Link></Button>
                   <NewFiscalNoteDialog kind="CREDIT_NOTE" scope="project-ap" projectId={id} />
                   <NewFiscalNoteDialog kind="DEBIT_NOTE" scope="project-ap" projectId={id} />
-                  <NewProjectSupplierInvoiceDialog
+                  {canChooseInvoiceSources && <NewProjectSupplierInvoiceDialog
                     projectId={id}
                     suppliers={suppliers}
                     companyCountry={companyCountry}
@@ -253,7 +253,7 @@ export default async function FacturasProveedorPage({ params, searchParams }: Pa
                       costType: sp.costType,
                       costAnalysisLineId: sp.costAnalysisLineId,
                     }}
-                  />
+                  />}
                 </Suspense>
               ) : null
             }
@@ -261,6 +261,7 @@ export default async function FacturasProveedorPage({ params, searchParams }: Pa
         }
       />
 
+      <Button asChild variant="outline" size="sm"><Link href={`/proyectos/${id}/anticipos-proveedor`}>Anticipos a proveedores</Link></Button>
       {sp.error ? (
         <div className="rounded-lg border border-destructive/50 bg-destructive/10 px-4 py-3 text-sm text-destructive">
           {sp.error}

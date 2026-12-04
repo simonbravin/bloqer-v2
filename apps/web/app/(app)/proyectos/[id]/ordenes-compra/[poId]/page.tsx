@@ -1,3 +1,5 @@
+import { PurchaseOrderClosurePanel } from "@/features/procurement/components/purchase-order-closure-panel";
+import { getPurchaseOrderClosureHistory } from "@bloqer/services";
 import { IIBB_PERCEPTION_LABEL_ES } from "@bloqer/domain";
 import { Suspense } from "react";
 import { formatDbDate } from "@/lib/format";
@@ -156,7 +158,8 @@ export default async function OrdenCompraDetailPage({ params, searchParams }: Pa
   const isCancelled = order.status === "CANCELLED";
   const isSubmitted = order.status === "SUBMITTED";
   const isApproved = order.status === "APPROVED";
-  const isReceivable = ["CONFIRMED", "PARTIALLY_RECEIVED"].includes(order.status);
+  const closureHistory = await getPurchaseOrderClosureHistory(poId, orderCtx);
+  const isReceivable = !order.balanceClosure && ["CONFIRMED", "PARTIALLY_RECEIVED"].includes(order.status);
   const draftReceipt = receipts.find((r) => r.status === "DRAFT");
   const canReviewPo = canApprovePurchaseOrders(current.tenantCtx.roles);
   const approvalAvailability = getPurchaseOrderApprovalAvailability(
@@ -230,7 +233,7 @@ export default async function OrdenCompraDetailPage({ params, searchParams }: Pa
     .map((l) => `${l.description} (${varianceJustificationReasonEs(l.varianceTier)})`);
   const globalRefLines = order.lines.filter((l) => l.budgetRefKind === "GLOBAL_PARTIDA");
   const canCancel =
-    !isCancelled && canEditPo && !["PARTIALLY_RECEIVED", "RECEIVED"].includes(order.status);
+    !order.balanceClosure && !isCancelled && canEditPo && !["PARTIALLY_RECEIVED", "RECEIVED"].includes(order.status);
   const hasIssuedInvoice = isPositiveMoneyAmount(billing.invoicedAmount);
   const invoiceSettled = billingAvailable && billing.allReceivedInvoiceLinesIssued;
   // Services resolve outstanding payables, including credit-note settlement (D-112/D-115).
@@ -278,6 +281,8 @@ export default async function OrdenCompraDetailPage({ params, searchParams }: Pa
         </div>
           <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:justify-end">
             <PurchaseOrderDocumentActions projectId={id} purchaseOrderId={poId} code={order.code} />
+            {canEditPo && <Button asChild variant="outline" className={actionBtn}><a href={`${poPath}/whatsapp`}>WhatsApp y seguimiento</a></Button>}
+            {canEditPo && isSubmitted && <Button asChild variant="outline" className={actionBtn}><a href={`${poPath}/whatsapp/aprobacion`}>Avisar aprobación por WhatsApp</a></Button>}
             {isDraft && canEditPo && (
               <>
                 <Button asChild variant="outline" className={actionBtn}>
@@ -356,7 +361,7 @@ export default async function OrdenCompraDetailPage({ params, searchParams }: Pa
         ) : null}
       </p>
 
-      <ProcessStepper
+      {!order.balanceClosure && <ProcessStepper
         aria-label="Progreso de la orden de compra"
         steps={purchaseOrderProcessSteps({
           status: order.status,
@@ -369,9 +374,10 @@ export default async function OrdenCompraDetailPage({ params, searchParams }: Pa
           // Returned-to-draft then cancelled: was past Borrador at least once.
           leftDraft: Boolean(order.returnedAt),
         }).filter((step) => billingAvailable || !["invoice", "pay"].includes(step.id))}
-      />
+      />}
 
-      <PurchaseOrderNextStep status={order.status} paymentSettled={fullyPaid && invoiceSettled} />
+      {!order.balanceClosure && <PurchaseOrderNextStep status={order.status} paymentSettled={fullyPaid && invoiceSettled} />}
+      <PurchaseOrderClosurePanel order={order} history={closureHistory} canManage={ctx.roles.some(r => r === "OWNER" || r === "ADMIN") && (["CONFIRMED", "PARTIALLY_RECEIVED"].includes(order.status) || !!order.balanceClosure)} />
 
       <ActionErrorBanner message={sp.actionError} />
       <ActionErrorBanner message={sp.invoiceError} />

@@ -42,6 +42,7 @@ export const OPERATIONAL_NOTIFICATION_TYPES = [
   "PURCHASE_ORDER_DELIVERY_OVERDUE",
   "PURCHASE_REQUEST_NEEDED_BY_OVERDUE",
   "PURCHASE_ORDER_RECEIVED_WITHOUT_INVOICE",
+  "RFI_OVERDUE",
 ] as const satisfies readonly NotificationType[];
 
 export type OperationalNotificationType = (typeof OPERATIONAL_NOTIFICATION_TYPES)[number];
@@ -235,6 +236,7 @@ export async function runOverduePayablesAlert(
       originalAmount: true,
       paidAmount: true,
       creditedAmount: true,
+      advanceAppliedAmount: true,
       dueDate: true,
       supplierContactId: true,
       supplierContact: { select: { legalName: true, fantasyName: true } },
@@ -246,7 +248,7 @@ export async function runOverduePayablesAlert(
   for (const p of rows) {
     if (p.supplierInvoice.companyId !== p.companyId || p.supplierInvoice.projectId !== p.projectId ||
       p.supplierInvoice.supplierContactId !== p.supplierContactId) continue;
-    const balanceDue = computeObligationBalanceDue(p.originalAmount, p.paidAmount, p.creditedAmount);
+    const balanceDue = computeObligationBalanceDue(p.originalAmount, p.paidAmount, p.creditedAmount, p.advanceAppliedAmount);
     if (!hasOpenObligationBalance(balanceDue)) continue;
     if (!isObligationOverdue(p.dueDate)) continue;
 
@@ -264,6 +266,7 @@ export async function runOverduePayablesAlert(
             originalAmount: p.originalAmount,
             paidAmount: p.paidAmount,
             creditedAmount: p.creditedAmount,
+            advanceAppliedAmount: p.advanceAppliedAmount,
             status: { in: ["OPEN", "PARTIAL"] },
           },
           data: { status: "OVERDUE", updatedBy: ctx.actorUserId },
@@ -491,8 +494,11 @@ export async function runStaleUploadingDocumentsAlert(
     where: {
       tenantId: ctx.tenantId,
       ...companyScopeFilter(ctx),
-      ...optionalAlertProjectScope(ctx),
       status: "UPLOADING",
+      AND: [
+        optionalAlertProjectScope(ctx),
+        { OR: [{ linkedEntityType: null }, { linkedEntityType: { notIn: ["JOBSITE_OBSERVATION", "CONTRACT", "ADDENDUM"] } }] },
+      ],
       createdAt: { lt: threshold },
     },
     select: {

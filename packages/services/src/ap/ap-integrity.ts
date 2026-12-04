@@ -1,3 +1,4 @@
+import { assertAllocatedLines, assertAllocationOrigins, orderAllocationInclude } from "./invoice-order-allocations";
 import { Prisma, prisma } from "@bloqer/database";
 import { assertContactHasAnyMatchingRole, lockContactForMutation } from "../contact/assert-contact-role";
 import { ServiceError } from "../types";
@@ -21,6 +22,7 @@ const apRootParents = {
 } as const;
 
 export const apInvoiceParents = {
+  orderAllocations: orderAllocationInclude,
   ...apRootParents,
   referencedSupplierInvoice: { select: { id: true, tenantId: true, companyId: true, projectId: true, supplierContactId: true, currency: true, documentKind: true } },
   purchaseOrder: { select: { id: true, tenantId: true, companyId: true, projectId: true, supplierContactId: true, currency: true } },
@@ -35,18 +37,20 @@ export const apInvoiceLineParents = {
   costAnalysisLine: { select: { id: true, budgetId: true, costItem: { select: { budgetId: true, wbsNodeId: true } } } },
 } as const satisfies Prisma.SupplierInvoiceLineInclude;
 
-export function assertApInvoiceLineParents(invoice: InvoiceScope & { id: string; purchaseOrderId?: string | null }, lines: Array<{
+export function assertApInvoiceLineParents(invoice: InvoiceScope & { id: string; purchaseOrderId?: string | null; orderAllocations?: { purchaseOrderId: string }[] }, lines: Array<{
   invoiceId: string; wbsNodeId: string | null; purchaseOrderLineId: string | null; costAnalysisLineId: string | null;
   wbsNode: { id: string; budgetId: string; budget: { tenantId: string; companyId: string | null; projectId: string } } | null;
   purchaseOrderLine: { id: string; purchaseOrderId: string; wbsNodeId: string | null; purchaseOrder: { tenantId: string; companyId: string; projectId: string } } | null;
   costAnalysisLine: { id: string; budgetId: string; costItem: { budgetId: string; wbsNodeId: string } } | null;
 }>): void {
+  const origins = new Set(invoice.orderAllocations?.map(row => row.purchaseOrderId));
+  assertAllocatedLines(invoice.orderAllocations ?? [], lines);
   for (const line of lines) {
     const wbs = line.wbsNode, po = line.purchaseOrderLine, apu = line.costAnalysisLine;
     if (line.invoiceId !== invoice.id || (invoice.projectId === null ? Boolean(line.wbsNodeId || line.purchaseOrderLineId || line.costAnalysisLineId) :
         !wbs || wbs.id !== line.wbsNodeId || wbs.budget.tenantId !== invoice.tenantId || wbs.budget.projectId !== invoice.projectId ||
         (wbs.budget.companyId !== null && wbs.budget.companyId !== invoice.companyId)) ||
-        (line.purchaseOrderLineId && (!po || po.id !== line.purchaseOrderLineId || po.purchaseOrderId !== invoice.purchaseOrderId ||
+        (line.purchaseOrderLineId && (!po || po.id !== line.purchaseOrderLineId || (po.purchaseOrderId !== invoice.purchaseOrderId && !origins.has(po.purchaseOrderId)) ||
           po.purchaseOrder.tenantId !== invoice.tenantId || po.purchaseOrder.companyId !== invoice.companyId || po.purchaseOrder.projectId !== invoice.projectId ||
           (po.wbsNodeId !== null && po.wbsNodeId !== line.wbsNodeId))) ||
         (line.costAnalysisLineId && (!apu || apu.id !== line.costAnalysisLineId || !wbs || apu.budgetId !== wbs.budgetId ||
@@ -73,6 +77,7 @@ type JoinedRoot = InvoiceScope & {
   supplierContact: { id: string; tenantId: string };
   project: { id: string; tenantId: string; companyId: string | null } | null;
   currency?: string; documentKind?: string;
+  orderAllocations?: Parameters<typeof assertAllocationOrigins>[1];
   purchaseOrderId?: string | null;
   purchaseOrder?: { id: string; tenantId: string; companyId: string; projectId: string; supplierContactId: string; currency: string } | null;
   referencedSupplierInvoiceId?: string | null;
@@ -100,6 +105,7 @@ export function assertApReadRoot(row: JoinedRoot, ctx: ServiceContext): void {
       parent.supplierContactId !== row.supplierContactId || parent.currency !== row.currency)) {
     throw new ServiceError("CONFLICT", "La nota y su factura de referencia tienen relaciones inconsistentes");
   }
+  if (row.orderAllocations?.length) assertAllocationOrigins({ ...row, currency: row.currency ?? "" }, row.orderAllocations);
   const order = row.purchaseOrder;
   if (row.purchaseOrderId && (!order || order.id !== row.purchaseOrderId || order.tenantId !== row.tenantId ||
       order.companyId !== row.companyId || order.projectId !== row.projectId || order.supplierContactId !== row.supplierContactId || order.currency !== row.currency)) {
@@ -141,7 +147,7 @@ export function assertApPaymentReadParents(row: JoinedRoot & {
 
 export function stripApParents<T extends object>(row: T): T {
   const copy = { ...row } as Record<string, unknown>;
-  for (const key of ["company", "project", "supplierContact", "supplierInvoice", "payable", "account", "purchaseOrder", "creditApplicationAsNote", "subcontractCertification", "referencedSupplierInvoice"]) delete copy[key];
+  for (const key of ["company", "project", "supplierContact", "supplierInvoice", "payable", "account", "purchaseOrder", "creditApplicationAsNote", "orderAllocations", "subcontractCertification", "referencedSupplierInvoice"]) delete copy[key];
   return copy as T;
 }
 
@@ -191,8 +197,9 @@ export async function assertApInvoiceParents(
 }
 
 type PayableScope = InvoiceScope & { supplierInvoiceId: string; currency: string; originalAmount: Prisma.Decimal;
-  paidAmount?: Prisma.Decimal; creditedAmount?: Prisma.Decimal };
-type InvoiceFinancialScope = InvoiceScope & { id: string; currency: string; totalAmount: Prisma.Decimal; status: string; documentKind: string };
+  paidAmount?: Prisma.Decimal; creditedAmount?: Prisma.Decimal; advanceAppliedAmount?: Prisma.Decimal };
+type InvoiceFinancialScope = InvoiceScope & { id: string; currency: string; totalAmount: Prisma.Decimal; status: string; documentKind: string;
+  purchaseOrderId?: string | null; orderAllocations?: { purchaseOrderId: string }[] };
 
 export function assertApPayableMatchesInvoice(payable: PayableScope, invoice: InvoiceFinancialScope | null, requireIssued = true): void {
   if (!invoice || invoice.id !== payable.supplierInvoiceId || invoice.tenantId !== payable.tenantId ||
@@ -203,8 +210,14 @@ export function assertApPayableMatchesInvoice(payable: PayableScope, invoice: In
     throw new ServiceError("CONFLICT", "La cuenta por pagar y su factura tienen relaciones o importes inconsistentes");
   }
   const paid = payable.paidAmount ?? new Prisma.Decimal(0), credited = payable.creditedAmount ?? new Prisma.Decimal(0);
+  const advanced = payable.advanceAppliedAmount ?? new Prisma.Decimal(0);
+  if (advanced.gt(0) && (!invoice.projectId || invoice.documentKind !== "INVOICE" ||
+      (invoice.purchaseOrderId === null && invoice.orderAllocations?.length === 0))) {
+    throw new ServiceError("CONFLICT", "Los anticipos solo pueden aplicarse a una factura de su orden de compra.");
+  }
   if (!payable.originalAmount.isFinite() || !payable.originalAmount.greaterThan(0) || !paid.isFinite() || !credited.isFinite() ||
-      paid.lessThan(0) || credited.lessThan(0) || payable.originalAmount.minus(paid).minus(credited).lessThanOrEqualTo(new Prisma.Decimal(OBLIGATION_OPEN_BALANCE_EPSILON).negated())) {
+      !advanced.isFinite() || advanced.lt(0) || paid.lessThan(0) || credited.lessThan(0) ||
+      payable.originalAmount.minus(paid).minus(credited).minus(advanced).lessThanOrEqualTo(new Prisma.Decimal(OBLIGATION_OPEN_BALANCE_EPSILON).negated())) {
     throw new ServiceError("CONFLICT", "La cuenta por pagar tiene importes o saldo inconsistentes");
   }
 }

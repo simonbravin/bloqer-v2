@@ -1,8 +1,10 @@
+import { isPilotDatabase, multiOrderPilotCases, multiOrderPilotFixture, type MultiOrderPilotCase } from "./multi-order-pilot-fixture";
 import { createHash } from "crypto";
 import { hash } from "bcryptjs";
 import type { PrismaClient } from "@prisma/client";
 import fs from "fs";
 import path from "path";
+import { seedDocsDeliveryIndexFixture } from "./seed-docs-delivery";
 
 /** Previous demo company PK (not a UUID). Remapped once by seedDocsGuideDataset. */
 const LEGACY_DEMO_COMPANY_ID = "seed-company-id";
@@ -188,6 +190,157 @@ type SeedCtx = {
   supplierId: string;
   subcontractorId: string;
 };
+
+async function assertBrowserFixtureDatabase(prisma: PrismaClient): Promise<void> {
+  if (!isPilotDatabase(process.env)) throw new Error("Browser fixtures require the disposable CI pilot database");
+  const identity = await prisma.$queryRaw<Array<{ database: string }>>`SELECT current_database() AS database`;
+  if (identity[0]?.database !== "bloqer_ci_pilot") throw new Error("Unexpected browser fixture database");
+}
+
+/** Maintained, synthetic B4 browser data. Never enables a channel or inserts a credential. */
+async function seedWhatsAppInboundBrowserFixture(prisma: PrismaClient, ctx: SeedCtx): Promise<void> {
+  if (process.env.CI !== "true") return;
+  await assertBrowserFixtureDatabase(prisma);
+  const id = (number: number) => `a0000b40-0000-4000-8000-${String(number).padStart(12, "0")}`;
+  const scope = { tenantId: ctx.tenantId, companyId: ctx.companyId };
+  const sentAt = new Date("2026-11-29T12:00:00Z");
+  const receivedAt = new Date("2026-11-30T12:00:00Z");
+  const phoneNumber = "15555550140";
+  await prisma.whatsAppConnection.upsert({ where: { id: id(1) }, update: {}, create: {
+    id: id(1), ...scope, wabaId: "900000000140", phoneNumberId: "900000000141", displayPhoneNumber: "+1 555 555 0140",
+    status: "DISABLED", accessTokenCiphertext: null, credentialKeyVersion: null, verifiedAt: sentAt, disabledAt: sentAt,
+    createdBy: ctx.docsUserId,
+  } });
+  await prisma.whatsAppRecipient.upsert({ where: { id: id(2) }, update: {}, create: {
+    id: id(2), ...scope, connectionId: id(1), contactId: ctx.supplierId, phoneNumber,
+    consentGrantedAt: new Date("2026-11-28T12:00:00Z"), consentEvidence: "Fixture sintética de navegador; no autoriza mensajes reales.",
+    optedOutAt: receivedAt, createdBy: ctx.docsUserId,
+  } });
+  for (const [index, viewport] of ["desktop", "tablet", "phone"].entries()) {
+    const orderId = id(10 + index), deliveryId = id(20 + index), messageId = id(40 + index);
+    await prisma.purchaseOrder.upsert({ where: { id: orderId }, update: {}, create: {
+      id: orderId, ...scope, projectId: DOCS_GUIDE_IDS.projectId, supplierContactId: ctx.supplierId,
+      number: 941 + index, status: "APPROVED", issueDate: sentAt, approvedAt: sentAt, approvedByUserId: ctx.docsUserId,
+      currency: "ARS", fxRate: "1.000000", subtotal: "10.00", taxAmount: "0.00", totalAmount: "10.00", totalAmountArs: "10.00",
+      notes: `OC de prueba de respuestas ${viewport}`, createdBy: ctx.docsUserId,
+      lines: { create: { description: `Material de prueba de respuestas ${viewport}`, unit: "u", quantity: "1.0000", unitPrice: "10.0000", lineSubtotal: "10.00", lineTax: "0.00", lineTotal: "10.00", wbsNodeId: DOCS_GUIDE_IDS.wbsItem0101Id, sortOrder: 0 } },
+    } });
+    await prisma.whatsAppDelivery.upsert({ where: { id: deliveryId }, update: {}, create: {
+      id: deliveryId, ...scope, connectionId: id(1), recipientId: id(2), projectId: DOCS_GUIDE_IDS.projectId, purchaseOrderId: orderId,
+      requestKey: id(100 + index), payloadHash: "0".repeat(64), templateName: "fixture_b4", templateLanguage: "es_AR",
+      templateParameters: { version: 1, to: phoneNumber, sourceHash: "0".repeat(64), bodyParameters: [] },
+      createdAt: sentAt, createdBy: ctx.docsUserId,
+    } });
+    await prisma.whatsAppDeliveryAttempt.upsert({ where: { id: id(30 + index) }, update: {}, create: {
+      id: id(30 + index), ...scope, deliveryId, number: 1, status: "ACCEPTED", callbackToken: id(110 + index),
+      providerMessageId: `wamid.b4-browser-${viewport}`, dispatchStartedAt: sentAt, completedAt: sentAt, createdAt: sentAt,
+    } });
+    // Three histories on the disabled connection: acceptance alone, delivery, and read without a delivery event.
+    const status = [null, "delivered", "read"][index];
+    if (status) {
+      await prisma.whatsAppDeliveryEvent.upsert({ where: { id: id(300 + index) }, update: {}, create: {
+        id: id(300 + index), ...scope, connectionId: id(1), attemptId: id(30 + index),
+        providerMessageId: `wamid.b4-browser-${viewport}`, providerStatus: status,
+        occurredAt: receivedAt, receivedAt, errorCodes: [],
+        eventHash: createHash("sha256").update(`browser-receipt-${status}`).digest("hex"),
+      } });
+    }
+    await prisma.whatsAppInboundMessage.upsert({ where: { id: messageId }, update: {}, create: {
+      id: messageId, ...scope, connectionId: id(1), providerMessageId: `wamid.b4-reply-${viewport}`,
+      payloadHash: createHash("sha256").update(`b4-browser-${viewport}`).digest("hex"), senderPhoneNumber: phoneNumber,
+      messageType: "text", textBody: `Respuesta de prueba ${viewport} <script>window.__inboundExecuted = true</script> https://example.invalid`,
+      occurredAt: receivedAt, receivedAt, reviewStatus: "PENDING_REVIEW",
+    } });
+  }
+  await prisma.whatsAppInboundMessage.upsert({ where: { id: id(50) }, update: {}, create: {
+    id: id(50), ...scope, connectionId: id(1), providerMessageId: "wamid.b4-browser-opt-out",
+    payloadHash: createHash("sha256").update("b4-browser-opt-out").digest("hex"), senderPhoneNumber: phoneNumber,
+    messageType: "text", textBody: "BAJA", occurredAt: receivedAt, receivedAt, optOutAppliedAt: receivedAt, reviewStatus: "PENDING_REVIEW",
+  } });
+  await prisma.whatsAppInboundMessage.upsert({ where: { id: id(51) }, update: {}, create: {
+    id: id(51), ...scope, connectionId: id(1), providerMessageId: "wamid.b4-browser-audio",
+    payloadHash: createHash("sha256").update("b4-browser-audio").digest("hex"), senderPhoneNumber: phoneNumber,
+    messageType: "audio", textBody: null, occurredAt: receivedAt, receivedAt, reviewStatus: "PENDING_REVIEW",
+  } });
+  for (let index = 0; index < 21; index++) {
+    const oldDate = new Date(Date.UTC(2026, 0, 1, 12, index));
+    await prisma.whatsAppInboundMessage.upsert({ where: { id: id(200 + index) }, update: {}, create: {
+      id: id(200 + index), ...scope, connectionId: id(1), providerMessageId: `wamid.b4-browser-page-${index}`,
+      payloadHash: createHash("sha256").update(`b4-browser-page-${index}`).digest("hex"), senderPhoneNumber: phoneNumber,
+      messageType: "text", textBody: `Respuesta histórica de prueba ${index + 1}`, occurredAt: oldDate, receivedAt: oldDate, reviewStatus: "PENDING_REVIEW",
+    } });
+  }
+}
+
+/** Partially received orders and a dedicated treasury account. Re-seeding preserves pilot invoices and payments. */
+export async function seedMultiOrderInvoicePilot(
+  prisma: PrismaClient,
+  ctx: Pick<SeedCtx, "tenantId" | "companyId" | "supplierId" | "docsUserId">,
+  cases: readonly MultiOrderPilotCase[] = multiOrderPilotCases,
+) {
+  if (process.env.CI !== "true") return;
+  await assertBrowserFixtureDatabase(prisma);
+  const date = new Date("2026-12-02T00:00:00Z");
+  const scope = { tenantId: ctx.tenantId, companyId: ctx.companyId, projectId: DOCS_GUIDE_IDS.projectId, supplierContactId: ctx.supplierId };
+  const items = [
+    { description: "Material OC-DEMO-A", quantity: "5", receivedQuantity: "3", unitPrice: "33.39", taxRate: "21", lineSubtotal: "166.95", lineTax: "35.06", lineTotal: "202.01" },
+    { description: "Material OC-DEMO-B", quantity: "4", receivedQuantity: "1", unitPrice: "200.17", taxRate: "10.5", lineSubtotal: "800.68", lineTax: "84.07", lineTotal: "884.75" },
+  ];
+  for (const key of cases) {
+    const fixture = multiOrderPilotFixture(key);
+    await prisma.treasuryAccount.upsert({ where: { id: fixture.accountId }, update: {}, create: {
+      id: fixture.accountId, tenantId: ctx.tenantId, companyId: ctx.companyId, name: `Caja de prueba dos OC · ${key}`,
+      type: "BANK", currency: "ARS", openingBalance: "1000.00", status: "ACTIVE", createdBy: ctx.docsUserId,
+    } });
+    for (const [i, item] of items.entries()) {
+      const number = fixture.firstNumber + i, purchaseOrderId = fixture.orderIds[i]!, purchaseOrderLineId = fixture.lineIds[i]!;
+      await prisma.purchaseOrder.upsert({ where: { id: purchaseOrderId }, update: {}, create: {
+        id: purchaseOrderId, ...scope, number, status: "PARTIALLY_RECEIVED", issueDate: date, confirmedAt: date,
+        currency: "ARS", fxRate: "1", subtotal: item.lineSubtotal, taxAmount: item.lineTax, totalAmount: item.lineTotal, totalAmountArs: item.lineTotal,
+        lines: { create: { ...item, id: purchaseOrderLineId, unit: "un", wbsNodeId: DOCS_GUIDE_IDS.wbsItem0101Id } },
+      } });
+      await prisma.purchaseReceipt.upsert({ where: { id: fixture.receiptIds[i]! }, update: {}, create: {
+        id: fixture.receiptIds[i]!, ...scope, purchaseOrderId, number, receiptDate: date, status: "CONFIRMED",
+        lines: { create: { purchaseOrderLineId, quantityReceived: item.receivedQuantity } },
+      } });
+    }
+  }
+}
+
+/** Dedicated receipt drafts for the browser contract. Synthetic CI database only. */
+async function seedReceiptDocumentBrowserFixture(prisma: PrismaClient, ctx: SeedCtx): Promise<void> {
+  if (process.env.CI !== "true") return;
+  await assertBrowserFixtureDatabase(prisma);
+  const id = (number: number) => `a0000a30-0000-4000-8000-${String(number).padStart(12, "0")}`;
+  const date = new Date("2026-11-29T12:00:00Z");
+  for (const [index, viewport] of ["desktop", "tablet", "phone"].entries()) {
+    await prisma.purchaseOrder.upsert({ where: { id: id(10 + index) }, update: {}, create: {
+      id: id(10 + index), tenantId: ctx.tenantId, companyId: ctx.companyId, projectId: DOCS_GUIDE_IDS.projectId,
+      supplierContactId: ctx.supplierId, number: 931 + index, status: "CONFIRMED", issueDate: date,
+      approvedAt: date, approvedByUserId: ctx.docsUserId, confirmedAt: date, createdBy: ctx.docsUserId,
+      currency: "ARS", fxRate: "1.000000", subtotal: "150.00", taxAmount: "0.00", totalAmount: "150.00", totalAmountArs: "150.00",
+      notes: `OC sintética de lectura de remitos ${viewport}`,
+      lines: { create: [
+        { id: id(20 + index * 2), description: `Material A remito ${viewport}`, unit: "un", quantity: "10.0000", unitPrice: "10.0000", lineSubtotal: "100.00", lineTax: "0.00", lineTotal: "100.00", wbsNodeId: DOCS_GUIDE_IDS.wbsItem0101Id, sortOrder: 0 },
+        { id: id(21 + index * 2), description: `Material B remito ${viewport}`, unit: "kg", quantity: "5.0000", unitPrice: "10.0000", lineSubtotal: "50.00", lineTax: "0.00", lineTotal: "50.00", wbsNodeId: DOCS_GUIDE_IDS.wbsItem0101Id, sortOrder: 1 },
+      ] },
+    } });
+  }
+  // Dedicated D-155 browser orders; reuse this fixture's disposable SQL guard.
+  const closureId = (n: number) => `a0000a40-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  for (const [index, viewport] of ["desktop", "tablet", "phone"].entries()) {
+    await prisma.purchaseOrder.upsert({ where: { id: closureId(10 + index) }, update: {}, create: {
+      id: closureId(10 + index), tenantId: ctx.tenantId, companyId: ctx.companyId, projectId: DOCS_GUIDE_IDS.projectId,
+      supplierContactId: ctx.supplierId, number: 951 + index, status: "PARTIALLY_RECEIVED", issueDate: date,
+      confirmedAt: date, currency: "ARS", fxRate: "1", subtotal: "1000", totalAmount: "1000", totalAmountArs: "1000",
+      lines: { create: { id: closureId(20 + index), description: `Material saldo ${viewport}`, unit: "un", quantity: "100", receivedQuantity: "60", unitPrice: "10", lineSubtotal: "1000", lineTotal: "1000", wbsNodeId: DOCS_GUIDE_IDS.wbsItem0101Id } },
+    } });
+    await prisma.purchaseReceipt.upsert({ where: { id: closureId(30 + index) }, update: {}, create: {
+      id: closureId(30 + index), purchaseOrderId: closureId(10 + index), tenantId: ctx.tenantId, companyId: ctx.companyId, projectId: DOCS_GUIDE_IDS.projectId, supplierContactId: ctx.supplierId, number: 951 + index, receiptDate: date, status: "CONFIRMED", lines: { create: { purchaseOrderLineId: closureId(20 + index), quantityReceived: "60" } },
+    } });
+  }
+
+}
 
 async function seedBudgetAndWbs(prisma: PrismaClient, ctx: SeedCtx): Promise<void> {
   const budgetTotalSale = money(8_450_000);
@@ -739,6 +892,60 @@ async function seedTreasury(prisma: PrismaClient, ctx: SeedCtx): Promise<void> {
   });
 }
 
+/** Maintained review fixtures: one account per viewport, with ambiguous matches and multiple pages. */
+async function seedReconciliationReview(prisma: PrismaClient, ctx: SeedCtx): Promise<void> {
+  const seedCollection = process.env.CI === "true";
+  if (seedCollection) await assertBrowserFixtureDatabase(prisma);
+  for (const [viewport, offset] of [["desktop", 0], ["tablet", 100], ["phone", 200]] as const) {
+    const id = (number: number) => `a00002f0-0000-4000-8000-${String(offset + number).padStart(12, "0")}`;
+    await prisma.treasuryAccount.upsert({ where: { id: id(1) }, update: {}, create: {
+      id: id(1), tenantId: ctx.tenantId, companyId: ctx.companyId, name: `Demo revisión ${viewport}`,
+      type: "BANK", currency: "ARS", openingBalance: "0.00", status: "ACTIVE", createdBy: ctx.docsUserId,
+    } });
+    await prisma.bankReconciliation.upsert({ where: { id: id(2) }, update: {}, create: {
+      id: id(2), tenantId: ctx.tenantId, companyId: ctx.companyId, accountId: id(1), currency: "ARS",
+      periodStart: new Date("2026-03-01T00:00:00Z"), periodEnd: new Date("2026-03-31T00:00:00Z"),
+      openingBalance: "0.00", closingBalance: "111.00", status: "IN_PROGRESS", createdBy: ctx.docsUserId,
+    } });
+    for (const [number, description, date] of [[3, "Cobranza revisión Alfa", "2026-03-10"], [4, "Cobranza revisión Beta", "2026-03-11"]] as const) {
+      await prisma.accountMovement.upsert({ where: { id: id(number) }, update: {}, create: {
+        id: id(number), tenantId: ctx.tenantId, companyId: ctx.companyId, accountId: id(1),
+        movementDate: new Date(`${date}T12:00:00Z`), valueDate: new Date(`${date}T12:00:00Z`),
+        type: "INFLOW", sourceType: "MANUAL_ADJUSTMENT", currency: "ARS", amount: "100.00", amountArs: "100.00",
+        fxRate: "1.000000", description, status: "CONFIRMED", createdBy: ctx.docsUserId,
+      } });
+    }
+    if (seedCollection) {
+      const scope = { tenantId: ctx.tenantId, companyId: ctx.companyId, clientContactId: ctx.clientId, currency: "ARS", createdBy: ctx.docsUserId };
+      const day = new Date("2026-03-10T12:00:00Z");
+      await prisma.$transaction(async tx => {
+        await tx.salesInvoice.upsert({ where: { id: id(6) }, update: {}, create: {
+          id: id(6), ...scope, number: 9701 + offset, issueDate: day, dueDate: day, invoiceLetter: "B", status: "ISSUED",
+          subtotal: "100", totalAmount: "100", amountArs: "100",
+          lines: { create: { description: "Servicio de prueba de conciliación", quantity: "1", unitPrice: "100", lineSubtotal: "100", lineTotal: "100" } },
+        } });
+        await tx.receivable.upsert({ where: { id: id(7) }, update: {}, create: {
+          id: id(7), ...scope, salesInvoiceId: id(6), issueDate: day, dueDate: day, originalAmount: "100", paidAmount: "100", status: "PAID",
+        } });
+        await tx.collection.upsert({ where: { id: id(8) }, update: {}, create: {
+          id: id(8), ...scope, receivableId: id(7), salesInvoiceId: id(6), accountId: id(1), collectionDate: day,
+          amount: "100", amountArs: "100", paymentMethod: "BANK_TRANSFER", reference: "TRF-80317",
+        } });
+        await tx.accountMovement.update({ where: { id: id(3) }, data: { sourceType: "COLLECTION", sourceId: id(8) } });
+      });
+    }
+    for (let row = 0; row < 12; row += 1) {
+      await prisma.bankStatementLine.upsert({ where: { id: id(20 + row) }, update: {}, create: {
+        id: id(20 + row), tenantId: ctx.tenantId, reconciliationId: id(2),
+        lineDate: new Date(`2026-03-${String(10 + row).padStart(2, "0")}T12:00:00Z`),
+        description: row === 0 ? "Transferencia para revisar" : `Línea de revisión ${row}`,
+        reference: row === 0 ? "REV-ALFA" : `REV-${row}`, amount: row === 0 ? "100.00" : "1.00",
+        direction: "CREDIT", sortOrder: row,
+      } });
+    }
+  }
+}
+
 async function seedSubcontractChain(prisma: PrismaClient, ctx: SeedCtx): Promise<void> {
   const lineQty = "100.0000";
   const linePrice = "8500.0000";
@@ -1181,104 +1388,32 @@ async function remapLegacyDemoCompanyId(
   await prisma.company.delete({ where: { id: LEGACY_DEMO_COMPANY_ID } });
 }
 
-async function seedFieldPmUser(
+async function seedRoleUser(
   prisma: PrismaClient,
   ctx: SeedCtx,
   password: string,
-): Promise<void> {
-  const pmUser = await prisma.user.upsert({
-    where: { email: DOCS_PM_EMAIL },
-    update: {
-      name: "Jefe de obra Demo",
-      status: "ACTIVE",
-      emailVerified: new Date(),
-    },
-    create: {
-      email: DOCS_PM_EMAIL,
-      name: "Jefe de obra Demo",
-      status: "ACTIVE",
-      emailVerified: new Date(),
-    },
+  email: string,
+  name: string,
+  role: "PROJECT_MANAGER" | "VIEWER" | "SITE_FOREMAN" | "TREASURER" | "FINANCE",
+): Promise<string> {
+  const account = {
+    name,
+    status: "ACTIVE" as const,
+    emailVerified: new Date(),
+    ...(password ? { passwordHash: await hash(password, 12), passwordUpdatedAt: new Date() } : {}),
+  };
+  const user = await prisma.user.upsert({
+    where: { email },
+    update: account,
+    create: { email, ...account },
   });
-
-  if (password) {
-    const passwordHash = await hash(password, 12);
-    await prisma.user.update({
-      where: { id: pmUser.id },
-      data: {
-        passwordHash,
-        passwordUpdatedAt: new Date(),
-        emailVerified: new Date(),
-        status: "ACTIVE",
-      },
-    });
-  }
-
+  const membership = { companyId: ctx.companyId, roles: [role], status: "ACTIVE" as const };
   await prisma.userMembership.upsert({
-    where: { userId_tenantId: { userId: pmUser.id, tenantId: ctx.tenantId } },
-    update: {
-      companyId: ctx.companyId,
-      roles: ["PROJECT_MANAGER"],
-      status: "ACTIVE",
-    },
-    create: {
-      userId: pmUser.id,
-      tenantId: ctx.tenantId,
-      companyId: ctx.companyId,
-      roles: ["PROJECT_MANAGER"],
-      status: "ACTIVE",
-    },
+    where: { userId_tenantId: { userId: user.id, tenantId: ctx.tenantId } },
+    update: membership,
+    create: { userId: user.id, tenantId: ctx.tenantId, ...membership },
   });
-}
-
-async function seedFieldViewerUser(
-  prisma: PrismaClient,
-  ctx: SeedCtx,
-  password: string,
-): Promise<void> {
-  const viewer = await prisma.user.upsert({
-    where: { email: DOCS_VIEWER_EMAIL },
-    update: {
-      name: "Consulta Demo",
-      status: "ACTIVE",
-      emailVerified: new Date(),
-    },
-    create: {
-      email: DOCS_VIEWER_EMAIL,
-      name: "Consulta Demo",
-      status: "ACTIVE",
-      emailVerified: new Date(),
-    },
-  });
-
-  if (password) {
-    const passwordHash = await hash(password, 12);
-    await prisma.user.update({
-      where: { id: viewer.id },
-      data: {
-        passwordHash,
-        passwordUpdatedAt: new Date(),
-        emailVerified: new Date(),
-        status: "ACTIVE",
-      },
-    });
-  }
-
-  await prisma.userMembership.upsert({
-    where: { userId_tenantId: { userId: viewer.id, tenantId: ctx.tenantId } },
-    update: {
-      companyId: ctx.companyId,
-      roles: ["VIEWER"],
-      status: "ACTIVE",
-    },
-    create: {
-      userId: viewer.id,
-      tenantId: ctx.tenantId,
-      companyId: ctx.companyId,
-      roles: ["VIEWER"],
-      status: "ACTIVE",
-    },
-  });
+  return user.id;
 }
 
 async function seedFieldScheduleItems(
@@ -2699,8 +2834,8 @@ export async function seedDocsGuideDataset(prisma: PrismaClient): Promise<void> 
     subcontractorId: subcontractor.id,
   };
 
-  await seedFieldPmUser(prisma, seedCtx, password);
-  await seedFieldViewerUser(prisma, seedCtx, password);
+  const fieldPmId = await seedRoleUser(prisma, seedCtx, password, DOCS_PM_EMAIL, "Jefe de obra Demo", "PROJECT_MANAGER");
+  await seedRoleUser(prisma, seedCtx, password, DOCS_VIEWER_EMAIL, "Consulta Demo", "VIEWER");
 
   const projectStart = new Date("2026-01-15T12:00:00.000Z");
   await prisma.project.upsert({
@@ -2871,6 +3006,14 @@ export async function seedDocsGuideDataset(prisma: PrismaClient): Promise<void> 
   // Dedicated maintained browser fixtures: never mutate an existing demo request.
   // Each viewport owns one request so concurrent smoke runs cannot consume another's link.
   if (process.env.CI === "true") {
+    await assertBrowserFixtureDatabase(prisma);
+    const foremanId = await seedRoleUser(prisma, seedCtx, password, "foreman-ci@example.invalid", "Capataz de prueba", "SITE_FOREMAN");
+    await seedRoleUser(prisma, seedCtx, password, "treasurer-ci@example.invalid", "Tesorería de prueba", "TREASURER");
+    await seedRoleUser(prisma, seedCtx, password, "finance-ci@example.invalid", "Finanzas de prueba", "FINANCE");
+    await prisma.projectMembership.createMany({
+      data: [foremanId, fieldPmId].map((userId) => ({ tenantId: tenant.id, projectId: DOCS_GUIDE_IDS.projectId, userId })),
+      skipDuplicates: true,
+    });
     const secondCompanyId = "a0000e30-0000-4000-8000-000000000030";
     const secondIssuerId = "a0000e31-0000-4000-8000-000000000031";
     const secondProjectId = "a0000e32-0000-4000-8000-000000000032";
@@ -2909,6 +3052,7 @@ export async function seedDocsGuideDataset(prisma: PrismaClient): Promise<void> 
   await seedFieldProcurementCatalog(prisma, seedCtx);
   await seedFieldMaterialsBoard(prisma, seedCtx);
   await seedTreasury(prisma, seedCtx);
+  await seedReconciliationReview(prisma, seedCtx);
   await seedFieldPayables(prisma, seedCtx);
   await seedSubcontractChain(prisma, seedCtx);
   await seedCertificationAndSales(prisma, seedCtx);
@@ -2916,7 +3060,11 @@ export async function seedDocsGuideDataset(prisma: PrismaClient): Promise<void> 
   await seedJobsiteLog(prisma, seedCtx);
   await seedSecondDemoProject(prisma, seedCtx);
   await seedFieldPendingEntities(prisma, seedCtx);
+  await seedDocsDeliveryIndexFixture(prisma, { ...seedCtx, projectId: DOCS_GUIDE_IDS.projectId, companyId: company.id });
   await seedTenantInvitation(prisma, seedCtx);
+  await seedWhatsAppInboundBrowserFixture(prisma, seedCtx);
+  await seedReceiptDocumentBrowserFixture(prisma, seedCtx);
+  await seedMultiOrderInvoicePilot(prisma, seedCtx);
 
   const idsPath = path.resolve(__dirname, "../../../docs/bloqer2.0/guides/docs-demo-ids.json");
   fs.mkdirSync(path.dirname(idsPath), { recursive: true });

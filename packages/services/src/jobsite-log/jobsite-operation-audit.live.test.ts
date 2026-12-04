@@ -21,7 +21,16 @@ import {
   listProjectDocuments,
 } from "../documents/document.service";
 import { getMyFieldPendingItems } from "../field/field-pending.service";
+import { listObservationAssignees } from "../jobsite-observations/observation-assignees";
+import {
+  closeJobsiteObservation, createJobsiteObservation, getJobsiteObservation,
+  listJobsiteObservations, saveJobsiteObservationNote,
+} from "../jobsite-observations/jobsite-observation.service";
 import { getProjectProgressReport } from "../reports/project-progress.service";
+import {
+  createProjectRfi, getProjectRfi, getProjectRfiWorkspace, rfiDueDate,
+  setProjectRfiResponseDays, transitionProjectRfi, updateProjectRfiDraft,
+} from "../rfis/rfi.service";
 import { clearProjectAccessModeCache } from "../security/access";
 import { assertAuditDatabaseIdentity } from "../testing/audit-fixture";
 import { ServiceError, type ServiceContext } from "../types";
@@ -179,6 +188,8 @@ describe("AG-11 jobsite lifecycle and evidence on isolated SQL", {
         await tx.notification.deleteMany({ where: { tenantId } });
         await tx.auditLog.deleteMany({ where: { tenantId } });
         await tx.documentAttachment.deleteMany({ where: { tenantId } });
+        await tx.rfi.deleteMany({ where: { tenantId } });
+        await tx.jobsiteObservation.deleteMany({ where: { tenantId } });
         await tx.documentFolder.deleteMany({ where: { tenantId } });
         await tx.jobsiteLogProgress.deleteMany({ where: { jobsiteLog: { tenantId } } });
         await tx.jobsiteLogLabor.deleteMany({ where: { jobsiteLog: { tenantId } } });
@@ -210,6 +221,14 @@ describe("AG-11 jobsite lifecycle and evidence on isolated SQL", {
     }
   });
 
+  it("offers only responsible users who can contribute to this project and company", async () => {
+    const assignees = await listObservationAssignees(sharedProject, foreman);
+    assert.deepEqual(new Set(assignees.map(person => person.id)), new Set([ownerId, foremanId]));
+    assert.deepEqual((await listObservationAssignees(hiddenProject, owner)).map(person => person.id), [ownerId]);
+    await assert.rejects(listObservationAssignees(sharedProject, reader), denied);
+    await assert.rejects(listObservationAssignees(hiddenProject, foreman), denied);
+  });
+
   it("does not list, read, cancel or expose activity from a sister company's part", async () => {
     assert.deepEqual((await listJobsiteLogsByProject(sharedProject, undefined, owner)).map((log) => log.id), [sharedPartId]);
     await assert.rejects(getJobsiteLogById(sisterPartId, owner), denied);
@@ -224,6 +243,22 @@ describe("AG-11 jobsite lifecycle and evidence on isolated SQL", {
     await assert.rejects(cancelJobsiteLog(pausedPartId, owner), rejected);
     await assert.rejects(createJobsiteLog(input(), reader), denied);
     assert.equal((await getJobsiteLogById(hiddenPartId, owner)).status, "DRAFT");
+  });
+
+  it("keeps the newer draft and its crew when a second editor saves the version they opened earlier", async () => {
+    const initial = await createJobsiteLog(input(), foreman);
+    const version = initial.updatedAt.toISOString();
+    const firstEdit = updateJobsiteLogSchema.parse({
+      title: "Frente sur", labor: [{ workersCount: 4, crewDescription: "Turno tarde" }],
+    });
+    const saved = await updateJobsiteLog(initial.id, firstEdit, owner, version);
+    const staleEdit = updateJobsiteLogSchema.parse({ title: "Frente norte", labor: [] });
+    await assert.rejects(updateJobsiteLog(initial.id, staleEdit, foreman, version), { code: "CONFLICT" });
+    const reopened = await getJobsiteLogById(initial.id, foreman);
+    assert.equal(reopened.updatedAt.toISOString(), saved.updatedAt.toISOString());
+    assert.equal(reopened.title, "Frente sur");
+    assert.equal(reopened.labor[0]?.crewDescription, "Turno tarde");
+    assert.equal(reopened.labor[0]?.workersCount, 4);
   });
 
   it("replays equivalent work hours and rejects changed crew notes under the same key", async () => {
@@ -455,5 +490,147 @@ describe("AG-11 jobsite lifecycle and evidence on isolated SQL", {
     } finally {
       await prisma.tenantModuleSetting.deleteMany({ where: { tenantId, moduleKey: "INVENTORY" } });
     }
+  });
+
+  it("closes only the reviewed observation with a confirmed original, once, in its own scope", async () => {
+    const id = randomUUID();
+    const request = { id, projectId: sharedProject, description: "Fijar baranda de la planta alta", assigneeUserId: foremanId };
+    await assert.rejects(createJobsiteObservation({ ...request, assigneeUserId: sisterAdminId }, owner), rejected);
+    await assert.rejects(createJobsiteObservation({ ...request, assigneeUserId: readerId }, owner), rejected);
+    await assert.rejects(createJobsiteObservation(request, reader), denied);
+    const registrations = await Promise.all([createJobsiteObservation(request, foreman), createJobsiteObservation(request, foreman)]);
+    assert.deepEqual(registrations, [{ id }, { id }]);
+    await assert.rejects(createJobsiteObservation({ ...request, description: "Otra baranda" }, foreman), rejected);
+    assert.deepEqual((await listJobsiteObservations(sharedProject, foreman)).map(row => row.id), [id]);
+    assert.deepEqual(await listJobsiteObservations(sharedProject, sister), []);
+    await assert.rejects(getJobsiteObservation(sharedProject, id, sister), denied);
+    await assert.rejects(getJobsiteObservation(hiddenProject, id, foreman), denied);
+
+    const opened = await getJobsiteObservation(sharedProject, id, owner);
+    assert.equal(opened.canClose, true);
+    assert.equal(opened.canEditEvidence, false);
+    await assert.rejects(saveJobsiteObservationNote(sharedProject, id, "Nota ajena", opened.reviewToken, owner), denied);
+    await assert.rejects(closeJobsiteObservation(sharedProject, id, opened.reviewToken, foreman), denied);
+    await saveJobsiteObservationNote(sharedProject, id, "Fijaciones colocadas.", opened.reviewToken, foreman);
+    const noteOnly = await getJobsiteObservation(sharedProject, id, owner);
+    await assert.rejects(closeJobsiteObservation(sharedProject, id, noteOnly.reviewToken, owner), /foto o un PDF/);
+
+    const document = (name: string) => ({
+      tenantId, companyId: companyA, projectId: sharedProject, linkedEntityId: id,
+      linkedEntityType: "JOBSITE_OBSERVATION" as const, mimeType: "image/jpeg", sizeBytes: 120,
+      storageProvider: "R2" as const, status: "ACTIVE" as const, uploadedBy: foremanId,
+      originalFileName: name, fileName: name, storageKey: `${tenantId}/${sharedProject}/${randomUUID()}/${name}`,
+    });
+    // Fixture metadata only. The browser test separately verifies the original file bytes.
+    await prisma.documentAttachment.createMany({ data: [
+      { ...document("pendiente.jpg"), status: "UPLOADING" }, { ...document("otra-empresa.jpg"), companyId: companyB },
+      { ...document("sin-original.jpg"), storageProvider: "PLACEHOLDER" }, { ...document("texto.txt"), mimeType: "text/plain" },
+    ] });
+    assert.deepEqual((await getJobsiteObservation(sharedProject, id, foreman)).files, []);
+    await assert.rejects(closeJobsiteObservation(sharedProject, id, noteOnly.reviewToken, owner), rejected);
+    const proof = await prisma.documentAttachment.create({ data: document("baranda.jpg") });
+    await assert.rejects(closeJobsiteObservation(sharedProject, id, noteOnly.reviewToken, owner), /evidencia cambió/);
+
+    const reviewed = await getJobsiteObservation(sharedProject, id, owner);
+    await saveJobsiteObservationNote(sharedProject, id, null, reviewed.reviewToken, foreman);
+    await assert.rejects(closeJobsiteObservation(sharedProject, id, reviewed.reviewToken, owner), /evidencia cambió/);
+    const finalReview = await getJobsiteObservation(sharedProject, id, owner);
+    assert.equal(finalReview.resolutionNote, null);
+    assert.deepEqual(finalReview.files.map(file => file.id), [proof.id]);
+    await Promise.all([closeJobsiteObservation(sharedProject, id, finalReview.reviewToken, owner),
+      closeJobsiteObservation(sharedProject, id, finalReview.reviewToken, owner)]);
+    const closed = await getJobsiteObservation(sharedProject, id, foreman);
+    assert.ok(closed.closedAt);
+    assert.equal(closed.canEditEvidence, false);
+    assert.equal(closed.closedByName, ownerEmail);
+    assert.deepEqual(closed.files, finalReview.files);
+    await assert.rejects(saveJobsiteObservationNote(sharedProject, id, "Cambio tardío", closed.reviewToken, foreman), rejected);
+    assert.equal(await prisma.auditLog.count({ where: { tenantId, entityId: id, action: "jobsite_observation.closed" } }), 1);
+    const gate = await prisma.tenantModuleSetting.create({ data: { tenantId, moduleKey: "JOBSITE_LOG", isEnabled: false } });
+    try {
+      await assert.rejects(getJobsiteObservation(sharedProject, id, owner), denied);
+      await assert.rejects(closeJobsiteObservation(sharedProject, id, finalReview.reviewToken, owner), denied);
+    } finally {
+      await prisma.tenantModuleSetting.delete({ where: { id: gate.id } });
+    }
+  });
+
+  it("freezes each RFI due date, attributes the answer and serializes draft, answer and closure", async () => {
+    const id = randomUUID();
+    const full = { id, projectId: sharedProject, subject: "Anclaje del frente norte", description: "Confirmar la profundidad.",
+      raisedToUserId: foremanId };
+    assert.deepEqual((await getProjectRfiWorkspace(sharedProject, owner)).recipients, []);
+    const form = await getProjectRfiWorkspace(sharedProject, foreman, { includeRecipients: true, includeRows: false });
+    assert.ok(form.recipients.some(person => person.id === contactId && person.kind === "CONTACT"));
+    assert.ok(!form.recipients.some(person => person.id === sisterAdminId || person.id === readerId));
+    await assert.rejects(createProjectRfi({ ...full, raisedToUserId: sisterAdminId }, owner), rejected);
+    await assert.rejects(createProjectRfi(full, reader), denied);
+    await Promise.all([createProjectRfi(full, owner), createProjectRfi(full, owner)]);
+    assert.equal(await prisma.rfi.count({ where: { tenantId, id } }), 1);
+    const draft = await getProjectRfi(sharedProject, id, owner);
+    await assert.rejects(getProjectRfi(sharedProject, id, sister), denied);
+    await assert.rejects(getProjectRfi(hiddenProject, id, foreman), denied);
+    await assert.rejects(transitionProjectRfi(sharedProject, id, { action: "submit", expectedVersion: draft.version }, owner), /configurar el plazo/);
+    await assert.rejects(setProjectRfiResponseDays(sharedProject, 2, foreman, null), denied);
+    await setProjectRfiResponseDays(sharedProject, 0, owner, null);
+    await assert.rejects(setProjectRfiResponseDays(sharedProject, 7, owner, null), /plazo cambió/);
+    assert.equal(rfiDueDate(1, "America/Argentina/Buenos_Aires", new Date("2026-03-01T01:30:00Z")).toISOString().slice(0, 10), "2026-03-01");
+    const edited = { ...full, description: "Confirmar anclaje y profundidad." };
+    await updateProjectRfiDraft(sharedProject, id, edited, draft.version, owner);
+    await assert.rejects(transitionProjectRfi(sharedProject, id, { action: "submit", expectedVersion: draft.version }, owner), rejected);
+    assert.deepEqual(await createProjectRfi(full, owner), { id });
+    const current = await getProjectRfi(sharedProject, id, owner);
+    const submit = { action: "submit" as const, expectedVersion: current.version };
+    await transitionProjectRfi(sharedProject, id, submit, owner);
+    await setProjectRfiResponseDays(sharedProject, 10, owner, 0);
+    const sent = await getProjectRfi(sharedProject, id, foreman);
+    assert.equal(sent.dueDate, today);
+    assert.equal(sent.responseDays, 0);
+    assert.equal(sent.isOverdue, false);
+    assert.equal(sent.canAnswer, true);
+    const answer = { action: "answer" as const, response: "Perforación de 25 cm.", expectedVersion: sent.version };
+    await assert.rejects(transitionProjectRfi(sharedProject, id, answer, owner), denied);
+    await Promise.all([transitionProjectRfi(sharedProject, id, answer, foreman), transitionProjectRfi(sharedProject, id, answer, foreman)]);
+    const answered = await getProjectRfi(sharedProject, id, owner);
+    assert.equal(answered.response, answer.response);
+    await assert.rejects(transitionProjectRfi(sharedProject, id, { action: "cancel", expectedVersion: answered.version }, owner), rejected);
+    const close = { action: "close" as const, expectedVersion: answered.version };
+    await transitionProjectRfi(sharedProject, id, close, owner);
+    await transitionProjectRfi(sharedProject, id, close, owner);
+    assert.deepEqual(await transitionProjectRfi(sharedProject, id, submit, owner), { id });
+    const closed = await getProjectRfi(sharedProject, id, reader);
+    assert.equal(closed.status, "CLOSED");
+    assert.equal(closed.canAttach, false);
+    assert.deepEqual(closed.history.map(item => item.action),
+      ["rfi.created", "rfi.updated", "rfi.submitted", "rfi.answered", "rfi.closed"]);
+  });
+
+  it("limits contact selection, exceptional closure and cancellation to their proper RFI transitions", async () => {
+    const otherContact = await prisma.contact.create({ data: { tenantId, legalName: "Contacto de otra obra de demo" } });
+    const create = { id: randomUUID(), projectId: sharedProject, subject: "Junta de dilatación", description: "Definir ubicación", raisedToContactId: contactId };
+    await assert.rejects(createProjectRfi({ ...create, raisedToContactId: otherContact.id }, foreman), rejected);
+    const options = await getProjectRfiWorkspace(sharedProject, owner, { includeRecipients: true, includeRows: false });
+    assert.ok(options.recipients.some(value => value.id === otherContact.id));
+    const settings = await getProjectRfiWorkspace(sharedProject, owner);
+    await setProjectRfiResponseDays(sharedProject, 3, owner, settings.responseDays);
+    async function sentContactRfi() {
+      const { id } = await createProjectRfi({ ...create, id: randomUUID() }, foreman);
+      const draft = await getProjectRfi(sharedProject, id, foreman);
+      await transitionProjectRfi(sharedProject, id, { action: "submit", expectedVersion: draft.version }, foreman);
+      return getProjectRfi(sharedProject, id, foreman);
+    }
+    const sent = await sentContactRfi();
+    const answer = { action: "answer" as const, expectedVersion: sent.version, response: "La dirección confirmó el eje A." };
+    await assert.rejects(transitionProjectRfi(sharedProject, sent.id, answer, foreman), denied);
+    await transitionProjectRfi(sharedProject, sent.id, answer, owner);
+    const another = await sentContactRfi();
+    await assert.rejects(transitionProjectRfi(sharedProject, another.id, { action: "close", expectedVersion: another.version }, owner), /motivo/);
+    const reason = "La dirección sustituyó el plano.";
+    await transitionProjectRfi(sharedProject, another.id, { action: "close", reason, expectedVersion: another.version }, owner);
+    assert.equal((await getProjectRfi(sharedProject, another.id, reader)).closureWithoutResponseReason, reason);
+    const last = await createProjectRfi({ ...create, id: randomUUID() }, foreman);
+    const draft = await getProjectRfi(sharedProject, last.id, foreman);
+    await transitionProjectRfi(sharedProject, last.id, { action: "cancel", expectedVersion: draft.version }, foreman);
+    assert.equal((await getProjectRfi(sharedProject, last.id, reader)).status, "CANCELLED");
   });
 });

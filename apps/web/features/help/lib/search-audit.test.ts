@@ -3,6 +3,11 @@ import { test } from "node:test";
 import { HELP_ARTICLES } from "./catalog";
 import { searchHelpArticles } from "./search";
 
+test("RFI leads operators to the technical consultation workflow", () => {
+  const hits = searchHelpArticles(HELP_ARTICLES, { query: "RFI" });
+  assert.equal(hits[0]?.slug, "gestionar-consulta-tecnica");
+});
+
 test("short keyword substring must not false-match unrelated queries", () => {
   // Regression: keyword «oc» matching inside «documentacion» / «proyecto» etc.
   const hits = searchHelpArticles(HELP_ARTICLES, { query: "documentacion" });

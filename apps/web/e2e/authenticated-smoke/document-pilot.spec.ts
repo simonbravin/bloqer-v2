@@ -200,7 +200,9 @@ test("removing the session prevents access to a previously downloaded private PD
   await page.context().clearCookies();
   const anonymous = await page.request.get(pdfPath, { maxRedirects: 0 });
   expect(anonymous.status()).toBe(307);
-  expect(new URL(anonymous.headers().location!).pathname).toBe("/login");
+  const target = new URL(anonymous.headers().location!, anonymous.url());
+  expect(target.origin).toBe(new URL(anonymous.url()).origin);
+  expect(target.pathname).toBe("/login");
   expect(anonymous.headers()["content-disposition"]).toBeUndefined();
 });
 

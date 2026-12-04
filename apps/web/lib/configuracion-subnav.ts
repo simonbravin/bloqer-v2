@@ -1,6 +1,15 @@
 import { can, type UserRole } from "@bloqer/domain";
 import type { ModuleSubnavLink } from "@/components/layout/module-subnav";
 
+export const PERSONAL_SETTINGS_LINKS = [
+  { href: "/configuracion/perfil", label: "Mi perfil" },
+  { href: "/configuracion/notificaciones", label: "Preferencias de notificaciones" },
+] as const;
+
+export function isPersonalSettingsPath(pathname: string): boolean {
+  return PERSONAL_SETTINGS_LINKS.some(({ href }) => pathname === href || pathname.startsWith(href + "/"));
+}
+
 export function canAccessScheduledReportsNav(roles: UserRole[]): boolean {
   return roles.some((r) => r === "OWNER" || r === "ADMIN");
 }
@@ -21,10 +30,7 @@ export function buildConfiguracionSubnavLinks(
   roles: UserRole[],
   isTenantModuleEnabled: (module: "TENANT_SETTINGS" | "USERS_PERMISSIONS" | "AUDIT") => boolean = () => true,
 ): ModuleSubnavLink[] {
-  const links: ModuleSubnavLink[] = [
-    { href: "/configuracion/perfil", label: "Mi perfil" },
-    { href: "/configuracion/notificaciones", label: "Notificaciones" },
-  ];
+  const links: ModuleSubnavLink[] = [...PERSONAL_SETTINGS_LINKS];
 
   if (canReadConfigNav(roles, isTenantModuleEnabled)) {
     links.unshift({ href: "/configuracion", label: "General", match: "exact" });
@@ -37,6 +43,7 @@ export function buildConfiguracionSubnavLinks(
 
   if (canAccessScheduledReportsNav(roles)) {
     links.push({ href: "/configuracion/reportes", label: "Reportes programados" });
+    links.push({ href: "/configuracion/whatsapp", label: "WhatsApp" });
   }
 
   if (canViewTenantAuditLog(roles) && isTenantModuleEnabled("AUDIT")) {

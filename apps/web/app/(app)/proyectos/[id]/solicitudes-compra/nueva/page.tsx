@@ -3,7 +3,7 @@ import { getCurrentUser } from "@/lib/auth";
 import {
   canEditPurchaseRequests,
   getProjectShellInfo,
-  listProcurementWbsOptions,
+  listPurchaseRequestWbsOptions,
   ServiceError,
 } from "@bloqer/services";
 import { PageShell } from "@/components/layout/page-shell";
@@ -50,7 +50,7 @@ export default async function NuevaSolicitudCompraPage({ params, searchParams }:
 
   let wbsOptions: WbsOption[] = [];
   try {
-    const wbsNodes = await listProcurementWbsOptions(id, ctx);
+    const wbsNodes = await listPurchaseRequestWbsOptions(id, ctx);
     wbsOptions = wbsNodes.map((n) => ({
       id: n.id,
       code: n.code,

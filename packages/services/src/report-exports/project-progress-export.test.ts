@@ -16,6 +16,10 @@ test("progress workbook preserves exact money, opening balances and reporting ba
   );
   assert.ok(sheets[0]!.rows.some((r) => r[0] === "Cobrado sobre facturado" && r[1] === "66.1157"));
   assert.equal(sheets[1]!.rows[0]![9], "50.0000");
+  const detail = sheets[1]!;
+  assert.equal(detail.rows[0]![detail.headers.indexOf("Tarea vinculada")], "Hormigonado");
+  assert.equal(detail.rows[0]![detail.headers.indexOf("Desvío físico menos plan (pp)")], "-10.0000");
+  assert.equal(detail.rows[0]![detail.headers.indexOf("Por ejecutar (%)")], "35.0000");
   const wb = XLSX.read(buildXlsxWorkbook(sheets), { type: "buffer" });
   assert.deepEqual(wb.SheetNames, [
     "Resumen",
@@ -44,6 +48,8 @@ test("unavailable sections omit confidential columns and absent measurements sta
   // Deliberately retain row amounts to verify column filtering is based on the authorized section.
   const sheets = buildProjectProgressExportSheets(report);
   assert.ok(!sheets[1]!.headers.includes("Devengado"));
+  assert.ok(!sheets[1]!.headers.includes("Tarea vinculada"));
+  assert.ok(!sheets[1]!.headers.includes("Desvío físico menos plan (pp)"));
   assert.ok(!sheets[1]!.headers.includes("Cantidad certificada"));
   assert.ok(!sheets[2]!.headers.includes("Facturado acumulado"));
   assert.ok(!sheets[2]!.headers.includes("Devengado acumulado"));
@@ -56,7 +62,36 @@ test("unavailable sections omit confidential columns and absent measurements sta
     ),
   );
   assert.equal(sheets[1]!.rows[0]![5], "");
+  assert.equal(sheets[1]!.rows[0]![sheets[1]!.headers.indexOf("Por ejecutar (%)")], "");
   assert.ok(sheets[4]!.rows.some((r) => r[1] === "Costos: sin permisos"));
+});
+
+test("weekly XLSX stores percentages and signed variances as numbers and missing evidence as a blank", () => {
+  const report = projectProgressExportFixture();
+  report.rows[0]!.physicalRemainingPct = "0.0000";
+  report.rows[1]!.variancePp = null;
+  const sheets = buildProjectProgressExportSheets(report);
+  const detail = sheets.find((sheet) => sheet.sheetName === "Partidas")!;
+  const worksheet = XLSX.read(buildXlsxWorkbook(sheets), { cellNF: true }).Sheets.Partidas!;
+  const cell = (header: string, index = 0) =>
+    worksheet[XLSX.utils.encode_cell({
+      r: detail.preamble!.length + 2 + index,
+      c: detail.headers.indexOf(header),
+    })];
+  for (const header of ["Físico (%)", "Plan vigente (%)", "Por ejecutar (%)"]) {
+    assert.equal(cell(header).t, "n");
+    assert.equal(cell(header).z, "0.0000%");
+  }
+  assert.equal(cell("Físico (%)").v, 0.65);
+  assert.equal(cell("Físico (%)").w, "65.0000%");
+  assert.equal(cell("Plan vigente (%)").v, 0.75);
+  assert.equal(cell("Por ejecutar (%)").v, 0);
+  const variance = cell("Desvío físico menos plan (pp)");
+  assert.equal(variance.t, "n");
+  assert.equal(variance.z, "0.0000");
+  assert.equal(variance.v, -10);
+  assert.equal(cell("Desvío físico menos plan (pp)", 1), undefined);
+  assert.equal(cell("EDT").t, "s");
 });
 
 test("progress exports preserve current schedule values and the direct sales source", () => {

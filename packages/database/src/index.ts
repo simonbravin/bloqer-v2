@@ -1,4 +1,5 @@
 export { prisma } from "./client";
+export { rankDocumentSearchPages } from "./repositories/document-search.repository";
 export * from "./repositories/supplier-quote-invitation.repository";
 export * from "./repositories/project-progress.repository";
 export * from "./repositories/purchase-order-document.repository";
@@ -17,7 +18,8 @@ export type {
   Certification, CertificationLine,
   SalesInvoice, SalesInvoiceLine, Receivable, ReceivableCreditApplication,
   TreasuryAccount, AccountMovement, Collection, InternalTransfer,
-  SupplierInvoice, SupplierInvoiceLine, Payable, PayableCreditApplication, Payment,
+  SupplierInvoice, SupplierAdvance, SupplierAdvanceApplication,
+  DocumentIntakeItem, SupplierInvoiceLine, Payable, PayableCreditApplication, Payment,
   PurchaseOrder, PurchaseOrderLine, PurchaseReceipt, PurchaseReceiptLine,
   PurchaseRequest, PurchaseRequestLine, ProcurementQuote, ProcurementQuoteLine,
   CompanyProcurementSettings,
@@ -80,3 +82,9 @@ export {
   ScheduledReportFormat,
   ScheduledReportRunStatus,
 } from "@prisma/client";
+export { whatsappRepository, type WhatsAppDb, type WhatsAppScope } from "./repositories/whatsapp.repository";
+export type { WhatsAppConnection, WhatsAppRecipient, WhatsAppDelivery, WhatsAppDeliveryAttempt, WhatsAppDeliveryEvent } from "@prisma/client";
+export { whatsappInboundRepository, type WhatsAppInboundRow, type WhatsAppInboundDelivery, type WhatsAppInboundReview, type WhatsAppInboundOrder } from "./repositories/whatsapp-inbound.repository";
+export type { WhatsAppInboundMessage } from "@prisma/client";
+
+export { lockAiQuotaBuckets, writeAiQuotaBuckets } from "./repositories/ai-quota.repository";

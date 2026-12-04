@@ -51,7 +51,7 @@ DRAFT → SUBMITTED → APPROVED → CONFIRMED → PARTIALLY_RECEIVED / RECEIVED
 - Al enviar: calcular tiers de varianza ([BR-PUR-009]); si no hay alto nivel y el actor está autorizado respetando segregación [BR-APR-004], puede auto-aprobarse en el mismo acto. Con `autoConfirmOnApprove` OFF queda `APPROVED`; con ON también confirma y queda `CONFIRMED` ([D-107]). Si no cumple las condiciones de auto-aprobación, queda pendiente.
 - **Auto-confirmar al aprobar ([D-107]):** la aprobación explícita también puede confirmar en la misma transacción si la política está ON y la OC no es de alto nivel. Alto nivel conserva Confirmar o el atajo autorizado de D-106. Con política OFF la aprobación no compromete.
 - Mostrar **costo referencial** y **saldo de partida** al armar/enviar ([BR-PUR-011]).
-- Registrar recepción(es) parciales. **Cerrar saldo** no recibido ([BR-PUR-013]) requiere desarrollo separado (D-128); no hay acción disponible ni estado nuevo.
+- Registrar recepciones parciales. En una OC confirmada o parcialmente recibida, **Revisar cierre de saldo** permite cerrar todo el remanente que se deja de esperar. **Revisar reapertura** lo habilita de nuevo antes de registrar otra entrega o anular una recepción confirmada ([BR-PUR-013], D-155).
 - Anular solo si no hay recepciones confirmadas ni facturas activas.
 - **PDF para proveedor (ADR-019):** ver, descargar o preparar el archivo para compartir desde el dispositivo. Incluye datos comerciales, moneda/importes y advertencias de estado; omite todas las notas, imputaciones, presupuesto, desvíos y aprobadores internos. No cambia el estado de la OC ni registra envío/entrega/aceptación; la confirmación operativa sigue siendo una acción separada.
 
@@ -63,6 +63,10 @@ DRAFT → SUBMITTED → APPROVED → CONFIRMED → PARTIALLY_RECEIVED / RECEIVED
 - En el Tablero de compras, **Recepción y facturación por OC** reúne órdenes confirmadas/parciales/recibidas de la empresa y obra autorizadas, diez por página ordenadas por número descendente. Reutiliza el resumen de facturación y sus avisos D-067/D-108/D-112/D-115/D-145; distingue recepción, cobertura emitida, reservas de borrador e imposibilidad de verificar. Detalle desplegable por línea/unidad, importes en moneda original y enlaces al documento/borrador. No es un contador global de pendientes ni una certificación de pago; no modifica documentos, tolerancias ni estados. Las lecturas se acotan y el tablero principal carga independientemente del seguimiento.
 
 ## 10. Reglas de negocio
+- **Lectura asistida de remitos (A3):** en el alta de recepción de una OC `CONFIRMED` o `PARTIALLY_RECEIVED`, una capacidad opcional y apagada por defecto puede leer un PDF/JPG/PNG/WebP de hasta 3 MiB. Comprueba sesión, permiso de recepción, módulo, empresa, obra, estado de OC, obra operativa y contenido real antes del proveedor. Sólo devuelve evidencia transitoria; nunca escribe una recepción ni ejecuta herramientas.
+- El usuario vincula o excluye expresamente cada renglón leído con un ítem de la OC. No hay correspondencias automáticas, conversiones de unidades/bultos ni suma automática de renglones repetidos. Un documento que no sea remito bloquea aplicar. Cantidades y unidades desconocidas se conservan visibles para exclusión o carga manual; no se completan con el saldo de la OC. Fecha de recepción desconocida queda vacía.
+- **Aplicar remito al formulario** reemplaza la fecha y cantidades; los ítems no vinculados quedan en cero. Requiere revisar el original y las correspondencias y, antes de **Guardar borrador**, revisar fecha/cantidades/depósito. Editar estos datos vuelve a pedir revisión. Guardar usa el servicio y controles vigentes, incluidos tolerancia y reservas; no confirma recepción ni genera stock/factura/pago.
+- El original aplicado queda en **Foto / remito** y se adjunta a la recepción creada. **Usar carga manual y adjuntar original** conserva el archivo aun cuando falle o se cancele la lectura, sin aplicar una propuesta. Si la carga falla, se conserva el archivo en la pantalla y se reintenta contra el mismo borrador; nunca se crea otra recepción para reintentar adjuntos. Una respuesta de guardado perdida conserva la misma clave idempotente. Reabrir el borrador mantiene cantidades guardadas y cero en los ítems ausentes. Cerrar la pestaña antes de completar la subida requiere volver a seleccionar el original desde el equipo.
 - [BR-PUR-001] compromiso en `CONFIRMED`.
 - [BR-PUR-004] recepción solo si OC `CONFIRMED+`.
 - [BR-PUR-005] recepciones parciales.
@@ -91,6 +95,7 @@ DRAFT → SUBMITTED → APPROVED → CONFIRMED → PARTIALLY_RECEIVED / RECEIVED
 - Ese indicador financiero incluye obligaciones de ND emitidas vinculadas a la OC o referenciadas a sus facturas; las NC/ND siguen fuera de la cobertura/cantidades de recepción. El indicador derivado `allReceivedAmountIssued` usa solo cobertura emitida: las reservas DRAFT evitan duplicados pero no completan Facturar (D-006/D-108).
 - El atajo D-108 usa las cantidades recibidas pendientes comprobables por línea, incluso cuando la diferencia entre importes es cero. Para líneas históricas sin vínculo se conserva el criterio de cobertura monetaria disponible. Si hay una edición guardada en el borrador automático, **Completar factura** permite incorporar las nuevas cantidades manualmente ([D-145](../00-product/DECISION_LOG.md#d-145--protección-de-un-borrador-de-proveedor-editado-al-recibir-otra-entrega)).
 - Cierre parcial con saldo sin recibir ([BR-PUR-013]).
+- D-158 exige conservar los remitos que respaldan cantidades ya facturadas. Al revertir una recepción, el servicio comprueba por renglón que las recepciones confirmadas restantes alcanzan para las facturas emitidas de esa OC. Una factura histórica sin vínculos verificables debe revisarse antes de revertir el remito. Compras y Finanzas pueden preparar un reemplazo documentado desde la factura original. [Guía operativa, §9.1.1](../GUIA_OPERATIVA_BLOQER_V2.md#911-oferta-vencida-compra-ya-pagada-o-unidad-incorrecta)
 
 ## 14. Reportes relacionados
 - OC pendientes de aprobación / recepción / factura; desvío vs presupuesto; matching 3 vías.
@@ -103,6 +108,7 @@ DRAFT → SUBMITTED → APPROVED → CONFIRMED → PARTIALLY_RECEIVED / RECEIVED
 - Aprobar estándar: PROCUREMENT, ADMIN, OWNER.
 - Aprobar alto monto / `EXTRA_APPROVAL`: solo ADMIN u OWNER ([D-044], [Q-017] cerrada).
 - Recepción: WAREHOUSE, PROCUREMENT, ADMIN, OWNER.
+- Para cerrar y reabrir el saldo se requiere OWNER o ADMIN, con Compras y AP habilitados, acceso vigente a la obra activa y cumplimiento de la política de aprobación sobre el importe original de la OC.
 
 ## 17. Eventos disparados / consumidos
 - `purchase_order.submitted` / `approved` / `returned_for_changes` (o equivalente de rechazo) / `confirmed` / `cancelled`
@@ -110,15 +116,24 @@ DRAFT → SUBMITTED → APPROVED → CONFIRMED → PARTIALLY_RECEIVED / RECEIVED
 - Notificaciones ([BR-PUR-015]).
 
 ## 18. Fase de implementación
-**Fase 1, núcleo implementado.** Baseline directo, devolución con motivo, email/SLA y saldo están implementados. El cierre parcial formal BR-PUR-013 sigue sin acción/representación física; Q-076 requiere definición de alcance. AG-06 corrige alcance, concurrencia, FX/monedas e integridad de recepciones/facturación. D-127 agrega correlativo a recepciones nuevas: `RC-NNN`, único por tenant y empresa; los históricos conservan UUID y número nulo. Anulación y reintento no reutilizan ni cambian el número.
+**Fase 1, núcleo implementado.** Baseline directo, devolución con motivo, email/SLA y saldo están implementados. D-155 entrega el cierre de todo el saldo pendiente y la reapertura auditada de la OC. AG-06 corrige alcance, concurrencia, FX/monedas e integridad de recepciones/facturación. D-127 agrega correlativo a recepciones nuevas: `RC-NNN`, único por tenant y empresa; los históricos conservan UUID y número nulo. Anulación y reintento no reutilizan ni cambian el número.
 
 ## Hallazgo — AG-06: numeración, período y estado de implementación
 
 La afirmación de numeración ya cerrada omitía que el schema solo tenía UUID para recepciones. Q-074/D-127 aprueba el campo y la migración aditiva, sin backfill. Se reemplaza la lista obsoleta de gaps por el inventario actual y se armoniza el alcance de períodos con D-078.
 
 ## 19. Preguntas abiertas
-- Q-075 resuelta en D-129: si cambia el FX al confirmar se renueva la aprobación con actor habilitado y segregación dentro de la misma transacción; si no, OC intacta. Numeración: D-050 para OC/SC y D-127 para recepciones nuevas, con históricos UUID preservados. Cierre parcial formal diferido expresamente por D-128.
+- Q-075 resuelta en D-129: si cambia el FX al confirmar se renueva la aprobación con actor habilitado y segregación dentro de la misma transacción; si no, OC intacta. Numeración: D-050 para OC/SC y D-127 para recepciones nuevas, con históricos UUID preservados.
+- D-155 y ADR-025 resuelven la representación del cierre de saldo de Q-076 que D-128 había diferido.
 
 ## Hallazgo — primer paquete 2026-11-19: atajo y comunicación externa
 
 El resumen de §8 seguía restringiendo el atajo de D-105, aunque D-106 ya lo amplió para OWNER/ADMIN bajo controles. También negaba toda auto-confirmación al enviar, mientras la guía y `submitPurchaseOrder` aplican D-107 cuando el actor puede auto-aprobar una OC estándar. Se alinea la descripción con las decisiones y el comportamiento vigente sin cambiar permisos ni transiciones. Confirmada identifica el compromiso registrado en Bloqer; el estado por sí solo no acredita que un mensaje haya sido enviado, recibido o aceptado por el proveedor. El PDF individual tampoco agrega esa evidencia.
+
+## Hallazgo — El cierre de saldo ya está disponible (D-155 / ADR-025)
+
+Las secciones de acciones y fase todavía describían la postergación de D-128. El detalle de la OC, la guía operativa y la ayuda ya incorporan el cierre y la reapertura. [Guía operativa, §9.2.1](../GUIA_OPERATIVA_BLOQER_V2.md#921-cerrar-el-saldo-y-reabrir-una-oc)
+
+### Cierre de saldo aprobado (D-155 / ADR-025)
+
+Cerrar todo el remanente sin alterar original, recepciones, stock ni obligaciones. Reapertura auditada previa a entregas/reversas. No libera adjudicaciones SC. Modelo, permisos, validaciones, eventos y UX/UI: [contrato](../08-architecture/PURCHASE_ORDER_PARTIAL_CLOSE_CONTRACT.md); importes y exposición: [fórmulas](../04-formulas/PURCHASE_ORDER_CLOSURE_FORMULAS.md). La condición «Saldo cerrado» es independiente del estado físico y financiero.

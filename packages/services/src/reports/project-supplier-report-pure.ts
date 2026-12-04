@@ -11,6 +11,7 @@ export type ProjectSupplierSourcePo = {
   supplierContactId: string;
   supplierName: string;
   status: string;
+  balanceClosed?: boolean;
   issueDate: Date;
   lineSubtotal: Prisma.Decimal;
 };
@@ -22,7 +23,7 @@ export type ProjectSupplierSourceInvoice = {
   issueDate: Date;
   netAmount: Prisma.Decimal;
   paidAmount: Prisma.Decimal;
-  purchaseOrderId: string | null;
+  netByOrder: ReadonlyMap<string, Prisma.Decimal>;
   countsAsInvoice?: boolean;
 };
 
@@ -165,7 +166,7 @@ export function buildProjectSupplierReport(input: {
     const acc = accFor(po.supplierContactId, po.supplierName);
     touch(acc, po.supplierName, po.issueDate);
     acc.orders.set(po.id, { committed: po.lineSubtotal, accruedLinked: ZERO });
-    if (isOpenPurchaseOrderStatus(po.status)) acc.openPoIds.add(po.id);
+    if (!po.balanceClosed && isOpenPurchaseOrderStatus(po.status)) acc.openPoIds.add(po.id);
     acc.committed = acc.committed.add(po.lineSubtotal);
   }
 
@@ -175,8 +176,10 @@ export function buildProjectSupplierReport(input: {
     if (inv.countsAsInvoice !== false) acc.invoiceIds.add(inv.id);
     acc.accrued = acc.accrued.add(inv.netAmount);
     acc.paid = acc.paid.add(inv.paidAmount);
-    const order = inv.purchaseOrderId ? acc.orders.get(inv.purchaseOrderId) : undefined;
-    if (order) order.accruedLinked = order.accruedLinked.add(inv.netAmount);
+    for (const [orderId, net] of inv.netByOrder) {
+      const order = acc.orders.get(orderId);
+      if (order) order.accruedLinked = order.accruedLinked.add(net);
+    }
   }
 
   for (const rec of input.receipts) {

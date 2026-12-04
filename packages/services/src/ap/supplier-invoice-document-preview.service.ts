@@ -1,3 +1,4 @@
+import { admitAiRequest } from "../ai/ai-quota.service";
 import {
   createAiProviderFromEnv,
   extractSupplierInvoiceDocument,
@@ -11,6 +12,7 @@ import {
   type SupplierInvoicePreviewMime,
 } from "@bloqer/ai";
 import { Prisma } from "@bloqer/database";
+import { americasCurrencyCodeSchema } from "@bloqer/validators";
 import { z } from "zod";
 import { ServiceError, type ServiceContext } from "../types";
 import { assertApTenantModule } from "../tenant-modules/tenant-module-enforcement";
@@ -20,6 +22,7 @@ import { resolveInvoiceLineMoney } from "../finance/invoice-line-money";
 import { headerTotalsWithIibbPerception } from "../finance/document-header-tax";
 import { canMutateApForScope } from "./ap-access";
 import { resolveCompanyIdForAp } from "./supplier-invoice.service";
+import { assertDocumentIntakeReadingSource } from "./document-intake.service";
 
 /** No entity ids or commands from the model can enter this input. Context comes from session. */
 export type SupplierInvoiceDocumentPreviewInput = {
@@ -27,9 +30,11 @@ export type SupplierInvoiceDocumentPreviewInput = {
   mimeType: string;
   bytes: Uint8Array;
   signal?: AbortSignal;
+  intakeId?: string;
 };
 
 type PreviewDependencies = {
+  admit: (ctx: ServiceContext) => Promise<void>;
   enabled: () => boolean;
   assertModule: typeof assertApTenantModule;
   assertProject: typeof assertProjectAllowsOperationalMutation;
@@ -39,6 +44,7 @@ type PreviewDependencies = {
 };
 
 const defaults: PreviewDependencies = {
+  admit: admitAiRequest,
   enabled: isSupplierInvoicePreviewEnabled,
   assertModule: assertApTenantModule,
   assertProject: assertProjectAllowsOperationalMutation,
@@ -61,18 +67,25 @@ export function supplierInvoiceDocumentPreviewAvailable(): boolean {
 /** Calculate only a review verdict using the same line/header kernel as normal AP drafts. */
 export function buildSupplierInvoiceDocumentPreview(
   extraction: SupplierInvoiceDocumentExtraction,
+  intake = false,
 ): SupplierInvoiceDocumentPreview {
   const { hasUnsupportedTaxes, ...fields } = extraction;
   const blockingReasons: string[] = [];
   const reviewReasons: string[] = [];
   const warnings = [
     "Revisá el original y elegí el proveedor manualmente; la lectura puede contener errores.",
-    "La referencia fiscal es informativa: no se guarda como número fiscal ni verifica duplicados. Revisá el listado antes de crear el borrador.",
+    intake ? "Comprobá la referencia fiscal contra el original antes de confirmarla." : "La referencia fiscal es informativa: no se guarda como número fiscal ni verifica duplicados. Revisá el listado antes de crear el borrador.",
   ];
-  if (fields.documentKind !== "INVOICE") {
+  if (intake) {
+    if (!fields.documentKind || fields.documentKind === "OTHER") blockingReasons.push("El tipo de comprobante no se pudo identificar. Revisá el original y completá la carga manual.");
+    if (fields.pricesIncludeTax === null) blockingReasons.push("La lectura no distingue precio neto de precio con IVA. Completá los precios manualmente desde el original.");
+    if (!americasCurrencyCodeSchema.safeParse(fields.currency).success) blockingReasons.push("La moneda es desconocida o no está habilitada. Revisá el original.");
+    else if (fields.currency !== "ARS") reviewReasons.push("Ingresá el tipo de cambio manual del comprobante.");
+    if (fields.documentKind === "CREDIT_NOTE" || fields.documentKind === "DEBIT_NOTE") reviewReasons.push("Elegí la factura emitida que origina la nota.");
+  } else if (fields.documentKind !== "INVOICE") {
     blockingReasons.push("Este piloto admite solo facturas normales; notas de crédito, débito y otros documentos requieren carga manual.");
   }
-  if (fields.currency !== "ARS") blockingReasons.push("La moneda debe estar identificada como ARS; moneda extranjera o desconocida requiere carga manual.");
+  if (!intake && fields.currency !== "ARS") blockingReasons.push("La moneda debe estar identificada como ARS; moneda extranjera o desconocida requiere carga manual.");
   if (!fields.invoiceLetter) reviewReasons.push("Seleccioná la letra de la factura.");
   if (!fields.issueDate) reviewReasons.push("Completá la fecha de emisión.");
   if (!fields.dueDate) reviewReasons.push("Completá la fecha de vencimiento.");
@@ -183,6 +196,7 @@ export async function previewSupplierInvoiceDocument(
   if (!(SUPPLIER_INVOICE_PREVIEW_MIME_TYPES as readonly string[]).includes(input.mimeType)) {
     throw new ServiceError("VALIDATION", "Este piloto admite PDF, JPEG, PNG o WebP.");
   }
+  if (input.intakeId !== undefined) await assertDocumentIntakeReadingSource(input.intakeId, projectId, input.mimeType, input.bytes, ctx);
   try {
     await assertUploadContentMatchesDeclaredMime(Buffer.from(input.bytes), input.mimeType);
   } catch {
@@ -192,10 +206,13 @@ export async function previewSupplierInvoiceDocument(
   // AbortSignal timeout bounds the single provider call; cancellation never creates a draft.
   const timeout = AbortSignal.timeout(Math.min(config.timeoutMs, 60_000));
   const signal = input.signal ? AbortSignal.any([input.signal, timeout]) : timeout;
+  signal.throwIfAborted();
+  await dependencies.admit(ctx);
+  signal.throwIfAborted();
   const extraction = await extractSupplierInvoiceDocument({
     provider: dependencies.provider(), model: config.model,
     mimeType: input.mimeType as SupplierInvoicePreviewMime,
     bytes: input.bytes, signal,
   });
-  return buildSupplierInvoiceDocumentPreview(extraction);
+  return buildSupplierInvoiceDocumentPreview(extraction, input.intakeId !== undefined);
 }

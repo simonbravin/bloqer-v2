@@ -67,9 +67,6 @@ export const OVERVIEW_MODULES: readonly PermissionModule[] = [
  * without a separate product decision (platform-scoped).
  */
 export const MODULES_UNAVAILABLE_IN_THIS_VERSION: readonly PermissionModule[] = [
-  "CONTRACTS",
-  "CHANGE_ORDERS",
-  "RFIS",
   "TAXES",
 ] as const;
 
@@ -186,9 +183,6 @@ export function getUnavailablePermissionModulesForUi(): readonly {
 }[] {
   // Labels inlined to avoid circular import with supported-modules.ts
   const labels: Partial<Record<PermissionModule, string>> = {
-    CONTRACTS: "Contratos / Adendas",
-    CHANGE_ORDERS: "Change orders",
-    RFIS: "RFIs",
     BANK_RECONCILIATION: "Conciliación bancaria",
     TAXES: "Impuestos / Retenciones",
   };

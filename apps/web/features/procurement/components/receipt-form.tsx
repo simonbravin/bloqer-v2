@@ -25,6 +25,8 @@ import { formatQtyFromString, isPositiveQty, compareQty } from "@/lib/format-mon
 import { useIdempotencyKey } from "@/lib/use-idempotency-key";
 import { procurementActionBtnClass } from "@/features/procurement/lib/procurement-ui";
 import { useProcurementAction } from "../lib/use-procurement-action";
+import { ReceiptDocumentAssistant } from "./receipt-document-assistant";
+import type { ReceiptDocumentPrefill } from "../lib/receipt-document-mapping";
 
 function todayLocalInputDate(): string {
   return toIsoDateInTimeZone();
@@ -51,6 +53,7 @@ type CreateProps = {
   warehouseOptions?: WarehouseOption[];
   extraSections?: ReactNode;
   onCreated?: (id: string) => Promise<{ navigate?: boolean; message?: string } | void>;
+  onDocumentApplied?: (file: File) => void;
 };
 
 type EditProps = {
@@ -102,6 +105,7 @@ function ReceiptQtyInput({
 function buildLines(
   poLines: PurchaseOrderLineView[],
   initialQuantities?: Record<string, string>,
+  zeroUnmapped = false,
 ): ReceiptLine[] {
   return poLines
     .filter((l) => {
@@ -118,7 +122,7 @@ function buildLines(
         ordered: l.quantity,
         previouslyReceived: l.receivedQuantity,
         remaining: l.remainingQuantity,
-        quantityReceived: prefill && isPositiveQty(prefill) ? prefill : l.remainingQuantity,
+        quantityReceived: zeroUnmapped ? (prefill ?? "0") : prefill && isPositiveQty(prefill) ? prefill : l.remainingQuantity,
       };
     });
 }
@@ -145,21 +149,42 @@ export function ReceiptForm(props: ReceiptFormProps) {
   const [pendingAction, setPendingAction] = useState<PendingAction>(null);
   const [error, setError] = useState<string | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
+  const [receiptDate, setReceiptDate] = useState(isEdit ? props.initialReceiptDate : todayLocalInputDate());
+  const [documentApplied, setDocumentApplied] = useState(false);
+  const [documentReviewed, setDocumentReviewed] = useState(false);
+  const [createdReceiptId, setCreatedReceiptId] = useState<string | null>(null);
+  const createdReceiptRef = useRef<string | null>(null);
   const [warehouseId, setWarehouseId] = useState<string>(
     isEdit && props.initialWarehouseId ? props.initialWarehouseId : "__none__",
   );
-  const { idempotencyKey, rotateIdempotencyKey } = useIdempotencyKey();
+  // Keep the key after a lost response or a failed attachment. Retrying must not create another receipt.
+  const { idempotencyKey } = useIdempotencyKey();
   const actionBtn = procurementActionBtnClass;
 
   const [lines, setLines] = useState<ReceiptLine[]>(() =>
-    buildLines(poLines, isEdit ? props.initialQuantities : undefined),
+    buildLines(poLines, isEdit ? props.initialQuantities : undefined, isEdit),
   );
 
   function updateQty(i: number, value: string) {
     setLines((prev) => prev.map((l, idx) => (idx === i ? { ...l, quantityReceived: value } : l)));
+    setDocumentReviewed(false);
+  }
+
+  function applyDocument(value: ReceiptDocumentPrefill, file: File) {
+    if (props.mode === "edit" || isRunning() || createdReceiptRef.current) return;
+    setLines(buildLines(poLines, value.quantities, true));
+    setReceiptDate(value.receiptDate ?? "");
+    setDocumentApplied(true);
+    setDocumentReviewed(false);
+    setError(null);
+    props.onDocumentApplied?.(file);
   }
 
   function validateActiveLines(): ReceiptLine[] | null {
+    if (documentApplied && !documentReviewed) {
+      setError("Revisá la fecha, las cantidades y el depósito antes de guardar el borrador.");
+      return null;
+    }
     const activeLines = lines.filter((l) => isPositiveQty(l.quantityReceived));
     if (lines.some((line) => line.quantityReceived.trim() && compareQty(line.quantityReceived, "0") < 0)) {
       setError("Las cantidades recibidas no pueden ser negativas");
@@ -190,14 +215,28 @@ export function ReceiptForm(props: ReceiptFormProps) {
     }));
   }
 
+  async function finishCreatedReceipt(id: string) {
+    const onCreated = props.mode !== "edit" ? props.onCreated : undefined;
+    let created: { navigate?: boolean; message?: string } | void;
+    try { created = await onCreated?.(id); }
+    catch {
+      setError("La recepción quedó guardada. No se pudo completar la carga de archivos; podés reintentar sobre la misma recepción.");
+      return;
+    }
+    if (created?.message) toast.warning(created.message);
+    if (created?.navigate === false) return;
+    router.push(`/proyectos/${projectId}/recepciones/${id}`);
+    router.refresh();
+  }
+
   function handleCreateSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (isRunning()) return;
+    if (createdReceiptRef.current) return;
     setError(null);
     const activeLines = validateActiveLines();
     if (!activeLines) return;
     const header = readHeader(e.currentTarget);
-    const onCreated = props.mode === "create" ? props.onCreated : undefined;
 
     setPendingAction("save");
     startTransition(async () => {
@@ -214,20 +253,11 @@ export function ReceiptForm(props: ReceiptFormProps) {
           setError(res.error);
           return;
         }
-        rotateIdempotencyKey();
-        let created: { navigate?: boolean; message?: string } | void = undefined;
-        try {
-          created = await onCreated?.(res.id);
-        } catch {
-          created = {
-            navigate: false,
-            message: "Recepción creada correctamente. Algún archivo no pudo subirse.",
-          };
-        }
-        if (created?.message) toast.warning(created.message);
-        if (created?.navigate === false) return;
-        router.push(`/proyectos/${projectId}/recepciones/${res.id}`);
-        router.refresh();
+        createdReceiptRef.current = res.id;
+        setCreatedReceiptId(res.id);
+        await finishCreatedReceipt(res.id);
+      } catch {
+        setError("No se pudo comprobar el resultado. Reintentá con los mismos datos: se conserva la operación para evitar duplicados.");
       } finally {
         setPendingAction(null);
       }
@@ -330,6 +360,22 @@ export function ReceiptForm(props: ReceiptFormProps) {
     });
   }
 
+  if (!isEdit && createdReceiptId) {
+    return <div className="rounded-lg border bg-card p-4 sm:p-6 space-y-3">
+      <p role="status" className="font-medium">Recepción creada correctamente.</p>
+      <p className="text-sm text-muted-foreground">{isPending ? "Completando la carga de archivos…" : "La recepción quedó guardada. Podés abrirla para continuar."}</p>
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      <div className="flex flex-wrap gap-2">
+        <Button asChild variant="outline"><a href={`/proyectos/${projectId}/recepciones/${createdReceiptId}`}>Ver recepción</a></Button>
+        {props.onCreated && <Button type="button" disabled={isPending} onClick={() => {
+          if (isRunning()) return;
+          setError(null);
+          startTransition(() => finishCreatedReceipt(createdReceiptId));
+        }}>Reintentar carga de archivos</Button>}
+      </div>
+    </div>;
+  }
+
   if (lines.length === 0) {
     return (
       <div className="rounded-lg border bg-card p-6">
@@ -340,7 +386,6 @@ export function ReceiptForm(props: ReceiptFormProps) {
     );
   }
 
-  const defaultDate = isEdit ? props.initialReceiptDate : todayLocalInputDate();
   const defaultNotes = isEdit ? (props.initialNotes ?? "") : "";
 
   return (
@@ -358,10 +403,19 @@ export function ReceiptForm(props: ReceiptFormProps) {
           </p>
         )}
 
+        {props.mode !== "edit" && props.onDocumentApplied && <ReceiptDocumentAssistant
+          projectId={projectId} purchaseOrderId={purchaseOrderId}
+          lines={poLines.filter(line => lines.some(row => row.purchaseOrderLineId === line.id))}
+          disabled={isPending} onApply={applyDocument} onKeepOriginal={file => {
+            if (isRunning() || createdReceiptRef.current) return;
+            props.onDocumentApplied?.(file); setDocumentReviewed(false);
+          }}
+        />}
+
         {warehouseOptions.length > 0 && (
           <div className="space-y-1">
             <Label htmlFor="receipt-warehouse">Depósito destino</Label>
-            <Select value={warehouseId} onValueChange={setWarehouseId}>
+            <Select value={warehouseId} onValueChange={value => { setWarehouseId(value); setDocumentReviewed(false); }}>
               <SelectTrigger id="receipt-warehouse">
                 <SelectValue placeholder="Seleccionar depósito" />
               </SelectTrigger>
@@ -385,8 +439,8 @@ export function ReceiptForm(props: ReceiptFormProps) {
             name="receiptDate"
             type="date"
             required
-            defaultValue={defaultDate}
-            key={`date-${defaultDate}`}
+            value={receiptDate}
+            onChange={event => { setReceiptDate(event.target.value); setDocumentReviewed(false); }}
           />
         </div>
 
@@ -440,10 +494,16 @@ export function ReceiptForm(props: ReceiptFormProps) {
             rows={2}
             defaultValue={defaultNotes}
             key={`notes-${defaultNotes}`}
+            onChange={() => setDocumentReviewed(false)}
           />
         </div>
 
         {extraSections}
+
+        {documentApplied && <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-1" checked={documentReviewed} onChange={event => setDocumentReviewed(event.target.checked)} />
+          Revisé la fecha, las cantidades y el depósito contra el remito. Guardar sólo crea el borrador.
+        </label>}
 
         <div className={PROCUREMENT_FORM_ACTIONS_CLASS}>
           {isEdit ? (
@@ -480,7 +540,7 @@ export function ReceiptForm(props: ReceiptFormProps) {
               >
                 Cancelar
               </Button>
-              <Button type="submit" className="min-h-11 md:min-h-9" disabled={isPending}>
+              <Button type="submit" className="min-h-11 md:min-h-9" disabled={isPending || (documentApplied && !documentReviewed)}>
                 {pendingAction === "save" ? "Guardando…" : "Guardar borrador"}
               </Button>
             </>

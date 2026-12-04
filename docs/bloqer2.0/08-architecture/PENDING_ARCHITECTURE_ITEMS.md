@@ -146,6 +146,8 @@ Plan de trabajo: [INDARI_CASA_HOGAR_IMPROVEMENT_PLAN.md](./INDARI_CASA_HOGAR_IMP
 
 ### P-AG06-01 — Representación del saldo que no se recibirá
 
+- **Actualización 30/11/2026:** contrato revisable [PURCHASE_ORDER_PARTIAL_CLOSE_CONTRACT.md](./PURCHASE_ORDER_PARTIAL_CLOSE_CONTRACT.md), fórmulas y ADR-025 propuesto preparados sobre main fc24f4e. Incluye modelo durable, cierre/reapertura, consumidores, concurrencia y matriz de aceptación. Aprobación financiera/física pendiente; todavía no hay cambios de runtime ni migración.
+
 - **Estado:** desarrollo separado aprobado por el Owner, D-128/Q-076 (04/11/2026). No implementado; no bloquea el cierre correctivo AG-06 en su alcance aprobado.
 - **Evidencia:** BR-PUR-013 y destino conceptual «cierre» en el diagrama, pero no hay acción, enum ni campo de remanente desistido en el schema. No se simula editando cantidades/importes de una OC confirmada ni anulando documentos reales.
 - **Antes del código:** especificar representación y efecto exacto en compromiso/exposición, recepción tardía/reversa, facturas/NC/ND, permisos, trazabilidad y migración. El Owner debe aprobar el diseño y las reglas/campos nuevos; D-128 solo aprueba la separación de alcance.
@@ -168,30 +170,45 @@ Plan de trabajo: [INDARI_CASA_HOGAR_IMPROVEMENT_PLAN.md](./INDARI_CASA_HOGAR_IMP
 - **Estado:** contrato resuelto en D-143/Q-090 (05/11/2026).
 - **Caso tratado:** la aceptación confirmada se vuelve a registrar localmente sin repetir el envío. Un intento programado de aceptación incierta queda en el historial fuera del reintento. La verificación del proveedor se simula. Ver [propuesta aprobada](./platform-audit/2026-11-05-ag-13-email-confirmation-proposal.md).
 
+## P-COMMS-01 — Entrega durable y canal oficial de WhatsApp
+
+- **Estado:** contrato concreto propuesto el 29/11/2026 en [ADR-022](./ARCHITECTURE_DECISION_RECORDS.md#adr-022--whatsapp-oficial-y-entrega-recuperable-por-empresa) y [WHATSAPP_DELIVERY_CONTRACT](./WHATSAPP_DELIVERY_CONTRACT.md); pendiente de aprobación antes de persistencia/rutas/activación. La preparación aislada del protocolo no cierra B2/B3.
+- **Alcance:** B2/B3/B4 + C4/J1. Reutilizar servicios, permisos y PDF comercial vigentes; no duplicar aprobación, confirmación de OC ni recepción.
+- **Decisión de entrada:** Q-099 (identidad/número y alcance empresarial). Definir proveedor y acceso efectivo; no incorporar dependencias ni credenciales persistidas sin el contrato correspondiente.
+- **Entregable previo a código:** ADR y contrato de persistencia con tenant/empresa, permisos de conexión/envío, protección y rotación de credenciales, relación con la operación, retención, consentimiento y baja, auditoría, política de reintento y recuperación de resultado incierto. Los nombres de entidades, campos, estados y eventos se definirán en sus documentos canónicos; este pendiente no los crea.
+- **Entrega:** registrar el intento antes del efecto externo; distinguir reserva, aceptación, entrega, lectura cuando exista, rechazo e incertidumbre según evidencia del proveedor. No garantizar exactamente un envío por contar intentos. Determinar reconciliación de respuestas perdidas y reservas abandonadas; no reenviar automáticamente una aceptación incierta. Coordinar con P-EMAIL-06/P-EMAIL-04, sin trasladar D-143 a otro canal por analogía.
+- **Webhook:** autenticación/firma, resolución segura de identidad empresarial, deduplicación, eventos repetidos y fuera de orden, revocación de conexión y correlación explícita de respuestas. No exponer archivos internos ni habilitar escrituras financieras desde un mensaje.
+- **Aceptación:** dos empresas, dos workers, caída antes/después del envío, confirmación perdida, firma inválida, callback duplicado/tardío, destinatario sin permiso o dado de baja y reconexión. Luego prueba externa con destino autorizado y evidencia separada de recepción. Simular webhooks no cierra ese último control.
+- **Seguimiento:** [§28 del plan](../PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md#cierre-integral). Puede avanzarse el diseño y el arnés aislado mientras se resuelve el alta externa; no declarar conexión lista por la presencia del botón o del adapter.
+
 ## P-EMAIL-06 — Recuperación del digest y evolución a una outbox
 
 - **Estado:** propuesta pendiente de decisión (19/11/2026); no cambia D-114 ni extiende automáticamente D-143. No se agregaron modelos, campos, estados, dependencias o reintentos automáticos.
+- **Contrato para revisar (30/11/2026):** [EMAIL_DIGEST_RECOVERY_CONTRACT.md](./EMAIL_DIGEST_RECOVERY_CONTRACT.md), **PROPUESTO, no aprobado**. Define incertidumbre, reserva abandonada, revisión a los 15 minutos sin liberar el bloqueo, conciliación local de IDs conocidos y tratamiento de históricos; separa la corrección autorizada de persistir una aceptación ya conocida. La política sigue pendiente de decisión explícita.
 - **Evidencia actual:** `send-email.ts` distingue rechazo del proveedor de aceptación incierta (`failureKind`). El runner de reportes aplica D-143: conserva lo incierto fuera del reintento y vuelve a persistir una aceptación sin reenviar. `notification-digest.service.ts` todavía marca `FAILED` cualquier resultado `ok: false`, aunque sea incierto; además convierte un `PENDING` sin `providerMessageId` de más de 15 minutos en `FAILED`. Esos registros dejan de bloquear un nuevo intento. El digest envía la clave de idempotencia al proveedor, pero esto no constituye por sí solo una garantía durable de envío único.
 - **Opción mínima, sin schema nuevo:** aprobar explícitamente para digest la distinción rechazo/aceptación incierta; conservar la reserva `PENDING` cuando no hay certeza, usar `markEmailDeliveryUnconfirmed` y reconciliar confirmaciones con `providerMessageId` sin volver a enviar. Reutiliza estados y restricción parcial existentes. Antes de implementarlo, decidir recuperación de reservas abandonadas antes de contactar al proveedor, plazo de revisión y operación de conciliación: el log actual no demuestra en qué punto murió el proceso. No tratar automáticamente todas las reservas viejas como rechazos.
 - **Pruebas de aceptación propuestas (no ejecutadas contra proveedor):** simular respuesta perdida después de aceptar; dos workers con la misma fecha/destinatario; caída antes de contactar al proveedor; aceptación confirmada seguida de fallo de escritura; rechazo explícito seguido de recuperación. Verificar cantidad de llamadas al proveedor, bloqueo del segundo envío, tenant/empresa del log y visibilidad del resultado incierto. Estos escenarios requieren decidir la política del punto anterior antes de fijar su resultado esperado en tests.
 - **Outbox durable (P-EMAIL-04), propuesta separada:** registrar la intención de envío en la misma transacción que la acción de negocio y procesarla después del commit. Necesita un contrato durable para contenido/referencia, identidad idempotente, reserva de worker, intentos, próxima ejecución y conciliación; `EmailDeliveryLog` hoy es historial de intentos y no implementa ese contrato. Diseñar y aprobar persistencia/ADR, cadencia y retención antes de introducir cola, worker o proveedor externo. No esconder un nuevo modelo de cola dentro de `metadata` sin contrato aprobado.
 - **Aceptación y entrega:** `SENT` demuestra aceptación de Resend, no recepción ni lectura. Confirmar entrega/rebote requiere otro diseño: webhooks autenticados, deduplicación y orden de eventos, correlación por `providerMessageId`, retención y estado visible. No implementado en este paquete.
-- **Horario pendiente:** D-114 conserva una revisión diaria a las 10:05 UTC; reportes se revisan a las 05:05 UTC. La UI advierte si la hora del digest queda fuera de la ventana de la próxima revisión. Cumplir cualquier hora configurable exige decidir frecuencia/infraestructura y actualizar el contrato; este paquete no cambia el plan de Vercel ni agrega un disparador externo.
+- **Horario resuelto dentro de la cadencia diaria (D-147/Q-095):** digest conserva una revisión diaria a las 10:05 UTC; reportes se revisan a las 05:05 UTC. La UI ofrece horas compatibles y el servidor valida los cambios; los históricos incompatibles se muestran con advertencia y no se reescriben al editar otras preferencias. Una frecuencia distinta requiere su propia decisión de infraestructura y contrato. Esta resolución no acredita recepción efectiva ni cierra P-EMAIL-06/P-EMAIL-04.
 
 ## P-AI-QUOTA-01 — Contador distribuido y presupuesto de IA
 
+- **Propuesta concreta al 01/12/2026:** [AI_SHARED_QUOTA_CONTRACT.md](./AI_SHARED_QUOTA_CONTRACT.md), Q-101 / ADR-026 propuestos. Dos contadores en Neon existente, admisión atómica sin devolución, límites actuales y bloqueo exclusivo de IA ante falla del contador; incluye seis canales, UX y aceptación. Pendiente de aprobación antes de persistir; sin presupuesto monetario ni servicio nuevo.
+
 - **Estado:** pendiente de diseño y aprobación de infraestructura/persistencia (19/11/2026). No se incorpora Redis/KV, migración ni dependencia nueva en este paquete.
-- **Evidencia:** `apps/web/lib/ai-rate-limit.ts` usa mapas en `globalThis` por usuario+tenant y por tenant. Defaults: 20 solicitudes por minuto por usuario y 200 por hora por tenant, configurables por `BLOQER_AI_RATE_LIMIT_USER_PER_MINUTE` y `BLOQER_AI_RATE_LIMIT_TENANT_PER_HOUR`. `/api/ai/chat` y `/api/ai/supplier-invoice-preview` comparten estos contadores dentro de cada instancia; no entre instancias. Los reinicios los pierden y la capacidad efectiva puede multiplicarse al escalar.
+- **Evidencia al 28/11/2026:** `apps/web/lib/ai-rate-limit.ts` usa mapas en `globalThis` por usuario+tenant y por tenant. Defaults: 20 solicitudes por minuto por usuario y 200 por hora por tenant, configurables por `BLOQER_AI_RATE_LIMIT_USER_PER_MINUTE` y `BLOQER_AI_RATE_LIMIT_TENANT_PER_HOUR`. `/api/ai/chat`, `/api/ai/supplier-invoice-preview`, `/api/ai/purchase-request-audio` y `/api/ai/procurement-quote-preview` comparten estos contadores dentro de cada instancia; no entre instancias. Los reinicios los pierden y la capacidad efectiva puede multiplicarse al escalar.
 - **Contrato actual:** limitar cantidad de solicitudes no equivale a limitar gasto: tamaños de documentos, tokens, audio y modelos tienen consumos diferentes. No presentar el control en memoria como presupuesto monetario ni cuota global garantizada.
 - **Propuesta:** elegir almacenamiento compartido y operaciones atómicas con caducidad; definir reserva/liberación entre límite de usuario y tenant, política ante indisponibilidad, tratamiento de reintentos y señales de consumo real. Si se requiere presupuesto monetario, aprobar unidades, períodos, tope y conciliación antes de agregar datos o reglas. Mantener aislamiento por tenant, autenticación y autorización de cada canal.
 - **Validación pendiente:** concurrencia desde dos instancias, expiración, reinicio, denegación por tenant sin consumir cupo de usuario, interrupción del proveedor y recuperación del contador. Confirmar que chat y extracción consumen el límite compartido según la política aprobada, sin ejecutar pruebas contra datos o proveedores reales.
 
 ## P-PROC-E2-01 — Respuesta externa de cotizaciones
 
-- **Fecha:** 23/11/2026. **Estado:** diseño aprobado por Q-097/D-149; implementación en curso. No acredita migración ni piloto.
-- **Contrato propuesto:** [ADR-021](./ARCHITECTURE_DECISION_RECORDS.md#adr-021--propuesta-de-respuesta-externa-de-cotizaciones-por-enlace), permiso bearer para una SC/proveedor con siete días, revocación y respuesta única; revisión e incorporación por usuario interno real.
-- **Persistencia a aprobar:** raíz con tenant propio, alcance comprobable, token hasheado, snapshot público mínimo, respuesta inmutable y vínculo único a la cotización. No usar `VerificationToken`, sesión del emisor ni metadata de auditoría como sustituto.
-- **Límite pendiente de decisión:** el enlace puede reenviarse; si negocio exige identidad verificada, diseñar la alternativa con cuenta antes de programar. Sin nuevos servicios, emails automáticos ni acceso general del proveedor.
+- **Fecha de aprobación:** 23/11/2026. **Estado actualizado al 28/11/2026:** desarrollo integrado en [PR #34](https://github.com/simonbravin/bloqer-v2/pull/34), `main e4af4ae64d77592e3703069836989c37cd141c3c`, según Q-097/D-149. La activación y el piloto real siguen pendientes; no se deducen del despliegue. La verificación SQL mantenida del build se describe en [DEPLOYMENT_SMOKE_TEST](./DEPLOYMENT_SMOKE_TEST.md#verificación-sql-mantenida-del-esquema-al-desplegar).
+- **Contrato vigente:** [ADR-021](./ARCHITECTURE_DECISION_RECORDS.md#adr-021--propuesta-de-respuesta-externa-de-cotizaciones-por-enlace), permiso bearer para una SC/proveedor con siete días, revocación y respuesta única; revisión e incorporación por usuario interno real.
+- **Persistencia implementada:** `ProcurementQuoteInvitation` es raíz con tenant propio, ámbito comprobable, token hasheado, snapshot público mínimo, respuesta inmutable y vínculo único a la cotización. La incorporación reutiliza el servicio canónico de cotizaciones; `VerificationToken`, la sesión del emisor y metadata de auditoría no sustituyen esa entidad.
+- **Cierre operativo pendiente:** comprobar configuración efectiva y flujo en un entorno aislado autorizado: respuesta pública, recarga/reintento, revisión e incorporación única, expiración/revocación y aislamiento. El flag queda apagado por defecto; no se afirma aquí su valor efectivo en producción. No se agregan servicios ni envíos automáticos.
+- **Límite conservado:** el enlace puede reenviarse. Si negocio exige identidad verificada, esa ampliación con cuenta necesita otro diseño; no es un bloqueo del contrato bearer aprobado ni acceso general del proveedor.
 
 ## AG-00 — Aislamiento: reconciliación documental resuelta
 
@@ -212,3 +229,26 @@ Diagnóstico inicial del 03/11/2026: [subanálisis de arquitectura](./platform-a
 - **Evidencia estática:** 22 modelos hijos/configuraciones del schema actual carecen de columna propia; ejemplos `BudgetSettings`, `WbsNode`, líneas de documentos y `CompanyProcurementSettings`. La pertenencia debe comprobarse a través del padre en los recorridos actuales.
 - **Resolución:** raíces operativas con tenant obligatorio; catálogo cerrado de los 22 hijos existentes con padre dueño obligatorio, comprobación del padre autorizado y coherencia de referencias adicionales. Se distingue pertenencia lógica de columna redundante; no se permiten nuevos hijos sin columna por analogía.
 - **Límites:** no se agregaron campos ni migraciones. Las anotaciones `## Hallazgo` conservan el diagnóstico inicial y registran la resolución por ADR-018. La comprobación SQL y de autorización de los recorridos afectados sigue pendiente para AG-01; la confirmación documental no la acredita.
+
+## P-COMMS-01 — continuación D-151, 29/11/2026
+
+Q-099 resuelta: contrato ADR-022 aprobado íntegramente. Base durable, cifrado, configuración por empresa, consentimiento/baja, historial y webhook implementados en la segunda entrega. Faltan productores/dispatcher B2/B3, plantillas/PDF y preflight de contenido, comprobación de permisos efectivos de aprobación, piloto Meta y B4. No queda pendiente volver a aprobar estos cinco modelos. Número pendiente; no bloquea el desarrollo restante. P-EMAIL-06 y P-AI-QUOTA-01 mantienen alcance propio.
+
+### Actualización P-EMAIL-06 — 30/11/2026, D-153
+
+El Owner indicó continuar después de recibir el contrato concreto. Se desarrolla recuperación conservadora y conciliación local, sin outbox: ver EMAIL_DIGEST_RECOVERY_CONTRACT.md. El estado de pruebas/publicación se registra en la entrega correspondiente; envío real, evidencia externa, reenvío forzado y outbox conservan su alcance separado.
+
+
+### Aprobación de cierre de saldo — 30/11/2026
+
+D-155 acepta íntegramente ADR-025 y el contrato de cierre/reapertura de OC, incluidas fórmulas y UX/UI. Q-076 y P-AG06-01 tienen su decisión resuelta; la implementación y validación completa siguen pendientes de publicación. No se vuelve a pedir aprobación del alcance.
+
+
+### Cierre D-155 publicado — 01/12/2026
+
+PR #55 integrado en main c675d4e; CI #705/#706 y Vercel exitosos. La implementación y publicación del cierre/reapertura ya no están pendientes. Evidencia y límites en §42 del plan de automatización; pilotos reales por rol permanecen separados.
+
+
+### P-AI-QUOTA-01 aprobado — 01/12/2026, D-156
+
+Q-101 resuelta y ADR-026 aceptado por aprobación expresa del contrato de PR #56. Se implementa contador compartido en Neon existente, seis canales, UX/Help y pruebas. No queda pendiente la decisión de persistencia o indisponibilidad. Resultados de CI/migración/publicación se registran en el PR; presupuesto monetario, nuevos servicios y pilotos reales conservan alcance separado. El planteo inicial de este archivo es histórico.

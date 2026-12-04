@@ -1,3 +1,4 @@
+import { AiQuotaError } from "../ai/ai-quota-policy";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { createFakeAiProvider, type SupplierInvoiceDocumentExtraction } from "@bloqer/ai";
@@ -28,7 +29,7 @@ function fakeDependencies() {
   provider.generateResponse = async (request) => { calls.push("generate"); return generate(request); };
   return {
     calls,
-    enabled: () => true,
+    admit: async () => {}, enabled: () => true,
     assertModule: async (context: ServiceContext) => { assert.equal(context, ctx); calls.push("module"); },
     assertProject: async (id: string, context: ServiceContext) => {
       assert.equal(id, projectId); assert.equal(context, ctx); calls.push("project");
@@ -41,6 +42,20 @@ function fakeDependencies() {
 }
 
 describe("ephemeral invoice preview verdict", () => {
+  it("accepts fiscal notes and enabled foreign currencies in verified intake and requests manual ratification", () => {
+    for (const documentKind of ["INVOICE", "CREDIT_NOTE", "DEBIT_NOTE"] as const) {
+      const data = { ...document, documentKind, currency: "USD" };
+      const result = buildSupplierInvoiceDocumentPreview(data, true);
+      assert.equal(result.canApply, true);
+      assert.ok(result.reviewReasons.some(reason => reason.includes("tipo de cambio")));
+      assert.equal(result.reviewReasons.some(reason => reason.includes("factura emitida")), documentKind !== "INVOICE");
+      assert.equal(buildSupplierInvoiceDocumentPreview(data).canApply, false);
+    }
+    assert.equal(buildSupplierInvoiceDocumentPreview({ ...document, currency: null }, true).canApply, false);
+    assert.equal(buildSupplierInvoiceDocumentPreview({ ...document, documentKind: "OTHER" }, true).canApply, false);
+    assert.equal(buildSupplierInvoiceDocumentPreview({ ...document, pricesIncludeTax: null }, true).canApply, false);
+    assert.equal(buildSupplierInvoiceDocumentPreview({ ...document, hasUnsupportedTaxes: true }, true).canApply, false);
+  });
   it("accepts complete supported evidence, warns about manual payee, due date and fiscal dedupe", () => {
     const preview = buildSupplierInvoiceDocumentPreview(document);
     assert.equal(preview.canApply, true);
@@ -182,4 +197,13 @@ describe("invoice preview authorization and file boundary (fake only)", () => {
       assert.equal(dependencies.calls.includes("provider"), false);
     }
   });
+});
+
+it("invalid inputs do not consume quota and shared denial prevents provider work", async () => {
+  const d = fakeDependencies(); let admissions = 0;
+  d.admit = async () => { admissions++; throw new AiQuotaError(8); };
+  await assert.rejects(previewSupplierInvoiceDocument({ ...input, bytes: Buffer.alloc(0) }, ctx, d), { code: "VALIDATION" });
+  assert.equal(admissions, 0);
+  await assert.rejects(previewSupplierInvoiceDocument(input, ctx, d), { code: "AI_QUOTA_EXCEEDED" });
+  assert.equal(admissions, 1); assert.equal(d.calls.includes("generate"), false);
 });

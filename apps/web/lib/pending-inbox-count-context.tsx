@@ -51,19 +51,16 @@ export function PendingInboxCountProvider({
   children: ReactNode;
 }) {
   const pathname = usePathname();
-  const { convenienceProjectId: projectId } = useFieldProjectContext();
+  const { pathProjectId: projectId } = useFieldProjectContext();
   const [tenantCount, setTenantCount] = useState(tenantInitial);
-  const [projectCount, setProjectCount] = useState<number | null>(null);
+  const [projectTotal, setProjectTotal] = useState<{ projectId: string; total: number } | null>(null);
+  const projectCount = projectTotal && projectTotal.projectId === projectId ? projectTotal.total : null;
   const mountedRef = useRef(true);
   const fetchGenRef = useRef(0);
 
   useEffect(() => {
     setTenantCount(tenantInitial);
   }, [tenantInitial]);
-
-  useEffect(() => {
-    setProjectCount(null);
-  }, [projectId]);
 
   const refresh = useCallback(async () => {
     const gen = ++fetchGenRef.current;
@@ -74,7 +71,7 @@ export function PendingInboxCountProvider({
       ]);
       if (!mountedRef.current || gen !== fetchGenRef.current) return;
       if (tenant != null) setTenantCount(tenant);
-      setProjectCount(projectId ? project : null);
+      setProjectTotal(projectId && project !== null ? { projectId, total: project } : null);
     } catch {
       /* best-effort poll — session expiry redirects to /login HTML */
     }

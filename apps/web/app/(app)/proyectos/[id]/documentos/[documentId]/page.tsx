@@ -1,7 +1,9 @@
 import { formatDateTime } from "@/lib/format";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import { getDocumentById, ServiceError } from "@bloqer/services";
+import { canViewProjectDocuments, getDocumentById, ServiceError } from "@bloqer/services";
+import { getDocumentSearchPageCount } from "@bloqer/services/document-search";
+import { DocumentSearchInclusion } from "@/features/documents/components/document-search-inclusion";
 import {
   DocumentCategoryBadge,
   DocumentStatusBadge,
@@ -55,6 +57,9 @@ export default async function DocumentoDetailPage({ params }: PageProps) {
   if (doc.status === "DELETED") notFound();
 
   const canAccess = canAccessDocumentFile(doc);
+  const searchPages = canAccess && doc.mimeType === "application/pdf" && canViewProjectDocuments(ctx.roles)
+    ? await getDocumentSearchPageCount(id, documentId, ctx)
+    : null;
   const showInlineImage =
     canAccess && canInlineImagePreview(doc.mimeType, doc.originalFileName);
 
@@ -113,6 +118,10 @@ export default async function DocumentoDetailPage({ params }: PageProps) {
           originalFileName={doc.originalFileName}
         />
       ) : null}
+
+      {searchPages !== null && (doc.canMutate || searchPages > 0) && (
+        <DocumentSearchInclusion projectId={id} documentId={documentId} pageCount={searchPages} canEdit={doc.canMutate} />
+      )}
 
       <div className="rounded-lg border bg-card">
         <div className="border-b px-6 py-4">

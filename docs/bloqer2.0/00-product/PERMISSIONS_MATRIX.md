@@ -261,3 +261,22 @@ Resumen ejecutivo en [`08-architecture/PRISMA_ERD_AUDIT.md`](../08-architecture/
 Este flujo no agrega un rol ni una membresía. Crear/revocar/listar/revisar/incorporar invitaciones requiere `canManageProcurementQuotes`, módulo Compras habilitado y el alcance vigente de tenant/empresa/proyecto de la SC. Crear e incorporar requieren SC Enviada y obra activa. Revocar no elimina evidencia recibida.
 
 El visitante sin cuenta sólo puede consultar el snapshot mínimo y enviar una respuesta para la invitación cuyo token posee. El permiso se deriva del registro, nunca de IDs de empresa/tenant indicados por el visitante. Se revalida la autoridad actual del emisor, proveedor, SC, vencimiento y revocación en cada acceso. No puede consultar ERP, archivos, presupuesto, otras ofertas, chat ni crear una cotización operativa. La auditoría de respuesta identifica «Proveedor por enlace (identidad no verificada)». Ver ADR-021; capacidad apagada por defecto.
+
+## WhatsApp oficial — D-151
+
+Configurar/rotar/desconectar, registrar consentimiento/baja y consultar diagnósticos: OWNER/ADMIN vigente de la empresa activa. Las consultas nunca devuelven token ni ciphertext. Enviar OC: EDIT PURCHASE_ORDERS + módulo PROCUREMENT + acceso actual a obra/empresa, OC APPROVED/CONFIRMED/PARTIALLY_RECEIVED/RECEIVED y destinatario proveedor de esa OC. Avisos internos: destinatario de la notificación con membresía activa y permiso de aprobación vigente; el enlace exige sesión normal. No agrega permiso para confirmar, aprobar, recibir o pagar desde WhatsApp. Historial limitado al alcance autorizado; UNKNOWN no ofrece reenvío.
+
+### Respuestas B4 — D-152
+
+| Operación | Autoridad vigente |
+|---|---|
+| Bandeja completa, sin vínculo, asociación manual y recuperación | OWNER/ADMIN de la empresa activa; entrega y remitente de la misma conexión/empresa |
+| Leer/revisar respuestas vinculadas a una OC | EDIT PURCHASE_ORDERS, PROCUREMENT habilitado y acceso actual a empresa/obra; la consulta de OC no expone respuestas de otras compras |
+| Abrir una OC desde administración | Revalidar acceso a la OC; administrar el canal no elude permisos de la operación |
+| Recepción / baja exacta | Proveedor autenticado por firma y conexión; baja sólo sobre identidad conocida y consentimiento no posterior al mensaje |
+
+Todas las mutaciones humanas revalidan membresía y versión; la respuesta no concede acceso ni consentimiento. Contenido privado fuera de Bloqer AI.
+
+### Ingreso documental AP — D-154 / ADR-024
+
+DocumentIntakeItem es una raíz tenant/empresa con proyecto opcional y referencias compuestas por tenant a empresa, proyecto, original y factura resultante. Un original y un resultado pertenecen como máximo a un ingreso. Leer exige VIEW AP y alcance de empresa/obra; modificar exige EDIT AP con el guard corporativo vigente para filas sin obra. Finalizar conserva los controles del alta SupplierInvoice; recuperar un resultado finalizado requiere lectura actual de la factura. El enlace DOCUMENT_INTAKE_ITEM aplica los mismos permisos al original. No amplía el acceso por conocer un UUID ni cambia la matriz de roles. Contrato: ../08-architecture/DOCUMENT_INTAKE_RECOVERY_CONTRACT.md.

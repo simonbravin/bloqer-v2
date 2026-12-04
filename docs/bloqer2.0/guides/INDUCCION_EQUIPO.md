@@ -30,7 +30,7 @@ Si podés, dejá un ejemplo real de ellos: una SC que debió ser OC, y un gasto 
 
 > Bloqer no es un Excel compartido. Es el mismo circuito que usan para comprar, gastar, certificar y pagar, con dos pisos: **empresa** y **obra**. Si cargás en el piso equivocado, el número “cierra” en caja pero **ensucia el costo de la obra** o al revés: la oficina parece más cara de lo que es.
 
-**Mostrá:** el menú izquierdo de empresa (General · Finanzas · Tesorería · Contabilidad · Configuración).
+**Mostrá:** el menú izquierdo de empresa con Inicio y Pendientes arriba, las secciones Empresa y Gestión económica y Configuración al pie.
 
 **No te enredes:** no expliques contabilidad, políticas ni reportes programados en este llamado.
 
@@ -38,7 +38,7 @@ Si podés, dejá un ejemplo real de ellos: una SC que debió ser OC, y un gasto 
 
 ## 2. Dos pisos — 0:45 a 2:15
 
-**Pantalla:** menú empresa → entrá a **una obra** y mostrá que el menú **cambia**.
+**Pantalla:** **Empresa → Proyectos**. Elegí una obra de la lista y mostrá su nombre, sus áreas y el enlace **Cambiar de obra** para elegir la siguiente.
 
 | Piso | Para qué | Ejemplos que ellos tocan |
 |------|----------|--------------------------|
@@ -58,7 +58,7 @@ Si podés, dejá un ejemplo real de ellos: una SC que debió ser OC, y un gasto 
 
 ## 3. Cómo se “transacciona” plata — 2:15 a 3:30
 
-**Pantalla:** obra → Planificación → **EDT y costos** (aunque sea un vistazo de 20 s).
+**Pantalla:** obra → Presupuesto y costos → **EDT y costos** (aunque sea un vistazo de 20 s).
 
 Tres palabras. Si estas no quedan, el resto no sirve:
 
@@ -112,7 +112,7 @@ Cada SC extra = fecha requerida + enviar + cotizar + elegir + recién ahí nace 
 ## 5. Gastos de obra vs gastos de empresa — 6:15 a 8:00
 
 **Pantalla A:** Finanzas → **Transacciones** → Registrar transacción → Gasto / factura.  
-**Pantalla B:** Obra → Finanzas del proyecto → **Facturas proveedor** → Nueva → modo **Costo directo**.
+**Pantalla B:** Finanzas de obra → Proveedores → **Facturas de proveedor** → Nueva → modo **Costo directo**.
 
 | Situación | Dónde | Clase que vas a ver |
 |-----------|--------|---------------------|

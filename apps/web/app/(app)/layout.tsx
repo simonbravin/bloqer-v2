@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { OVERVIEW_MODULES, type PermissionModule } from "@bloqer/domain";
+import { OVERVIEW_MODULES } from "@bloqer/domain";
 import { getCurrentUser } from "@/lib/auth";
 import { buildTenantServiceContext } from "@/lib/tenant-service-context";
 import { AppLayout } from "@/components/layout/app-layout";
@@ -29,7 +29,7 @@ export default async function AppGroupLayout({ children }: { children: React.Rea
 
   let notificationUnreadCount = 0;
   let pendingCount = 0;
-  let moduleGateSnapshot: Partial<Record<PermissionModule, boolean>> | undefined;
+  let moduleGate: Awaited<ReturnType<typeof getTenantModuleGate>> | undefined;
   let hasTenantLogo = false;
   let tenantLogoVersion: string | null = null;
 
@@ -44,21 +44,18 @@ export default async function AppGroupLayout({ children }: { children: React.Rea
       ]);
       if (unread.status === "fulfilled") notificationUnreadCount = unread.value;
       if (pending.status === "fulfilled") pendingCount = pending.value.total;
-      if (gateResult.status === "fulfilled") {
-        moduleGateSnapshot = Object.fromEntries(
-          OVERVIEW_MODULES.map((m) => [m, gateResult.value.isEnabled(m)]),
-        ) as Record<PermissionModule, boolean>;
-      } else {
-        moduleGateSnapshot = {};
-      }
+      if (gateResult.status === "fulfilled") moduleGate = gateResult.value;
       if (logoResult.status === "fulfilled") {
         hasTenantLogo = logoResult.value.hasLogo;
         tenantLogoVersion = logoResult.value.version;
       }
-    } else {
-      moduleGateSnapshot = {};
     }
   }
+
+  // A successful empty configuration is default-on. An unavailable read cannot confirm any module.
+  const moduleGateSnapshot = current.tenantCtx
+    ? Object.fromEntries(OVERVIEW_MODULES.map((module) => [module, moduleGate?.isEnabled(module) ?? false]))
+    : undefined;
 
   return (
     <AppLayout

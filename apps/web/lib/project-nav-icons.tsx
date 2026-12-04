@@ -1,65 +1,29 @@
-import type { LucideIcon } from "lucide-react";
 import {
-  Banknote,
-  BarChart3,
-  Boxes,
-  CalendarRange,
-  ClipboardList,
-  FileSpreadsheet,
-  FileText,
-  FolderKanban,
-  HardHat,
-  Inbox,
-  LayoutDashboard,
-  ListOrdered,
-  Package,
-  PackageCheck,
-  PackageMinus,
-  Receipt,
-  Settings,
-  ShoppingBag,
-  ShoppingCart,
-  TrendingUp,
-  Truck,
-  Users,
-  UserRound,
-  Wallet,
+  BarChart3, Boxes, CalendarRange, ClipboardList, FileSignature, FileText, FolderKanban,
+  HardHat, Inbox, LayoutDashboard, Package, Settings, ShoppingCart, Users, Wallet,
+  type LucideIcon,
 } from "lucide-react";
+import type { ProjectNavigationAreaId } from "@bloqer/services/project-workspace-nav";
 
-const PROJECT_NAV_ICON_BY_LABEL: Record<string, LucideIcon> = {
-  Resumen: LayoutDashboard,
-  Pendientes: Inbox,
-  Presupuesto: FileSpreadsheet,
-  Cronograma: CalendarRange,
-  "EDT y costos": FolderKanban,
-  Reportes: BarChart3,
-  "Flujo de caja": TrendingUp,
-  "Tablero de finanzas": Wallet,
-  "Libro de obra": HardHat,
-  Certificaciones: ClipboardList,
-  Inventario: Package,
-  Materiales: Boxes,
-  "Mano de obra": UserRound,
-  Equipos: Truck,
-  Documentos: FileText,
-  "Tablero de compras": ShoppingCart,
-  "Solicitudes de compra": ListOrdered,
-  "Órdenes de compra": ShoppingBag,
-  Recepciones: PackageCheck,
-  Consumos: PackageMinus,
-  Subcontratos: Users,
-  "Facturas proveedor": Receipt,
-  "Facturas emitidas": FileText,
-  "Cuentas por pagar": Banknote,
-  Pagos: Wallet,
-  Facturas: Receipt,
-  "Cuentas por cobrar": TrendingUp,
-  Cobranzas: Banknote,
-  Configuración: Settings,
+const PROJECT_NAV_ICONS: Record<ProjectNavigationAreaId, LucideIcon> = {
+  overview: LayoutDashboard,
+  pending: Inbox,
+  "budget-costs": FolderKanban,
+  schedule: CalendarRange,
+  "jobsite-log": HardHat,
+  technical: ClipboardList,
+  resources: Boxes,
+  purchasing: ShoppingCart,
+  subcontracts: Users,
+  inventory: Package,
+  contracts: FileSignature,
+  finance: Wallet,
+  documents: FileText,
+  reports: BarChart3,
+  settings: Settings,
 };
 
-export function ProjectNavIcon({ label }: { label: string }) {
-  const Icon = PROJECT_NAV_ICON_BY_LABEL[label];
-  if (!Icon) return null;
+export function ProjectNavIcon({ areaId }: { areaId: ProjectNavigationAreaId }) {
+  const Icon = PROJECT_NAV_ICONS[areaId];
   return <Icon className="h-4 w-4 shrink-0" aria-hidden />;
 }

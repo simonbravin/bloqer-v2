@@ -73,3 +73,25 @@ FOREMAN crea; PM aprueba.
 
 ## 19. Preguntas abiertas
 - Firma digital / inspector externo ([Q-005]).
+
+## Preparación asistida de borrador — D2, 30/11/2026
+
+**Nuevo parte** muestra el formulario habitual desde el inicio. Con la asistencia habilitada, **Grabar relato** usa el micrófono hasta 60 segundos y 3 MiB. **Detener grabación** permite escucharlo. **Transcribir audio** envía el archivo al proveedor y agrega la transcripción como párrafos al final de **Notas generales**. El operador corrige el texto en el editor existente. Se conservan las notas con formato y las ediciones concurrentes con la transcripción. Si falta espacio se ofrece acortar la transcripción. El audio permanece en memoria y se descarta al salir.
+
+**Elegir audio o foto** admite audio WebM/MP4/WAV o foto JPEG/PNG/WebP hasta 3 MiB. **Preparar propuesta** usa las notas actuales, y **Leer foto** trabaja sobre anotaciones legibles. Después de revisar y elegir **Usar propuesta**, se completan campos descriptivos vacíos. Se respeta la fecha editada y, al aplicar una propuesta sin fecha explícita sobre la fecha inicial sugerida por el formulario, se pide completar la fecha. Las notas que aporta la foto se agregan al editor. Adjuntar el original requiere **Agregar foto original a los adjuntos**. Las filas de avance, mano de obra, materiales e incidencias siguen siendo manuales.
+
+**Crear parte** sigue siendo la única acción de guardado y crea `DRAFT` con la idempotencia y los permisos actuales. Preparar o usar una propuesta no envía a revisión, aprueba, consume inventario ni actualiza cronograma. Se revalida módulo, rol, empresa y obra activa antes de consultar al proveedor; el guardado mantiene las validaciones habituales. Cancelar o cambiar el contenido descarta respuestas tardías, y la propuesta no reemplaza un formulario ya iniciado.
+
+La función requiere el flag propio `BLOQER_AI_JOBSITE_LOG_PREVIEW_ENABLED`, además de las habilitaciones generales de IA/producción y un proveedor compatible. Sin disponibilidad se conserva el formulario manual. La transcripción y la preparación con IA requieren conexión.
+
+## Recuperación del parte en la misma pestaña — G2
+
+El Owner eligió conservar la copia local durante la vida de la pestaña. En el alta y la edición se recuperan el relato revisado o el encabezado y los cuatro listados del formulario. La copia usa `sessionStorage` por usuario, tenant, empresa, obra y parte. Cerrar la pestaña o cerrar sesión termina la copia. Los archivos originales pendientes de subir se vuelven a seleccionar.
+
+El formulario abierto se puede editar sin señal. Una recarga sin conexión permite consultar la copia de esa entrada y volver al portal al reconectar. Sólo la página pública de recuperación se guarda en caché. Para escribir en la obra hay que guardar explícitamente con permisos vigentes. Un alta que perdió la respuesta conserva el contenido y la clave del envío original hasta recuperar el resultado.
+
+Una edición pendiente conserva la versión con que comenzó. Si alguien ya modificó el borrador, se muestran los valores guardados y locales. El operador elige qué campos o listados completos recuperar. La siguiente escritura vuelve a comprobar la versión, los permisos y el estado del parte. [Guía operativa, §8.1](../GUIA_OPERATIVA_BLOQER_V2.md)
+
+## Observaciones con responsable y evidencia (G4)
+
+**Seguimiento técnico → Observaciones** abre las fichas de seguimiento de la obra. El capataz o el jefe registra la descripción y asigna a una persona con permiso vigente de carga. El responsable aporta la evidencia en la obra activa. El jefe coteja al menos una foto o PDF original confirmado, revisa la nota opcional y registra el cierre. La consulta posterior conserva los originales, el responsable y quién cerró la observación y cuándo. [Guía operativa §8.5](../GUIA_OPERATIVA_BLOQER_V2.md#85-registrar-y-cerrar-una-observación-de-obra) · [ADR-029](../08-architecture/ARCHITECTURE_DECISION_RECORDS.md#adr-029--observaciones-de-obra-y-evidencia-de-resolución)

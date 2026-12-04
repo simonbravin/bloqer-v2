@@ -16,6 +16,7 @@ import {
   returnJobsiteLogSchema,
 } from "@bloqer/validators";
 import { getCurrentUser } from "@/lib/auth";
+import { jobsiteDraftScope } from "@/features/jobsite-log/lib/jobsite-log-tab-draft";
 import { revalidateProjectCostAndFinancePaths } from "@/lib/revalidate-project-paths";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -37,6 +38,15 @@ async function getCtx() {
 function handle(err: unknown): Err {
   if (err instanceof ServiceError) return { error: err.message };
   return { error: "Error inesperado" };
+}
+
+function matchesDraftSession(fd: FormData, ctx: Awaited<ReturnType<typeof getCtx>>, logId?: string): boolean {
+  const scope = fd.get("draftScope");
+  if (scope === null) return true; // Requests from the original form are still authorized by the service.
+  const company = fd.get("companyId");
+  const project = fd.get("projectId");
+  return typeof company === "string" && typeof project === "string" && (!ctx.companyId || ctx.companyId === company) &&
+    scope === jobsiteDraftScope(ctx.tenantId, ctx.actorUserId, company, project, logId);
 }
 
 /** On update: missing key → leave DB value; present empty → clear field. */
@@ -61,6 +71,15 @@ function revalidateJobsiteLogPaths(projectId: string, logId: string) {
   revalidatePath(`/proyectos/${projectId}/libro-obra`);
   revalidatePath(`/proyectos/${projectId}/libro-obra/${logId}`);
   revalidatePath(`/proyectos/${projectId}/libro-obra/${logId}/editar`);
+}
+
+function savedJobsiteLogResult(log: { id: string; projectId: string }): { id: string } {
+  try {
+    revalidateJobsiteLogPaths(log.projectId, log.id);
+  } catch {
+    console.warn("[jobsite-log] No se pudo actualizar la caché después de guardar el parte.");
+  }
+  return { id: log.id };
 }
 
 function revalidateProjectSchedulePaths(projectId: string) {
@@ -94,8 +113,9 @@ async function lifecycleAction(
 
 export async function createJobsiteLogAction(
   fd: FormData,
-): Promise<{ error: string } | { id: string }> {
+): Promise<{ error: string; sessionChanged?: boolean } | { id: string }> {
   const ctx = await getCtx();
+  if (!matchesDraftSession(fd, ctx)) return { error: "Cambió la sesión o la empresa. Volvé a abrir el parte con tu cuenta de la obra.", sessionChanged: true };
   try {
     let progress: unknown[];
     let labor: unknown[];
@@ -136,18 +156,24 @@ export async function createJobsiteLogAction(
       return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
     }
     const log = await createJobsiteLog(parsed.data, ctx);
-    revalidateJobsiteLogPaths(log.projectId, log.id);
-    return { id: log.id };
+    return savedJobsiteLogResult(log);
   } catch (err) {
-    return handle(err);
+    if (err instanceof ServiceError) return handle(err);
+    // The transaction outcome may be unknown. Let the form retry the identical creation request.
+    throw new Error("No se pudo confirmar el guardado del parte.");
   }
 }
 
 export async function updateJobsiteLogAction(
   logId: string,
   fd: FormData,
-): Promise<{ error: string } | { id: string }> {
+): Promise<{ error: string; conflict?: boolean } | { id: string }> {
   const ctx = await getCtx();
+  const reviewedVersion = fd.get("reviewedVersion");
+  if (!matchesDraftSession(fd, ctx, logId)) return { error: "Cambió la sesión o la empresa. Volvé a abrir el parte con tu cuenta de la obra." };
+  if (typeof reviewedVersion !== "string" || !reviewedVersion) {
+    return { error: "Volvé a abrir el parte para editar la versión actual." };
+  }
   try {
     let progress: unknown[];
     let labor: unknown[];
@@ -178,10 +204,10 @@ export async function updateJobsiteLogAction(
     if (!parsed.success) {
       return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
     }
-    const log = await updateJobsiteLog(logId, parsed.data, ctx);
-    revalidateJobsiteLogPaths(log.projectId, logId);
-    return { id: log.id };
+    const log = await updateJobsiteLog(logId, parsed.data, ctx, reviewedVersion);
+    return savedJobsiteLogResult(log);
   } catch (err) {
+    if (err instanceof ServiceError && err.code === "CONFLICT") return { error: err.message, conflict: true };
     return handle(err);
   }
 }

@@ -68,6 +68,7 @@ export type PayablesFieldRow = {
   currency: string;
   originalAmount: string;
   paidAmount: string;
+  advanceAppliedAmount?: string;
   balanceDue: string;
   status: string;
 };

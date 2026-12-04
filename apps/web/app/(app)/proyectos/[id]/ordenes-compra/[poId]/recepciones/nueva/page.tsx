@@ -48,17 +48,15 @@ export default async function NuevaRecepcionPage({ params }: PageProps) {
   if (order.projectId !== id) notFound();
   const orderCtx = { ...ctx, companyId: order.companyId };
 
-  if (!["CONFIRMED", "PARTIALLY_RECEIVED"].includes(order.status)) {
+  if (order.balanceClosure || !["CONFIRMED", "PARTIALLY_RECEIVED"].includes(order.status)) {
     redirect(poHref);
   }
 
-  // Resume the same ficha if a DRAFT already exists (avoids false "máximo 0" errors).
+  // The client resumes an existing draft on entry. Revalidating this route after
+  // creation must not redirect away from its still-mounted evidence upload queue.
   const draftId = await findActiveDraftReceiptId(poId, orderCtx);
-  if (draftId) {
-    redirect(`/proyectos/${id}/recepciones/${draftId}`);
-  }
-
-  const formLines = await getPoLinesForReceiptForm(poId, order.lines, orderCtx);
+  const formLines = await getPoLinesForReceiptForm(poId, order.lines, orderCtx,
+    draftId ? { excludeReceiptId: draftId } : undefined);
 
   // Warehouse list needs INVENTORY module + VIEW; receipt itself does not (warehouse optional).
   // Never 404 the receive form when deposits are unavailable.
@@ -101,11 +99,13 @@ export default async function NuevaRecepcionPage({ params }: PageProps) {
       </div>
 
       <ReceiptCreateComposer
+        key={`${id}:${poId}`}
         projectId={id}
         purchaseOrderId={poId}
         purchaseOrderCode={order.code}
         poLines={formLines}
         warehouseOptions={warehouseOptions}
+        existingDraftReceiptId={draftId}
       />
     </PageShell>
   );

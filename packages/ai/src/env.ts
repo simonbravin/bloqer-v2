@@ -40,6 +40,16 @@ export function isProcurementQuotePreviewEnabled(env: NodeJS.ProcessEnv = proces
   return resolveBloqerAiEnabled(env) && parseTruthyFlag(env.BLOQER_AI_PROCUREMENT_QUOTE_PREVIEW_ENABLED);
 }
 
+/** D2: narrative preparation of a jobsite draft is independently opt-in. */
+export function isJobsiteLogPreviewEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return resolveBloqerAiEnabled(env) && parseTruthyFlag(env.BLOQER_AI_JOBSITE_LOG_PREVIEW_ENABLED);
+}
+
+/** Receipt evidence is independently opt-in and only prepares a human-reviewed draft. */
+export function isPurchaseReceiptPreviewEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return resolveBloqerAiEnabled(env) && parseTruthyFlag(env.BLOQER_AI_PURCHASE_RECEIPT_PREVIEW_ENABLED);
+}
+
 export function getPurchaseRequestTranscriptionModel(env: NodeJS.ProcessEnv = process.env): string {
   return env.BLOQER_AI_TRANSCRIPTION_MODEL?.trim() || "gpt-4o-mini-transcribe";
 }

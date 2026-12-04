@@ -270,6 +270,14 @@ export function divideDecimal(
   return body;
 }
 
+function ungroupInteger(raw: string, separator: "," | "."): string {
+  const groups = raw.split(separator);
+  if (!/^\d{1,3}$/.test(groups[0]!) || groups.slice(1).some(group => !/^\d{3}$/.test(group))) {
+    throw new Error("INVALID_AMOUNT");
+  }
+  return groups.join("");
+}
+
 /**
  * Parse a user-typed decimal (es-AR `1.234.567,89` or US `1,234,567.89`) to a
  * canonical `1234567.89` string. Does not round.
@@ -288,19 +296,17 @@ export function parseUserDecimal(raw: string, mode: "live" | "commit" = "commit"
   const lastComma = s.lastIndexOf(",");
   const lastDot = s.lastIndexOf(".");
   if (lastComma >= 0 && lastDot >= 0) {
-    if (lastComma > lastDot) {
-      s = s.replace(/\./g, "").replace(",", ".");
-    } else {
-      s = s.replace(/,/g, "");
-    }
+    const decimalAt = Math.max(lastComma, lastDot);
+    const integer = ungroupInteger(s.slice(0, decimalAt), lastComma > lastDot ? "." : ",");
+    s = integer + "." + s.slice(decimalAt + 1);
   } else if (lastComma >= 0) {
     const commaCount = (s.match(/,/g) ?? []).length;
     // US grouping `1,234,567` (no decimal). A single comma is es-AR decimal (`1,23`).
-    s = commaCount > 1 ? s.replace(/,/g, "") : s.replace(/\./g, "").replace(",", ".");
+    s = commaCount > 1 ? ungroupInteger(s, ",") : s.replace(",", ".");
   } else if (lastDot >= 0) {
     const parts = s.split(".");
     if (parts.length > 2) {
-      s = parts.join("");
+      s = ungroupInteger(s, ".");
     } else {
       const frac = parts[1] ?? "";
       if (mode === "live") {

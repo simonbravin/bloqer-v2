@@ -11,7 +11,8 @@ import {
   listProjectWbsItemsForLog,
   ServiceError,
 } from "@bloqer/services";
-import { JobsiteLogForm } from "@/features/jobsite-log";
+import { RecoverableJobsiteLog } from "@/features/jobsite-log/components/recoverable-jobsite-log";
+import { jobsiteDraftScope } from "@/features/jobsite-log/lib/jobsite-log-tab-draft";
 import { getStockBalancePreviewAction, updateJobsiteLogAction } from "../../actions";
 import { PageShell } from "@/components/layout/page-shell";
 import { ProjectPageHeader } from "@/components/layout/project-page-header";
@@ -72,6 +73,7 @@ export default async function EditarParteObraPage({ params }: PageProps) {
   }
 
   const companyId = log.companyId || current.tenantCtx.companyId || pickList.companyId || "";
+  const draftScope = jobsiteDraftScope(ctx.tenantId, ctx.actorUserId, companyId, projectId, log.id);
 
   const updateAction = async (fd: FormData) => {
     "use server";
@@ -84,7 +86,9 @@ export default async function EditarParteObraPage({ params }: PageProps) {
         title="Editar parte de obra"
         subtitle={formatDateLong(log.logDate)}
       />
-      <JobsiteLogForm
+      <RecoverableJobsiteLog
+        key={draftScope}
+        draftScope={draftScope}
         projectId={projectId}
         companyId={companyId}
         wbsOptions={wbsRaw.map((n) => ({
@@ -114,6 +118,7 @@ export default async function EditarParteObraPage({ params }: PageProps) {
         cancelHref={detailHref}
         submitLabel="Guardar cambios"
         defaultValues={{
+          reviewedVersion: log.updatedAt.toISOString(),
           logDate: new Date(log.logDate).toISOString().split("T")[0]!,
           title: log.title ?? "",
           workFront: log.workFront ?? "",

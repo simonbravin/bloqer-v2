@@ -3,9 +3,9 @@
 ## 1. Objetivo
 Formalizar consultas del contratista al **cliente**, **dirección de obra** u otros actores durante la ejecución, con trazabilidad, respuesta y cierre ([`PRODUCT_SCOPE.md`](../00-product/PRODUCT_SCOPE.md)).
 
-## Hallazgo — Estado de implementación comprobado en AG-05
+## Entrega H1
 
-Al 04/11/2026 no existe una entidad operativa `Rfi` en Prisma ni un servicio/ruta que ejecute este ciclo. Este documento describe el alcance funcional previsto; las incidencias del libro no implementan RFIs. El Owner aprobó su desarrollo posterior separado en D-122, mediante la [propuesta de alcance de AG-05](../08-architecture/platform-audit/2026-11-04-ag-05-comparability-scope-proposal.md). Q-006 sigue abierta: delimitar la auditoría no define SLA, tablas, permisos ni alertas. No se declara auditado un flujo inexistente.
+La obra dispone de una bandeja de consultas técnicas, agenda de vencimientos, originales e historial exportable. El circuito formal tiene una pregunta, un destinatario y una respuesta registrada. La decisión sobre el plazo y el aviso interno quedó aprobada el 03/12/2026. [D-162](../00-product/DECISION_LOG.md#d-162--plazo-de-respuesta-y-aviso-interno-de-una-consulta-técnica) · [Guía operativa §8.6](../GUIA_OPERATIVA_BLOQER_V2.md#86-enviar-responder-y-cerrar-una-consulta-técnica)
 
 ## 2. Usuarios y roles que lo usan
 - **PM**, **SITE_FOREMAN**, **ADMIN**, **OWNER**; eventualmente **PROJECT_VIEWER** cliente (Fase 2).
@@ -34,7 +34,7 @@ Ver [`STATE_MACHINES.md`](../01-domain/STATE_MACHINES.md) §16 Rfi ([BR-RFI-001]
 - Registrar respuesta (`ANSWERED`).
 - Cerrar (`CLOSED`); cierre sin respuesta solo con motivo obligatorio ([BR-RFI-001]).
 - Cancelar (`CANCELLED`).
-- Escalamiento si `is_overdue` ([Q-006]).
+- Al detectar el vencimiento, el control diario de alertas deja un único aviso interno por consulta para el jefe y Administración con acceso vigente a esa obra.
 
 ## 9. Pantallas y vistas necesarias
 - Bandeja entrada/salida por proyecto.
@@ -46,13 +46,13 @@ Ver [`STATE_MACHINES.md`](../01-domain/STATE_MACHINES.md) §16 Rfi ([BR-RFI-001]
 - **BR-RFI-002**: vencimiento = **`is_overdue`** / evento `rfi.overdue`, no estado ([BR-RFI-002]).
 
 ## 11. Validaciones
-- `due_date` ≥ fecha creación (o permitir retroactivo con flag).
+- El jefe configura el plazo en días corridos. Enviar requiere un plazo definido. El vencimiento se calcula desde el día local del envío y se conserva aunque luego cambie la configuración. Cero días vence ese mismo día.
 
 ## 12. Fórmulas relacionadas
 _No monetarias._
 
 ## 13. Casos borde
-- RFI genérico sin impacto en costo vs RFI que desencadena Change Order — vínculo opcional.
+- Una consulta enviada, respondida o cerrada puede ser el origen de una orden de cambio. El operador puede volver al expediente original desde la orden y consultar los cambios vinculados desde la pregunta cuando tiene acceso al módulo correspondiente. [Órdenes de cambio](./CHANGE_ORDERS.md)
 
 ## 14. Reportes relacionados
 - RFIs abiertos por proyecto, tiempo medio de respuesta (Fase 2).
@@ -61,7 +61,7 @@ _No monetarias._
 - **Proyectos**, **Documentos**, **Change Orders**.
 
 ## 16. Permisos
-PM crea/edita; cliente externo solo lectura cuando exista portal.
+La lectura requiere acceso a la obra y al módulo RFIS. El capataz puede originar consultas. La configuración del plazo y el cierre corresponden a supervisión. El destinatario interno puede responder y supervisión puede registrar la respuesta recibida de un contacto. La designación como destinatario externo conserva el vínculo con el contacto en la ficha. El acceso del cliente por portal sigue en H3.
 
 ## 17. Eventos disparados / consumidos
 - `rfi.created`, `rfi.submitted`, `rfi.answered`, `rfi.closed`, `rfi.cancelled`, `rfi.overdue` (alerta); job `recompute_overdue_rfis`.
@@ -70,4 +70,4 @@ PM crea/edita; cliente externo solo lectura cuando exista portal.
 **Fase 1** núcleo; SLA avanzado según [Q-006].
 
 ## 19. Preguntas abiertas
-- SLA y alertas ([Q-006]); portal cliente ([Q-014]).
+- Q-006 resuelta en D-162. El portal del cliente corresponde a Q-014.

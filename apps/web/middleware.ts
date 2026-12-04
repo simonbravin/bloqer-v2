@@ -11,6 +11,8 @@ const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 const PUBLIC_EXACT = new Set([
+  "/parte-sin-conexion-sw.js",
+  "/parte-sin-conexion.html",
   "/login",
   "/registro",
   "/verificar-email",
@@ -20,6 +22,7 @@ const PUBLIC_EXACT = new Set([
 ]);
 
 function isPublicPath(pathname: string): boolean {
+  if (pathname === "/api/integrations/whatsapp/webhook") return true;
   if (/^\/cotizar\/[0-9a-f-]{36}(?:\/(?:access|response))?$/.test(pathname)) return true;
   if (PUBLIC_EXACT.has(pathname)) return true;
   if (pathname.startsWith("/invitaciones/aceptar/")) return true;

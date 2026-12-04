@@ -33,8 +33,10 @@ function load<T>(file: string, dependencies: Record<string, unknown>, globals: R
   const code = ts.transpileModule(readFileSync(new URL(file, import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
   const exports = {};
   runInNewContext(code, { exports, URLSearchParams, ...globals, require(name: string) {
+      if (name === "@/lib/use-ai-quota-cooldown") return { useAiQuotaCooldown: () => ({ blocked: false, isBlocked: () => false, onResponse: (_response: unknown, message: string) => message }) };
     if (name === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "fragment" };
     if (Object.hasOwn(dependencies, name)) return dependencies[name];
+    if (name === "@/lib/use-local-audio-recorder") return load("../../../lib/use-local-audio-recorder.ts", dependencies, globals);
     if (name === "../lib/procurement-ui") return procurementUi;
     if (name === "../lib/procurement-form-layout" || name === "@/features/procurement/lib/procurement-form-layout") return procurementFormLayout;
     if (name.startsWith("@/components/ui/")) return new Proxy({}, { get: (_, key) => String(key) });
@@ -182,6 +184,7 @@ test("receipt sends a positive over-receipt quantity to canonical tolerance vali
   const env = environment(), request = deferred<{ error: string }>(), payloads: Record<string, unknown>[] = [];
   const { ReceiptForm } = load<{ ReceiptForm: (props: unknown) => Element }>("../components/receipt-form.tsx", {
     ...env.dependencies,
+    "./receipt-document-assistant": { ReceiptDocumentAssistant: "ReceiptDocumentAssistant" },
     "@bloqer/utils": { toIsoDateInTimeZone },
     "@/app/(app)/proyectos/[id]/ordenes-compra/actions": { createPurchaseReceiptAction: (_project: string, payload: Record<string, unknown>) => { payloads.push(payload); return request.promise; } },
     "@/lib/format-money": { formatQtyFromString: (value: string) => value, isPositiveQty: (value: string) => value !== "" && compareDecimal(value, "0") > 0, compareQty: compareDecimal },
@@ -255,6 +258,61 @@ test("late events from a cancelled recording cannot stop a newer microphone stre
   assert.equal(recorders[1]!.state, "recording"); assert.equal(stopped[1], 0);
   assert.ok(text(render()).includes("Detener grabación"));
   click("Cancelar procesamiento"); assert.ok(stopped[1]! > 0);
+});
+
+test("declining or cancelling a new request recording keeps the original audio, edited text and reviewed proposal", async () => {
+  const env = environment(), recorders: FakeRecorder[] = [];
+  const corrected = "Dos bolsas de cemento para la platea.";
+  let denyPermission = true, calls = 0;
+  class FakeRecorder {
+    state = "inactive";
+    ondataavailable?: (event: { data: Blob }) => void;
+    onstop?: () => void;
+    static isTypeSupported() { return true; }
+    constructor() { recorders.push(this); }
+    start() { this.state = "recording"; }
+    stop() { this.state = "inactive"; }
+    flush() { this.ondataavailable?.({ data: new Blob(["nuevo pedido"]) }); this.onstop?.(); }
+  }
+  const { PurchaseRequestAudioAssistant } = load<{ PurchaseRequestAudioAssistant: (props: unknown) => Element }>("../components/purchase-request-audio-assistant.tsx", env.dependencies, {
+    AbortController, FormData, File, MediaRecorder: FakeRecorder, setTimeout: () => 1, clearTimeout() {},
+    navigator: { mediaDevices: { getUserMedia: async () => {
+      if (denyPermission) throw new Error("NotAllowedError");
+      return { getTracks: () => [{ stop() {} }] };
+    } } },
+    fetch: async () => {
+      calls++;
+      return Response.json({ proposal: { lines: [{ description: "Cemento", quantity: "2", unit: "bolsa" }] } });
+    },
+  });
+  const render = () => env.render(() => PurchaseRequestAudioAssistant({ projectId: "project", onApply() {}, onCancel() {} }));
+  const button = (name: string) => elements(render(), "Button").find((node) => text(node) === name)!;
+  const click = (name: string) => { const node = button(name); assert.notEqual(node.props.disabled, true); (node.props.onClick as () => void)(); };
+  const transcript = () => elements(render(), "AutoGrowTextarea")[0]!;
+  const review = () => elements(render(), "input").find(node => node.props.type === "checkbox")!;
+  const choose = (files: File[]) => (elements(render(), "Input")[0]!.props.onChange as (event: unknown) => void)({ target: { files, value: "" } });
+  choose([new File(["audio aceptado"], "anterior.wav", { type: "audio/wav" })]);
+  (transcript().props.onChange as (event: unknown) => void)({ target: { value: corrected } });
+  (review().props.onChange as (event: unknown) => void)({ target: { checked: true } });
+  click("Preparar renglones"); await env.settle();
+  function assertPreviousRequest() {
+    assert.match(text(render()), /anterior.wav/); assert.equal(transcript().props.value, corrected);
+    assert.equal(review().props.checked, true); assert.equal(button("Usar propuesta y completar").props.disabled, false);
+    assert.equal(calls, 1);
+  }
+
+  click("Grabar pedido"); await env.settle();
+  assert.match(text(render()), /No se pudo acceder al micrófono/); assertPreviousRequest();
+  denyPermission = false;
+  click("Grabar pedido"); await env.settle(); click("Cancelar procesamiento"); recorders[0]!.flush();
+  assertPreviousRequest();
+  choose([]); choose([new File(["txt"], "rechazado.txt", { type: "text/plain" })]); assertPreviousRequest();
+
+  click("Grabar pedido"); await env.settle(); recorders[1]!.state = "inactive"; recorders[1]!.flush();
+  assert.match(text(render()), /material anterior sigue disponible/); assertPreviousRequest();
+  click("Grabar pedido"); await env.settle(); click("Detener grabación"); recorders[2]!.flush();
+  assert.match(text(render()), /pedido.webm/); assert.doesNotMatch(text(render()), /anterior.wav|Usar propuesta y completar/);
+  assert.equal(transcript().props.value, ""); assert.equal(review().props.checked, false); assert.equal(calls, 1);
 });
 
 test("audio assistant cancels stale proposals, keeps editable text and prevents duplicate requests", async () => {

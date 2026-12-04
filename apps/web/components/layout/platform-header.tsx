@@ -6,6 +6,7 @@ import Link from "next/link";
 import { PlatformShellBreadcrumb } from "@/components/layout/shell-breadcrumb";
 import { ShellHeaderLeading } from "@/components/layout/sidebar-shell-context";
 import { clearActiveTenantCookieAction } from "@/lib/auth-session-actions";
+import { endJobsiteDraftSession } from "@/lib/jobsite-draft-session";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -71,6 +72,7 @@ export function PlatformHeader({ user }: { user: Session["user"] }) {
             <DropdownMenuItem
               className="text-destructive focus:text-destructive"
               onSelect={() => {
+                endJobsiteDraftSession();
                 void clearActiveTenantCookieAction().finally(() => {
                   void signOut({ callbackUrl: "/login" });
                 });

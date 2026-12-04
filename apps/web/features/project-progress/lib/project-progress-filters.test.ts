@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { computeDateRangePreset } from "@bloqer/utils";
+import { scheduleProgressReportScope } from "./progress-scope-query";
 
 type Element = { type: string; props: Record<string, unknown> };
 const jsx = (type: string, props: Element["props"]): Element => ({ type, props });
@@ -15,9 +16,8 @@ function find(tree: unknown, match: (node: Element) => boolean): Element | undef
   return match(node) ? node : find(node.props.children, match);
 }
 
-function environment() {
+function environment(currentQuery = "budgetId=ars&currency=ARS&dateFrom=2026-10-01&dateTo=2026-11-01&page=4") {
   const pathname = "/proyectos/proyecto/reportes/avances";
-  const currentQuery = "budgetId=ars&currency=ARS&dateFrom=2026-10-01&dateTo=2026-11-01&page=4";
   const now = new Date("2026-11-09T03:00:00Z"); // Monday in the product timezone.
   const navigations: string[] = [];
   const state: unknown[] = [];
@@ -62,7 +62,7 @@ function environment() {
     return ProjectProgressFilters({
       budgets: [{ id: "ars", currency: "ARS" }, { id: "usd", currency: "USD" }],
       currencies: ["ARS", "USD"],
-      budgetId: "ars",
+      budgetId: new URLSearchParams(currentQuery).get("budgetId") ?? undefined,
       currency: "ARS",
       dateFrom: "2026-10-01",
       dateTo: "2026-11-01",
@@ -94,6 +94,43 @@ test("report presets keep the draft budget and currency until Apply and respect 
   assert.deepEqual(navigations, [
     `${pathname}?dateFrom=2026-11-02&dateTo=2026-11-08&currency=USD&budgetId=usd`,
   ]);
+});
+
+test("the weekly Gantt shortcut uses its visible budget and preserves an explicit all-budget cutoff", () => {
+  const weekly = scheduleProgressReportScope({}, "usd-base");
+  assert.equal(weekly.budgetId, "usd-base");
+  assert.ok(weekly.dateFrom && weekly.dateTo && weekly.dateFrom <= weekly.dateTo);
+  const oldScope = { budgetId: "ars-addendum", currency: "ARS" };
+  const desktop = scheduleProgressReportScope(oldScope, "usd-base");
+  assert.equal(desktop.budgetId, "usd-base");
+  assert.equal(desktop.currency, undefined);
+  assert.equal(scheduleProgressReportScope({ currency: "ARS" }, "usd-base").currency, undefined);
+  const field = scheduleProgressReportScope(oldScope);
+  assert.equal(field.budgetId, "ars-addendum");
+  assert.equal(field.currency, "ARS");
+  const globalCut = { dateFrom: "2026-10-05", dateTo: "2026-10-09", currency: "USD" };
+  assert.deepEqual(scheduleProgressReportScope(globalCut, "usd-base"), { ...globalCut, budgetId: undefined });
+  assert.equal(scheduleProgressReportScope({ ...globalCut, budgetId: "usd-extra" }, "usd-base").budgetId, "usd-extra");
+});
+
+test("Limpiar restores an unsubmitted budget, currency and date on the default report", () => {
+  const { renderFilters: render, pathname } = environment("");
+  const change = (id: string, value: string) => {
+    const input = find(render(), (node) => node.props.id === id)!;
+    (input.props.onChange as (event: unknown) => void)({ target: { value } });
+  };
+  change("progress-budget", "usd");
+  change("progress-from", "2026-10-10");
+  change("progress-to", "2026-10-15");
+  const clear = find(render(), (node) => node.props.children === "Limpiar")!;
+  assert.equal(clear.props.href, pathname);
+  (clear.props.onClick as () => void)();
+  const filters = render();
+  for (const [id, value] of Object.entries({
+    "progress-budget": "", "progress-currency": "ARS", "progress-from": "2026-10-01", "progress-to": "2026-11-01",
+  })) {
+    assert.equal(find(filters, (node) => node.props.id === id)!.props.value, value);
+  }
 });
 
 test("URL-driven presets still apply immediately and clear the old page", () => {

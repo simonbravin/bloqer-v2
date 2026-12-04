@@ -32,7 +32,7 @@ Q-069/Q-070/Q-071 aprobadas en D-122/D-123/D-124: comprobar error funcional por 
 
 Historia a comprobar: **usuario autenticado → PDF/foto de factura → lectura revisable → confirmación humana → borrador AP con original adjunto**. El PDF de OC tiene un recorrido independiente: preparar, revisar y descargar sin cambiar su estado.
 
-Este procedimiento complementa el [plan del primer paquete](../PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md#12-seguimiento-de-los-diez-bloques--20112026). La tanda de CI con datos sintéticos ya comprueba login, alta manual abierta/cancelada y PDF privado en tres tamaños; no acredita extracción con el proveedor, guardado/adjunto real ni el piloto humano.
+Este procedimiento complementa el [seguimiento de los diez bloques](../PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md#seguimiento-bloques) y el [estado vigente del plan](../PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md#26-estado-vigente-y-continuidad--28112026). CI comprueba recorridos con SQL descartable y transportes simulados; esa evidencia no acredita precisión del proveedor de IA, conservación remota del original, entrega a destinatarios ni el piloto humano.
 
 ### Antes de activar la lectura
 
@@ -243,6 +243,8 @@ En un entorno aislado con datos sintéticos, habilitar explícitamente el flag y
 
 Evidencia mantenida: `supplier-quote-invitation.test.ts` (política), `supplier-quote-invitation.live.test.ts` (SQL real descartable), `supplier-quote-link.spec.ts` (desktop/tablet/phone con login fixture e invitado). Un resultado de CI no acredita activación productiva ni entrega de un enlace a un proveedor real.
 
+**Reintento de resultado incierto (ensayo aislado autorizado el 28/11):** enviar la respuesta al servidor real y cortar únicamente su confirmación hacia el navegador. Comprobar por lectura independiente que ya está recibida; conservar el formulario y reintentar con el mismo cuerpo. Debe mostrar Respuesta recibida, continuar tras recarga e incorporarse una única vez por Compras. La suite SQL confirma una cotización, SC Enviada y ninguna OC. Mantener este caso en el spec existente, sin endpoint de pruebas ni scripts sobre datos de clientes. El adjunto `supplier-link-pilot` del reporte identifica versión, entorno y viewport sin capacidades de acceso; resultados y límites se registran en el PR.
+
 ## Verificación SQL mantenida del esquema al desplegar
 
 El build existente `packages/database/scripts/vercel-migrate-if-needed.mjs` ejecuta, después de `migrate deploy`, `verifyDeploymentSchema` sobre la misma `DIRECT_URL` validada por `vercel-migration-target.mjs`. Producción solo admite `ep-cold-mouse-appkpn84` / `neondb` / `public`; un preview no puede apuntar a ese compute. Usa las credenciales del despliegue sin copiarlas al repositorio ni imprimirlas.
@@ -250,6 +252,8 @@ El build existente `packages/database/scripts/vercel-migrate-if-needed.mjs` ejec
 El contrato D-149 comprueba por SQL de solo lectura la migración `20261123180000_supplier_quote_invitations` terminada y sin intento pendiente, las 22 columnas, campos de ámbito obligatorios, nueve restricciones validadas y seis índices válidos/listos. Una falla impide completar el build; el log exitoso lleva `SQL schema verified`, entorno y conteos. No lee respuestas, tokens ni registros de clientes, no activa flags y no sustituye el piloto funcional. CI ejecuta la misma consulta sobre Postgres descartable después de migrar. Mantener este contrato al evolucionar la tabla; no borrar verificaciones para ocultar divergencias.
 
 Para verificar una entrega, revisar el SHA, el log de esta etapa y el estado de producción correspondiente. Si el conector no expone los logs, dejar explícito que la evidencia disponible es el despliegue exitoso de un SHA cuyo build exige esta consulta; no presentarlo como una consola SQL inspeccionada ni como prueba de todo el esquema de Bloqer.
+
+El mismo build verifica las dos migraciones de anticipos y reemplazos de facturas. La consulta de solo lectura comprueba su historial terminado, los tipos y la precisión de las columnas, las restricciones de importes y los vínculos de compra, CxP y reemplazo. También exige que los índices únicos de idempotencia, aplicación y reemplazo estén listos. El mensaje `Supplier finance migrations verified (production)` identifica ambas migraciones.
 
 
 
@@ -260,3 +264,8 @@ En una empresa de prueba, usar más de 80 acciones de una misma fuente y al meno
 Validación local de esta entrega (27/11/2026): 21 pruebas aprobadas (11 de permisos existentes, 3 de lectura completa, 4 de exportación/filtros, 1 de render PDF con 123 filas y 2 HTTP). Typecheck de web/services/report-pdf, lint de archivos intervenidos e índice de knowledge correctos. Sin SQL real ni smoke visual autenticado. Dos intentos de `next build` bloqueados por `EPERM mkdir` en carpetas generadas de `.next`; no se acredita build completo ni publicación.
 
 Regresión del límite: con más de 10.000 acciones, verificar en ambas rutas que la bandeja conserve filtros, muestre la advertencia de selección y mantenga el rechazo de exportaciones incompletas. `field-pending-complete.test.ts` cubre esta recuperación, ámbito y acceso denegado.
+
+
+### Cuota IA compartida — D-156
+
+El build verifica la migración 20261201120000_ai_shared_quota, columnas no nulas y tipos/precisión, PK, FK compuesta de membresía, checks de count e índices válidos con ai-quota-schema-verification.mjs sobre el mismo endpoint que migrate deploy. El control es obligatorio en producción y tiene prueba SQL mantenida de CI. El paso de integración aislada ejercita dos clientes, expiración, aislamiento y fallos de transacción. Smoke autenticado simula 429/503 en comprobantes y chat en los tres tamaños; no usa proveedores reales. La primera versión inicia contadores vacíos; retirar tráfico de versiones antiguas antes de atribuir garantía global. Un rollback al código anterior conserva las tablas pero vuelve al límite local.

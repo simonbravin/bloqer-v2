@@ -20,6 +20,7 @@ import {
 import {
   formatMoneyDisplay,
   formatQtyWithUnit,
+  formatRatePctDisplay,
   formatRatePctWithSymbol,
   isPositiveQty,
 } from "@/lib/format-money";
@@ -132,20 +133,23 @@ export function ProjectProgressPending({ report }: { report: ProjectProgressRepo
   );
 }
 
-export function ProjectProgressDetail({ report }: { report: ProjectProgressReport }) {
+export function ProjectProgressDetail({ report, scheduleHref }: { report: ProjectProgressReport; scheduleHref: string }) {
   const [search, setSearch] = useState("");
   const [pendingOnly, setPendingOnly] = useState(false);
+  const [belowPlanOnly, setBelowPlanOnly] = useState(false);
   const [page, setPage] = useState(1);
+  const canCompare = report.sourceAccess.schedule && report.sourceAccess.jobsite;
   const query = search.trim().toLocaleLowerCase("es-AR");
   const rows = report.rows.filter((row) => {
     const matches =
       !query ||
-      `${row.wbsCode} ${row.wbsName} ${row.budgetName}`.toLocaleLowerCase("es-AR").includes(query);
+      `${row.wbsCode} ${row.wbsName} ${row.budgetName} ${row.scheduleTask?.name ?? ""}`.toLocaleLowerCase("es-AR").includes(query);
     const hasPending =
       row.issues.length > 0 ||
       isPositiveQty(row.physicalRemainingQty) ||
       isPositiveQty(row.pendingCertifyQty);
-    return matches && (!pendingOnly || hasPending);
+    const belowPlan = row.variancePp !== null && Number(row.variancePp) < 0;
+    return matches && (!pendingOnly || hasPending) && (!canCompare || !belowPlanOnly || belowPlan);
   });
   const currentPage = Math.min(page, Math.max(1, Math.ceil(rows.length / PAGE_SIZE)));
   const visible = rows.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
@@ -167,8 +171,8 @@ export function ProjectProgressDetail({ report }: { report: ProjectProgressRepor
                 aria-hidden
               />
               <Input
-                aria-label="Buscar partida por código o nombre"
-                placeholder="Buscar partida…"
+                aria-label="Buscar partida o tarea"
+                placeholder="Buscar partida o tarea…"
                 value={search}
                 onChange={(event) => {
                   setSearch(event.target.value);
@@ -189,6 +193,20 @@ export function ProjectProgressDetail({ report }: { report: ProjectProgressRepor
               />
               Sólo con pendientes
             </label>
+            {canCompare && (
+              <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+                <input
+                  type="checkbox"
+                  checked={belowPlanOnly}
+                  onChange={(event) => {
+                    setBelowPlanOnly(event.target.checked);
+                    setPage(1);
+                  }}
+                  className="h-4 w-4 rounded border-input accent-primary"
+                />
+                Debajo del plan
+              </label>
+            )}
           </div>
         </div>
       </CardHeader>
@@ -202,9 +220,10 @@ export function ProjectProgressDetail({ report }: { report: ProjectProgressRepor
             <div className="space-y-3 lg:hidden">
               {visible.map((row) => (
                 <article key={`${row.budgetId}:${row.wbsNodeId}`} className="rounded-lg border p-4">
-                  <PartidaLabel row={row} />
+                  <PartidaLabel row={row} scheduleHref={scheduleHref} />
                   <dl className="mt-4 grid grid-cols-2 gap-x-3 gap-y-4 text-sm">
                     <Metric label="Plan al corte" value={formatRatePctWithSymbol(row.planPct)} />
+                    <Metric label="Desvío físico menos plan" value={formatVariance(row.variancePp)} />
                     <Metric
                       label="Libro aprobado"
                       value={formatRatePctWithSymbol(row.physicalPct)}
@@ -272,6 +291,7 @@ export function ProjectProgressDetail({ report }: { report: ProjectProgressRepor
                     <TableHead>Partida / presupuesto</TableHead>
                     <TableHead className="text-right">Plan al corte</TableHead>
                     <TableHead className="text-right">Libro aprobado</TableHead>
+                    <TableHead className="text-right">Desvío físico menos plan</TableHead>
                     <TableHead className="text-right">Por ejecutar según %</TableHead>
                     <TableHead className="text-right">Certificado</TableHead>
                     <TableHead className="text-right">Por certificar</TableHead>
@@ -282,7 +302,7 @@ export function ProjectProgressDetail({ report }: { report: ProjectProgressRepor
                   {visible.map((row) => (
                     <TableRow key={`${row.budgetId}:${row.wbsNodeId}`}>
                       <TableCell className="min-w-56 max-w-80 whitespace-normal align-top">
-                        <PartidaLabel row={row} />
+                        <PartidaLabel row={row} scheduleHref={scheduleHref} />
                         <RowIssues issues={row.issues} />
                       </TableCell>
                       <TableCell className="text-right align-top tabular-nums">
@@ -293,6 +313,9 @@ export function ProjectProgressDetail({ report }: { report: ProjectProgressRepor
                         <p className="mt-1 text-xs text-muted-foreground">
                           {formatQtyWithUnit(row.physicalQty, row.unit)}
                         </p>
+                      </TableCell>
+                      <TableCell className="text-right align-top tabular-nums">
+                        {formatVariance(row.variancePp)}
                       </TableCell>
                       <TableCell className="text-right align-top tabular-nums">
                         <p>{formatQtyWithUnit(row.physicalRemainingQty, row.unit)}</p>
@@ -347,7 +370,11 @@ export function ProjectProgressDetail({ report }: { report: ProjectProgressRepor
   );
 }
 
-function PartidaLabel({ row }: { row: ProjectProgressRow }) {
+function formatVariance(value: string | null) {
+  return value === null ? "—" : `${formatRatePctDisplay(value)} pp`;
+}
+
+function PartidaLabel({ row, scheduleHref }: { row: ProjectProgressRow; scheduleHref: string }) {
   return (
     <div className="min-w-0">
       <Link href={row.href} className="font-medium text-primary hover:underline">
@@ -356,6 +383,11 @@ function PartidaLabel({ row }: { row: ProjectProgressRow }) {
       <p className="mt-1 text-xs text-muted-foreground">
         {row.budgetName} · {formatQtyWithUnit(row.budgetQty, row.unit)} presupuestados
       </p>
+      {row.scheduleTask && (
+        <Link href={`${scheduleHref}&itemId=${row.scheduleTask.id}`} className="inline-block py-1 text-xs text-primary underline">
+          Ver tarea · {row.scheduleTask.name}
+        </Link>
+      )}
     </div>
   );
 }

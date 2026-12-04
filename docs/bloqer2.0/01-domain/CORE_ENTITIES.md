@@ -158,11 +158,13 @@
 - **Propósito:** contrato legal con cliente o con proveedor/subcontratista.
 - **Atributos clave:** project_id, contact_id, contract_type (`CLIENT` / `SUPPLIER` / `SUBCONTRACTOR`), amount, currency, start_date, end_date, document_id, status.
 - **Estados:** `DRAFT | ACTIVE | EXPIRED | CANCELLED`.
+- En H2 el contrato de cliente conserva las condiciones acordadas originalmente y el PDF con el que se activó. Las condiciones vigentes se consultan por fecha.
 
 ### Addendum
 - **Propósito:** adenda que extiende un contrato.
 - **Atributos clave:** contract_id, amount_delta, scope_change, effective_date, document_id, `status` (`DRAFT` \| `IN_REVIEW` \| `APPROVED` \| `SIGNED` \| `CANCELLED`).
 - **Estados:** ver [`STATE_MACHINES.md`](./STATE_MACHINES.md) §4.2 Addendum ([BR-ADD-001]).
+- En H2 se registran motivo, diferencia con signo en la moneda original, nuevo fin si cambia y fecha pactada. Quedan identificados el autor, quien aprobó, el PDF firmado y las condiciones antes y después de la firma. [D-163](../00-product/DECISION_LOG.md#d-163--adenda-al-contrato-de-cliente-por-obra)
 
 ---
 
@@ -196,9 +198,9 @@
 ## 7. Comercial
 
 ### ChangeOrder
-- **Propósito:** ajuste de alcance/precio de ítems del WBS sin generar adenda formal.
-- **Atributos clave:** project_id, contract_id (opcional), description, items_affected[], amount_delta, status, document_id.
-- **Estados:** `DRAFT | SUBMITTED | APPROVED | REJECTED | CANCELLED`.
+- **Propósito:** documentar una solicitud operativa de cambio, su costo estimado y la decisión tomada en la obra. La consulta técnica puede ser su origen. Si cambia lo pactado con el cliente, la orden se vincula con la adenda del contrato.
+- **Datos principales:** tenant, empresa, obra, consulta de origen, contrato cuando corresponda, descripción, partidas afectadas, cantidades y costo estimado en la moneda del presupuesto, estado y auditoría.
+- **Estados:** `DRAFT | SUBMITTED | APPROVED | REJECTED | APPLIED | CANCELLED`. [Transiciones](./STATE_MACHINES.md#15-changeorder-orden-de-cambio)
 
 ### Rfi
 - **Propósito:** request for information.
@@ -453,3 +455,34 @@ ERD funcional con relaciones explícitas en [`ENTITY_RELATIONSHIPS.md`](./ENTITY
 - **Atributos:** emisor, vencimiento/revocación, snapshot mínimo/fingerprint SC, respuesta JSON validada/hash/fecha, vínculo opcional a cotización incorporada y revisor/fecha. Estados derivados en `STATE_MACHINES.md` §29; sin enum nuevo.
 - **Efecto:** incorporar tras revisión crea una única `ProcurementQuote` RECEIVED por el servicio canónico. La evidencia permanece inmutable; no adjudica ni crea OC.
 
+
+## WhatsApp — D-151 / ADR-022
+
+Cinco raíces operativas nuevas: `WhatsAppConnection`, `WhatsAppRecipient`, `WhatsAppDelivery`, `WhatsAppDeliveryAttempt`, `WhatsAppDeliveryEvent`. Todas tienen `id`, `tenantId`, `companyId`, `createdAt`, `updatedAt`, `createdBy`/`updatedBy` opcionales para diferenciar actor humano de sistema. El [contrato aprobado](../08-architecture/WHATSAPP_DELIVERY_CONTRACT.md#modelo-aditivo-propuesto) define íntegramente sus campos y restricciones. `documentId` referencia `DocumentAttachment`, no una entidad Document nueva. `templateParameters` conserva snapshot versionado del destino, parámetros y huella de origen; no credenciales. Identidad/destino inmutables: renovar consentimiento crea un registro y da de baja el anterior. Los eventos preservan hechos externos sin modificar OC, recepción, factura o aprobación.
+
+### Respuestas B4 — D-152 / ADR-023
+
+`WhatsAppInboundMessage` es una sexta raíz operativa, con `id`, `tenantId`, `companyId`, `connectionId`, `providerMessageId`, `payloadHash`, `senderPhoneNumber`, `senderBusinessScopedUserId`, `inReplyToMessageId`, `messageType`, `textBody`, `occurredAt`, `receivedAt`, `deliveryId`, `reviewStatus`, `reviewedAt`, `reviewedBy`, `optOutAppliedAt` y auditoría estándar. Nulabilidad, límites y restricciones se definen en el [contrato B4 aprobado](../08-architecture/WHATSAPP_INBOUND_CONTRACT.md#modelo-aditivo-propuesto). Conserva contenido mínimo inmutable y revisión separada; no reutiliza estados de entrega ni altera operaciones. Firma y conexión resuelven el alcance; texto/nombre del remitente nunca crean identidad interna.
+
+### DocumentIntakeItem — D-154 / ADR-024
+
+Raíz operativa con tenant/empresa obligatorios, proyecto opcional, intención idempotente, original DocumentAttachment, revisión versionada y resultado SupplierInvoice. Modelo íntegro: [contrato aprobado](../08-architecture/DOCUMENT_INTAKE_RECOVERY_CONTRACT.md). SupplierInvoice incorpora la referencia fiscal opcional revisada sin backfill.
+
+
+### Cierre de saldo de OC — D-155 / ADR-025
+
+`PurchaseOrderClosure` y `PurchaseOrderClosureLine` tienen tenant propio y snapshot original/retenido/liberado inmutable. La raíz pertenece a tenant/empresa/obra/OC por FK compuesta; cada línea al mismo cierre y renglón de OC. Un solo cierre activo; reapertura completa con actor/motivo/clave recuperable y nuevo antecedente en cada cierre posterior. Campos, precisiones, relaciones y restricciones: [contrato aprobado](../08-architecture/PURCHASE_ORDER_PARTIAL_CLOSE_CONTRACT.md) §8.
+
+Eventos auditados `purchase_order.balance_closed` y `purchase_order.balance_reopened`; afectan únicamente compromiso y pendiente físico. Sin nuevo estado físico de OC, movimiento contable, stock, ajuste AP ni comunicación automática. Fórmulas: [cierre](../04-formulas/PURCHASE_ORDER_CLOSURE_FORMULAS.md); lifecycle: [estados](./STATE_MACHINES.md).
+
+
+## Contadores técnicos de IA — D-156 / ADR-026
+
+Persistencia aprobada en [AI_SHARED_QUOTA_CONTRACT.md](../08-architecture/AI_SHARED_QUOTA_CONTRACT.md): dos raíces con tenant propio, sin estados operativos ni datos de documentos.
+
+| Modelo | Identidad y relaciones | Datos |
+|---|---|---|
+| AiTenantQuotaBucket | PK tenantId; FK obligatoria Tenant | count Int no negativo, resetAt timestamptz(3) |
+| AiUserQuotaBucket | PK tenantId+userId; FK Tenant y FK userId+tenantId a UserMembership | count Int no negativo, resetAt timestamptz(3) |
+
+La unicidad inversa userId+tenantId representa la relación 1:1 de Prisma; equivale a la unicidad de la PK y no admite otra fila por membresía. Cascada sólo en borrado físico del propietario. No aumenta el catálogo de 22 hijos sin tenant, no guarda un historial por solicitud y reutiliza filas expiradas. La autorización de cada canal precede la admisión, que además verifica tenant/cuenta/membresía activos.

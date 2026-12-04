@@ -1,3 +1,4 @@
+import { closureLineSnapshotSchema } from "../procurement/purchase-order-closure-calc";
 import { z } from "zod";
 
 import {
@@ -192,6 +193,16 @@ export function projectProgressCostEvents(
         },
         order.currency,
       );
+  for (const order of data.orders) {
+    for (const closure of order.closures ?? []) for (const closed of closure.lines) {
+      const line = order.lines.find(l => l.id === closed.purchaseOrderLineId);
+      if (!line) throw new ServiceError("CONFLICT", "El cierre tiene líneas ajenas a la OC");
+      const released = new Prisma.Decimal(closureLineSnapshotSchema.parse(closed.amountsSnapshot).released.subtotal);
+      const eventDate = (at: Date) => formatCalendarDate(calendarPartsInTimeZone(at));
+      push({ wbsNodeId: line.wbsNodeId ?? "", date: eventDate(closure.closedAt), committed: released.negated(), commitmentId: `po-line:${line.id}` }, order.currency);
+      if (closure.reopenedAt) push({ wbsNodeId: line.wbsNodeId ?? "", date: eventDate(closure.reopenedAt), committed: released, commitmentId: `po-line:${line.id}` }, order.currency);
+    }
+  }
   for (const sub of data.subcontracts)
     for (const line of sub.lines)
       push(
@@ -451,6 +462,9 @@ export async function getProjectProgressReport(
   const dateFrom =
     filters.dateFrom ??
     (dateTo < defaults.dateFrom ? `${dateTo.slice(0, 4)}-01-01` : defaults.dateFrom);
+  const scheduleQuery = new URLSearchParams({ dateFrom, dateTo, currency });
+  if (filters.budgetId) scheduleQuery.set("budgetId", filters.budgetId);
+  const scheduleHref = `/proyectos/${projectId}/cronograma?${scheduleQuery}`;
   const openingDate = new Date(`${dateFrom}T00:00:00Z`);
   openingDate.setUTCDate(openingDate.getUTCDate() - 1);
   const openingCut = dateKey(openingDate);
@@ -639,9 +653,9 @@ export async function getProjectProgressReport(
           : null,
       };
     });
-  const coverageAt = (cut: string) =>
+  const physicalCoverage = (rows: ReturnType<typeof physicalAt>) =>
     aggregateProjectProgressCoverage(
-      physicalAt(cut).map(({ node, value }) => ({
+      rows.map(({ node, value }) => ({
         cost: node.costItem == null ? null : node.costItem.totalCostDirect.toFixed(4),
         ...value,
       })),
@@ -700,7 +714,8 @@ export async function getProjectProgressReport(
       collectionPct: settlementAvailable ? ratio(collected, invoiced) : null,
     };
   };
-  const physical = coverageAt(dateTo);
+  const physicalRows = physicalAt(dateTo);
+  const physical = physicalCoverage(physicalRows);
   const plan = aggregateProjectProgressCoverage(planAt(dateTo), access.schedule);
   if (physical.hasLegacy)
     warnings.push(
@@ -745,7 +760,7 @@ export async function getProjectProgressReport(
       certifiedByWbs.set(line.wbsNodeId, totals);
     }
   }
-  const rows: ProjectProgressRow[] = physicalAt(dateTo).map(({ node, value }) => {
+  const rows: ProjectProgressRow[] = physicalRows.map(({ node, value }) => {
     const ci = node.costItem;
     const certTotals = certifiedByWbs.get(node.id);
     const certQty = certTotals?.qty ?? ZERO;
@@ -766,14 +781,11 @@ export async function getProjectProgressReport(
     if (ci?.totalCostDirect.isZero())
       issues.push("Partida sin peso en el avance global (costo directo cero).");
     const mapped = tasksByWbs.get(node.id) ?? [];
-    const planPct =
-      mapped.length === 1
-        ? projectProgressPlanPct(
-            mapped[0]!.startDate ? dateKey(mapped[0]!.startDate!) : null,
-            mapped[0]!.endDate ? dateKey(mapped[0]!.endDate!) : null,
-            dateTo,
-          )
-        : null;
+    const task = mapped.length === 1 ? mapped[0] : null;
+    const taskHref = task ? `${scheduleHref}&itemId=${task.id}` : scheduleHref;
+    const planPct = task
+      ? projectProgressPlanPct(task.startDate && dateKey(task.startDate), task.endDate && dateKey(task.endDate), dateTo)
+      : null;
     if (access.schedule && planPct == null)
       issues.push("Sin tarea primaria inequívoca con fechas para el plan comparable.");
     const href = `/proyectos/${projectId}/control-costos/${node.id}`;
@@ -801,7 +813,7 @@ export async function getProjectProgressReport(
         kind: "PHYSICAL_REMAINING",
         title: `${node.code} · ${node.name}`,
         detail: `Pendiente físico: ${rate(new Prisma.Decimal(100).minus(value.pct))}%.`,
-        href: `/proyectos/${projectId}/${access.schedule ? "cronograma" : "libro-obra"}`,
+        href: access.schedule ? taskHref : `/proyectos/${projectId}/libro-obra`,
       });
     if (suggestion && new Prisma.Decimal(suggestion.quantity).gt(0))
       pending.push({
@@ -835,6 +847,8 @@ export async function getProjectProgressReport(
       physicalRemainingPct:
         value.pct == null ? null : rate(new Prisma.Decimal(100).minus(value.pct)),
       planPct: planPct == null ? null : rate(planPct),
+      scheduleTask: task ? { id: task.id, name: task.name } : null,
+      variancePp: value.pct != null && planPct != null ? rate(value.pct.minus(planPct)) : null,
       certifiedQty: access.certifications ? serializeQtyDecimal(certQty) : null,
       certifiedAmount: access.certifications ? money(certAmount) : null,
       pendingCertifyQty: suggestion?.quantity ?? null,
@@ -891,7 +905,7 @@ export async function getProjectProgressReport(
         kind: "SCHEDULE_BLOCKED",
         title: task.name,
         detail: task.blockReason ?? "Tarea bloqueada.",
-        href: `/proyectos/${projectId}/cronograma`,
+        href: `${scheduleHref}&itemId=${task.id}`,
       });
   }
   for (const task of delayedTasks)
@@ -901,7 +915,7 @@ export async function getProjectProgressReport(
       title: task.name,
       detail: "Tarea vigente con fecha fin vencida y todavía sin completar.",
       date: dateKey(task.endDate),
-      href: `/proyectos/${projectId}/cronograma`,
+      href: `${scheduleHref}&itemId=${task.id}`,
     });
   const financial = financialAt(dateTo);
   if (financial.overdueBalance && new Prisma.Decimal(financial.overdueBalance).gt(0))
@@ -933,9 +947,10 @@ export async function getProjectProgressReport(
     const end = new Date(next);
     end.setUTCDate(end.getUTCDate() - 1);
     const cut = dateKey(end) < dateTo ? dateKey(end) : dateTo;
-    const f = financialAt(cut);
-    const p = coverageAt(cut);
-    const planPoint = aggregateProjectProgressCoverage(planAt(cut), access.schedule);
+    const f = cut === dateTo ? financial : financialAt(cut);
+    const p = cut === dateTo ? physical : physicalCoverage(physicalAt(cut));
+    const planPoint =
+      cut === dateTo ? plan : aggregateProjectProgressCoverage(planAt(cut), access.schedule);
     series.push({
       periodKey: cursor.slice(0, 7),
       periodLabel: monthLabel(cursor.slice(0, 7)),
@@ -960,7 +975,7 @@ export async function getProjectProgressReport(
       .sort()
       .at(-1) ?? null;
   const validJobsiteNodes = new Set(
-    physicalAt(dateTo)
+    physicalRows
       .filter(({ value }) => value.pct != null)
       .map(({ node }) => node.id),
   );
@@ -1038,7 +1053,7 @@ export async function getProjectProgressReport(
       costAccrued: opening.costAccrued,
       costExposure: opening.costExposure,
       costPaid: opening.costPaid,
-      physicalObservedPct: coverageAt(openingCut).observedPct,
+      physicalObservedPct: physicalCoverage(physicalAt(openingCut)).observedPct,
     },
     series,
     rows,

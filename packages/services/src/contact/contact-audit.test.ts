@@ -370,4 +370,63 @@ describe("AG-03 directory services without database access", { concurrency: fals
     await listContacts({ search: "30-70867343-5" }, ctx);
     assert.deepEqual(state.sqlValues[0], [tenantId, "30708673435"]);
   });
+
+  it("combines missing contact fields with search, active roles and tenant before counting and paginating", async (t) => {
+    setup(t);
+    let query: Prisma.ContactFindManyArgs | undefined;
+    stub(t, prisma.contact, "findMany", async (args: Prisma.ContactFindManyArgs) => { query = args; return []; });
+    stub(t, prisma.contact, "count", async (args: { where: Prisma.ContactWhereInput }) => {
+      assert.equal(args.where, query?.where, "total and page must use the same complete predicate");
+      return 7;
+    });
+    for (const [missingEmail, missingPhone] of [[true, false], [false, true], [true, true], [false, false]]) {
+      const result = await listContacts({ missingEmail, missingPhone, search: "  Sintético  ",
+        role: "CLIENT", roles: ["SUPPLIER", "EMPLOYEE"], status: "ACTIVE", page: 2, pageSize: 3 }, ctx);
+      assert.equal(result.total, 7);
+      assert.equal(query?.skip, 3); assert.equal(query?.take, 3);
+      assert.deepEqual(query?.orderBy, [{ legalName: "asc" }, { id: "asc" }]);
+      const where = query?.where;
+      assert.equal(where?.tenantId, tenantId); assert.equal(where?.status, "ACTIVE");
+      assert.equal(Object.hasOwn(where!, "companyId"), false, "the directory remains shared within its tenant");
+      assert.deepEqual(where?.OR, [
+        { legalName: { contains: "Sintético", mode: "insensitive" } },
+        { fantasyName: { contains: "Sintético", mode: "insensitive" } }, { taxId: { contains: "Sintético" } },
+      ]);
+      assert.deepEqual(where?.roles, { some: { tenantId, role: { in: ["SUPPLIER", "EMPLOYEE"] }, status: "ACTIVE" } });
+      const expected = [
+        ...(missingEmail ? [{ OR: [{ email: null }, { email: "" }] }] : []),
+        ...(missingPhone ? [{ OR: [{ phone: null }, { phone: "" }] }] : []),
+      ];
+      assert.deepEqual(where?.AND, expected.length ? expected : undefined);
+    }
+  });
+
+  it("missing-field filtering cannot override session scope or bypass module and permission checks", async (t) => {
+    setup(t);
+    const query = t.mock.fn(async (args: { where: Prisma.ContactWhereInput }) => {
+      assert.equal(args.where.tenantId, tenantId);
+      return [];
+    });
+    stub(t, prisma.contact, "findMany", query);
+    stub(t, prisma.contact, "count", async () => 0);
+    const input = { missingEmail: true, missingPhone: true, tenantId: "other-tenant", companyId: "other-company" };
+    await listContacts(input, { ...ctx, roles: ["VIEWER"] });
+    assert.equal(query.mock.callCount(), 1);
+    await assert.rejects(() => listContacts(input, { ...ctx, roles: [] }), errorCode("FORBIDDEN"));
+    stub(t, prisma.tenantModuleSetting, "findMany", async () => [{ moduleKey: "DIRECTORY", isEnabled: false }]);
+    await assert.rejects(() => listContacts(input, ctx), errorCode("FORBIDDEN"));
+    assert.equal(query.mock.callCount(), 1);
+  });
+
+  it("rejects nonboolean missing-field options before querying contact rows", async (t) => {
+    setup(t);
+    const query = t.mock.fn(async () => []);
+    stub(t, prisma.contact, "findMany", query);
+    for (const key of ["missingEmail", "missingPhone"]) {
+      for (const value of ["1", "false", 1, null]) {
+        await assert.rejects(() => listContacts({ [key]: value } as Parameters<typeof listContacts>[0], ctx), errorCode("VALIDATION"));
+      }
+    }
+    assert.equal(query.mock.callCount(), 0);
+  });
 });

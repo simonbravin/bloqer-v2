@@ -10,6 +10,13 @@ const nextConfig: NextConfig = {
   outputFileTracingRoot: monorepoRoot,
   // Belt-and-suspenders: include AI docs index if any code path still reads it from disk.
   outputFileTracingIncludes: {
+    "/proyectos/*/documentos/*": [
+      "./node_modules/pdfjs-dist/package.json",
+      "./node_modules/pdfjs-dist/legacy/build/pdf.mjs",
+      "./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs",
+      "./node_modules/pdfjs-dist/cmaps/*.bcmap",
+      "./node_modules/pdfjs-dist/standard_fonts/*",
+    ],
     "/api/ai/chat": [
       "../../packages/ai/knowledge/generated/docs-index.json",
     ],
@@ -59,6 +66,7 @@ const nextConfig: NextConfig = {
     ];
   },
   serverExternalPackages: [
+    "pdfjs-dist",
     "@prisma/client",
     "@prisma/engines",
     "prisma",
@@ -67,6 +75,10 @@ const nextConfig: NextConfig = {
     "fontkit",
   ],
   experimental: {
+    // A custom webpack hook disables the default worker. Isolate compilation so
+    // its heap is released before lint/type checks on Vercel's 8 GiB builders.
+    webpackBuildWorker: true,
+    webpackMemoryOptimizations: true,
     serverActions: {
       bodySizeLimit: "52mb",
     },

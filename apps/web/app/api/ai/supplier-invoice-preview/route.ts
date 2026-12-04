@@ -1,7 +1,7 @@
 import { AiProviderError, SUPPLIER_INVOICE_PREVIEW_MAX_BYTES, userFacingAiProviderErrorMessage } from "@bloqer/ai";
 import { previewSupplierInvoiceDocument, ServiceError, supplierInvoiceDocumentPreviewAvailable } from "@bloqer/services";
 import { buildTenantServiceContext } from "@/lib/tenant-service-context";
-import { AI_RATE_LIMIT_USER_MESSAGE, checkAiChatRateLimit } from "@/lib/ai-rate-limit";
+import { aiQuotaErrorResponse } from "@/lib/ai-rate-limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -59,19 +59,16 @@ export async function POST(req: Request) {
   if (!supplierInvoiceDocumentPreviewAvailable()) {
     return Response.json({ error: "La lectura de comprobantes con IA no está disponible." }, { status: 503, headers });
   }
-  const limit = checkAiChatRateLimit({ tenantId: ctx.tenantId, userId: ctx.actorUserId });
-  if (!limit.ok) return Response.json({ error: AI_RATE_LIMIT_USER_MESSAGE }, {
-    status: 429, headers: { ...headers, "Retry-After": String(limit.retryAfterSec) },
-  });
   try {
     const form = await readFormData(req);
-    if ([...form.keys()].some((key) => key !== "file" && key !== "projectId") ||
-      form.getAll("file").length !== 1 || form.getAll("projectId").length > 1) {
+    if ([...form.keys()].some((key) => key !== "file" && key !== "projectId" && key !== "intakeId") ||
+      form.getAll("file").length !== 1 || form.getAll("projectId").length > 1 || form.getAll("intakeId").length > 1) {
       throw new ServiceError("VALIDATION", "El formulario del comprobante es inválido.");
     }
     const file = form.get("file");
     const project = form.get("projectId");
-    if (!(file instanceof File) || (project !== null && typeof project !== "string")) {
+    const intake = form.get("intakeId");
+    if (!(file instanceof File) || (project !== null && typeof project !== "string") || (intake !== null && typeof intake !== "string")) {
       throw new ServiceError("VALIDATION", "Seleccioná un comprobante válido.");
     }
     const preview = await previewSupplierInvoiceDocument({
@@ -79,9 +76,12 @@ export async function POST(req: Request) {
       mimeType: file.type,
       bytes: new Uint8Array(await file.arrayBuffer()),
       signal: req.signal,
+      ...(typeof intake === "string" ? { intakeId: intake } : {}),
     }, ctx);
     return Response.json({ preview }, { headers });
   } catch (error) {
+    const quotaResponse = aiQuotaErrorResponse(error);
+    if (quotaResponse) return quotaResponse;
     if (error instanceof ServiceError) return Response.json({ error: error.message }, {
       status: error.code === "UNAUTHORIZED" ? 401 : error.code === "FORBIDDEN" ? 403 : error.code === "NOT_FOUND" ? 404 : 400,
       headers,

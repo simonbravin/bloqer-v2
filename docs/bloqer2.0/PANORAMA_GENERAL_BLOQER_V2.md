@@ -115,27 +115,15 @@ mindmap
 
 ## 4. Navegación general
 
-La aplicación tiene un **menú lateral por empresa** y, al entrar a una obra, se reemplaza por el **menú lateral del proyecto**.
+La sesión comienza en la empresa. Desde **Empresa → Proyectos**, elegí una obra por su tarjeta o desde la tabla. El menú pasa a mostrar el nombre, código y áreas de esa obra. **Cambiar de obra** devuelve al listado autorizado.
 
 ### Menú de empresa
 
-| Sección | Ítems |
-|---------|-------|
-| General | Inicio, Proyectos, Directorio, Inventario |
-| Finanzas | Tablero, Transacciones, Facturas y gastos, Cuentas por cobrar, Cuentas por pagar, Imputación de gastos generales |
-| Tesorería | Resumen, Cuentas, Transferencias, Reportes |
-| Contabilidad | Resumen, Plan de cuentas, Asientos, Reglas |
-| Configuración | General, Mi perfil, Equipo, Permisos, Reportes programados, Registro (auditoría) |
+**Inicio** y **Pendientes** encabezan el lateral. **Empresa** reúne Proyectos, Directorio, Inventario y Reportes. **Gestión económica** reúne Finanzas, Tesorería y Contabilidad, cada una con su propia barra de vistas. **Configuración** y **Ayuda** están al pie. El menú del usuario contiene el perfil y las preferencias de notificaciones. [Guía de empresa](./GUIA_OPERATIVA_BLOQER_V2.md#12-menú-de-empresa-rutas-reales)
 
 ### Menú del proyecto
 
-| Sección | Ítems |
-|---------|-------|
-| Resumen | Resumen del proyecto |
-| Planificación | Presupuesto, Cronograma, EDT y costos, Reportes |
-| Operación | Libro de obra, Certificaciones, Inventario, Documentos |
-| Finanzas del proyecto | Tablero de finanzas, Flujo de caja, Solicitudes de compra, Órdenes de compra, Subcontratos, Cuentas por pagar, Cuentas por cobrar, Facturas proveedor, Facturas emitidas |
-| Administración | Configuración del proyecto |
+Después de **Resumen** y **Pendientes** se encuentran **Planificación**, **Ejecución de obra**, **Abastecimiento**, **Contratos y finanzas** y **Documentación y reportes**. Dentro de cada área se elige la vista, por ejemplo **Seguimiento técnico → Consultas técnicas** o **Finanzas de obra → Proveedores → Pagos**. Al pie están **Configuración de obra** y **Ayuda**. [Guía de obra](./GUIA_OPERATIVA_BLOQER_V2.md#52-menú-del-proyecto-rutas-reales)
 
 > Cada ítem aparece solo si el usuario tiene el **permiso** y el **módulo está habilitado** para la empresa. Las **notificaciones** se abren desde la campana del encabezado.
 

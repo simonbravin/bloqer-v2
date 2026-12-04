@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -13,7 +13,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { useHasMounted, useIsMdUp } from "@/lib/media-query";
-import { JobsiteLogCreateComposer } from "./jobsite-log-create-composer";
+import { RecoverableJobsiteLog } from "./recoverable-jobsite-log";
 import type {
   ContactOption,
   ProductOption,
@@ -24,6 +24,7 @@ import type {
 import type { WbsIncrementalProgressSnapshot } from "@bloqer/services";
 
 interface Props {
+  draftScope: string;
   projectId: string;
   companyId: string;
   wbsOptions: WbsItemOption[];
@@ -41,6 +42,7 @@ interface Props {
 }
 
 export function NewJobsiteLogDialog({
+  draftScope,
   projectId,
   companyId,
   wbsOptions,
@@ -59,20 +61,22 @@ export function NewJobsiteLogDialog({
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [open, setOpen] = useState(defaultOpen);
+  const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const handledCreateQuery = useRef(false);
   const hasMounted = useHasMounted();
   const isMdUp = useIsMdUp();
   const nuevoHref = `/proyectos/${projectId}/libro-obra/nuevo`;
 
   useEffect(() => {
-    if (defaultOpen) setOpen(true);
-  }, [defaultOpen]);
-
-  useEffect(() => {
-    if (!hasMounted || isMdUp || !defaultOpen) return;
-    router.replace(nuevoHref);
-  }, [hasMounted, isMdUp, defaultOpen, router, nuevoHref]);
+    if (!defaultOpen) { handledCreateQuery.current = false; return; }
+    if (!hasMounted || handledCreateQuery.current) return;
+    handledCreateQuery.current = true;
+    if (open) return;
+    if (isMdUp) setOpen(true);
+    else router.replace(nuevoHref);
+  }, [hasMounted, isMdUp, defaultOpen, open, router, nuevoHref]);
 
   function clearCreateQueryParam() {
     if (searchParams.get("create") !== "1") return;
@@ -83,6 +87,7 @@ export function NewJobsiteLogDialog({
   }
 
   function closeDialog() {
+    if (savingRef.current) return;
     setOpen(false);
     clearCreateQueryParam();
   }
@@ -91,7 +96,7 @@ export function NewJobsiteLogDialog({
     setOpen(false);
   }
 
-  if (hasMounted && !isMdUp) {
+  if (hasMounted && !isMdUp && !open) {
     return (
       <Button asChild className="min-h-11">
         <Link href={nuevoHref}>{triggerLabel}</Link>
@@ -103,9 +108,13 @@ export function NewJobsiteLogDialog({
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (saving && !next) return;
-        setOpen(next);
-        if (!next) clearCreateQueryParam();
+        if (next) {
+          const url = new URL(window.location.href);
+          url.searchParams.set("create", "1");
+          window.history.replaceState(null, "", url);
+          setOpen(true);
+        }
+        else closeDialog();
       }}
     >
       <DialogTrigger asChild>
@@ -119,7 +128,9 @@ export function NewJobsiteLogDialog({
           </DialogDescription>
         </DialogHeader>
         {open ? (
-          <JobsiteLogCreateComposer
+          <RecoverableJobsiteLog
+            key={draftScope}
+            draftScope={draftScope}
             projectId={projectId}
             companyId={companyId}
             wbsOptions={wbsOptions}
@@ -133,7 +144,7 @@ export function NewJobsiteLogDialog({
             stockPreviewAction={stockPreviewAction}
             action={action}
             onCancel={closeDialog}
-            onSavingChange={setSaving}
+            onSavingChange={(value) => { savingRef.current = value; setSaving(value); }}
             onSuccess={handleSuccess}
           />
         ) : null}

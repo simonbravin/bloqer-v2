@@ -18,6 +18,8 @@ Responder “¿cómo hago X?” en el idioma del operador (es-AR), con rutas rea
 
 Acceso: membresía activa; **sin** permiso de módulo. Deep links a pantallas destino respetan RBAC.
 
+Para enlazar a una obra desde una ficha, la página valida en el servidor la última obra visitada contra el acceso vigente de esa sesión. Cuando se necesita otra selección, ofrece un solo enlace al listado si el usuario tiene acceso a Proyectos.
+
 ## 3. Catálogo
 
 - Código: `apps/web/features/help/`

@@ -21,7 +21,8 @@ function stub(t: TestContext, delegate: object, method: string, replacement: unk
   t.after(() => { target[method] = original; });
 }
 
-test("digest resolves current company and critical notification scope before sending", async (t) => {
+for (const outcome of ["accepted", "unconfirmed", "rejected"] as const) {
+test(`digest validates access and records ${outcome} without an unsafe retry`, async (t) => {
   clearProjectAccessModeCache();
   t.after(clearProjectAccessModeCache);
   stub(t, prisma.tenant, "findFirst", async () => ({ id: "tenant", name: "Fixture", timezone: "America/Argentina/Buenos_Aires" }));
@@ -56,6 +57,8 @@ test("digest resolves current company and critical notification scope before sen
     return 2;
   });
   stub(t, prisma.emailDeliveryLog, "findMany", async () => []);
+  stub(t, prisma, "$transaction", async (run: (db: typeof prisma) => Promise<unknown>) => run(prisma));
+  stub(t, prisma, "$executeRaw", async () => 1);
   stub(t, prisma.emailDeliveryLog, "create", async ({ data }: { data: Record<string, unknown> }) => {
     assert.equal(data.companyId, "company");
     assert.equal(data.idempotencyKey, "notification-digest:tenant:admin:2026-11-05");
@@ -63,9 +66,14 @@ test("digest resolves current company and critical notification scope before sen
   });
   stub(t, prisma.emailDeliveryLog, "findFirst", async () => ({ id: "digest-log", status: "PENDING" }));
   stub(t, prisma.emailDeliveryLog, "update", async () => ({ id: "digest-log" }));
-  stub(t, prisma.emailDeliveryLog, "updateMany", async () => ({ count: 1 }));
+  const writes: Array<{ where: Record<string, unknown>; data: Record<string, unknown> }> = [];
+  stub(t, prisma.emailDeliveryLog, "updateMany", async (args: { where: Record<string, unknown>; data: Record<string, unknown> }) => { writes.push(args); return { count: 1 }; });
+  let posts = 0;
   t.mock.method(globalThis, "fetch", async (_url: unknown, init?: RequestInit) => {
     assert.equal(new Headers(init?.headers).get("idempotency-key"), "notification-digest:tenant:admin:2026-11-05");
+    posts++;
+    if (outcome === "unconfirmed") throw new Error("synthetic connection lost");
+    if (outcome === "rejected") return Response.json({ name: "validation_error", message: "Synthetic rejection" }, { status: 422 });
     return Response.json({ id: "simulated-confirmation" });
   });
   const oldKey = process.env.RESEND_API_KEY;
@@ -79,8 +87,26 @@ test("digest resolves current company and critical notification scope before sen
     else process.env.RESEND_FROM_EMAIL = oldFrom;
   });
   const result = await runNotificationDigestForTenant("tenant", new Date("2026-11-05T10:05:00.000Z"));
-  assert.deepEqual(result, { tenantId: "tenant", ok: true, sent: 1, skipped: 0, errors: 0 });
+  assert.deepEqual(result, { tenantId: "tenant", ok: outcome === "accepted", sent: outcome === "accepted" ? 1 : 0, skipped: 0, errors: outcome === "accepted" ? 0 : 1 });
+  assert.equal(posts, 1);
+  if (outcome !== "accepted") {
+    const last = writes.at(-1)!;
+    assert.deepEqual(last.where, { id: "digest-log", tenantId: "tenant", status: "PENDING", providerMessageId: null });
+    if (outcome === "unconfirmed") {
+      assert.equal(last.data.status, undefined);
+      assert.equal(last.data.errorMessage, "delivery_unconfirmed");
+      stub(t, prisma.emailDeliveryLog, "findMany", async ({ where }: { where: Record<string, unknown> }) => where.idempotencyKey ? [{ id: "digest-log", status: "PENDING", providerMessageId: null, errorMessage: "delivery_unconfirmed", skippedReason: null }] : []);
+      const retry = await runNotificationDigestForTenant("tenant", new Date("2026-11-05T12:05:00Z"), { forceHourMatch: true });
+      assert.equal(retry.skipped, 1);
+      assert.equal(posts, 1);
+    } else {
+      assert.equal(last.data.status, "FAILED");
+      assert.match(String(last.data.errorMessage), /^provider_rejected: /);
+    }
+  }
 });
+
+}
 
 test("an anchored admin cannot dispatch a foreign-company notification by id", async (t) => {
   stub(t, prisma.notification, "findFirst", async () => ({

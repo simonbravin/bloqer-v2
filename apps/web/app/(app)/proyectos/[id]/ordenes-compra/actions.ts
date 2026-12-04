@@ -1,6 +1,7 @@
 "use server";
 
 import {
+  previewPurchaseOrderClosure, previewPurchaseOrderReopening, closePurchaseOrderBalance, reopenPurchaseOrderBalance,
   createPurchaseOrder,
   updatePurchaseOrder,
   submitPurchaseOrder,
@@ -18,6 +19,7 @@ import {
   ServiceError,
 } from "@bloqer/services";
 import {
+  type PurchaseOrderClosureInput,
   createPurchaseOrderSchema,
   updatePurchaseOrderSchema,
   createPurchaseReceiptSchema,
@@ -322,4 +324,32 @@ export async function cancelPurchaseReceiptAction(
   } catch (err) {
     return handle(err);
   }
+}
+
+export async function reviewPurchaseOrderBalanceAction(
+  projectId: string,
+  poId: string,
+  action: "close" | "reopen",
+): Promise<{ preview: Awaited<ReturnType<typeof previewPurchaseOrderClosure>> } | { error: string }> {
+  if (action !== "close" && action !== "reopen") return { error: "Operación de saldo inválida" };
+  const ctx = await getCtx();
+  const mismatch = await assertPoBelongsToProject(poId, projectId, ctx);
+  if (mismatch) return mismatch;
+  try { return { preview: await (action === "reopen" ? previewPurchaseOrderReopening : previewPurchaseOrderClosure)(poId, ctx) }; }
+  catch (error) { return handle(error); }
+}
+export async function changePurchaseOrderBalanceAction(
+  projectId: string,
+  action: "close" | "reopen",
+  input: PurchaseOrderClosureInput,
+): Promise<Awaited<ReturnType<typeof closePurchaseOrderBalance>> | { error: string; uncertain: boolean }> {
+  if (action !== "close" && action !== "reopen") return { error: "Operación de saldo inválida", uncertain: false };
+  const ctx = await getCtx();
+  const mismatch = await assertPoBelongsToProject(input.purchaseOrderId, projectId, ctx);
+  if (mismatch) return { ...mismatch, uncertain: false };
+  try {
+    const result = await (action === "reopen" ? reopenPurchaseOrderBalance : closePurchaseOrderBalance)(input, ctx);
+    revalidatePO(projectId, input.purchaseOrderId);
+    return result;
+  } catch (error) { return { ...handle(error), uncertain: !(error instanceof ServiceError) }; }
 }

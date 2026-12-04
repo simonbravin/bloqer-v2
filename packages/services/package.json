@@ -5,6 +5,7 @@
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
+    "./document-search": "./src/documents/document-search.service.ts",
     "./notification-digest-schedule": "./src/notifications/notification-digest-schedule.ts",
     "./certification-measurement-pure": "./src/certification/certification-measurement-pure.ts",
     ".": "./src/index.ts",
@@ -15,6 +16,7 @@
     "./dashboard-format": "./src/dashboard/dashboard-format.ts",
     "./tenant-module-gate": "./src/tenant-modules/tenant-module-gate.ts",
     "./project-workspace-nav": "./src/project/project-workspace-nav.ts",
+    "./report-hub-access": "./src/reports/report-hub-access.ts",
     "./schedule-field": "./src/schedule/schedule-field.ts",
     "./schedule-placement": "./src/schedule/schedule-placement.ts",
     "./schedule-bar-color": "./src/schedule/schedule-bar-color.ts",
@@ -24,6 +26,8 @@
     "./resource-board-pure": "./src/resources/resource-board-pure.ts",
     "./purchase-variance-pure": "./src/procurement/purchase-variance-pure.ts",
     "./payables-field": "./src/ap/payables-field.ts",
+    "./multi-order-invoice-pilot": "./src/ap/multi-order-invoice-pilot.service.ts",
+    "./multi-order-invoice-demo": "./src/ap/multi-order-invoice-demo.ts",
     "./receivables-field": "./src/ar/receivables-field.ts",
     "./cost-type-slice": "./src/cost-control/cost-type-slice.ts",
     "./supplier-invoice-from-po-markers": "./src/ap/supplier-invoice-from-po-markers.ts",
@@ -45,6 +49,7 @@
     "@bloqer/validators": "workspace:*",
     "bcryptjs": "^3.0.3",
     "file-type": "^21.3.4",
+    "pdfjs-dist": "4.10.38",
     "server-only": "^0.0.1",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
     "zod": "^4.6.7"

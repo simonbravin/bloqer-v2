@@ -9,6 +9,7 @@ import { scheduleFieldStatusActions } from "@bloqer/services/schedule-field";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { ScheduleTaskProgressCut } from "./schedule-progress-cut";
 import {
   Sheet,
   SheetContent,
@@ -20,6 +21,7 @@ import { formatDateRangeShortAr, formatDateShortAr } from "@/lib/gantt-date-form
 import { moveScheduleItemStatusAction } from "../actions/schedule-actions";
 import { primaryWbsLink } from "../adapters/schedule-view-types";
 import { FIELD_STATUS_LABELS, formatProgressPctDisplay } from "../adapters/schedule-field-labels";
+import { ScheduleProcurementDetails } from "./schedule-procurement-details";
 
 const ACTION_LABELS: Record<string, string> = {
   IN_PROGRESS: "Iniciar",
@@ -104,6 +106,7 @@ export function ScheduleFieldItemSheet({
 
         {item ? (
           <div className="mt-4 space-y-4 text-sm">
+            <ScheduleTaskProgressCut taskId={item.id} />
             {primary ? (
               <p>
                 <span className="text-muted-foreground">EDT</span>
@@ -138,6 +141,8 @@ export function ScheduleFieldItemSheet({
                 {item.blockReason}
               </p>
             ) : null}
+
+            <ScheduleProcurementDetails projectId={projectId} procurement={item.procurement} />
 
             {predecessors.length > 0 ? (
               <p>

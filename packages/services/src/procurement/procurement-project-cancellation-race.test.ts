@@ -13,6 +13,7 @@ import { lockProjectForMutation } from "../project/project-write-lock";
 import { sanitizeAuditPayload } from "../audit/audit-sanitize";
 import * as subcontractValues from "../subcontracts/subcontract-values";
 import { calcLine, recalcPurchaseOrderTotals } from "./purchase-order-calc.service";
+import * as purchaseOrderApprovalPolicy from "./purchase-order-approval-policy";
 import { headerTotalsWithIibbPerception } from "../finance/document-header-tax";
 import { computeDocumentFxAmounts } from "../finance/fx-amount.service";
 import * as lineMoney from "../finance/invoice-line-money";
@@ -239,6 +240,7 @@ function setup(
     purchaseRequest: { findUnique: async () => request },
     purchaseRequestLine: { findMany: async () => [line] },
     procurementQuote: { findUnique: async () => quote, count: async () => 0 },
+    auditLog: { findFirst: async () => null },
     purchaseOrder: { findUnique: async () => order, count: async () => 0 },
     purchaseOrderLine: { count: async () => 1 },
     subcontract: {
@@ -316,6 +318,7 @@ function setup(
       getCompanyProcurementSettingsForProject: async () => ({ allowAuthorizeAndCommit: true }),
     },
     "./purchase-order-calc.service": { calcLine, recalcPurchaseOrderTotals },
+    "./purchase-order-approval-policy": purchaseOrderApprovalPolicy,
     "../finance/document-header-tax": { headerTotalsWithIibbPerception },
     "../finance/fx-amount.service": { computeDocumentFxAmounts },
     "../finance/invoice-line-money": lineMoney,
@@ -335,7 +338,9 @@ function setup(
     },
     "./subcontract-values": subcontractValues,
     // These imports are unused before the Project guard/first document operation.
-    "./procurement-audit": {},
+    "./purchase-order-closure-read": {},
+    "./purchase-order-closure-calc": {},
+    "./procurement-audit": { requestQuoteAuditFilter: () => ({}) },
     "../budget/wbs-code-rules": {},
     "../user/resolve-user-display-names": {},
     "./purchase-request-list-enrichment": {},

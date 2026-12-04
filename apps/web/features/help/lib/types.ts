@@ -84,6 +84,8 @@ export type HelpIntent =
   | "afectaciones"
   | "dimensiones-avance"
   | "adenda-presupuesto"
+  | "contrato-cliente"
+  | "orden-cambio"
   | "anular-documentos"
   | "rentabilidad"
   | "reportes-obra"
@@ -143,6 +145,7 @@ export const HELP_MODULE_LABELS: Record<HelpModule, string> = {
 };
 
 export const HELP_INTENT_LABELS: Partial<Record<HelpIntent, string>> = {
+  "contrato-cliente": "Contrato de cliente y adendas",
   "cargar-proveedor": "Cargar un proveedor",
   "cargar-cliente": "Cargar un cliente",
   "cargar-empleado": "Cargar un empleado",

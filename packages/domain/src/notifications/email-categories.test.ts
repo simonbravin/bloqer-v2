@@ -17,6 +17,7 @@ describe("notificationTypeToEmailCategory", () => {
     );
     assert.equal(notificationTypeToEmailCategory("CERTIFICATION_APPROVED"), null);
     assert.equal(notificationTypeToEmailCategory("DOCUMENT_UPLOAD_CONFIRMED"), null);
+    assert.equal(notificationTypeToEmailCategory("RFI_OVERDUE"), null);
   });
 });
 

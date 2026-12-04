@@ -1,8 +1,10 @@
 import type { SupplierInvoiceDocumentPreview } from "@bloqer/ai";
+import { americasCurrencyCodeSchema } from "@bloqer/validators";
 
 /** Presentation mapping only; extraction validation and all money rules live in services. */
-export function mapSupplierInvoiceDocumentPrefill(preview: SupplierInvoiceDocumentPreview) {
-  if (!preview.canApply || preview.documentKind !== "INVOICE" || preview.currency !== "ARS") return null;
+export function mapSupplierInvoiceDocumentPrefill(preview: SupplierInvoiceDocumentPreview, intake = false) {
+  if (!preview.canApply || !preview.documentKind || preview.documentKind === "OTHER" || !americasCurrencyCodeSchema.safeParse(preview.currency).success) return null;
+  if (!intake && (preview.documentKind !== "INVOICE" || preview.currency !== "ARS")) return null;
   if (preview.blockingReasons.length || !preview.lines.length) return null;
   return {
     issueDate: preview.issueDate ?? "",

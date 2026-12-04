@@ -201,12 +201,14 @@ describe("project progress cost layers", () => {
       lines: [{ id: "sl", wbsNodeId: "a", lineTotal: d(5000) }],
     });
     data.orders.push({
+    closures: [],
       id: "foreign",
       currency: "USD",
       issueDate: new Date("2026-06-01"),
       lines: [{ id: "fl", wbsNodeId: "a", lineSubtotal: d(100) }],
     });
     data.orders.push({
+    closures: [],
       id: "unallocated",
       currency: "ARS",
       issueDate: new Date("2026-06-01"),
@@ -429,6 +431,7 @@ describe("project progress complete service cuts", () => {
   it("attributes a supplier debit note to its parent's open commitment", async () => {
     const fixture = installReportFixture();
     fixture.orders.push({
+    closures: [],
       id: "po",
       currency: "ARS",
       issueDate: new Date("2026-06-01"),
@@ -484,12 +487,14 @@ describe("project progress complete service cuts", () => {
     const fixture = installReportFixture();
     fixture.orders.push(
       {
+    closures: [],
         id: "native",
         currency: "ARS",
         issueDate: new Date("2026-06-01"),
         lines: [{ id: "native-line", wbsNodeId: "a", lineSubtotal: d(100) }],
       },
       {
+        closures: [],
         id: "foreign",
         currency: "USD",
         issueDate: new Date("2026-08-10"),
@@ -619,6 +624,7 @@ describe("project progress complete service cuts", () => {
   it("puts documented cost overruns before routine remaining work", async () => {
     const fixture = installReportFixture();
     fixture.orders.push({
+    closures: [],
       id: "overrun",
       currency: "ARS",
       issueDate: new Date("2026-07-01"),
@@ -638,6 +644,7 @@ describe("project progress complete service cuts", () => {
   it("restores the parent's open OC commitment when a supplier credit note has no direct OC links", async () => {
     const fixture = installReportFixture();
     fixture.orders.push({
+    closures: [],
       id: "po",
       currency: "ARS",
       issueDate: new Date("2026-06-01"),
@@ -700,6 +707,7 @@ describe("project progress complete service cuts", () => {
   it("marks exposure incomplete when a credit note cannot identify which parent commitment line to reverse", async () => {
     const fixture = installReportFixture();
     fixture.orders.push({
+    closures: [],
       id: "po",
       currency: "ARS",
       issueDate: new Date("2026-06-01"),
@@ -809,7 +817,10 @@ describe("project progress access, filters and scoped reads", () => {
     const report = await getProjectProgressReport("project", { dateTo: "2026-08-31" }, ctx);
     if (report.type !== "REPORT") return assert.fail("Expected a report");
     assert.equal(report.rows[0]!.planPct, null);
+    assert.equal(report.rows[0]!.scheduleTask, null);
+    assert.equal(report.rows[0]!.variancePp, null);
     assert.equal(report.rows[1]!.planPct, "100.0000");
+    assert.equal(report.rows[1]!.scheduleTask?.id, "active-leaf");
     assert.equal(report.plan.pct, null);
     assert.equal(report.schedule.progressPct, "50.0000");
     assert.equal(report.schedule.delayedTasks, 0);
@@ -1067,4 +1078,15 @@ describe("project progress access, filters and scoped reads", () => {
       { id: { in: [] } },
     );
   });
+});
+
+
+it("D-155 applies closure and reopening at their product-calendar dates without rewriting original commitment", () => {
+  const data = emptyEvidence();
+  const snapshot = { version: 1, original: { subtotal: "1000.00", taxAmount: "0.00", totalAmount: "1000.00" }, retained: { subtotal: "600.00", taxAmount: "0.00", totalAmount: "600.00" }, released: { subtotal: "400.00", taxAmount: "0.00", totalAmount: "400.00" } };
+  data.orders.push({ id: "po", currency: "ARS", issueDate: new Date("2026-11-01"), lines: [{ id: "line", wbsNodeId: "a", lineSubtotal: d(1000) }], closures: [{ closedAt: new Date("2026-11-11T01:00:00Z"), reopenedAt: new Date("2026-11-16T01:00:00Z"), lines: [{ purchaseOrderLineId: "line", amountsSnapshot: snapshot }] }] });
+  const { events } = projectProgressCostEvents(data, new Set(["a"]), "ARS");
+  assert.equal(projectProgressCostsAt(events, "2026-11-09").get("a")!.committed.toFixed(2), "1000.00");
+  assert.equal(projectProgressCostsAt(events, "2026-11-10").get("a")!.committed.toFixed(2), "600.00");
+  assert.equal(projectProgressCostsAt(events, "2026-11-15").get("a")!.committed.toFixed(2), "1000.00");
 });

@@ -1,12 +1,15 @@
+import type { PermissionModule, UserRole } from "@bloqer/domain";
 import type { ModuleSubnavLink } from "@/components/layout/module-subnav";
+import { buildGlobalNavSections } from "./global-workspace-nav";
 
-/**
- * Rutas reales bajo `/tesoreria`.
- * Extracto = detalle de cuenta; transferencias se descubren desde Cuentas (sin ítem de menú).
- */
-export const TESORERIA_SUBNAV_LINKS: ModuleSubnavLink[] = [
-  { href: "/tesoreria", label: "Resumen", match: "exact" },
-  { href: "/tesoreria/cuentas", label: "Cuentas" },
-  { href: "/tesoreria/flujo-caja", label: "Flujo de caja" },
-  { href: "/tesoreria/conciliacion", label: "Conciliación" },
-];
+export function buildTreasurySubnavLinks(
+  roles: UserRole[],
+  isTenantModuleEnabled: (module: PermissionModule) => boolean,
+): ModuleSubnavLink[] {
+  const treasury = buildGlobalNavSections(roles, isTenantModuleEnabled).find(({ id }) => id === "treasury");
+  return treasury?.items.map(({ href, label, matchExact }) => ({
+    href,
+    label,
+    match: matchExact ? "exact" : "prefix",
+  })) ?? [];
+}

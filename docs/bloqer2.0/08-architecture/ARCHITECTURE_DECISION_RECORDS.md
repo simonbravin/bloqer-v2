@@ -148,13 +148,13 @@ Mantener **ADRs** en esta carpeta como registro de **decisiones técnicas** (có
 ## ADR-013 — Anticipos a proveedor: cuenta puente (Fase 2)
 
 - **Fecha:** 2026-05-29
-- **Estado:** ACEPTADO (implementación diferida Fase 2)
+- **Estado:** ACEPTADO. La implementación de la Fase 2 y la aplicación por OC se detallan en D-157.
 - **Contexto:** [`EXPENSES_AND_PAYMENTS.md`](../02-modules/EXPENSES_AND_PAYMENTS.md) §13 describe pagos anticipados sin factura. Hoy el flujo AP exige `SupplierInvoice` → `Payable` → `Payment`; un pago directo sin obligación rompe BR-PAY-001 y la trazabilidad documental.
 - **Decisión:**
   - **Fase 1 (cliente):** anticipo vía `registerArAdvance` — factura de venta con línea "Anticipo de obra" + cobranza inmediata (`registerArSale` con `collectNow`). Sin saldo inicial artificial de proyecto.
-  - **Fase 2 (proveedor):** entidad **`SupplierAdvance`** (o equivalente) como cuenta puente analítica: pago confirmado → OUTFLOW tesorería + saldo anticipo a favor del proveedor por `projectId`; al emitir factura → compensación automática o manual contra el anticipo. Validador `registerSupplierAdvanceSchema` y servicio stub `registerSupplierAdvance` lanzan `NOT_IMPLEMENTED` hasta migración.
+  - **Fase 2 (proveedor).** `SupplierAdvance` identifica obra, OC, proveedor, empresa, moneda y cuenta de origen. La entrega registra un egreso. Al emitir la factura, `SupplierAdvanceApplication` descuenta de su CxP el importe correspondiente a esa OC. La devolución del saldo registra un ingreso efectivo en la cuenta de origen. Los asientos vinculados usan la cuenta puente de anticipos.
   - **No** usar `Payment` sin `Payable` ni movimiento manual sin ADR en producción.
-- **Consecuencias:** UI `/proyectos/[id]/facturas/anticipo/nueva` para cliente; proveedor documentado en OPEN_QUESTIONS si producto acelera Fase 2.
+- **Acceso operativo.** El anticipo de cliente sigue en `/proyectos/[id]/facturas/anticipo/nueva`. Para proveedores, la obra ofrece `/proyectos/[id]/anticipos-proveedor` y Finanzas consolida las obras accesibles en `/finanzas/anticipos-proveedor`.
 - **Referencias:** [`SALES_AND_COLLECTIONS.md`](../02-modules/SALES_AND_COLLECTIONS.md) §anticipo, [`FINANCE_AND_PROJECT_OVERVIEW_ARCHITECTURE.md`](./FINANCE_AND_PROJECT_OVERVIEW_ARCHITECTURE.md).
 
 ---
@@ -376,7 +376,25 @@ Una única raíz nueva `ProcurementQuoteInvitation` / `procurement_quote_invitat
 - `apps/web/middleware.ts`: allowlist pública actual y patrón de separación de tokens de membresía; no reutilizar la membresía como acceso de proveedor.
 - [OWASP, controles de tokens](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html): referencia técnica sobre aleatoriedad, uso único, vencimiento y evitar filtraciones. Es un contexto de recuperación de contraseña, no una especificación de negocio de cotizaciones ni respaldo del plazo propuesto de siete días.
 
+## ADR-022 — WhatsApp oficial y entrega recuperable por empresa
+
+- **Fecha:** 2026-11-29. **Estado:** ACEPTADO por el Owner en D-151. Contrato íntegro aprobado; número pendiente. La preparación descrita abajo es historial de la primera entrega.
+- **Contexto:** continuación B2/B3 solicitada después de A2 (`main 137abdf`). B1 comparte el documento manualmente; no registra envío oficial. Q-099 y P-COMMS-01 requieren concretar identidad, persistencia y recuperación antes de escribir el canal operativo.
+- **Propuesta revisable:** [WHATSAPP_DELIVERY_CONTRACT.md](./WHATSAPP_DELIVERY_CONTRACT.md). Número propio por Company, Meta Cloud API directa, cinco raíces con tenant/Company obligatorio, intención/intento durable, consentimiento/baja, callbacks firmados y recuperación de aceptación incierta sin reenvío automático. B2 explícito y B3 con enlace autenticado; B4 posterior. Incluye campos, estados, permisos, aislamiento, protección de credenciales, retención propuesta y pruebas de aceptación.
+- **Alternativas:** (a) Cloud API por empresa, recomendada; (b) partner oficial con contrato/costo y onboarding a evaluar; (c) número de plataforma con diseño de enrutamiento y responsabilidades diferente. No se contrata ni activa ninguna alternativa por preparar el adaptador.
+- **Parte independiente:** protocolo del proveedor y pruebas sintéticas en `packages/services/src/communications/`, sin rutas, cron, secretos de entorno, persistencia ni export público. Sus tipos representan datos externos y resultados efímeros de transporte. Ningún mensaje real se envía al probarlo.
+- **Condición cumplida para implementar persistencia:** aprobación explícita D-151; trasladar modelo, estados, eventos, ERD y permisos a sus documentos canónicos antes de crear schema/servicios. La aprobación no declara B2/B3 disponibles ni activa mensajes reales.
+- **Impacto Help/Guía/AI de la preparación:** sin impacto documental/AI; no se enseña un flujo todavía inexistente. El PR funcional sí actualiza los tres.
+
+## ADR-023 — Recepción y revisión interna de WhatsApp B4
+
+- **Fecha:** 2026-11-29. **Estado:** ACEPTADO el 30/11/2026, D-152 / Q-100 resuelta. El Owner aprobó completar B4 conforme a la propuesta presentada, manteniendo conexión y piloto real pendientes del número.
+- **Contrato concreto:** [WHATSAPP_INBOUND_CONTRACT.md](./WHATSAPP_INBOUND_CONTRACT.md), raíz con tenant/Company, contenido mínimo e inmutable, vínculo a entrega, revisión interna y baja automática exacta. Extiende ADR-022 sin modificar el significado de los estados de entrega ni las operaciones de Compras.
+- **Consecuencias:** conserva respuestas para seguimiento de OC y permite atender la baja con evidencia; incorpora texto privado a la política de retención de la empresa. Sin descarga de medios, IA, alta automática de contactos, respuestas automáticas ni dependencias.
+- **Implementación autorizada:** extender la normalización existente con persistencia, recepción firmada, bandeja, vínculo/revisión y baja; migración aditiva, servicio/repository, SQL aislado, Guía/Help/knowledge y smoke de navegador. La configuración permanece apagada y las pruebas no acreditan recepción real desde Meta.
+
 ### Formato sugerido para nuevos ADRs
+
 
 ```markdown
 ## ADR-NNN — Título
@@ -397,3 +415,70 @@ Una única raíz nueva `ProcurementQuoteInvitation` / `procurement_quote_invitat
 ### Aplicación del patrón ADR-019 al bloque 5/E1 — 23/11/2026
 
 El Owner autorizó continuar Compras y proveedores después del refuerzo de aislamiento del chat. La lectura de cotizaciones reutiliza el patrón efímero existente: archivo explícito → proveedor configurado sin tools/IDs → servicio autorizado → propuesta → revisión humana → acción de alta canónica. No cambia arquitectura, persistencia, estados, reglas monetarias ni selección/adjudicación. Se autoriza solicitud y obra antes de la extracción, se limita cuerpo/archivo/respuesta y se conserva el flag propio apagado. Correspondencia manual de renglones, sin conversiones ni cambios de cantidades de SC. La oferta se registra como RECEIVED por el servicio existente, no como un nuevo estado de borrador. Guía, Help y smoke describen el flujo y sus límites.
+
+## ADR-024 — Identidad durable del ingreso documental AP
+
+- **Estado:** ACEPTADO, 30/11/2026, D-154. Contrato vinculante: [DOCUMENT_INTAKE_RECOVERY_CONTRACT.md](./DOCUMENT_INTAKE_RECOVERY_CONTRACT.md).
+- Una raíz DocumentIntakeItem con tenant y empresa obligatorios. FK compuestas tenant/empresa, tenant/proyecto, tenant/documento y tenant/factura; claves únicas tenant/idempotencyKey, sourceDocumentId y resultInvoiceId. Auditoría por actor, sin payload financiero duplicado en logs.
+- ReviewPayload v1 cerrado y limitado a 256 KiB; cantidades y montos como strings, revisión optimista. Finalización sella SHA-256 del payload normalizado, adopta el original y crea la factura con el servicio AP existente en una transacción. Reintento usa resultado/version guardados, no recomputa desde una factura editada.
+- Orden de locks: proyecto → empresa → ingreso → documento; las operaciones concurrentes observan el resultado después del mismo lock. URLs R2 y llamadas IA fuera de la transacción. Recuperación explícita de subidas por un segundo actor autorizado, conservando uploadedBy.
+- Índice fiscal **no único**: tenant/empresa/CUIT/tipo/letra + coalesce(nullif(ltrim(punto,'0'),''),'0') y equivalente para número; parcial para referencias confirmadas. Conserva valores literales; no convierte a Number ni bloquea coincidencias. Sin cambios en fórmulas financieras.
+- No enum de estado para intake: las etiquetas derivan de documento verificado, revisión, finalizedAt y discardedAt. No nuevas excepciones al catálogo de hijos sin tenant. Cambios observables se reflejan en Guía/Help/AI con la implementación.
+
+## ADR-025 — Cierre de saldo de OC separado del documento original
+
+- **Fecha:** 30/11/2026. **Estado:** ACEPTADO por D-155; resuelve la representación pendiente D-128/Q-076.
+- **Contexto:** cerrar el remanente no puede falsificar recepción, anular obligaciones ni reducir cantidades/importes confirmados.
+- **Decisión:** [contrato completo](./PURCHASE_ORDER_PARTIAL_CLOSE_CONTRACT.md) y [fórmulas aprobadas](../04-formulas/PURCHASE_ORDER_CLOSURE_FORMULAS.md). Raíz PurchaseOrderClosure y líneas, ambas con tenant propio, snapshots cerrados, claves compuestas, idempotencia y un cierre activo por OC. El cierre y su reapertura son condiciones/evidencias adicionales, no un nuevo PurchaseOrderStatus.
+- **Consistencia:** transacción coordinada con proyecto/OC/recepciones/AP, revisión por huella, originales inmutables, actor y motivo. Compromiso vigente compartido por línea y ajuste temporal en curvas; reglas de devengado/stock/caja y granos de reporte preservados. Reapertura auditada antes de recibir o revertir recepción confirmada.
+- **Consecuencias:** permite retirar lo desistido sin perder trazabilidad; exige migración, adaptación completa de consumidores y revisión OWNER/ADMIN. No permite repartir una adjudicación SC existente entre nuevas OC ni cerrar solo parte del remanente en este primer corte. No requiere nuevos servicios/dependencias.
+- **Estado operativo:** implementación autorizada de dominio, fórmulas, permisos, consumidores y guía/ayuda. Pruebas y publicación se registran en el plan; no confundir aprobación con despliegue.
+
+
+### Aprobación de cierre de saldo — 30/11/2026
+
+D-155 acepta íntegramente ADR-025 y el contrato de cierre/reapertura de OC, incluidas fórmulas y UX/UI. Q-076 y P-AG06-01 tienen su decisión resuelta; la implementación y validación completa siguen pendientes de publicación. No se vuelve a pedir aprobación del alcance.
+
+
+## ADR-026 — Cuotas de IA compartidas en PostgreSQL
+
+- **Estado:** Aceptado por el Owner (01/12/2026), D-156 / Q-101 resuelta.
+- **Contexto:** P-AI-QUOTA-01 / Q-101. Los seis canales usan contadores por instancia; reinicios y escalado alteran el límite efectivo.
+- **Propuesta:** [AI_SHARED_QUOTA_CONTRACT.md](./AI_SHARED_QUOTA_CONTRACT.md), fuente única del contrato. Reutilizar Neon con AiTenantQuotaBucket y AiUserQuotaBucket, tenant obligatorio, ventanas actuales y actualización atómica bajo bloqueo por tenant. El servicio confirma admisión antes del proveedor y no libera después.
+- **Consecuencia para el usuario:** contador indisponible suspende sólo IA, con alternativa manual; una falla posterior a la admisión consume la unidad. Sin garantía de presupuesto monetario ni nuevos servicios.
+- **Alternativa:** permitir IA cuando el contador falla mejora disponibilidad pero abandona el límite; no recomendada. Redis/KV queda fuera de esta propuesta.
+- **Implementación:** autorizada en PR #56; persistencia y política según contrato aprobado. No agregar estados operativos ni presupuesto monetario. Validación/publicación se registran en el PR.
+
+## ADR-027 — Orígenes y percepción de una factura consolidada en el piloto Q-062
+
+**Alcance aprobado el 02/12/2026.** El Owner autorizó continuar el piloto persistente en demo con una factura, una CxP y un reparto editable al centavo. Para este piloto, la cabecera histórica de OC queda vacía y cada ítem fiscal identifica su línea de origen. La relación por factura y OC tiene tenant explícito, claves foráneas compuestas al mismo tenant y percepción decimal con dos posiciones. La migración es aditiva.
+
+Guardar y emitir comprueban obra, empresa, proveedor, moneda, partida y cobertura de las recepciones confirmadas dentro de la transacción. Los borradores reservan cantidades y los importes con IVA se leen por sus líneas. Tesorería registra el pago sobre la CxP común. Las correcciones por nota fiscal, la anulación y la activación en clientes quedan pendientes de decisión. [Caso, alcance y verificación](./SUPPLIER_INVOICE_MULTI_PO_PROPOSAL.md)
+
+## ADR-028 — Búsqueda privada por página de PDF
+
+Aprobada el 03/12/2026, decisión D-160. PDF.js extrae en el servidor el texto seleccionable del original confirmado. Cada fila de `document_search_pages` tiene tenant explícito, versión de `DocumentAttachment`, número de página física y texto. La clave compuesta impide cruzar tenants y la inclusión se confirma en una transacción para todas las páginas. La migración crea el índice vacío. La consulta léxica usa búsqueda de texto de PostgreSQL en español sobre versiones autorizadas. El pasaje y su referencia salen de la misma fila.
+
+Cada cita verifica nuevamente el acceso al documento, su inclusión y la existencia de la página. La descarga citada transmite el original privado desde Bloqer, con soporte para rangos. Las versiones archivadas se consultan mediante un filtro explícito. Al retirar o eliminar una versión se purgan sus páginas derivadas. La aplicación mantiene consulta y resultados en la memoria de la vista. El contenido del cliente permanece dentro del almacenamiento de Bloqer y su base de datos. [Módulo de documentos](../02-modules/DOCUMENTS.md)
+
+## ADR-029 — Observaciones de obra y evidencia de resolución
+
+Aprobada el 03/12/2026 en D-161. La observación tiene identidad propia en la obra. El jefe puede volver a abrir la misma ficha y los originales revisados después del cierre.
+
+La ficha conserva tenant, empresa, obra, descripción, responsable, autor y fecha del registro. La fecha y el autor de cierre se completan juntos. Para el alta se reutiliza un identificador de intento, de manera que una respuesta perdida se pueda recuperar. Cada operación comprueba el módulo Libro de obra, el acceso actual a la empresa y a la obra y los permisos de carga o supervisión. La lista de responsables usa las membresías y los permisos efectivos.
+
+La resolución reúne la nota y los originales confirmados de Documentos vinculados a esa observación. El jefe puede abrir esos originales al revisar. Si la evidencia cambia durante la revisión, se le muestra la nueva versión antes de cerrar. El cierre conserva la resolución que vio el jefe y permite volver a consultarla con el acceso vigente a esa obra.
+
+El jefe debe revisar al menos una foto o PDF de resolución confirmado. La nota es opcional. [Q-102](../00-product/OPEN_QUESTIONS.md#q-102--evidencia-de-cierre-de-una-observación-de-obra-g4)
+
+La auditoría registra el alta, el guardado de la nota y el cierre en la misma transacción que el cambio. El cierre asocia los identificadores de los archivos revisados. El texto de la nota permanece en la ficha de la obra.
+
+## ADR-030 — Consulta técnica y vencimiento por obra
+
+El circuito H1 reutiliza el acceso a obras, Documentos, el registro de auditoría y la ejecución diaria de alertas operativas. La entidad `Rfi` tiene tenant, empresa y obra explícitos. Cada consulta identifica al autor y a un único destinatario, usuario interno o contacto. El contenido de la pregunta, la respuesta y el motivo de cierre excepcional permanecen en la ficha. El ciclo y el momento de cada transición se registran en la misma transacción que la mutación. [Entidad y estados](../01-domain/STATE_MACHINES.md#16-rfi-request-for-information)
+
+El plazo de la obra es opcional hasta el primer envío. Enviar fija el vencimiento como una fecha de calendario. El control diario comprueba que la fecha haya pasado y que siga pendiente de respuesta. La campana entrega un aviso por destinatario autorizado. El evento de auditoría conserva la constancia del aviso aun después de archivar la notificación. [D-162](../00-product/DECISION_LOG.md#d-162--plazo-de-respuesta-y-aviso-interno-de-una-consulta-técnica)
+
+## ADR-031 — Contrato original y adendas firmadas de cliente
+
+El contrato y cada adenda pertenecen al tenant, empresa y obra. El servicio comprueba el acceso a la obra, el rol del aprobador y su identidad respecto del autor. El circuito de Documentos confirma el PDF original asociado a cada instrumento. Al registrar la firma se vincula la versión de evidencia y se guardan las condiciones antes y después junto con el cambio de estado. La ficha calcula las condiciones vigentes a la fecha de consulta a partir del original y de las adendas firmadas cuya fecha pactada ya llegó. El historial conserva también las firmadas con efecto futuro. El presupuesto, la certificación y la caja conservan sus circuitos. [D-163](../00-product/DECISION_LOG.md#d-163--adenda-al-contrato-de-cliente-por-obra)

@@ -51,6 +51,18 @@ test("procurement pages contain their tables, totals and touch controls at every
   }
 });
 
+test("purchasing can open the historical purchase procedure from a submitted request", async ({ page }) => {
+  await page.goto(request);
+  const title = "Oferta vencida, compra ya pagada o unidad incorrecta";
+  const main = page.locator("#main-content");
+  await main.locator("summary").filter({ hasText: title }).click();
+  await main.getByRole("link", { name: "Consultar el procedimiento de Compras" }).click();
+  await expect(main.getByRole("heading", { level: 1, name: title })).toBeVisible();
+  for (const opening of ["Oferta vencida y compra pendiente.", "Compra ya pagada.", "Unidad equivocada con cotizaciones."]) {
+    await expect(main.getByRole("listitem").filter({ hasText: opening })).toBeVisible();
+  }
+});
+
 test("supplier delivery evidence opens its source and preserves scope in exports", async ({ page }, testInfo) => {
   await page.goto(`${project}/reportes/proveedores?currency=ARS`);
   const panel = page.getByRole("region", { name: "Entregas y cobertura de datos" });
@@ -79,6 +91,13 @@ test("purchase follow-up exposes quantities and opens the original order at ever
   const panel = page.getByRole("region", { name: "Recepción y facturación por OC" });
   await expect(panel).toBeVisible();
   const row = panel.getByRole("article").filter({ has: page.locator(`a[href="${order}"]`) });
+  const pages = panel.getByRole("navigation", { name: "Páginas de seguimiento de órdenes" });
+  for (let nextPage = 2; await row.count() === 0; nextPage++) {
+    const next = pages.getByRole("link", { name: "Siguiente", exact: true });
+    await expect(next, "La OC original debe encontrarse en las páginas de seguimiento").toHaveAttribute("href", `${project}/compras?ocPage=${nextPage}#seguimiento-oc`);
+    await next.click();
+    await expect(pages.getByText(`Página ${nextPage}`, { exact: true })).toBeVisible();
+  }
   await expect(row).toHaveCount(1);
   await row.locator("summary").click();
   await expect(row.getByRole("table")).toBeVisible();
@@ -115,6 +134,29 @@ test("finance brief separates due windows and opens the source obligation at eve
   await source.click();
   await expect(page).toHaveURL(url => `${url.pathname}${url.search}` === href);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+});
+
+test("a purchase line keeps the catalog unit and offers it when correcting an explicit unit", async ({ page }) => {
+  await page.goto(`${project}/ordenes-compra/nueva`);
+  const product = page.getByRole("combobox", { name: "Producto", exact: true });
+  const unit = page.getByRole("combobox", { name: "Unidad", exact: true });
+  await expect(product).toHaveCount(1);
+  await product.click();
+  await page.getByRole("option", { name: /Cemento Portland demo/ }).click();
+  await expect(unit).toContainText("bolsa");
+  await page.getByRole("textbox", { name: "Descripción", exact: true }).fill("Cemento por bolsa");
+  await expect(unit).toContainText("bolsa");
+
+  await unit.click();
+  await page.getByRole("option", { name: "kg", exact: true }).click();
+  await product.click();
+  await page.getByRole("option", { name: "Sin producto", exact: true }).click();
+  await product.click();
+  await page.getByRole("option", { name: /Cemento Portland demo/ }).click();
+  await expect(unit).toHaveText("kg");
+  await unit.click();
+  await page.getByRole("option", { name: "bolsa", exact: true }).click();
+  await expect(unit).toContainText("bolsa");
 });
 
 test("purchase forms align controls and preserve long values in light and dark themes", async ({ page }, testInfo) => {

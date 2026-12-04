@@ -456,7 +456,7 @@ stateDiagram-v2
 
 ## 12. Payable (Cuenta por Pagar)
 
-> Idéntica máquina que Receivable, pero del lado de proveedor.
+La CxP deriva su saldo del importe original menos pagos, créditos de NC y anticipos de la compra aplicados al emitir (D-157). La cancelación y la antigüedad conservan los estados del modelo de obligaciones.
 
 ```mermaid
 stateDiagram-v2
@@ -549,17 +549,20 @@ stateDiagram-v2
   SUBMITTED --> APPROVED : aprobar
   SUBMITTED --> REJECTED : rechazar
   REJECTED --> DRAFT : revisar
-  APPROVED --> APPLIED : aplicado al presupuesto / WBS
+  APPROVED --> APPLIED : registrar cierre operativo
   APPROVED --> CANCELLED : cancelar antes de aplicar
   APPLIED --> [*]
-  REJECTED --> [*]
   CANCELLED --> [*]
 ```
 
 ### Reglas
 
-- `APPLIED` significa que el cambio ya impactó WBS o presupuesto. Inmutable.
-- Si requiere adenda, `APPROVED` dispara la creación de Adenda + nueva versión de Budget.
+- `APPLIED` deja constancia del cierre operativo. La orden aplicada es inmutable. Si afecta lo vendido, la ficha debe identificar la adenda derivada para seguir su trámite y vigencia.
+- Al aprobar, el jefe puede preparar la adenda del contrato de esa obra. El instrumento y el presupuesto complementario siguen sus respectivos circuitos de revisión. [BR-CO-002 y BR-CO-003](./BUSINESS_RULES.md#br-co-002--change-order-aprobado-trazabilidad-operativa-no-sustituto-de-adenda)
+
+#### Hallazgo — efecto de aplicar una orden
+
+La redacción histórica de esta sección atribuía a la orden cambios automáticos de presupuesto. D-005 y BR-CO-002/003 reservan el cambio de condiciones vendidas a la adenda y el cambio presupuestario al presupuesto complementario.
 
 ---
 
@@ -872,38 +875,56 @@ stateDiagram-v2
 
 ---
 
-## 26. Document y DocumentVersion
+## 26. DocumentAttachment — documentos y revisiones
 
-> Módulo: [`02-modules/DOCUMENTS.md`](../02-modules/DOCUMENTS.md). Un **Document** es el contenedor lógico; las **versiones** son entidades hijas cuando el tenant habilita versionado ([Q-008]).
+> Módulo: [`02-modules/DOCUMENTS.md`](../02-modules/DOCUMENTS.md). **D-146** resuelve Q-008 reutilizando `DocumentAttachment`: cada revisión tiene metadata y original propios y enlaza su predecesora mediante `replacesAttachmentId`. No existe una tabla `DocumentVersion` ni un enum de estados de versión separado. El diseño previo se conserva únicamente como histórico en §26.3.
 
-### 26.1 `Document.status`
+### 26.1 `DocumentAttachment.status` (`DocumentStatus`)
 
 ```mermaid
 stateDiagram-v2
-  [*] --> ACTIVE
+  [*] --> UPLOADING : iniciar carga presignada
+  [*] --> ACTIVE : carga directa o metadata
+  UPLOADING --> ACTIVE : verificar y confirmar
+  UPLOADING --> DELETED : cancelar intento o limpieza interna
   ACTIVE --> ARCHIVED : archivar
   ARCHIVED --> ACTIVE : reactivar
-  ACTIVE --> DELETED : baja logica
-  ARCHIVED --> DELETED : baja logica
+  ACTIVE --> DELETED : biblioteca sin revisiones
+  ARCHIVED --> DELETED : biblioteca sin revisiones
   DELETED --> [*]
 ```
 
-#### Tabla — Document
+#### Tabla — DocumentAttachment
 
 | Desde | Hacia | Evento |
 |---|---|---|
+| Sin registro | `UPLOADING` | `document.upload_initiated` |
+| Sin registro | `ACTIVE` | `document.uploaded` (carga directa) o `document.created` (API explícita de metadata) |
+| `UPLOADING` | `ACTIVE` | `document.upload_confirmed` |
+| `UPLOADING` | `DELETED` | `document.deleted` al cancelar el intento; `document.stale_upload_batch_cleaned` en la limpieza interna de intentos abandonados |
 | `ACTIVE` | `ARCHIVED` | `document.archived` |
 | `ARCHIVED` | `ACTIVE` | `document.reactivated` |
 | `ACTIVE` | `DELETED` | `document.deleted` (soft-delete) |
 | `ARCHIVED` | `DELETED` | `document.deleted` |
 
-#### Reglas críticas (Document)
+#### Reglas críticas (DocumentAttachment)
 
 - `DELETED` conserva trazabilidad; el binario puede mantenerse por retención legal.
-- Comprobantes fiscales: preferir `ARCHIVED` antes que `DELETED`.
-- Baja lógica iniciada por el usuario: solo biblioteca de obra (`linkedEntityType = PROJECT`). Los adjuntos de entidades operativas se archivan ([D-111](../00-product/DECISION_LOG.md#d-111--eliminar-solo-documentos-de-biblioteca-no-adjuntos-operativos)).
+- Los adjuntos confirmados ligados a comprobantes fiscales se archivan (`ARCHIVED`); no se eliminan.
+- `UPLOADING` no acredita un archivo confirmado; el flujo presignado verifica los bytes antes de pasar a `ACTIVE`. `ACTIVE` por sí solo tampoco acredita un original: la API explícita de metadata conserva registros `PLACEHOLDER` sin bytes.
+- Baja lógica de archivos confirmados: solo biblioteca de obra (`linkedEntityType = PROJECT` o enlace nulo heredado) sin cadena de revisiones confirmadas. Los adjuntos de entidades operativas y los originales de una cadena se archivan ([D-111](../00-product/DECISION_LOG.md#d-111--eliminar-solo-documentos-de-biblioteca-no-adjuntos-operativos), [D-146](../00-product/DECISION_LOG.md#d-146--versionado-simple-de-adjuntos-conservando-cada-original)). Cancelar un intento `UPLOADING` no elimina una revisión confirmada.
+- La limpieza de intentos abandonados es un servicio interno autorizado, sin ruta HTTP ni cron expuesto en este alcance; no elimina objetos R2.
 
-### 26.2 `DocumentVersion.status`
+### 26.2 Revisiones — D-146
+
+- Iniciar la carga de una revisión mantiene activa la predecesora. Confirmar la nueva revisión y archivar la anterior es una operación atómica; la carga directa realiza el mismo archivo de la predecesora junto con la creación confirmada.
+- Una fila puede tener como máximo una sucesora confirmada (`ACTIVE` o `ARCHIVED`); puede haber varios intentos `UPLOADING` que todavía no la sustituyen. FK compuesta por tenant, CHECK contra autorreferencia e índice único parcial respaldan esta relación; los servicios comprueban además empresa, obra y entidad.
+- Restaurar una fila `ARCHIVED` conserva su semántica y sus vínculos. No se impone una sola fila `ACTIVE` en toda la cadena: una predecesora restaurada no pierde su sucesora ni habilita otra rama. Para continuar la cadena se requiere la última revisión confirmada activa.
+- Se reutilizan `document.uploaded` o `document.upload_confirmed` y `document.archived`. No se escribe `SUPERSEDED` ni se emiten eventos `document_version.*`. Detalle físico en [Document storage data model](../08-architecture/DOCUMENT_STORAGE_DATA_MODEL.md).
+
+### 26.3 Diseño anterior de DocumentVersion — histórico, sustituido por D-146
+
+El siguiente diseño conceptual se conserva como antecedente. **No describe la implementación vigente ni autoriza crear una tabla, estados o eventos de versión paralelos.** D-146 lo sustituyó por §26.1–26.2.
 
 ```mermaid
 stateDiagram-v2
@@ -916,7 +937,7 @@ stateDiagram-v2
   ARCHIVED --> [*]
 ```
 
-#### Tabla — DocumentVersion
+#### Tabla histórica — DocumentVersion
 
 | Desde | Hacia | Evento |
 |---|---|---|
@@ -926,7 +947,7 @@ stateDiagram-v2
 | `ACTIVE` | `ARCHIVED` | `document_version.archived` |
 | `SUPERSEDED` | `ARCHIVED` | `document_version.archived` |
 
-#### Reglas críticas (DocumentVersion)
+#### Reglas del diseño histórico (sin vigencia)
 
 - Una sola versión **`ACTIVE`** por documento cuando el versionado está activo.
 - Sustitución publica la nueva como `ACTIVE` y marca la anterior `SUPERSEDED`.
@@ -1013,9 +1034,10 @@ stateDiagram-v2
 | User | INVITED, ACTIVE, SUSPENDED, ARCHIVED, CANCELLED |
 | Contact | ACTIVE, ARCHIVED |
 | Account | ACTIVE, INACTIVE, CLOSED |
-| Document | ACTIVE, ARCHIVED, DELETED |
-| DocumentVersion | DRAFT, ACTIVE, SUPERSEDED, ARCHIVED |
+| DocumentAttachment | UPLOADING, ACTIVE, ARCHIVED, DELETED |
 | ScheduleItem | PLANNED, IN_PROGRESS, BLOCKED, COMPLETED, CANCELLED |
+
+`DocumentVersion` no forma parte de las máquinas vigentes; su propuesta anterior a D-146 se conserva en §26.3.
 
 ---
 
@@ -1053,3 +1075,67 @@ flowchart TD
 ```
 
 No se envía, aprueba ni adjudica una compra por recibir la respuesta. Guards, campos y eventos: ADR-021. Todos los eventos nuevos son auditoría transaccional; no implican mensajes externos.
+
+## Hallazgo — estados documentales alineados con D-146 (28/11/2026)
+
+La antigua sección de `DocumentVersion` y la tabla resumen presentaban como vigentes estados de un diseño sustituido. §26.1–26.2 y el resumen se alinean con `DocumentStatus` y los servicios actuales; §26.3 conserva el antecedente histórico. Esta corrección no cambia transiciones ni impone una única fila `ACTIVE` en toda la cadena de revisiones.
+
+## WhatsApp — D-151 / ADR-022
+
+| Entidad | Transición | Condición y efecto |
+|---|---|---|
+| WhatsAppConnection | creación → ACTIVE | Administrador autorizado; token verificado contra WABA/número, cifrado autenticado |
+| WhatsAppConnection | ACTIVE → DISABLED | Desconectar; destruir secreto, conservar historia; identidad no se reutiliza |
+| WhatsAppDeliveryAttempt | creación → PREPARED | Intención y snapshot durables, autorización y consentimiento |
+| WhatsAppDeliveryAttempt | PREPARED → DISPATCHING | Lease vigente y revalidación inmediatamente antes del único POST |
+| WhatsAppDeliveryAttempt | DISPATCHING → ACCEPTED | Un wamid confirmado; aún no acredita entrega |
+| WhatsAppDeliveryAttempt | DISPATCHING → REJECTED | Rechazo explícito Graph 4xx |
+| WhatsAppDeliveryAttempt | DISPATCHING → UNKNOWN | Timeout, respuesta incierta o lease vencido; nunca reenvío ciego |
+| WhatsAppDeliveryAttempt | UNKNOWN/DISPATCHING → ACCEPTED | Callback firmado concordante; conservar fallos externos como eventos |
+| WhatsAppDeliveryAttempt | REJECTED → nuevo PREPARED | Nuevo intento manual, no reescribir el rechazado; revalidar contenido y autoridad |
+
+PREPARED con lease vencido puede reclamarse porque no se inició el envío. `cancelledAt` cancela intención pendiente sin inventar un estado de OC. Baja de destinatario usa `optedOutAt`; conexión deshabilitada permite callbacks históricos. `sent/delivered/read/failed/played` son estados externos en WhatsAppDeliveryEvent, no de negocio. Un read sin delivered no fabrica fecha de entrega; hechos tardíos no rebajan avance. El intento conserva aceptación aunque llegue failed.
+
+### WhatsAppInboundMessage — D-152 / ADR-023
+
+| Estado / transición | Condición y efecto |
+|---|---|
+| creación → `PENDING_REVIEW` | Webhook firmado, conexión comprobada, mensaje válido e ID único; texto inmutable |
+| `PENDING_REVIEW`, `REVIEWED` o `DISMISSED` → `REVIEWED` o `DISMISSED` | Actor autorizado y versión vigente; registra `reviewedAt` / `reviewedBy` |
+| `REVIEWED` o `DISMISSED` → `PENDING_REVIEW` | Reabrir revisión; limpia fecha/autor de revisión, conserva auditoría |
+| vínculo nuevo o modificado → `PENDING_REVIEW` | Entrega/destino/conexión concordantes y actor administrador; limpia revisión anterior |
+
+`REVIEWED` = «Revisada», `DISMISSED` = «Descartada», `PENDING_REVIEW` = «Por revisar». Marcar/descartar/reabrir no revierte una baja ni cambia una OC. Toda mutación exige `updatedAt` esperado y guarda auditoría. Resumen de lifecycle: `WhatsAppInboundMessage` usa estos tres estados; `optOutAppliedAt` registra el efecto separado de baja, no un estado de revisión.
+
+### EmailDeliveryLog / NOTIFICATION_DIGEST — D-153
+
+PENDING con aceptación conocida pasa a SENT mediante escritura condicional local. PENDING sin certeza permanece PENDING independientemente de su edad. Sólo un rechazo comprobado pasa a FAILED (`provider_rejected: `). FAILED histórico sin evidencia no se transforma, pero bloquea otra reserva para esa identidad diaria. SKIPPED conserva los motivos existentes. «Sin confirmar» y «Pendiente de registro» son etiquetas de presentación, no enums nuevos. SENT no acredita entrega ni lectura.
+
+### Ciclo derivado de DocumentIntakeItem — D-154 / ADR-024
+
+Contrato de campos, relaciones, permisos, límites y concurrencia: [ingreso documental AP](../08-architecture/DOCUMENT_INTAKE_RECOVERY_CONTRACT.md). DocumentIntakeItem conserva tenantId/companyId obligatorios, projectId opcional, idempotencyKey único por tenant, batchKey opcional, sourceDocumentId único, declaredSourceSha256, reviewPayload v1, reviewVersion, submittedPayloadHash, resultInvoiceId único, finalizedAt/discardedAt y auditoría. SupplierInvoice agrega referencia literal/CUIT/punto/número y fecha/actor de revisión, opcionales sin backfill. DOCUMENT_INTAKE_ITEM se incorpora a LinkedEntityType con permisos AP del padre.
+
+No crea estados de factura nuevos. Etiquetas derivadas: Original pendiente, Pendiente de revisión, Revisión guardada, Borrador creado y Descartado. Descartar/reabrir solo antes de finalizar; crear DRAFT exige revisión vigente y original verificado si existe. Eventos: document_intake.created, document_intake.review_saved, document_intake.discarded, document_intake.reopened, document_intake.finalized, document.intake_original_linked; reanudar original usa document.upload_initiated con motivo de reanudación y autor vigente. Ningún evento emite, paga ni envía mensajes. La implementación/publicación se registra en el plan.
+
+## PurchaseOrderClosure — cierre independiente del estado físico (D-155)
+
+Lifecycle derivado, sin enum nuevo: **activo** (`reopenedAt IS NULL`) → **reabierto** (grupo completo de reapertura). Crear genera `purchase_order.balance_closed`; reabrir genera `purchase_order.balance_reopened`. Cada nuevo cierre crea otro antecedente. Snapshot y líneas no se editan. Un único activo por OC/tenant; reintentos recuperan el antecedente por clave sin reiterar efectos.
+
+```mermaid
+stateDiagram-v2
+  [*] --> Activo: Cerrar todo el saldo
+  Activo --> Reabierto: Reabrir con motivo
+  Reabierto --> [*]
+```
+
+PurchaseOrder conserva CONFIRMED/PARTIALLY_RECEIVED y cantidades originales/recibidas; no se agrega CLOSED. Guards, permisos y transiciones: [contrato aprobado](../08-architecture/PURCHASE_ORDER_PARTIAL_CLOSE_CONTRACT.md).
+
+## Anticipo a proveedor y aplicación por OC (Q-063)
+
+Finanzas o Tesorería registra un anticipo confirmado asociado a una OC. Conserva el egreso, proveedor, empresa, obra, moneda y cuenta. El saldo disponible se calcula como importe original menos aplicaciones vigentes y devoluciones efectivas. Al emitir la factura de la misma compra se aplica hasta el menor entre el saldo del anticipo y la deuda atribuible a esa OC. La aplicación conserva la CxP y la fecha. Una factura de otra compra deja disponible el anticipo. La devolución registra un ingreso en la cuenta de origen y disminuye el saldo disponible. La consulta del proveedor agrupa por moneda y permite identificar cada OC.
+
+Una aplicación revertida conserva importe, autor, fecha y motivo. Anular un anticipo registrado por error requiere deshacer antes sus aplicaciones y devoluciones. Los controles de período, conciliación y asiento contabilizado rigen la reversión del movimiento. Una devolución efectiva tiene su propio ingreso bancario. El saldo cero se deriva de los importes registrados.
+
+## Observación de obra (G4)
+
+El capataz o jefe registra una observación abierta con descripción y responsable. En la obra activa, el responsable aporta una o más fotos o PDF y puede escribir una nota. El jefe revisa los archivos confirmados y cierra la observación. Si hay cambios desde la lectura, debe revisarlos primero. La fecha de cierre distingue abierta de cerrada. La observación cerrada conserva los originales revisados y queda disponible para consulta. [D-161](../00-product/DECISION_LOG.md#d-161--cierre-de-observaciones-de-obra-con-evidencia)

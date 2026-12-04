@@ -11,7 +11,7 @@ import { getCurrentUser } from "@/lib/auth";
 import {
   canEditPurchaseRequests,
   getProjectShellInfo,
-  listProcurementWbsOptions,
+  listPurchaseRequestWbsOptions,
   listPurchaseRequestsByProject,
   ServiceError,
 } from "@bloqer/services";
@@ -80,7 +80,7 @@ export default async function SolicitudesCompraPage({ params, searchParams }: Pa
 
   let wbsOptions: WbsOption[] = [];
   if (canCreate) {
-    const wbsNodes = await listProcurementWbsOptions(id, ctx);
+    const wbsNodes = await listPurchaseRequestWbsOptions(id, ctx);
     wbsOptions = wbsNodes.map((n) => ({
       id: n.id,
       code: n.code,

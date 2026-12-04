@@ -12,7 +12,7 @@ import { appendPayableStatusFilter, appendPendingPayablesFilter } from "../finan
 import { deriveObligationDisplayStatus, hasOpenObligationBalance, isObligationOverdue, OBLIGATION_OPEN_BALANCE_EPSILON } from "../finance/obligation-date";
 import {
   computeObligationBalanceDue,
-  normalizeObligationBalanceDue,
+  outstandingPayableBalance,
 } from "../finance/obligation-balance";
 import { serializeMoneyDecimal } from "../finance/money-decimal";
 import { requireProjectAccess, requireProjectAccessIfPresent } from "../security/access";
@@ -35,10 +35,11 @@ import {
 
 // ─── View type ────────────────────────────────────────────────────────────────
 
-export type PayableView = Omit<Payable, "originalAmount" | "paidAmount" | "creditedAmount"> & {
+export type PayableView = Omit<Payable, "originalAmount" | "paidAmount" | "creditedAmount" | "advanceAppliedAmount"> & {
   originalAmount: string;
   paidAmount: string;
   creditedAmount: string;
+  advanceAppliedAmount: string;
   balanceDue: string;
   supplierName: string;
   supplierInvoiceCode: string | null;
@@ -213,6 +214,7 @@ function aggregateOpenPayableBalances(
     originalAmount: Prisma.Decimal;
     paidAmount: Prisma.Decimal;
     creditedAmount: Prisma.Decimal;
+    advanceAppliedAmount?: Prisma.Decimal;
     dueDate: Date;
     status: string;
   }>,
@@ -223,7 +225,7 @@ function aggregateOpenPayableBalances(
 
   for (const p of rows) {
     if (p.status === "CANCELLED") continue;
-    const bal = computeObligationBalanceDue(p.originalAmount, p.paidAmount, p.creditedAmount);
+    const bal = computeObligationBalanceDue(p.originalAmount, p.paidAmount, p.creditedAmount, p.advanceAppliedAmount);
     if (!hasOpenObligationBalance(bal, OBLIGATION_OPEN_BALANCE_EPSILON)) continue;
     const cur = p.currency;
     total.set(cur, (total.get(cur) ?? zero).add(bal));
@@ -413,6 +415,7 @@ export async function listPayablesFieldBoard(
       currency: base.currency,
       originalAmount: base.originalAmount,
       paidAmount: base.paidAmount,
+      advanceAppliedAmount: base.advanceAppliedAmount,
       balanceDue: base.balanceDue,
       status: base.status,
     };
@@ -493,10 +496,11 @@ export async function cancelPayable(id: string, ctx: ServiceContext, projectScop
       activePaymentCount: activePayments,
       paidAmount: row.paidAmount,
       creditedAmount: row.creditedAmount,
+      advanceAppliedAmount: row.advanceAppliedAmount,
     });
 
     const payableCancel = await tx.payable.updateMany({
-      where: { id, tenantId: ctx.tenantId, status: { not: "CANCELLED" }, paidAmount: row.paidAmount, creditedAmount: row.creditedAmount },
+      where: { id, tenantId: ctx.tenantId, status: { not: "CANCELLED" }, paidAmount: row.paidAmount, creditedAmount: row.creditedAmount, advanceAppliedAmount: row.advanceAppliedAmount },
       data: { status: "CANCELLED", updatedBy: ctx.actorUserId },
     });
     assertOptimisticRowUpdate(
@@ -530,9 +534,9 @@ type RawPayable = Payable & {
 };
 
 export function serializePayable(p: RawPayable): PayableView {
-  const rawBalance = computeObligationBalanceDue(p.originalAmount, p.paidAmount, p.creditedAmount);
-  const balanceDue = normalizeObligationBalanceDue(rawBalance);
-  const status = deriveObligationDisplayStatus(p.status, rawBalance, p.dueDate, undefined, p.paidAmount, p.creditedAmount);
+  const rawBalance = computeObligationBalanceDue(p.originalAmount, p.paidAmount, p.creditedAmount, p.advanceAppliedAmount);
+  const balanceDue = outstandingPayableBalance(p);
+  const status = deriveObligationDisplayStatus(p.status, rawBalance, p.dueDate, undefined, p.paidAmount, p.creditedAmount, p.advanceAppliedAmount);
   const inv = p.supplierInvoice;
   const classFields = classFieldsForSupplierInvoice({
     projectId: inv?.projectId ?? p.projectId,
@@ -546,6 +550,7 @@ export function serializePayable(p: RawPayable): PayableView {
     originalAmount: serializeMoneyDecimal(p.originalAmount),
     paidAmount:     serializeMoneyDecimal(p.paidAmount),
     creditedAmount: serializeMoneyDecimal(p.creditedAmount),
+    advanceAppliedAmount: serializeMoneyDecimal(p.advanceAppliedAmount ?? 0),
     balanceDue:     serializeMoneyDecimal(balanceDue),
     supplierName:   p.supplierContact.fantasyName ?? p.supplierContact.legalName,
     supplierInvoiceCode: inv?.number != null ? `${inv.documentKind === "DEBIT_NOTE" ? "ND" : "FP"}-${String(inv.number).padStart(5, "0")}` : null,

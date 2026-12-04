@@ -157,6 +157,7 @@ Leer en este orden:
 |---|---|
 | [`BUDGET_FORMULAS.md`](./04-formulas/BUDGET_FORMULAS.md) | Presupuesto |
 | [`COST_FORMULAS.md`](./04-formulas/COST_FORMULAS.md) | Costos y presupuesto vs real |
+| [`PURCHASE_ORDER_CLOSURE_FORMULAS.md`](./04-formulas/PURCHASE_ORDER_CLOSURE_FORMULAS.md) | Propuesta pendiente: cantidades, compromiso y efecto temporal del cierre de saldo de OC |
 | [`SALE_PRICE_FORMULAS.md`](./04-formulas/SALE_PRICE_FORMULAS.md) | Precio de venta |
 | [`TAX_FORMULAS.md`](./04-formulas/TAX_FORMULAS.md) | Impuestos |
 | [`CERTIFICATION_FORMULAS.md`](./04-formulas/CERTIFICATION_FORMULAS.md) | Certificación |
@@ -250,6 +251,8 @@ Leer en este orden:
 | [`OBSERVABILITY_ARCHITECTURE.md`](./08-architecture/OBSERVABILITY_ARCHITECTURE.md) | Logs, métricas, trazas |
 | [`SECURITY_ARCHITECTURE.md`](./08-architecture/SECURITY_ARCHITECTURE.md) | Amenazas y controles |
 | [`ARCHITECTURE_DECISION_RECORDS.md`](./08-architecture/ARCHITECTURE_DECISION_RECORDS.md) | ADRs técnicos |
+| [`WHATSAPP_DELIVERY_CONTRACT.md`](./08-architecture/WHATSAPP_DELIVERY_CONTRACT.md) | Contrato B2/B3 por empresa aprobado D-151 (ADR-022); activación pendiente |
+| [`WHATSAPP_INBOUND_CONTRACT.md`](./08-architecture/WHATSAPP_INBOUND_CONTRACT.md) | Propuesta B4 de respuestas, revisión y baja (ADR-023/Q-100); ampliación pendiente de aprobación |
 | [`TECHNICAL_ERD.md`](./08-architecture/TECHNICAL_ERD.md) | ERD técnico (Mermaid), relaciones críticas |
 | [`DATA_MODEL_OVERVIEW.md`](./08-architecture/DATA_MODEL_OVERVIEW.md) | Dominios y tablas conceptuales; tenant/company |
 | [`DATABASE_CONVENTIONS.md`](./08-architecture/DATABASE_CONVENTIONS.md) | Convenciones SQL / tipos |
@@ -289,6 +292,8 @@ Leer en este orden:
 
 ### Auditoría global e incremental
 
+- [Revisión competitiva del 28/11/2026](./08-architecture/platform-audit/2026-11-28-competitive-ux-erd.md): correcciones de UX/UI, componentes y coherencia ERD; evidencia local y límites de la comprobación productiva.
+- [Conciliación del programa de automatización](./08-architecture/platform-audit/2026-11-28-automation-scope-reconciliation.md): código publicado frente a diferencias locales, brechas de las diez categorías y evidencia del plan integral de cierre.
 - [Plan de auditoría de plataforma](./08-architecture/PLATFORM_AUDIT_PLAN.md): etapas AG-00–AG-14, cobertura y dependencias para revisar la plataforma o una sola área.
 - [Procedimiento reutilizable](./08-architecture/PLATFORM_AUDIT_RUNBOOK.md): diagnóstico, corrección autorizada, agentes especializados y verificación con evidencia.
 - [Registro de auditorías](./08-architecture/platform-audit/README.md) y [plantilla de informe](./08-architecture/platform-audit/REPORT_TEMPLATE.md): avance, hallazgos, pruebas y revalidaciones por revisión.
@@ -301,7 +306,7 @@ Leer en este orden:
 |---|---|
 | [`PLAN_MEJORAS_CORTO_PLAZO_BLOQER_V2.md`](./PLAN_MEJORAS_CORTO_PLAZO_BLOQER_V2.md) | Higiene, nav, exports (lotes 1–4 hechos) |
 | [`PLAN_MEJORAS_OPERATIVAS_PROYECTO.md`](./PLAN_MEJORAS_OPERATIVAS_PROYECTO.md) | Hub compras, materiales look-ahead, integridad WBS ([D-055]) |
-| [`PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md`](./PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md) | Primer paquete de automatización: baseline, 40 oportunidades, P0/P1a y registro de pruebas/resultados |
+| [`PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md`](./PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md#cierre-integral) | Programa A–J: estado publicado, pendientes de commit/desarrollo, 40 oportunidades y secuencia integral de cierre (§28); conserva el historial P0/P1a |
 
 ---
 
@@ -345,3 +350,9 @@ Glosario completo: [`00-product/GLOSSARY.md`](./00-product/GLOSSARY.md).
 2. Si es **una pregunta abierta** → agregar a `OPEN_QUESTIONS.md`.
 3. Si es **una contradicción detectada** → escribir un `## Hallazgo` al final del documento afectado y referenciarlo.
 4. Nunca borrar decisiones lockeadas sin actualizar `DECISION_LOG.md` primero.
+
+- [Ingreso documental AP y recuperación A1/A4 (D-154 / ADR-024)](./08-architecture/DOCUMENT_INTAKE_RECOVERY_CONTRACT.md).
+
+- [Cierre de saldo de OC — contrato propuesto pendiente de aprobación (D-128 / Q-076 / ADR-025)](./08-architecture/PURCHASE_ORDER_PARTIAL_CLOSE_CONTRACT.md).
+
+- [Factura para dos OC — simulación de percepción por orden y propuesta de persistencia (Q-062)](./08-architecture/SUPPLIER_INVOICE_MULTI_PO_PROPOSAL.md).

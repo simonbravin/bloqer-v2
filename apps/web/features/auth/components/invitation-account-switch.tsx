@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { signIn, signOut } from "next-auth/react";
+import { endJobsiteDraftSession } from "@/lib/jobsite-draft-session";
 import { buildGoogleInvitationAuthParams } from "@/lib/invitation-auth";
 import { AuthAlert } from "@/features/auth/components/auth-alert";
 import { Button } from "@/components/ui/button";
@@ -24,6 +25,7 @@ export function InvitationAccountSwitch({
     setPending(true);
     setError(null);
     try {
+      endJobsiteDraftSession();
       await signOut({ redirect: false });
       // OAuth always redirects in Auth.js v5; do not interpret a void return as failure.
       await signIn("google", { callbackUrl }, buildGoogleInvitationAuthParams(invitedEmail));

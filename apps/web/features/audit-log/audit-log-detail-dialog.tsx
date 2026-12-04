@@ -73,7 +73,7 @@ export function AuditLogDetailDialog({
 
   const entityHref =
     detail != null
-      ? buildAuditEntityHref(detail.entityType, detail.entityId, { projectId: detail.projectId })
+      ? buildAuditEntityHref(detail.entityType, detail.entityId, { projectId: detail.projectId, after: detail.after })
       : null;
 
   const changes = detail ? describeAuditChanges(detail.before, detail.after, detail.action) : null;

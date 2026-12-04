@@ -1,3 +1,4 @@
+import { aiQuotaErrorResponse } from "../../../lib/ai-rate-limit";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
@@ -31,16 +32,13 @@ function loadRoute() {
       ServiceError: FakeServiceError,
       supplierInvoiceDocumentPreviewAvailable: () => { state.capabilityCalls += 1; return state.enabled; },
       previewSupplierInvoiceDocument: async (input: PreviewInput, ctx: unknown) => {
-        state.calls.push({ input, context: ctx });
+        if (!state.quota) throw { code: "AI_QUOTA_EXCEEDED", retryAfterSec: 7 }; state.calls.push({ input, context: ctx });
         if (state.error) throw state.error;
         return { canApply: false, blockingReasons: ["Fixture"], warnings: [] };
       },
     },
     "@/lib/tenant-service-context": { buildTenantServiceContext: async () => state.signedIn ? context : null },
-    "@/lib/ai-rate-limit": {
-      AI_RATE_LIMIT_USER_MESSAGE: "Límite de prueba",
-      checkAiChatRateLimit: (input: unknown) => { state.rateCalls.push(input); return state.quota ? { ok: true } : { ok: false, retryAfterSec: 7 }; },
-    },
+    "@/lib/ai-rate-limit": { aiQuotaErrorResponse },
   };
   const code = ts.transpileModule(readFileSync(new URL("../../../app/api/ai/supplier-invoice-preview/route.ts", import.meta.url), "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -105,7 +103,7 @@ describe("supplier invoice preview HTTP boundary (mocked dependencies)", () => {
     const response = await route.POST(formRequest());
     assert.equal(response.status, 429);
     assert.equal(response.headers.get("retry-after"), "7");
-    assert.deepEqual(JSON.parse(JSON.stringify(route.state.rateCalls)), [{ tenantId: route.context.tenantId, userId: route.context.actorUserId }]);
+    // Shared admission is asserted at the service boundary; HTTP preserves its rejection.
     assert.equal(route.state.calls.length, 0);
   });
 

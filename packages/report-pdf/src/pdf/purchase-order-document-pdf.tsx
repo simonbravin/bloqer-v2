@@ -40,7 +40,7 @@ export function PurchaseOrderDocumentPdf({ document, branding }: {
   // Supplier copies omit the internal generating user's identity, including fallback emails.
   const publicBranding = { ...branding, generatedByLabel: null };
   return (
-    <Document title={`Orden de compra ${document.code}`} author={document.company.name}>
+    <Document title={`Orden de compra ${document.code}`} author={document.company.name} creationDate={new Date(branding.generatedAtIso)} modificationDate={new Date(branding.generatedAtIso)}>
       <Page size="A4" style={styles.page}>
         <View fixed style={styles.header}>
           <View style={styles.headerTop}>
@@ -92,6 +92,11 @@ export function PurchaseOrderDocumentPdf({ document, branding }: {
           ].map(([label, amount]) => <View key={label} style={styles.totalRow}><Text>{label}</Text><Text>{amount}</Text></View>)}
           <View style={[styles.totalRow, styles.total]}><Text>Total {document.currency}</Text><Text>{document.totalAmount}</Text></View>
         </View>
+        {document.balanceClosure ? <View style={styles.party}>
+          <Text style={styles.name}>Saldo cerrado · {document.balanceClosure.closedAt}</Text>
+          <Text style={styles.detail}>Cantidades del cierre registrado. El documento original conserva sus importes. Este registro no acredita aceptación del proveedor ni cancela obligaciones.</Text>
+          {document.balanceClosure.lines.map((line, index) => <View key={index} style={styles.row}><Text style={styles.cell}>{line.description} · Original {line.originalQuantity} · Recibido {line.receivedQuantity} · Desistido {line.closedQuantity} {line.unit}</Text></View>)}
+        </View> : null}
         <Text style={styles.disclaimer}>
           Importes en {document.currency}. Copia del estado registrado al generar este PDF ({branding.generatedAtIso}, UTC).
           Descargar o compartir esta copia no cambia el estado de la orden ni acredita entrega, recepción de mercadería o pago.

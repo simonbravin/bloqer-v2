@@ -1,3 +1,4 @@
+import { assertPurchaseOrderBalanceOpen } from "./purchase-order-closure-read";
 import { Prisma, prisma, PurchaseReceipt, PurchaseReceiptStatus, PurchaseOrderStatus } from "@bloqer/database";
 import type { CreatePurchaseReceiptInput, UpdatePurchaseReceiptInput } from "@bloqer/validators";
 import { auditProcurement } from "./procurement-audit";
@@ -130,6 +131,34 @@ function assertReceiptRelations(receipt: Prisma.PurchaseReceiptGetPayload<{ incl
     throw new ServiceError("CONFLICT", "La recepción contiene relaciones inconsistentes con su orden, empresa u obra");
   }
   assertPurchaseOrderRelations(order);
+}
+
+/** D-158: an issued single-order invoice must keep enough confirmed units after a receipt reversal. */
+async function assertReceiptRetainsInvoicedUnits(tx: Prisma.TransactionClient, receipt: Prisma.PurchaseReceiptGetPayload<{ include: typeof receiptInclude }>) {
+  const invoices = await tx.supplierInvoice.findMany({ where: {
+    tenantId: receipt.tenantId, purchaseOrderId: receipt.purchaseOrderId, documentKind: "INVOICE", status: "ISSUED",
+  }, select: { companyId: true, projectId: true, supplierContactId: true, currency: true,
+    lines: { select: { purchaseOrderLineId: true, quantity: true } } } });
+  if (!invoices.length) return;
+  const retained = new Map(receipt.purchaseOrder.lines.map(line => [line.id, line.receivedQuantity]));
+  for (const line of receipt.lines) {
+    retained.set(line.purchaseOrderLineId, retained.get(line.purchaseOrderLineId)!.minus(line.quantityReceived));
+  }
+  const affected = new Set(receipt.lines.map(line => line.purchaseOrderLineId));
+  for (const invoice of invoices) {
+    if (invoice.companyId !== receipt.companyId || invoice.projectId !== receipt.projectId ||
+        invoice.supplierContactId !== receipt.supplierContactId || invoice.currency !== receipt.purchaseOrder.currency || !invoice.lines.length) {
+      throw new ServiceError("CONFLICT", "Una factura emitida tiene un origen incompatible. Revisá la cadena de la compra.");
+    }
+    for (const line of invoice.lines) {
+      const id = line.purchaseOrderLineId;
+      if (!id || !retained.has(id)) throw new ServiceError("CONFLICT", "Una factura emitida de esta OC carece de vínculo verificable por renglón. Revisá el original antes de anular el remito.");
+      if (!affected.has(id)) continue;
+      const left = retained.get(id)!.minus(line.quantity);
+      if (left.lt(0)) throw new ServiceError("CONFLICT", "La anulación dejaría unidades facturadas sin recepción. Regularizá la factura antes de revertir el remito.");
+      retained.set(id, left);
+    }
+  }
 }
 
 async function orderForReceiptRead(id: string, ctx: ServiceContext) {
@@ -470,6 +499,7 @@ export async function createPurchaseReceipt(
         const racedReplay = await tx.purchaseReceipt.findFirst({ where: { tenantId: ctx.tenantId, idempotencyKey }, include: receiptInclude });
         if (racedReplay) return checkedReplay(racedReplay);
         assertPoEligibleForReceipt(currentPo.status);
+    await assertPurchaseOrderBalanceOpen(ctx.tenantId, currentPo.id, tx);
         if (input.warehouseId) await assertWarehouseOkForPo(input.warehouseId, currentPo, ctx, tx);
         assertReceiptLinesFit(input.lines, currentPo.lines, tolerancePct, await loadDraftReservedByLine(po.id, currentPo.lines.map((line) => line.id), { ...ctx, companyId: po.companyId }, { db: tx }));
         const racedDraft = await tx.purchaseReceipt.findFirst({
@@ -587,6 +617,7 @@ export async function updatePurchaseReceipt(
     if (!currentPo) throw new ServiceError("NOT_FOUND", "Orden de compra no encontrada");
     assertPurchaseOrderRelations(currentPo);
     assertPoEligibleForReceipt(currentPo.status);
+    await assertPurchaseOrderBalanceOpen(ctx.tenantId, currentPo.id, tx);
     await tx.$queryRaw`
       SELECT id FROM purchase_receipts
       WHERE id = ${id} AND "tenantId" = ${ctx.tenantId}
@@ -683,6 +714,7 @@ export async function confirmPurchaseReceipt(id: string, ctx: ServiceContext): P
     const currentOrder = await tx.purchaseOrder.findFirst({ where: { id: existing.purchaseOrderId, tenantId: ctx.tenantId, projectId: existing.projectId, companyId: existing.companyId } });
     if (!currentOrder) throw new ServiceError("NOT_FOUND", "Orden de compra no encontrada en esta obra y empresa");
     assertPoEligibleForReceipt(currentOrder.status);
+    await assertPurchaseOrderBalanceOpen(ctx.tenantId, currentOrder.id, tx);
     if (currentOrder.supplierContactId !== existing.supplierContactId || existing.lines.length === 0 || existing.lines.some((line) => line.purchaseOrderLine.purchaseOrderId !== existing.purchaseOrderId)) {
       throw new ServiceError("CONFLICT", "Las líneas o el proveedor de la recepción no corresponden a su orden de compra");
     }
@@ -871,6 +903,15 @@ export async function cancelPurchaseReceipt(id: string, ctx: ServiceContext): Pr
       throw new ServiceError("CONFLICT", "La recepción ya está anulada");
     }
 
+    if (before.status === "CONFIRMED") {
+      await assertPurchaseOrderBalanceOpen(ctx.tenantId, before.purchaseOrderId, tx);
+      const allocated = await tx.supplierInvoice.findFirst({ where: { tenantId: ctx.tenantId, status: { not: "CANCELLED" },
+        orderAllocations: { some: { tenantId: ctx.tenantId, purchaseOrderId: before.purchaseOrderId } },
+        lines: { some: { purchaseOrderLineId: { in: before.lines.map(line => line.purchaseOrderLineId) } } },
+      }, select: { id: true } });
+      if (allocated) throw new ServiceError("CONFLICT", "La recepción respalda una factura consolidada activa del piloto.");
+      await assertReceiptRetainsInvoicedUnits(tx, before);
+    }
     const cancelled = await tx.purchaseReceipt.updateMany({
       where: { id, tenantId: ctx.tenantId, status: before.status },
       data: { status: PurchaseReceiptStatus.CANCELLED, updatedBy: ctx.actorUserId },

@@ -1,5 +1,8 @@
+import { loadPurchaseOrderClosureProjection } from "../procurement/purchase-order-closure-read";
 import { Prisma, prisma } from "@bloqer/database";
 import { can } from "@bloqer/domain";
+import { assertAllocationOrigins, orderAllocationInclude, orderAllocationScopeSelect } from "../ap/invoice-order-allocations";
+import { getInvoiceOrderAccrual, invoiceOrderAccrualSelect } from "./invoice-order-accrual";
 import { canViewProcurementProjectArea } from "../procurement/procurement-access";
 import { assertBudgetCostGraph } from "../budget/budget-cost-graph";
 import { assertBudgetCurrency } from "../cost-control/comparison-currency";
@@ -168,6 +171,7 @@ export async function getProcurementDeviationReport(
       },
     },
     select: {
+      id: true,
       purchaseOrderId: true,
       wbsNodeId: true,
       // D-095 / D-098: committed = lineSubtotal (neto), same basis as EDT cost-control.
@@ -183,7 +187,10 @@ export async function getProcurementDeviationReport(
     },
   });
 
-  for (const line of poLines) {
+  const closures = await loadPurchaseOrderClosureProjection(ctx.tenantId, poLines.map(l => l.purchaseOrderId));
+  for (const originalLine of poLines) {
+    const closed = closures.lines.get(originalLine.id);
+    const line = { ...originalLine, lineSubtotal: closed ? new Prisma.Decimal(closed.amounts.retained.subtotal) : originalLine.lineSubtotal };
     if (line.purchaseOrder.supplierContact.tenantId !== ctx.tenantId) continue;
     assertBudgetCurrency(budget.currency, line.purchaseOrder.currency);
     const supId = line.purchaseOrder.supplierContact.id;
@@ -220,11 +227,7 @@ export async function getProcurementDeviationReport(
       select: {
         id: true,
         number: true,
-        companyId: true,
-        subtotal: true,
-        currency: true,
-        documentKind: true,
-        purchaseOrderId: true,
+        ...invoiceOrderAccrualSelect,
         referencedSupplierInvoice: {
           select: { tenantId: true, projectId: true, companyId: true, supplierContactId: true, purchaseOrderId: true },
         },
@@ -239,7 +242,7 @@ export async function getProcurementDeviationReport(
         },
         purchaseOrder: {
           select: {
-            tenantId: true, projectId: true, companyId: true, supplierContactId: true,
+            tenantId: true, projectId: true, companyId: true, supplierContactId: true, currency: true,
             lines: { select: { wbsNodeId: true, lineSubtotal: true } },
           },
         },
@@ -280,25 +283,26 @@ export async function getProcurementDeviationReport(
 
       const order = inv.purchaseOrder;
       const validOrder = order?.tenantId === ctx.tenantId && order.projectId === projectId &&
-        order.companyId === inv.companyId && order.supplierContactId === supId;
+        order.companyId === inv.companyId && order.supplierContactId === supId && order.currency === inv.currency;
       const origin = inv.referencedSupplierInvoice;
       const validOrigin = origin?.tenantId === ctx.tenantId && origin.projectId === projectId &&
         origin.companyId === inv.companyId && origin.supplierContactId === supId;
       const linkedOrderId = validOrder ? inv.purchaseOrderId : validOrigin ? origin.purchaseOrderId : null;
-      if (linkedOrderId && commitmentByOrder.get(linkedOrderId)?.supplierId === supId) {
-        accrualByOrder.set(linkedOrderId, (accrualByOrder.get(linkedOrderId) ?? new Prisma.Decimal(0)).add(invNet));
+      const netByOrder = getInvoiceOrderAccrual(inv, linkedOrderId);
+      for (const [orderId, net] of netByOrder) {
+        if (commitmentByOrder.get(orderId)?.supplierId !== supId) continue;
+        accrualByOrder.set(orderId, (accrualByOrder.get(orderId) ?? new Prisma.Decimal(0)).add(net));
       }
       if (!validOrder) {
+        let unallocatedNet = inv.lines.length ? new Prisma.Decimal(0) : invNet;
         for (const line of inv.lines) {
-          if (line.wbsNodeId) accruedByWbs.set(
-            line.wbsNodeId,
-            (accruedByWbs.get(line.wbsNodeId) ?? new Prisma.Decimal(0)).add(line.lineSubtotal.mul(sign)),
-          );
+          const originLine = line.purchaseOrderLine;
+          const wbsId = originLine && inv.orderAllocations.length && netByOrder.has(originLine.purchaseOrderId)
+            ? originLine.wbsNodeId ?? line.wbsNodeId : line.wbsNodeId;
+          const net = line.lineSubtotal.mul(sign);
+          if (wbsId) accruedByWbs.set(wbsId, (accruedByWbs.get(wbsId) ?? new Prisma.Decimal(0)).add(net));
+          else unallocatedNet = unallocatedNet.add(net);
         }
-        const unallocatedNet = inv.lines.length === 0
-          ? invNet
-          : inv.lines.filter((line) => !line.wbsNodeId)
-            .reduce((sum, line) => sum.add(line.lineSubtotal.mul(sign)), new Prisma.Decimal(0));
         if (unallocatedNet.isZero()) continue;
         unallocated.push({
           documentType: "SUPPLIER_INVOICE",
@@ -509,16 +513,23 @@ export async function getMultiProjectProcurementReport(
     where: {
       ...scope,
       status: "ISSUED",
-      purchaseOrderId: { not: null },
       subcontractCertificationId: null,
       issueDate,
       supplierContact: { tenantId: ctx.tenantId },
-      purchaseOrder: { ...scope },
+      OR: [
+        { purchaseOrder: scope },
+        { orderAllocations: { some: { tenantId: ctx.tenantId, purchaseOrder: scope } } },
+      ],
     },
     select: {
-      id: true, companyId: true, projectId: true, currency: true, subtotal: true, documentKind: true,
+      ...orderAllocationScopeSelect,
+      id: true, subtotal: true, documentKind: true,
+      project: { select: { tenantId: true, companyId: true } },
+      orderAllocations: orderAllocationInclude,
       supplierContact: { select: { id: true, legalName: true, fantasyName: true } },
-      purchaseOrder: { select: { projectId: true, companyId: true, project: { select: { tenantId: true, companyId: true } } } },
+      purchaseOrder: { select: { tenantId: true, projectId: true, companyId: true, supplierContactId: true, currency: true,
+        project: { select: { tenantId: true, companyId: true } },
+      } },
       payable: {
         select: {
           tenantId: true, projectId: true, companyId: true,
@@ -533,8 +544,13 @@ export async function getMultiProjectProcurementReport(
 
   for (const inv of invoices) {
     const order = inv.purchaseOrder;
-    if (!order || order.projectId !== inv.projectId || order.companyId !== inv.companyId ||
-      order.project.tenantId !== ctx.tenantId ||
+    if (inv.orderAllocations.length) {
+      assertAllocationOrigins(inv, inv.orderAllocations);
+      if (!inv.project || inv.project.tenantId !== ctx.tenantId ||
+        (inv.project.companyId !== null && inv.project.companyId !== inv.companyId)) continue;
+    } else if (!order || order.projectId !== inv.projectId || order.companyId !== inv.companyId ||
+      order.tenantId !== ctx.tenantId || order.supplierContactId !== inv.supplierContactId ||
+      order.currency !== inv.currency || order.project.tenantId !== ctx.tenantId ||
       (order.project.companyId !== null && order.project.companyId !== inv.companyId)) continue;
     const supplier = supplierFor(inv.supplierContact, inv.currency);
     supplier.accrued = supplier.accrued.add(inv.subtotal.mul(inv.documentKind === "CREDIT_NOTE" ? -1 : 1));

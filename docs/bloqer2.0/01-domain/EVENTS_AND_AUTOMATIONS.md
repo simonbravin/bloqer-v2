@@ -61,6 +61,7 @@
 
 | Evento | Cuándo |
 |---|---|
+| `addendum.updated` | Edición del trámite en borrador |
 | `addendum.submitted_for_review` | `DRAFT` → `IN_REVIEW` |
 | `addendum.approved` | `IN_REVIEW` → `APPROVED` |
 | `addendum.returned_to_draft` | `IN_REVIEW` → `DRAFT` |
@@ -191,10 +192,15 @@ La **facturación** no emite transición de `Certification.status` ([BR-CERT-007
 
 | Evento | Cuándo |
 |---|---|
+| `change_order.created` | creación del borrador con sus partidas y origen |
+| `change_order.updated` | edición del borrador |
 | `change_order.submitted` | enviado para aprobación |
 | `change_order.approved` | aprobado |
 | `change_order.rejected` | rechazado |
-| `change_order.applied` | aplicado al WBS / Budget |
+| `change_order.revised` | retorno de la orden rechazada a borrador para corregirla |
+| `change_order.applied` | cierre operativo registrado, con la derivación a adenda cuando afecta las condiciones vendidas |
+| `change_order.cancelled` | cancelación con motivo |
+| `change_order.addendum_linked` | creación de una adenda con esa orden de origen |
 | `rfi.created` | RFI nuevo en `DRAFT` |
 | `rfi.submitted` | `DRAFT` → `SUBMITTED` |
 | `rfi.answered` | `SUBMITTED` → `ANSWERED` |
@@ -214,15 +220,22 @@ La **facturación** no emite transición de `Certification.status` ([BR-CERT-007
 | `subcontract_certification.rejected` | `ISSUED` → `REJECTED` |
 | `subcontract_certification.cancelled` | → `CANCELLED` |
 
-### 2.14c Document / DocumentVersion
+### 2.14c DocumentAttachment y revisiones — D-146
 
 | Evento | Cuándo |
 |---|---|
-| `document.archived` / `document.reactivated` / `document.deleted` | transiciones de `Document.status` |
-| `document_version.published` | `DRAFT` → `ACTIVE` |
-| `document_version.superseded` | `ACTIVE` → `SUPERSEDED` |
-| `document_version.archived` | versión archivada |
-| `document_version.discarded` | borrador descartado |
+| `document.created` | Alta `ACTIVE` mediante la API explícita de metadata; no acredita un original almacenado |
+| `document.uploaded` | Carga directa confirmada y creación `ACTIVE` |
+| `document.upload_initiated` | Inicio de carga presignada, fila `UPLOADING` |
+| `document.upload_confirmed` | Bytes verificados: `UPLOADING` → `ACTIVE` |
+| `document.archived` | `ACTIVE` → `ARCHIVED`, por acción autorizada o al confirmar una sucesora |
+| `document.reactivated` | `ARCHIVED` → `ACTIVE`, conservando sus vínculos de revisión |
+| `document.deleted` | Baja lógica autorizada; incluye cancelar un intento `UPLOADING`, no eliminar originales de una cadena confirmada |
+| `document.stale_upload_batch_cleaned` | Auditoría del servicio interno de limpieza de intentos abandonados `UPLOADING` → `DELETED`; no borra objetos R2 ni implica un cron o ruta HTTP expuestos |
+
+La nueva revisión y el archivo de su predecesora se confirman en una transacción con estos eventos existentes. No se crea una entidad `DocumentVersion` ni se emiten eventos `document_version.*`; límites D-111/D-146 y estados vigentes en [`STATE_MACHINES.md`](./STATE_MACHINES.md) §26.
+
+**Histórico sustituido por D-146:** `document_version.published`, `document_version.superseded`, `document_version.archived` y `document_version.discarded` pertenecían al diseño conceptual anterior, conservado en `STATE_MACHINES.md` §26.3. No son eventos implementados por el versionado actual.
 
 ### 2.14d ScheduleItem
 
@@ -451,3 +464,26 @@ Auditoría transaccional, sin envío de mensajes: `procurement_quote_invitation.
 - Definir esquema concreto del payload por evento.
 - Definir reintentos y dead-letter.
 - Definir si los eventos son consumidos sincrónicamente (in-process) o asincrónicamente (workers).
+
+## Hallazgo — eventos documentales alineados con D-146 (28/11/2026)
+
+El catálogo de §2.14c conservaba eventos `document_version.*` del diseño anterior. Se explicitan los eventos `document.*` que emiten los servicios vigentes y se identifican los anteriores como históricos; esta corrección no crea eventos, automatizaciones ni envíos nuevos.
+
+## WhatsApp — D-151
+
+Auditoría: `whatsapp.connection_configured`, `whatsapp.connection_disabled`, `whatsapp.consent_recorded`, `whatsapp.recipient_opted_out`, `whatsapp.delivery_prepared`, `whatsapp.attempt_dispatched`, `whatsapp.attempt_completed`, `whatsapp.attempt_recovered`, `whatsapp.delivery_cancelled`, `whatsapp.status_received`. Acciones humanas guardan actor vigente; callbacks/recuperación de sistema no suplantan usuario. Payload mínimo sin tokens, texto crudo, PDF ni secretos. La clave del cliente evita repetir intención; firma autentica proveedor, no tenant. Dispatcher explícito y acotado; no se agrega cron ni se cambia email. B3 debe revalidar que sigue pendiente la aprobación, membresía y acceso. B4 no ejecuta acciones por respuestas entrantes.
+
+B4 / D-152 agrega `whatsapp.message_received`, `whatsapp.message_linked`, `whatsapp.message_reviewed`; guardan IDs, transición y resultado sin texto. La baja automática exacta reutiliza `whatsapp.recipient_opted_out` con actor sistema y referencia al mensaje causante. El alta, asociación y baja son transaccionales bajo el lock de empresa. Reentregas idénticas no repiten eventos/efectos; conflicto del mismo ID no sobrescribe evidencia. No hay auto-respuesta, descarga de medios, cambio de operación, IA ni scheduler nuevo.
+
+### Eventos de ingreso documental — D-154 / ADR-024
+
+Contrato de campos, relaciones, permisos, límites y concurrencia: [ingreso documental AP](../08-architecture/DOCUMENT_INTAKE_RECOVERY_CONTRACT.md). DocumentIntakeItem conserva tenantId/companyId obligatorios, projectId opcional, idempotencyKey único por tenant, batchKey opcional, sourceDocumentId único, declaredSourceSha256, reviewPayload v1, reviewVersion, submittedPayloadHash, resultInvoiceId único, finalizedAt/discardedAt y auditoría. SupplierInvoice agrega referencia literal/CUIT/punto/número y fecha/actor de revisión, opcionales sin backfill. DOCUMENT_INTAKE_ITEM se incorpora a LinkedEntityType con permisos AP del padre.
+
+No crea estados de factura nuevos. Etiquetas derivadas: Original pendiente, Pendiente de revisión, Revisión guardada, Borrador creado y Descartado. Descartar/reabrir solo antes de finalizar; crear DRAFT exige revisión vigente y original verificado si existe. Eventos: document_intake.created, document_intake.review_saved, document_intake.discarded, document_intake.reopened, document_intake.finalized, document.intake_original_linked; reanudar original usa document.upload_initiated con motivo de reanudación y autor vigente. Ningún evento emite, paga ni envía mensajes. La implementación/publicación se registra en el plan.
+
+
+### Cierre de saldo de OC — D-155 / ADR-025
+
+`PurchaseOrderClosure` y `PurchaseOrderClosureLine` tienen tenant propio y snapshot original/retenido/liberado inmutable. La raíz pertenece a tenant/empresa/obra/OC por FK compuesta; cada línea al mismo cierre y renglón de OC. Un solo cierre activo; reapertura completa con actor/motivo/clave recuperable y nuevo antecedente en cada cierre posterior. Campos, precisiones, relaciones y restricciones: [contrato aprobado](../08-architecture/PURCHASE_ORDER_PARTIAL_CLOSE_CONTRACT.md) §8.
+
+Eventos auditados `purchase_order.balance_closed` y `purchase_order.balance_reopened`; afectan únicamente compromiso y pendiente físico. Sin nuevo estado físico de OC, movimiento contable, stock, ajuste AP ni comunicación automática. Fórmulas: [cierre](../04-formulas/PURCHASE_ORDER_CLOSURE_FORMULAS.md); lifecycle: [estados](./STATE_MACHINES.md).

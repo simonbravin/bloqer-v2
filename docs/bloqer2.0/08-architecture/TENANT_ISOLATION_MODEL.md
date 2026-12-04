@@ -42,6 +42,8 @@ Los IDs de hijos recibidos del cliente se comprueban contra su padre autorizado.
 
 ## Estrategia de enforcement
 
+Las entidades de anticipos de D-157 tienen tenant obligatorio. La entrega pertenece a la empresa y a la obra de la OC. La aplicación usa referencias compuestas que incluyen tenant tanto para el anticipo como para la cuenta por pagar. El estado global agrupa por empresa, proveedor y moneda dentro de las obras accesibles. Los movimientos identifican el anticipo, la obra, la cuenta y la empresa de origen.
+
 1. **Contexto de servidor:** resolver tenant permitido mediante autenticación/membresía; los IDs del cliente no lo sustituyen.
 2. **Servicios/repositorios explícitos:** acotar lecturas masivas desde la consulta y comprobar pertenencia de cargas por ID antes de usar/devolver datos o mutar. Las escrituras conservan tenant del agregado autorizado; se rechaza toda relación cross-tenant.
 3. **Hijos:** cargar o filtrar mediante el padre dueño, verificar su tenant y la coherencia de referencias adicionales. No autorizar un hijo solamente porque su ID exista.
@@ -83,3 +85,31 @@ La anotación registra una ambigüedad documental pendiente de definición expl�
 
 El permiso delegado se comprueba en cada operación: membresía activa y rol actual del emisor, empresa de membresía, ACL de obra, módulo, tenant/empresa/proyecto/proveedor activos y fingerprint de SC enviada. No se fabrica un `ServiceContext` para el visitante. El listado/revisión internos requieren contexto autenticado y filtro de tenant/empresa/proyecto/SC. Sólo se comparte el DTO mínimo; nunca se recibe un tenant indicado por el visitante. Pruebas `supplier-quote-invitation.live.test.ts` verifican empresas sobre obra compartida, otro tenant, token cruzado y pérdida de permisos.
 
+
+## WhatsApp — D-151
+
+Las cinco raíces ADR-022 llevan tenantId y companyId propios obligatorios; no amplían el catálogo cerrado de hijos heredados. Scope de sesión revalidado con membresía actual; callbacks resuelven WABA/número contra conexión registrada. Relaciones nuevas compuestas impiden cruzar empresas. Una firma válida no permite usar token/wamid de otra conexión. Los eventos huérfanos permanecen en su conexión hasta correlación, nunca reasignan destinatarios o empresas.
+
+D-152 / ADR-023 agrega `WhatsAppInboundMessage` al catálogo de raíces con `tenantId` y `companyId` obligatorios. FK compuestas a empresa, conexión y entrega vinculada; no agrega hijos al catálogo de las 22 excepciones. La baja y asociación verifican identidad del remitente y conexión exactas. Una respuesta sin vínculo queda sólo en la bandeja administrativa de su empresa; las consultas desde OC exigen relación y autorización de esa OC. La revisión con `updatedAt` esperado evita sobrescribir otra revisión o vínculo concurrente.
+
+### DocumentIntakeItem es raíz con tenant obligatorio — D-154 / ADR-024
+
+Contrato de campos, relaciones, permisos, límites y concurrencia: [ingreso documental AP](./DOCUMENT_INTAKE_RECOVERY_CONTRACT.md). DocumentIntakeItem conserva tenantId/companyId obligatorios, projectId opcional, idempotencyKey único por tenant, batchKey opcional, sourceDocumentId único, declaredSourceSha256, reviewPayload v1, reviewVersion, submittedPayloadHash, resultInvoiceId único, finalizedAt/discardedAt y auditoría. SupplierInvoice agrega referencia literal/CUIT/punto/número y fecha/actor de revisión, opcionales sin backfill. DOCUMENT_INTAKE_ITEM se incorpora a LinkedEntityType con permisos AP del padre.
+
+No crea estados de factura nuevos. Etiquetas derivadas: Original pendiente, Pendiente de revisión, Revisión guardada, Borrador creado y Descartado. Descartar/reabrir solo antes de finalizar; crear DRAFT exige revisión vigente y original verificado si existe. Eventos: document_intake.created, document_intake.review_saved, document_intake.discarded, document_intake.reopened, document_intake.finalized, document.intake_original_linked; reanudar original usa document.upload_initiated con motivo de reanudación y autor vigente. Ningún evento emite, paga ni envía mensajes. La implementación/publicación se registra en el plan.
+
+### D-155 — Cierre de OC
+
+PurchaseOrderClosure y PurchaseOrderClosureLine tienen `tenantId` obligatorio propio; no amplían las 22 excepciones. FK compuesta raíz→OC por tenant/empresa/obra/OC; línea→raíz por tenant/OC/cierre y línea→renglón por OC/renglón. Lecturas y mutaciones comprueban alcance y padres; actores con FK Restrict.
+
+
+## Contadores técnicos de IA — D-156 / ADR-026
+
+Persistencia aprobada en [AI_SHARED_QUOTA_CONTRACT.md](../08-architecture/AI_SHARED_QUOTA_CONTRACT.md): dos raíces con tenant propio, sin estados operativos ni datos de documentos.
+
+| Modelo | Identidad y relaciones | Datos |
+|---|---|---|
+| AiTenantQuotaBucket | PK tenantId; FK obligatoria Tenant | count Int no negativo, resetAt timestamptz(3) |
+| AiUserQuotaBucket | PK tenantId+userId; FK Tenant y FK userId+tenantId a UserMembership | count Int no negativo, resetAt timestamptz(3) |
+
+La unicidad inversa userId+tenantId representa la relación 1:1 de Prisma; equivale a la unicidad de la PK y no admite otra fila por membresía. Cascada sólo en borrado físico del propietario. No aumenta el catálogo de 22 hijos sin tenant, no guarda un historial por solicitud y reutiliza filas expiradas. La autorización de cada canal precede la admisión, que además verifica tenant/cuenta/membresía activos.
