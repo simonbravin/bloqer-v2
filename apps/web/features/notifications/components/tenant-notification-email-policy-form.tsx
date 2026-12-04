@@ -81,7 +81,7 @@ export function TenantNotificationEmailPolicyForm({
             href="/configuracion/notificaciones"
             className="font-medium text-foreground underline-offset-4 hover:underline"
           >
-            Configuración → Notificaciones
+            Menú de cuenta → Preferencias de notificaciones
           </Link>
           . Alertas de vencimiento y canal CxP están arriba en esta misma sección.
         </CardDescription>

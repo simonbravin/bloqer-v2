@@ -44,7 +44,7 @@ export default async function PendientesPage({ searchParams }: PageProps) {
 
   const [list, projects] = await Promise.all([
     getMyFieldPendingInbox(ctx, { group, projectId }),
-    listFieldProjects(ctx).catch(() => []),
+    listFieldProjects(ctx, "pendingFilter").catch(() => []),
   ]);
 
   return (
@@ -52,8 +52,7 @@ export default async function PendientesPage({ searchParams }: PageProps) {
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Pendientes</h1>
         <p className="text-sm text-muted-foreground">
-          Lo que requiere tu acción, en orden. Compras: SC → OC → confirmar → recibir → factura. No
-          es el historial de notificaciones.
+          Acciones de las obras a las que tenés acceso.
         </p>
       </div>
       <FieldPendingInbox

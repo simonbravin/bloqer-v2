@@ -399,51 +399,18 @@ La **empresa** (`companyId` dentro del tenant) debe poder verse como:
 
 - **`apps/web/app/(app)/proyectos/[id]/layout.tsx`** — envuelve **todas** las rutas bajo `[id]`; valida **`getProjectShellInfo(id, ctx)`** y **`getTenantModuleGate(ctx)`** en paralelo (mismos errores que antes).
 - **Errores:** `ServiceError` **`NOT_FOUND`** → `notFound()`; **`FORBIDDEN`** → `redirect("/dashboard")` (mismo criterio que otras rutas app).
-- **Phase 15A — shell UI:** bajo `/proyectos/[id]/**`, **`AppNavColumn`** reemplaza el **`Sidebar`** global por **`ProjectWorkspaceSidebar`**: bloque “Volver a proyectos” + nombre + badge de estado + código (datos vía **`GET /api/projects/[id]/shell`** → `getProjectShellInfo`, sin ampliar el DTO). El gate de módulos en cliente usa el **snapshot** serializado en **`apps/web/app/(app)/layout.tsx`** (`OVERVIEW_MODULES` → flags booleanos) y **`tenantGateFromSnapshot`** (default-on si falta clave, alineado a `getTenantModuleGate`).
-- **Contenido principal:** título / estado / cliente / fechas / acciones de ciclo de vida siguen en las páginas (p. ej. resumen en `proyectos/[id]/page.tsx`); no hay barra horizontal de pestañas.
+- Al entrar a `/proyectos/[id]/**`, `AppNavColumn` muestra `ProjectWorkspaceSidebar` con el nombre, código y estado de la obra. **Cambiar de obra** abre `/proyectos` cuando el listado está autorizado. La consulta de identificación usa `GET /api/projects/[id]/shell` y `getProjectShellInfo`.
+- El layout calcula las áreas autorizadas para el proyecto. `ProjectWorkspaceSubnav` presenta las vistas de la pantalla activa. Los títulos y acciones de cada documento siguen en su página.
 
-### 6.2 Ítems visibles y agrupación (`buildProjectWorkspaceNavSections`)
+### 6.2 Áreas, vistas y permisos
 
-Las mismas reglas que la antigua lista plana: cada enlace solo si el **módulo tenant** está habilitado (`gate.isEnabled`) **y** el rol cumple el permiso / helper indicado. No se muestran secciones vacías.
+`buildProjectWorkspaceNavigation` comprueba cada destino con los roles y módulos habilitados del proyecto. El lateral enlaza a la primera vista disponible de cada área. `getProjectLocalNavRows` ofrece las demás como enlaces dentro de la pantalla e incluye las familias **Panorama**, **Clientes** y **Proveedores** en Finanzas de obra. Los detalles, formularios y filtros conservan la URL de la tarea. La [matriz de accesos](./NAVEGACION_MULTIOBRA_MATRIZ_ACCESOS.md) documenta el inventario y sus condiciones por rol.
 
-| Sección UI | Enlaces (mismo criterio que tabla siguiente) |
-|------------|-----------------------------------------------|
-| Resumen | Resumen |
-| Planificación | Presupuesto, Cronograma, EDT y costos, Reportes |
-| Operación | Libro de obra, Certificaciones, Inventario, Documentos |
-| Finanzas del proyecto | Tablero de finanzas, Flujo de caja, Compras, Subcontratos, Cuentas por pagar, Cuentas por cobrar, Facturas proveedor, Facturas emitidas |
-| Administración | Configuración |
+Los historiales **Cobranzas** (`/proyectos/[id]/cobranzas`) y **Pagos** (`/proyectos/[id]/pagos`) se abren desde **Finanzas de obra → Clientes** y **Finanzas de obra → Proveedores** respectivamente. También conservan sus entradas desde los documentos. **Compras → Recepciones** e **Inventario y consumos → Consumos** tienen vistas propias. [Guía de navegación por obra](../GUIA_OPERATIVA_BLOQER_V2.md#52-menú-del-proyecto-rutas-reales)
 
-| Label | Ruta | Módulo gate (tenant) | Permiso / helper |
-|-------|------|----------------------|------------------|
-| Resumen | `/proyectos/[id]` | — | `VIEW PROJECTS` |
-| **Tablero de finanzas (hub)** | **`/proyectos/[id]/finanzas`** | `PROJECTS` + (AR / AP / TREASURY / BUDGETS según bloque o flujo) | `canShowProjectFinanzasNavLink` — ver servicio |
-| Presupuesto | `/proyectos/[id]/presupuestos` | `BUDGETS` | `VIEW BUDGETS` **o** `VIEW PROJECTS` (alineado a `canViewBudgetsArea` en servicios de presupuesto) |
-| Control de costos | `/proyectos/[id]/control-costos` | `PROJECTS` + `BUDGETS` | `canViewProjectCostControlReport` (`VIEW PROJECTS` **o** `VIEW BUDGETS`) |
-| Libro de obra | `/proyectos/[id]/libro-obra` | `JOBSITE_LOG` | `VIEW JOBSITE_LOG` **o** `VIEW PROJECTS` |
-| Certificaciones | `/proyectos/[id]/certificaciones` | `CERTIFICATIONS` | `VIEW CERTIFICATIONS` |
-| Compras | `/proyectos/[id]/ordenes-compra` | `PROCUREMENT` | `canViewProcurementProjectArea` (`VIEW PROCUREMENT` **o** `VIEW PROJECTS`) |
-| Subcontratos | `/proyectos/[id]/subcontratos` | `SUBCONTRACTS` | `VIEW SUBCONTRACTS` **o** `VIEW PROJECTS` |
-| Inventario | `/proyectos/[id]/inventario` | `INVENTORY` | `VIEW INVENTORY` |
-| Documentos | `/proyectos/[id]/documentos` | `PROJECTS` | `VIEW PROJECTS` |
-| Facturas emitidas | `/proyectos/[id]/facturas` | `AR` | `canViewArProjectArea` — resalta también en `/cobranzas` |
-| Cuentas por cobrar | `/proyectos/[id]/cuentas-por-cobrar` | `AR` | `canViewArProjectArea` |
-| Facturas proveedor | `/proyectos/[id]/facturas-proveedor` | `AP` | `canViewApProjectArea` — resalta también en `/pagos` |
-| Cuentas por pagar | `/proyectos/[id]/cuentas-por-pagar` | `AP` | `canViewApProjectArea` |
-| Flujo de caja | `/proyectos/[id]/flujo-caja` | `PROJECTS` | `canViewProjectCashFlowReport` (`VIEW PROJECTS` **o** `VIEW AR` **o** `VIEW AP` **o** `VIEW TREASURY`) — coherente con `getProjectCashFlowReport` |
-| Configuración | `/proyectos/[id]/editar` | `PROJECTS` | `EDIT PROJECTS` |
+### 6.3 Planificación y reportes de la obra
 
-**Rutas contextuales (no en sidebar):** `/proyectos/[id]/pagos` y `/proyectos/[id]/cobranzas` — acceso desde enlaces cruzados en listas de facturas, desde C×P/C×C, tablero de finanzas y detalle de documentos.
-
-**Rutas existentes no incluidas en el nav del workspace** (siguen por enlaces contextuales o menús internos): recepciones, consumos, detalles de facturas/OC/certificados, etc.
-
-### 6.3 Ocultas / futuras (no link en nav hasta nueva página)
-
-| Label aspiracional | Ruta | Notas |
-|--------------------|------|--------|
-| _Cronograma_ | _movido a nav Planificación (2026-05-27)_ | Implementado: `getProjectScheduleWorkspace`, RBAC `VIEW SCHEDULE`, módulo tenant `SCHEDULE`. |
-| Reportes (proyecto) | **`/proyectos/[id]/reportes`** | Sin página; hoy reportes clave = **Flujo de caja** y **Control de costos** con rutas propias. |
-| WBS dedicado | ruta propia | Hoy WBS vive en **Presupuesto** y **Control de costos**; no se duplica link con la misma URL que presupuesto. |
+**Planificación** contiene **Presupuesto y costos** (Presupuesto y EDT y costos) y **Cronograma**. El catálogo en `/proyectos/[id]/reportes` se abre desde **Documentación y reportes → Reportes**. **Finanzas de obra → Panorama** enlaza al flujo de caja cuando el usuario tiene acceso.
 
 ### 6.4 Hub financiero del proyecto (Phase 14E)
 
@@ -459,10 +426,10 @@ Las mismas reglas que la antigua lista plana: cada enlace solo si el **módulo t
 ### 6.5 Componentes (workspace)
 
 - **`apps/web/components/layout/app-nav-column.tsx`** — cliente: si pathname `/proyectos/[id]/**` y usuario con tenant → **`ProjectWorkspaceSidebar`**; si no → **`Sidebar`** global.
-- **`apps/web/components/layout/project-workspace-sidebar.tsx`** — cliente; secciones desde **`buildProjectWorkspaceNavSections`**; **Resumen** usa `NavItem` con `matchExact` (solo activo en la raíz del proyecto).
+- **`apps/web/components/layout/project-workspace-sidebar.tsx`** — muestra las áreas de `buildProjectWorkspaceNavigation` y resalta el área que contiene la pantalla actual.
 - **`apps/web/features/projects/tenant-gate-from-snapshot.ts`** — **`tenantGateFromSnapshot`** reconstruye `TenantModuleGate` en cliente.
 - **`apps/web/app/api/projects/[id]/shell/route.ts`** — JSON del shell vía `getProjectShellInfo` (misma AuthZ que el layout).
-- **`packages/services/src/project/project-workspace-nav.ts`** — **`buildProjectWorkspaceNavSections(projectId, gate, roles)`** (import en app vía `@bloqer/services/project-workspace-nav`).
+- **`packages/services/src/project/project-workspace-nav.ts`** — `buildProjectWorkspaceNavigation` resuelve los destinos por área y `buildProjectWorkspaceNavSections` expone su proyección para el menú de campo.
 
 ### 6.6 Resumen ejecutivo del proyecto (Phase 15B)
 

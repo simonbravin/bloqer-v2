@@ -59,10 +59,10 @@ Hacé esto **en orden** la primera vez; después cada módulo se usa en paralelo
 | 2 | Cuentas de tesorería (caja/banco) | `/tesoreria/cuentas` | Cobranzas y pagos |
 | 3 | Contabilidad: **Aplicar plantilla AR** (si el plan está vacío) | `/contabilidad/cuentas` | Auto-borradores de asientos |
 | 4 | Crear proyecto → **Activar obra** | `/proyectos/nuevo` | Estado `ACTIVE` |
-| 5 | Presupuesto: EDT + APU → **Enviar a revisión** → **Aprobar** | Planificación → Presupuesto | Baseline + certificaciones |
+| 5 | Presupuesto: EDT + APU → **Enviar a revisión** → **Aprobar** | Presupuesto y costos → Presupuesto | Baseline + certificaciones |
 | 6 | Cronograma: **Importar desde presupuesto** + fechas | Planificación → Cronograma | Plan temporal alineado a EDT |
-| 7 | Operar: libro de obra, materiales, SC/OC, recepciones, consumos | Operación / Compras | Avance real + abastecimiento |
-| 8 | Certificar → facturar → cobrar / pagar | Operación + Finanzas del proyecto | AR/AP |
+| 7 | Operar: libro de obra, materiales, SC/OC, recepciones, consumos | Ejecución de obra y Abastecimiento | Avance real + abastecimiento |
+| 8 | Certificar → facturar → cobrar / pagar | Contratos y certificaciones y Finanzas de obra | AR/AP |
 | 9 | Revisar **EDT y costos** + asientos DRAFT → **Contabilizar** | Planificación + Contabilidad | Control y libros |
 | 10 | Conciliar banco (extracto vs movimientos) | Tesorería → **Conciliación** | Cuadrar caja con banco |
 | 11 | Cerrar el mes (cuando el mes quedó cerrado operativamente) | Contabilidad → **Cierres** | Bloqueo de tesorería + asientos |
@@ -223,12 +223,15 @@ Caminitos y láminas de compras, subcontrato, certificar, EDT/APU y cronograma e
 - Al ingresar o cambiar la contraseña, podés usar **Mostrar contraseña** y **Ocultar contraseña**. Con teclado, llegá al botón con Tab y activalo con Enter o Espacio.
 - Al registrar o restablecer una contraseña: mínimo **10 caracteres**, con una letra y un número. El máximo es **72 bytes UTF-8**: hasta 72 caracteres simples, menos si usás acentos o emojis. Restablecerla invalida las sesiones con la contraseña anterior; confirmar un email o entrar con Google no reactiva una cuenta suspendida.
 - Si aparece **Acceso al espacio no disponible**, tu organización, empresa asignada o roles requieren revisión por un administrador. No crees otro espacio para resolverlo. Las invitaciones válidas a otras organizaciones siguen disponibles; **Cerrar sesión** permite entrar con otra cuenta.
-- El **menú lateral de empresa** agrupa: **General · Finanzas · Tesorería · Contabilidad · Configuración**.
-- Al entrar a una obra, el menú lateral se reemplaza por el **menú del proyecto**.
-- Los accesos del menú y las barras de cada área respetan tus permisos y los módulos habilitados. **General**, **Políticas**, **Equipo** y **Permisos** de Configuración pueden no aparecer según tu acceso; **Mi perfil** y **Notificaciones** conservan sus propios accesos.
+- Al iniciar sesión entrás a la **empresa**. Elegí **Empresa → Proyectos** para ver tus obras. Abrí una tarjeta o usá el código, el nombre o **Ver** en la tabla. Recién entonces el menú muestra el nombre de esa obra y sus áreas.
+- En **Proyectos** y **Directorio**, cambiar entre **Tarjetas** y **Tabla** conserva tu búsqueda y los filtros. Al cambiar un filtro volvés a la primera página. Si abrís un enlace guardado a una página que dejó de existir, el listado muestra la última disponible con esos criterios.
+- Para pasar a otra obra, elegí **Cambiar de obra** debajo de la identificación del proyecto y seleccioná la siguiente en el listado. En escritorio también podés usar la miga **Proyectos**. El logo y la miga de la empresa llevan al **Inicio** de empresa.
+- Cada área abre la primera vista que tengas habilitada. Si tenés varias, elegí una en la barra de vistas. Ver una pantalla y poder crear, aprobar o exportar dependen de tus permisos, los módulos habilitados y, dentro de una obra, de tu acceso a ella.
 - Con teclado, el primer enlace es **Ir al contenido principal**. En teléfono, **Mostrar menú lateral** abre el menú; **Escape**, **Cerrar** o elegir una sección lo cierran. Al cerrar con Escape, el foco vuelve al botón del menú.
-- En la barra inferior de campo: **Inicio · Obra · Registrar · Pendientes · Más**. Desde una pantalla general, **Obra** abre `/proyectos`; dentro de una obra, vuelve a su resumen. Si Proyectos no está habilitado, **Obra** queda deshabilitada. **Más** muestra enlaces de la obra actual solo si estás dentro de ella. La consola de administración SaaS conserva su propia navegación.
-- **Registrar** usa una obra activa a la que tengas acceso. Comprueba la obra de la pantalla o la última elegida y, si hace falta, abre **Seleccionar obra**. **Nuevo parte** abre el formulario del Libro de obra. **Registrar consumo** abre el diálogo de Consumos. Si Proyectos está deshabilitado, podés usar las acciones de campo de los módulos que tengas habilitados. Mientras consulta aparece **Cargando obras…**. Si falla, usá **Reintentar**. **No hay obras disponibles.** indica una consulta terminada sin resultados. Al cerrar sesión o cambiar de empresa se borra la preferencia de obra.
+- La barra inferior de campo ofrece **Inicio · Obra · Registrar · Pendientes · Más**. **Obra** abre el listado desde la empresa y el resumen desde una obra. Para cambiar de obra en el teléfono, usá **Más → General → Proyectos** y elegí otra. Si Proyectos está deshabilitado, **Obra** queda deshabilitada. **Pendientes** en la barra inferior abre la bandeja de empresa. Dentro de una obra, **Más** también ofrece su bandeja y sus accesos autorizados.
+- Al abrir **Registrar**, esperá a que termine **Cargando obras…**. Si seguís teniendo acceso a la obra activa, vas a ver su código y nombre antes de elegir **Nuevo parte** o **Registrar consumo**. Si hace falta otra obra, elegí la acción y usá **Seleccionar obra**. Si la consulta falla, tocá **Reintentar**. **No hay obras disponibles.** indica que la consulta terminó sin obras activas accesibles. Podés usar tus módulos de campo con Proyectos deshabilitado. Cerrar sesión o cambiar de empresa borra la preferencia.
+- En **Pendientes** de empresa, el filtro **Obra** permite elegir entre tus obras accesibles, incluso las pausadas o terminadas. La bandeja que abrís desde una obra muestra su código y nombre.
+- En un artículo de **Ayuda**, los enlaces de obra usan la última que visitaste si seguís teniendo acceso. **Elegí una obra** vuelve al listado cuando necesitás elegir otra y tenés acceso a Proyectos.
 - Las migas del encabezado permiten volver a pantallas existentes. Los nombres que solo agrupan páginas se muestran como texto. En pantallas angostas se prioriza la ubicación actual y, cuando hay espacio, el nivel anterior. Usá el menú lateral para el resto de la jerarquía.
 
 #### Carga y recuperación de pantallas
@@ -243,26 +246,25 @@ Caminitos y láminas de compras, subcontrato, certificar, EDT/APU y cronograma e
 
 *Login (email + Google).*
 
-<!-- capture:01 dashboard-menu-empresa -->
-![Bloqer — Dashboard / menú empresa](./guides/assets/screenshots/01-dashboard-menu-empresa.png)
-
-*Dashboard / menú empresa.*
-
 ### 1.2 Menú de empresa (rutas reales)
 
-| Sección | Ítems (etiqueta → ruta) |
-|---------|--------------------------|
-| General | Inicio → `/dashboard` · **Pendientes** → `/pendientes` · Proyectos → `/proyectos` · **Reportes** → `/reportes` · Directorio → `/directorio` · Inventario → `/inventario` |
-| Finanzas | Tablero → `/finanzas` · Transacciones → `/finanzas/transacciones` · Facturas y gastos → `/finanzas/facturas-proveedor` · Facturas de venta (detalle) → `/finanzas/facturas/[id]` · Cuentas por cobrar → `/finanzas/cuentas-por-cobrar` · Cuentas por pagar → `/finanzas/cuentas-por-pagar` · Imputación GG → `/finanzas/gastos-generales` |
-| Tesorería | Resumen → `/tesoreria` · Cuentas → `/tesoreria/cuentas` · Flujo de caja → `/tesoreria/flujo-caja` · **Conciliación** → `/tesoreria/conciliacion` |
-| Contabilidad | Resumen → `/contabilidad` · **Plan de cuentas** → `/contabilidad/cuentas` · Asientos → `/contabilidad/asientos` · **Cierres** → `/contabilidad/cierres` · Reglas → `/contabilidad/reglas` |
-| Configuración | General → `/configuracion` · Mi perfil → `/configuracion/perfil` · **Notificaciones** → `/configuracion/notificaciones` · Equipo → `/configuracion/equipo` · Permisos → `/configuracion/permisos` · **Políticas** → `/configuracion/politicas` · Reportes programados → `/configuracion/reportes` · Registro → `/configuracion/registro` |
+| Ubicación | Pantallas y rutas |
+|-----------|-------------------|
+| Arriba | Inicio → `/dashboard` · Pendientes → `/pendientes` |
+| Empresa | Proyectos → `/proyectos` · Directorio → `/directorio` · Inventario → `/inventario` · Reportes → `/reportes` |
+| Gestión económica → Finanzas | Resumen → `/finanzas` · Transacciones → `/finanzas/transacciones` · Facturas y gastos → `/finanzas/facturas-proveedor` · Comprobantes de venta → `/finanzas/facturas` (cada fila abre su detalle) · Cuentas por cobrar → `/finanzas/cuentas-por-cobrar` · Cuentas por pagar → `/finanzas/cuentas-por-pagar` · Imputación de gastos generales → `/finanzas/gastos-generales` |
+| Gestión económica → Tesorería | Resumen → `/tesoreria` · Cuentas → `/tesoreria/cuentas` · Flujo de caja → `/tesoreria/flujo-caja` · Conciliación → `/tesoreria/conciliacion` |
+| Gestión económica → Contabilidad | Resumen → `/contabilidad` · Plan de cuentas → `/contabilidad/cuentas` · Asientos → `/contabilidad/asientos` · Cierres → `/contabilidad/cierres` · Reglas → `/contabilidad/reglas` |
+| Al pie → Configuración | General → `/configuracion` · Equipo → `/configuracion/equipo` · Permisos → `/configuracion/permisos` · Políticas → `/configuracion/politicas` · Reportes programados → `/configuracion/reportes` · WhatsApp → `/configuracion/whatsapp` · Registro → `/configuracion/registro` |
+| Menú de cuenta | Mi perfil → `/configuracion/perfil` · Preferencias de notificaciones → `/configuracion/notificaciones` |
 
-> **Contabilidad — libros:** Libro diario, Sumas y saldos, Situación y Resultados no están en el menú izquierdo: se llegan desde la **subnav** del hub (§15.1). En esa barra, Plan de cuentas aparece como **Cuentas**.
+En **Empresa → Reportes** también podés abrir **Reportes programados** si tenés acceso a programaciones. La campana del encabezado abre los avisos recibidos.
+
+> En **Contabilidad**, la barra incluye **Plan de cuentas** y los libros **Libro diario**, **Sumas y saldos**, **Situación** y **Resultados** (§15.1).
 
 > **Visibilidad (D-056):** las secciones **Finanzas**, **Tesorería** y **Contabilidad** del menú de empresa solo aparecen para roles de **company finance**: `OWNER`, `ADMIN`, `FINANCE`, `TREASURER` y `VIEWER` (lectura). Roles operativos (`PROJECT_MANAGER`, `PROCUREMENT`, `SALES`, `PROJECT_FINANCE`, etc.) trabajan finanzas desde el **proyecto**, no desde el hub corporativo.
 
-> **Pendientes (bandeja personal / portero, D-087 + D-094):** `/pendientes` lista cosas que **vos** todavía tenés que cerrar, filtradas por tu rol y por los módulos activos. Incluye **aprobaciones** (OC en Pend. aprobación, partes de libro de obra, certificaciones) y el **follow-through de compras** en etapas: Cotizar → **Aprobación** → Confirmar → Recibir → Facturar (SC enviada; OC a aprobar; OC aprobada a confirmar al proveedor = Comprometido; OC confirmada a recibir; OC recibida con cantidades pendientes de facturar — o **Completar factura** si ya hay borrador). Los botones coinciden con la acción (`Cotizar` / `Elegir cotización` / `Aprobar` o **Aprobar y comprometer** si la política [D-107] aplica / `Confirmar al proveedor` / `Recibir` / `Registrar factura` o `Completar factura`). **Recibir** abre el formulario (`…/recepciones/nueva`). **Registrar factura** abre la OC con el panel de facturación destacado (`?siguiente=facturar`). **No** mezcla CxP ni “Listo para pagar” (eso va por la **campana**, §1.4). **No** es un listado único de la empresa: un OWNER ve más fuentes que un PM; Depósito ve recepciones; un VIEWER ve cero. El **globo rojo** en el ítem Pendientes del menú (y en mobile en la barra inferior) muestra ese recuento. En el menú de una obra, **Resumen → Pendientes** (`/proyectos/[id]/pendientes`) y su globo cuentan solo esa obra. El globo se refresca al entrar y cada 30 s con la pestaña visible. No confundir con la **campana** (§1.4): esa es el historial de avisos; Pendientes es la cola de acciones.
+> **Pendientes (bandeja personal / portero, D-087 + D-094):** `/pendientes` lista cosas que **vos** todavía tenés que cerrar, filtradas por tu rol y por los módulos activos. Incluye **aprobaciones** (OC en Pend. aprobación, partes de libro de obra, certificaciones) y el **follow-through de compras** en etapas: Cotizar → **Aprobación** → Confirmar → Recibir → Facturar (SC enviada; OC a aprobar; OC aprobada a confirmar al proveedor = Comprometido; OC confirmada a recibir; OC recibida con cantidades pendientes de facturar — o **Completar factura** si ya hay borrador). Los botones coinciden con la acción (`Cotizar` / `Elegir cotización` / `Aprobar` o **Aprobar y comprometer** si la política [D-107] aplica / `Confirmar al proveedor` / `Recibir` / `Registrar factura` o `Completar factura`). **Recibir** abre el formulario (`…/recepciones/nueva`). **Registrar factura** abre la OC con el panel de facturación destacado (`?siguiente=facturar`). **No** mezcla CxP ni “Listo para pagar” (eso va por la **campana**, §1.4). **No** es un listado único de la empresa: un OWNER ve más fuentes que un PM; Depósito ve recepciones; un VIEWER ve cero. El **globo rojo** en el ítem Pendientes del menú (y en mobile en la barra inferior) muestra ese recuento. En el menú de una obra, **Pendientes** (`/proyectos/[id]/pendientes`) y su globo cuentan solo esa obra. El globo se refresca al entrar y cada 30 s con la pestaña visible. No confundir con la **campana** (§1.4): esa es el historial de avisos; Pendientes es la cola de acciones.
 >
 > **Organizar y exportar Pendientes:** **Buscar pendientes** encuentra documentos, proveedores/descripciones, obras y solicitantes (sin distinguir tildes). **Solo vencidos** usa el indicador de vencimiento existente. **Agrupar por → Etapa / tipo u Obra** reúne las acciones con contadores y permite **Plegar / Expandir**. **Ordenar por** conserva el orden operativo o muestra los más antiguos/recientes dentro de cada grupo. **Vista compacta / Vista detallada** cambia la densidad; **Anterior / Siguiente** recorre 25 acciones por página. Al cambiar de obra o categoría se reinician los filtros locales.
 >
@@ -305,7 +307,7 @@ La campana distingue entre **Cargando notificaciones…**, **No hay notificacion
 
 **Avisos de aprobación de OC:** la campana y el inbox muestran el **Estado actual** de la orden, separado del **Aviso recibido**. **Revisar aprobación** aparece si la OC sigue pendiente y hoy tenés permiso para aprobarla según la política de compras. Si ya fue aprobada, confirmada, recibida, cancelada o devuelta, el acceso cambia a **Ver orden de compra**, siempre que conserves permiso para consultarla. Leer o archivar el aviso no aprueba la OC; un aviso leído puede seguir requiriendo aprobación. El historial y el contador de no leídas mantienen su función habitual.
 
-**Preferencias personales de email ([D-114]):** Configuración → **Notificaciones** → `/configuracion/notificaciones`. Cada usuario elige categorías de correo (compras flujo / escalamientos, CxP, CxC, libro de obra, etc.) según su rol. La **campana no se apaga**. Por defecto Propietario/Administrador **no** reciben el flujo diario SC/OC por email (sí ven la campana); Compras y Jefe de obra sí. Pueden prenderlo. Auth/invitación siempre se envían. Desde el inbox `/notificaciones` hay un enlace **Configurar emails**.
+**Preferencias personales de email ([D-114]):** Menú de cuenta → **Preferencias de notificaciones** → `/configuracion/notificaciones`. Cada usuario elige categorías de correo (compras flujo / escalamientos, CxP, CxC, libro de obra, etc.) según su rol. La **campana no se apaga**. Por defecto Propietario/Administrador **no** reciben el flujo diario SC/OC por email (sí ven la campana); Compras y Jefe de obra sí. Pueden prenderlo. Auth/invitación siempre se envían. Desde el inbox `/notificaciones` hay un enlace **Configurar emails**.
 
 Las preferencias de correo no apagan la campana. Si la plataforma deshabilita el módulo **Notificaciones** de toda la organización, campana e inbox no muestran avisos ni contadores y no admiten cambios de estado hasta habilitarlo. El historial se conserva. Al quitar el acceso a una obra, sus avisos anteriores también dejan de verse; recibir un aviso no concede acceso a esa obra.
 
@@ -315,7 +317,7 @@ Las preferencias de correo no apagan la campana. Si la plataforma deshabilita el
 
 En **Políticas → Notificaciones**, **Hora mínima del resumen** ofrece las horas compatibles con la próxima revisión prevista en la zona de la organización. En Argentina la pasada de 07:05 admite horas de 04 a 07: esas horas habilitan el resumen para la misma revisión diaria, no programan envíos separados. La hora de llegada puede variar. Si ya estaba guardada una hora incompatible (por ejemplo, 09), se conserva con advertencia: elegí una opción compatible y pulsá **Guardar política de email** para corregirla. Podés cambiar otras preferencias sin modificar esa hora histórica. El servidor vuelve a validar al guardar; si cambió la fecha o zona horaria, recargá para ver las opciones vigentes. No se cambian frecuencias ni se contratan servicios adicionales [D-147].
 
-**Reportes de la empresa ([D-098]):** menú General → **Reportes** → `/reportes`. Las cards están agrupadas en **Financieros** (rentabilidad multi-obra, aging CxC/CxP, flujo de caja, GG por proyecto) y **Operativos** (portafolio, compras multi-obra, inventario). Los reportes de una obra siguen en Planificación → Reportes dentro del proyecto.
+**Reportes de la empresa ([D-098]):** Empresa → **Reportes** → `/reportes`. Las cards están agrupadas en **Financieros** (rentabilidad multi-obra, aging CxC/CxP, flujo de caja, GG por proyecto) y **Operativos** (portafolio, compras multi-obra, inventario). Los reportes de una obra siguen en Documentación y reportes → Reportes dentro del proyecto.
 
 | Superficie | Ruta / comportamiento |
 |------------|------------------------|
@@ -656,7 +658,15 @@ Para diferencias de caja/banco que no vienen de un cobro/pago (cargos bancarios,
 
 ## 5. Crear y operar un proyecto (nivel proyecto)
 
-En el listado **Proyectos** (`/proyectos`) la vista por defecto es **Tarjetas** (dos por fila en desktop). Toda la tarjeta abre el proyecto. El toggle **Tabla / Tarjetas** cambia la vista; en tabla, **Ver**, o clic en el **código** o el **nombre**.
+### Cambio de obra y tareas frecuentes
+
+- **¿Cómo cambio de obra?** Elegí **Cambiar de obra** y abrí la siguiente desde **Proyectos**. En el teléfono también podés usar **Más → General → Proyectos**.
+- **¿Dónde respondo una consulta?** En **Seguimiento técnico → Consultas técnicas**, abrí la ficha y elegí **Registrar respuesta**.
+- **¿Dónde registro el consumo?** Abrí **Inventario y consumos → Consumos**. En campo también podés usar **Registrar → Registrar consumo**.
+
+Desde **Empresa → Proyectos** (`/proyectos`) ves las obras que podés consultar en tu empresa, según tu rol y la política de asignación. Si no ves ninguna o te falta una, revisá los filtros del listado y consultá tu asignación con quien administra la empresa. Con una sola obra también la elegís en el listado. Con varias, identificá la que necesitás por su nombre o su código.
+
+La vista inicial es **Tarjetas**. Toda la tarjeta abre la obra. En **Tabla**, usá **Ver**, el código o el nombre. En su **Resumen** comprobá el nombre y el código antes de registrar datos. Para trabajar en otra, elegí **Cambiar de obra** y volvé a seleccionarla. El alta de **Nuevo proyecto** sigue en el menú de empresa.
 
 **Exportar página CSV** descarga solo los proyectos de la página actual, respetando los filtros. Para exportar otra página, abrila primero.
 
@@ -671,7 +681,7 @@ En el listado **Proyectos** (`/proyectos`) la vista por defecto es **Tarjetas** 
 
 **Pasos**
 
-1. Menú empresa → **Proyectos** → `/proyectos` → **Nuevo proyecto** (o ir a `/proyectos/nuevo`).
+1. En el menú lateral, elegí **Empresa → Proyectos** → `/proyectos` → **Nuevo proyecto** (o ir a `/proyectos/nuevo`).
 2. Completar el formulario:
    - **Código \*** (ej. `PRY-2026-001`)
    - **Tipo \***: **Privado** (`PRIVATE`) o **Público** (`PUBLIC`)
@@ -695,7 +705,7 @@ En el listado **Proyectos** (`/proyectos`) la vista por defecto es **Tarjetas** 
 | Completar | `COMPLETED` |
 | Cancelar | `CANCELLED` (no destructiva: conserva datos) |
 
-**Editar y corregir datos.** En **Administración → Configuración** podés vaciar fechas opcionales para quitarlas. Se valida el intervalo completo aunque cambies una sola fecha. Un código ya usado por otro proyecto de la organización se rechaza. Si el cliente histórico quedó inactivo, podés conservarlo al editar otros datos; para un alta o cambio de cliente necesitás uno activo. El tipo queda fijo cuando hay un presupuesto aprobado o cerrado. Una modificación simultánea pide recargar y reintentar para evitar pisar cambios.
+**Editar y corregir datos.** En **Configuración de obra** podés vaciar fechas opcionales para quitarlas. Se valida el intervalo completo aunque cambies una sola fecha. Un código ya usado por otro proyecto de la organización se rechaza. Si el cliente histórico quedó inactivo, podés conservarlo al editar otros datos; para un alta o cambio de cliente necesitás uno activo. El tipo queda fijo cuando hay un presupuesto aprobado o cerrado. Una modificación simultánea pide recargar y reintentar para evitar pisar cambios.
 
 **Confirmaciones de estado.** **Confirmar** muestra **Procesando…** y bloquea otro envío. Si falla, el diálogo conserva el intento para corregir o reintentar. Al cancelar una obra activa o en pausa, se verifica que no tenga documentos operativos abiertos y se exige un motivo; si la consulta falla, usá **Reintentar**. Solo OWNER/ADMIN pueden cancelar una obra en curso o usar **Reactivar proyecto** sobre una cancelada. La reactivación muestra el estado destino y exige motivo: restaura el estado previo guardado; en históricos sin ese dato vuelve a pausa si hubo actividad o fecha de inicio, y a borrador si no la hubo. Completar registra el fin real y rechaza un inicio posterior a ese fin.
 
@@ -706,24 +716,31 @@ En el listado **Proyectos** (`/proyectos`) la vista por defecto es **Tarjetas** 
 
 ### 5.2 Menú del proyecto (rutas reales)
 
-Al entrar a la obra, el sidebar muestra (según permisos y módulos):
+Las rutas de la tabla parten de `/proyectos/[id]`, donde `[id]` identifica la obra abierta. Elegí un área en el lateral. Cuando tenés varias vistas habilitadas, la barra sobre el contenido permite cambiar de pantalla dentro de la misma obra.
 
-| Sección | Ítems (etiqueta → ruta relativa) |
-|---------|----------------------------------|
-| Resumen | Resumen → `/proyectos/[id]` |
-| Planificación | Presupuesto → `/presupuestos` · Cronograma → `/cronograma` · **EDT y costos** → `/control-costos` · Reportes → `/reportes` |
-| Operación | Libro de obra → `/libro-obra` · Observaciones → `/observaciones` · Consultas técnicas → `/consultas-tecnicas` · Órdenes de cambio → `/ordenes-cambio` · Contratos → `/contratos` · Certificaciones → `/certificaciones` · **Materiales** → `/materiales` · **Mano de obra** → `/mano-obra` · **Equipos** → `/equipos` · Inventario → `/inventario` · Consumos → `/consumos` · Documentos → `/documentos` |
-| Compras | **Tablero de compras** → `/compras` · **Solicitudes de compra** → `/solicitudes-compra` · **Órdenes de compra** → `/ordenes-compra` · **Recepciones** → `/recepciones` · **Subcontratos** → `/subcontratos` |
-| Finanzas del proyecto | **Tablero de finanzas** → `/finanzas` · Flujo de caja → `/flujo-caja` · CxP → `/cuentas-por-pagar` · CxC → `/cuentas-por-cobrar` · Facturas proveedor → `/facturas-proveedor` · Facturas emitidas → `/facturas` |
-| Administración | Configuración → `/editar` (datos de la obra + **Equipo de obra** al final) |
+| Ubicación en el lateral | Área | Vistas y rutas dentro de la obra |
+|-------------------------|------|----------------------------------|
+| Arriba | Resumen · Pendientes | Resumen de la obra → `/proyectos/[id]` · Pendientes de esta obra → `/proyectos/[id]/pendientes` |
+| Planificación | Presupuesto y costos | Presupuesto → `/presupuestos` · EDT y costos → `/control-costos` |
+| Planificación | Cronograma | `/cronograma` |
+| Ejecución de obra | Libro de obra | `/libro-obra` |
+| Ejecución de obra | Seguimiento técnico | Observaciones → `/observaciones` · Consultas técnicas → `/consultas-tecnicas` · Órdenes de cambio → `/ordenes-cambio` |
+| Ejecución de obra | Recursos de obra | Materiales → `/materiales` · Mano de obra → `/mano-obra` · Equipos → `/equipos` |
+| Abastecimiento | Compras | Tablero de compras → `/compras` · Solicitudes de compra → `/solicitudes-compra` · Órdenes de compra → `/ordenes-compra` · Recepciones → `/recepciones` |
+| Abastecimiento | Subcontratos | `/subcontratos` |
+| Abastecimiento | Inventario y consumos | Inventario → `/inventario` · Consumos → `/consumos` |
+| Contratos y finanzas | Contratos y certificaciones | Contratos → `/contratos` · Certificaciones de cliente → `/certificaciones` |
+| Contratos y finanzas | Finanzas de obra → Panorama | Tablero de finanzas → `/finanzas` · Flujo de caja → `/flujo-caja` |
+| Contratos y finanzas | Finanzas de obra → Clientes | Facturas emitidas → `/facturas` · Cuentas por cobrar → `/cuentas-por-cobrar` · Cobranzas → `/cobranzas` |
+| Contratos y finanzas | Finanzas de obra → Proveedores | Facturas de proveedor → `/facturas-proveedor` · Cuentas por pagar → `/cuentas-por-pagar` · Pagos → `/pagos` |
+| Documentación y reportes | Documentos · Reportes | Documentos → `/documentos` · Reportes → `/reportes` |
+| Al pie | Configuración de obra | `/editar` (datos del proyecto y **Equipo de obra**) |
 
-> En UI, **EDT** = Estructura de Desglose de Trabajo (WBS técnico = `WbsNode`).  
-> **Recepciones**, **Órdenes de compra** y **Subcontratos** viven bajo **Compras** (un solo caminito operativo). Comprometido sigue siendo el concepto de dinero (OC confirmada / subcontrato activo), no una sección del menú. **Consumos** viven bajo **Operación**.
+En **Finanzas de obra**, elegí primero **Panorama**, **Clientes** o **Proveedores** y después la vista que necesitás. Si solo tenés un destino autorizado en una barra, entrás a él directamente. Los enlaces recibidos desde un aviso o una ficha abren la pantalla correspondiente de esa obra con tus permisos habituales.
 
-<!-- capture:19 menu-del-proyecto-compras-operacion -->
-![Bloqer — Menú del proyecto (Compras + Operación)](./guides/assets/screenshots/19-menu-del-proyecto-compras-operacion.png)
+Si tenés acceso a **Compras** y el **Tablero de compras** está deshabilitado, la sección abre la primera vista que podés consultar, como **Solicitudes de compra** u **Órdenes de compra**. **Reportes** reúne las tarjetas disponibles en esa obra. Con Cuentas por cobrar o Cuentas por pagar habilitadas podés consultar su antigüedad de saldos aun con Presupuestos desactivado.
 
-*Menú del proyecto (Compras + Operación).*
+**EDT** significa Estructura de Desglose de Trabajo. **Comprometido** corresponde al importe de una orden de compra confirmada o de un subcontrato activo.
 
 ---
 
@@ -731,7 +748,7 @@ Al entrar a la obra, el sidebar muestra (según permisos y módulos):
 
 > En código y modelo de datos la estructura sigue siendo **WBS** (`WbsNode`); en pantalla y en esta guía se dice **EDT**.
 
-**Ruta base:** Planificación → **Presupuesto** → `/proyectos/[id]/presupuestos`
+**Ruta base:** Presupuesto y costos → **Presupuesto** → `/proyectos/[id]/presupuestos`
 
 Para crear o editar necesitás permiso de edición de presupuestos y acceso a la obra. La planificación se permite en obras **Borrador** o **Activo**; una obra pausada, finalizada o cancelada queda de consulta. Los usuarios de lectura pueden consultar historial y exportaciones; las acciones del ciclo de vida aparecen según sus permisos y el estado actual.
 
@@ -865,7 +882,7 @@ stateDiagram-v2
 
 ### 6.4 Registrar el contrato de cliente y su primera adenda
 
-1. Abrí **Operación → Contratos** en la obra y elegí **Nuevo contrato**. Comprobá el **Cliente de la obra**, que viene de la ficha del proyecto. Completá **Moneda**, **Monto original**, **Fecha de inicio** y **Fecha de fin original**. Elegí **Guardar borrador**. Un Administrador o Propietario adjunta el PDF original firmado y elige **Activar contrato**.
+1. Abrí **Contratos y certificaciones → Contratos** en la obra y elegí **Nuevo contrato**. Comprobá el **Cliente de la obra**, que viene de la ficha del proyecto. Completá **Moneda**, **Monto original**, **Fecha de inicio** y **Fecha de fin original**. Elegí **Guardar borrador**. Un Administrador o Propietario adjunta el PDF original firmado y elige **Activar contrato**.
 2. Desde el contrato activo, el jefe abre **Preparar adenda**. Completá **Motivo de la adenda** y **Vigencia pactada**. En **Variación del monto**, ingresá una diferencia positiva para aumentar el monto o negativa para reducirlo. Si cambia el plazo, indicá la **Nueva fecha de fin**. Podés cambiar solo el monto, solo el plazo o ambos.
 3. Elegí **Enviar a revisión**. Un Administrador o Propietario que no haya creado la adenda ni editado sus condiciones coteja el cambio y elige **Aprobar adenda**. Puede devolverla con observaciones para que el autor corrija y la vuelva a enviar. Después de aprobar, las condiciones vigentes siguen siendo las anteriores.
 4. Cuando ambas partes hayan firmado, Administración o el Propietario adjunta el PDF de **esa adenda** y elige **Registrar firma**. Abrí el contrato para comparar los valores originales, los vigentes y el historial. Si la vigencia pactada es futura, el monto y el fin cambian al llegar esa fecha.
@@ -873,10 +890,10 @@ stateDiagram-v2
 
 ### 6.5 Tramitar una orden de cambio desde una consulta técnica
 
-1. El jefe abre una consulta enviada, respondida o cerrada en **Operación → Consultas técnicas** y elige **Preparar orden de cambio**. La pregunta, la respuesta y los originales se consultan en esa ficha.
+1. El jefe abre una consulta enviada, respondida o cerrada en **Seguimiento técnico → Consultas técnicas** y elige **Preparar orden de cambio**. La pregunta, la respuesta y los originales se consultan en esa ficha.
 2. Describí el motivo. En **Impacto del cambio**, elegí **Interno de obra** o **Contractual · requiere adenda**. Para un cambio contractual, seleccioná el contrato de cliente de la obra.
 3. En **Partidas y estimación**, seleccioná las partidas afectadas, ingresá la variación de cantidad con su signo y revisá la cantidad resultante y el costo estimado. Elegí **Guardar borrador** y luego **Enviar a aprobación**.
-4. Desde **Operación → Órdenes de cambio → Pendientes de aprobación**, un Administrador o Propietario distinto de quienes prepararon el contenido revisa las partidas y elige **Aprobar orden** o **Rechazar orden**. El motivo del rechazo queda en el historial y el jefe puede corregir la orden.
+4. Desde **Seguimiento técnico → Órdenes de cambio → Pendientes de aprobación**, un Administrador o Propietario distinto de quienes prepararon el contenido revisa las partidas y elige **Aprobar orden** o **Rechazar orden**. El motivo del rechazo queda en el historial y el jefe puede corregir la orden.
 5. Si es un cambio interno aprobado, elegí **Registrar aplicación** para cerrar el trámite. Para un cambio contractual, abrí **Preparar adenda** desde la orden e ingresá la diferencia de precio acordada con el cliente o la nueva fecha de fin. La estimación de costo queda en la orden. Podés volver desde **Orden de cambio de origen** y consultar **Adendas vinculadas**. La firma y vigencia se tramitan según §6.4, y el presupuesto adicional según §6.3.
 
 ---
@@ -949,11 +966,11 @@ En el Gantt: relleno oscuro de la barra = **Real**; franja/borde ámbar = **Cert
 
 ### 8.1 Procedimiento — Parte diario (libro de obra)
 
-**Ruta:** Operación → **Libro de obra** → `/proyectos/[id]/libro-obra`
+**Ruta:** Ejecución de obra → **Libro de obra** → `/proyectos/[id]/libro-obra`
 
 **Cotejar un borrador con el jefe de obra.** El capataz revisa el relato, confirma la fecha y completa una fila por tarea en **Avance de obra**, con partida, descripción y cantidad. **Crear parte** lo guarda como **Borrador**. Desde **Libro de obra** de la misma obra, el jefe pone la fecha de ejecución en **Desde** y **Hasta**, elige **Borrador** en **Estado** y pulsa **Aplicar**. Abre el parte por su título y coteja la fecha de cabecera y los renglones de **Avance de obra**. Puede hacerlo antes del envío a revisión.
 
-**Equipo de obra (avisos):** en **Administración → Configuración** (`/editar`), al final, card **Equipo de obra**. Ahí se asignan usuarios con cuenta y membresía activas de la organización (etiqueta PM / Capataz / Otro). Eso **no** cambia permisos de acceso: solo define quién recibe campana + email cuando hay un parte pendiente. Pueden editar el roster quienes tienen permiso de **editar proyectos**, con el módulo habilitado y acceso a esa obra (OWNER, ADMIN y PM según el alcance vigente; no el capataz). En el **Resumen**, si no hay PM activo, aparece un aviso con enlace a Configuración. Sin PM activo, esos avisos van solo a OWNER/ADMIN. Un miembro del roster cuya cuenta o membresía está inactiva se muestra como **membresía inactiva** y no cuenta como supervisor. Si falla Agregar o Quitar, se muestra el error y podés reintentar. `/pendientes` muestra los partes que podés aprobar dentro de las obras accesibles por tu empresa y asignación (D-111).
+**Equipo de obra (avisos):** en **Configuración de obra** (`/editar`), al final, card **Equipo de obra**. Ahí se asignan usuarios con cuenta y membresía activas de la organización (etiqueta PM / Capataz / Otro). Eso **no** cambia permisos de acceso: solo define quién recibe campana + email cuando hay un parte pendiente. Pueden editar el roster quienes tienen permiso de **editar proyectos**, con el módulo habilitado y acceso a esa obra (OWNER, ADMIN y PM según el alcance vigente; no el capataz). En el **Resumen**, si no hay PM activo, aparece un aviso con enlace a Configuración. Sin PM activo, esos avisos van solo a OWNER/ADMIN. Un miembro del roster cuya cuenta o membresía está inactiva se muestra como **membresía inactiva** y no cuenta como supervisor. Si falla Agregar o Quitar, se muestra el error y podés reintentar. `/pendientes` muestra los partes que podés aprobar dentro de las obras accesibles por tu empresa y asignación (D-111).
 
 1. **Nuevo parte** en una obra activa con permiso de edición. Elegí una fecha válida que no sea futura. Debajo del selector se lee la fecha con el mes escrito. Ingresá alguna descripción, por ejemplo clima, cuadrilla o tareas. En **Notas generales** podés usar **viñetas**, **numeración** y **negrita** ([D-101]). En **mano de obra**, el contacto se busca por razón social o nombre fantasía. Si editás un borrador, guardar o cancelar vuelve a su detalle.
 2. Cargar **avance por partida EDT**: cada fila necesita **partida** y **cantidad** (el % del día y la cantidad sugerida se precargan al elegir partida). Si después editás el **% del día** o la **cantidad**, el otro campo se recalcula con el presupuesto de la partida (así el % del libro y el **% avance libro** de EDT coinciden). Si falta partida o cantidad, el parte **no se guarda** y se muestra el error. El **% avance libro** en EDT y costos suma el **% del día** de partes **APPROVED** (un parte enviado todavía no mueve esa columna). Si la partida nunca registró % en un parte aprobado, se usa cantidad/presupuesto. La vista *Financiero* no muestra %: usá *Cantidades* o *% Avance*.
@@ -998,7 +1015,7 @@ La copia corresponde a tu cuenta, empresa y obra en esa pestaña. Guardá los ca
 
 ### 8.3 Procedimiento — Consumos de stock (manual)
 
-**Ruta:** Operación → **Consumos** → `/proyectos/[id]/consumos`
+**Ruta:** Inventario y consumos → **Consumos** → `/proyectos/[id]/consumos`
 
 1. **Registrar consumo** (abre diálogo; también `?create=1`). La ruta `/consumos/nuevo` redirige al diálogo.
 2. Completar: **Producto** · **Depósito** · cantidad · fecha · **Partida EDT (opcional)** · notas.
@@ -1033,7 +1050,7 @@ Si no hay resultados, cambiá la búsqueda o usá **Limpiar filtros**. Vuelve a 
 
 En listas, tarjetas y adjuntos (también desde el celular), **Registrado por** muestra el autor y la fecha y hora de registro en Bloqer. No representa la fecha de captura de la foto. El detalle muestra además la última actualización. La descarga conserva el original; archivar adjuntos operativos conserva su evidencia. El acceso a lista, vista previa y descarga exige permisos para la empresa, la obra y el comprobante asociado. Los documentos compartidos dentro del tenant conservan su alcance documentado.
 
-**Ruta:** Operación → **Documentos** → `/proyectos/[id]/documentos`
+**Ruta:** Documentación y reportes → **Documentos** → `/proyectos/[id]/documentos`
 
 1. A la izquierda ves el **árbol de carpetas** de la obra. Hay carpetas de **sistema** (Libro de Obra, Solicitudes de compra, Órdenes de compra, Cotizaciones, Recepciones, Facturas, Certificaciones, Subcontratos, Presupuestos, **Planos**, **General**) que se crean solas y **no se renombran ni borran**. Los adjuntos que subís desde un parte, SC, OC, factura, etc. **caen solos** en la carpeta correspondiente.
 2. Bajo **Planos** o **General** podés crear **subcarpetas** (p. ej. Planos → Arq / Est / Elect), renombrarlas o borrarlas si están vacías.
@@ -1060,14 +1077,14 @@ La biblioteca, el detalle y los enlaces directos muestran archivos de la empresa
 
 ### 8.5 Registrar y cerrar una observación de obra
 
-1. En la obra, entrá a **Operación → Observaciones → Nueva observación**. Describí qué encontraste, elegí el **Responsable** y presioná **Registrar observación**. El selector ofrece personas activas que pueden cargar información en esa obra y empresa.
+1. En la obra, entrá a **Seguimiento técnico → Observaciones → Nueva observación**. Describí qué encontraste, elegí el **Responsable** y presioná **Registrar observación**. El selector ofrece personas activas que pueden cargar información en esa obra y empresa.
 2. El responsable abre la ficha, elige una **Foto o PDF de la resolución** y presiona **Adjuntar evidencia**. Esperá a que aparezca el nombre del archivo en **Evidencia de resolución**. Si hace falta explicar el trabajo, escribí la **Nota de resolución (opcional)** y usá **Guardar nota**.
 3. El jefe abre la misma ficha desde **Observaciones**. Puede ver la foto o abrir el nombre del archivo para cotejar el original. Para cerrar debe haber al menos una foto o un PDF confirmado. Elegí **Cerrar observación**, revisá la evidencia y presioná **Confirmar cierre**. Si cambió durante la revisión, abrí la versión actual antes de confirmar.
 4. Al volver a una observación **Cerrada** podés consultar el responsable, quién la cerró, la fecha y los originales revisados.
 
 ### 8.6 Enviar, responder y cerrar una consulta técnica
 
-1. Entrá a **Operación → Consultas técnicas**. Antes del primer envío, el jefe abre **Plazo de respuesta**, indica los **Días corridos** y elige **Guardar plazo**. Cero días significa que vence el día del envío. Cambiar el plazo aplica a los envíos futuros.
+1. Entrá a **Seguimiento técnico → Consultas técnicas**. Antes del primer envío, el jefe abre **Plazo de respuesta**, indica los **Días corridos** y elige **Guardar plazo**. Cero días significa que vence el día del envío. Cambiar el plazo aplica a los envíos futuros.
 2. En **Nueva consulta**, completá **Asunto**, **Pregunta** y **Destinatario**. Podés indicar la prioridad. Elegí **Guardar borrador** para conservar el trabajo. En la ficha podés editarlo, adjuntar el plano o documento de referencia y elegir **Enviar consulta**. Ahí queda registrada la fecha de vencimiento.
 3. Buscá la consulta en **Entrada**, **Salida** o **Todas**. La **Agenda de vencimientos** permite revisar los compromisos de la obra. Si una consulta enviada sigue sin respuesta después de su fecha, la revisión diaria genera un único aviso en la campana del jefe y de Administración con acceso a esa obra.
 4. Si sos el destinatario interno, abrí la consulta, escribí la **Respuesta** y elegí **Registrar respuesta**. Para un contacto externo, el jefe registra la respuesta recibida por el canal acordado con ese contacto. El alta del destinatario en Bloqer registra a quién se dirigió la pregunta.
@@ -1108,9 +1125,9 @@ En obra **no todo pasa por OC**. Tres caminos de egreso:
 
 ### 9.0 Procedimiento — Materiales del proyecto
 
-**Ruta:** Operación → **Materiales** → `/proyectos/[id]/materiales`
+**Ruta:** Recursos de obra → **Materiales** → `/proyectos/[id]/materiales`
 
-**Rol:** tablero de **cantidades** (necesidad APU vs pedido/recibido/consumido). El control de **$** por partida está en Planificación → **EDT y costos** — no lo reemplaza.
+**Rol:** tablero de **cantidades** (necesidad APU vs pedido/recibido/consumido). El control de **$** por partida está en Presupuesto y costos → **EDT y costos** — no lo reemplaza.
 
 **Prerrequisito:** presupuesto `APPROVED`/`CLOSED` con líneas **MATERIAL** en APU.
 
@@ -1159,9 +1176,9 @@ flowchart TD
 
 ### 9.0.1 Procedimiento — Mano de obra del proyecto
 
-**Ruta:** Operación → **Mano de obra** → `/proyectos/[id]/mano-obra`
+**Ruta:** Recursos de obra → **Mano de obra** → `/proyectos/[id]/mano-obra`
 
-**Rol:** tablero de **cantidades** APU `LABOR` (necesidad vs pedido vs facturado). El **$** por tipo está en Planificación → **EDT y costos** (filtro *Mano de obra*).
+**Rol:** tablero de **cantidades** APU `LABOR` (necesidad vs pedido vs facturado). El **$** por tipo está en Presupuesto y costos → **EDT y costos** (filtro *Mano de obra*).
 
 Los indicadores **Filas con pedido** y **Filas con facturación neta** cuentan filas con neto distinto de cero (también negativo); no suman horas con jornales u otras unidades. Los mismos controles de fuentes restringidas, adjudicación parcial, calendario y estado de obra de Materiales se aplican a Mano de obra y Equipos. La varianza monetaria suma facturas y notas de débito y resta notas de crédito emitidas (D-115), sobre importes netos sin IVA; no modifica los documentos ni los pagos.
 
@@ -1176,7 +1193,7 @@ Los indicadores **Filas con pedido** y **Filas con facturación neta** cuentan f
 7. Vista **Varianza ($)**: presupuesto APU LAB vs facturas/ND menos NC tipadas LAB (**montos netos sin IVA**, misma base que EDT). Usa la moneda original del presupuesto; una fuente contribuyente de otra moneda impide el resultado económico con aviso (D-122), sin FX implícito ni omisión. El tablero de cantidades sigue disponible. **Exportar** CSV en esa vista (rango de fechas inclusivo).
 8. Atajos: **EDT y costos** · **Tablero de compras** · **Facturas proveedor**.
 
-> **No es subcontrato.** Paquete con contrato + certificación → Compras → **Subcontratos** (§10). Cuadrilla/jornal/empleado facturado → este tablero + tipo LAB.
+> **No es subcontrato.** Paquete con contrato + certificación → Abastecimiento → **Subcontratos** (§10). Cuadrilla/jornal/empleado facturado → este tablero + tipo LAB.
 
 **Cómo se mueve el flujo** (si esto, entonces aquello). El caminito: [`guides/assets/flujos/mapa-flujo-mano-obra-equipos-si-no.png`](./guides/assets/flujos/mapa-flujo-mano-obra-equipos-si-no.png).
 
@@ -1184,7 +1201,7 @@ Los indicadores **Filas con pedido** y **Filas con facturación neta** cuentan f
 
 ### 9.0.2 Procedimiento — Equipos del proyecto
 
-**Ruta:** Operación → **Equipos** → `/proyectos/[id]/equipos`
+**Ruta:** Recursos de obra → **Equipos** → `/proyectos/[id]/equipos`
 
 Igual que §9.0.1 con categoría APU **EQUIPMENT** (alquileres, andamios, baño químico, etc.). **Pedir** lleva `costType=EQUIPMENT`; **Factura** → AP tipada **Equipos** con vínculo APU ([D-110]). Varianza y export CSV: presupuesto EQP vs facturado **neto** (sin IVA). Sin log de horas de equipo en v1 ([D-099] · [D-109]). Mismo caminito que §9.0.1.
 
@@ -1250,7 +1267,7 @@ En el detalle de la solicitud, desplegá **Oferta vencida, compra ya pagada o un
 
 **Pago hecho por fuera de Bloqer.** Con factura, remito o conformidad y constancia bancaria, Finanzas y Tesorería identifican qué registros existen y cuáles faltan. Si el circuito vigente admite registrar el comprobante faltante, usá su fecha real y cotejá el saldo y el extracto. Un débito aislado sin respaldo suficiente queda pendiente de identificar. Un ajuste de conciliación no aplica un pago a la cuenta por pagar.
 
-**Regularizar una factura con documentos posteriores.** Desde **Proyecto → Facturas proveedor** abrí la factura original y desplegá **Regularizar esta compra**. Compras coteja OC, remito, unidad y cantidad real. Finanzas coteja comprobante, CxP, notas y pagos. Registrá el **Motivo de la corrección** y un **Documento de respaldo** identificable. Los archivos originales siguen disponibles en la ficha donde se cargaron.
+**Regularizar una factura con documentos posteriores.** Desde **Finanzas de obra → Proveedores → Facturas de proveedor** abrí la factura original y desplegá **Regularizar esta compra**. Compras coteja OC, remito, unidad y cantidad real. Finanzas coteja comprobante, CxP, notas y pagos. Registrá el **Motivo de la corrección** y un **Documento de respaldo** identificable. Los archivos originales siguen disponibles en la ficha donde se cargaron.
 
 1. Si hay un pago real, Tesorería verifica la cuenta y el extracto. Los pagos confirmados y las notas emitidas bloquean la anulación. Un apunte erróneo se revierte desde su ficha con motivo y permisos vigentes. Un movimiento conciliado requiere revisar la conciliación y un asiento contabilizado requiere la reversión contable correspondiente. Un débito sin acreditar queda pendiente de identificar.
 2. Elegí **Anular y preparar reemplazo**. Si la factura ya se anuló, elegí **Preparar reemplazo**. En un período abierto, la operación conserva la FP original y prepara un borrador enlazado. Para usar un **Borrador de reemplazo existente** de la misma obra, empresa, proveedor y moneda, ingresá su FP, elegí **Revisar borrador** y cotejá fecha e importe. Una OC de origen que se sustituye requiere su reversión previa por Compras. Reintentar recupera el mismo reemplazo.
@@ -1377,7 +1394,7 @@ El original queda en **Foto / remito**. También podés elegir **Usar carga manu
 - El tablero distingue **Sin cotizaciones recibidas** (sin ofertas Recibidas/Seleccionadas) de la suficiencia por ítem: tener una oferta no demuestra que se alcanzó el mínimo. **Adjudicadas** representa cobertura completa. Las secciones de OC/recepciones y los accesos a informes solo aparecen con sus permisos y módulos.
 - Si Facturación o Inventario no están disponibles, la pantalla lo informa: no muestra ceros como si se hubiera consultado ese módulo. Una factura de otra moneda puede seguir consultándose como documento original, pero el resumen monetario mezclado queda no calculable. Si hay una relación inconsistente entre documentos, se requiere revisar el origen antes de generar o emitir una factura.
 - En **Facturación de la OC (D-112/D-115)**, se revisa el **saldo real**: el pago solo se completa con las cuentas por pagar válidas saldadas. Recibido, facturado y pendiente de facturar se comparan en **neto + IVA**, sin percepciones. **Pagado total** conserva el importe efectivamente pagado y puede incluirlas; no se comparan esos importes de bases distintas para cerrar el pago. Una nota de crédito puede dejar **sin saldo pendiente de pago** sin representar una salida de caja.
-- Un borrador reserva lo pendiente para evitar duplicar facturas, pero **no completa la etapa Facturar**: solo las facturas emitidas cubren lo recibido. Aunque otra factura parcial ya esté saldada, un borrador pendiente sigue requiriendo completar y emitir, o corregirlo/anularlo si no corresponde.
+- Un borrador reserva lo pendiente para evitar duplicar facturas ([D-108]). Solo las facturas emitidas cubren lo recibido y permiten completar la etapa **Facturar**. Aunque otra factura parcial ya esté saldada, el borrador sigue pendiente de emisión, corrección o anulación según corresponda.
 - Para completar el paso de pago también se revisan las **notas de débito emitidas vinculadas** a la OC o a sus facturas: cada una puede tener una deuda propia. No suman cantidades ni cobertura de recepción. Las notas de crédito actúan sobre el saldo de la obligación original; no se presentan como pagos de caja.
 - Durante una operación se impiden envíos repetidos. Si falla, el formulario conserva los datos y muestra el error para corregir o reintentar; el diálogo permanece abierto. **Confirmar al proveedor** abre el diálogo y **Confirmar OC** ejecuta la confirmación. Una aprobación que requiere otra persona se explica en la ficha; agregar una justificación no concede permisos.
 
@@ -1390,7 +1407,7 @@ El original queda en **Foto / remito**. También podés elegir **Usar carga manu
 
 ## 10. Subcontratos (nivel proyecto)
 
-**Ruta:** Compras → **Subcontratos** → `/proyectos/[id]/subcontratos`
+**Ruta:** Abastecimiento → **Subcontratos** → `/proyectos/[id]/subcontratos`
 
 ### 10.1 Procedimiento
 
@@ -1431,7 +1448,7 @@ Una certificación aprobada muestra **Liquidación**: **Sin liquidar**, **Liquid
 
 ## 11. Certificaciones al cliente (nivel proyecto)
 
-**Ruta:** Operación → **Certificaciones** → `/proyectos/[id]/certificaciones`
+**Ruta:** Contratos y certificaciones → **Certificaciones de cliente** → `/proyectos/[id]/certificaciones`
 
 ### 11.1 Precondición
 
@@ -1499,7 +1516,9 @@ stateDiagram-v2
 
 ## 12. Facturar, cobrar y pagar (nivel proyecto y empresa)
 
-**Resumen para decidir (empresa):** en **Finanzas → Tablero** (`/finanzas`), revisá **Por cobrar** y **Por pagar**. Cada bloque permite elegir **Vencidos** o **Hoy y próximos 7 días**; hoy todavía no cuenta como vencido y el último día indicado está incluido. El resumen identifica su fecha de corte y si corresponde a la empresa activa o a toda la organización. Incluye obligaciones corporativas y de obras dentro del alcance financiero autorizado.
+En una obra, abrí **Finanzas de obra**. **Panorama** reúne el tablero y el flujo de caja. **Clientes** reúne comprobantes, cuentas por cobrar y cobranzas de la obra. **Proveedores** reúne facturas, cuentas por pagar y pagos de la obra. Para comprobantes corporativos, entrá a **Gestión económica → Finanzas** desde la empresa.
+
+**Resumen para decidir (empresa):** en **Finanzas → Resumen** (`/finanzas`), revisá **Por cobrar** y **Por pagar**. Cada bloque permite elegir **Vencidos** o **Hoy y próximos 7 días**; hoy todavía no cuenta como vencido y el último día indicado está incluido. El resumen identifica su fecha de corte y si corresponde a la empresa activa o a toda la organización. Incluye obligaciones corporativas y de obras dentro del alcance financiero autorizado.
 
 Cada grupo muestra su cantidad completa y el saldo pendiente separado por moneda, después de pagos y créditos. Debajo aparecen hasta cinco documentos, ordenados por vencimiento, con contraparte, empresa, obra y fecha. Los totales incluyen todo el grupo, no solo esas cinco filas. **Ver obligación** abre la CxC/CxP correspondiente para revisar la factura y continuar el circuito habitual. Una fuente no disponible por permisos/configuración no equivale a deuda cero. Consultar no cobra, paga ni concilia; los saldos son deuda vigente, no caja ni borradores. El rango mensual del gráfico no modifica este resumen actual.
 
@@ -1524,6 +1543,8 @@ Cada factura, CxC/CxP o movimiento de caja muestra un badge **Clase** (solo lect
 
 ### 12.1 Ventas y cobranzas (AR)
 
+En **Finanzas de obra → Clientes → Facturas emitidas** podés consultar las facturas que permite tu rol aun sin acceso al Directorio. **Registrar anticipo de cliente** usa el cliente de la obra y requiere permiso para registrar el cobro en Tesorería.
+
 ```mermaid
 flowchart LR
   CERT["Certificación aprobada"] --> INV["Factura de venta (ISSUED)"]
@@ -1546,7 +1567,7 @@ flowchart LR
 
 **Antigüedad de saldos.** El filtro **Fecha de referencia** clasifica los vencimientos de los saldos actuales. Elegir una fecha pasada cambia los tramos de antigüedad. El monto abierto sigue reflejando pagos, cobros y créditos aplicados hasta hoy. Los filtros de contacto, moneda y fecha afectan ese bloque. Los listados de obligaciones y documentos se presentan por separado. Los totales se muestran **por moneda**. En CxP empresa usá **Exportar antigüedad** para descargar el informe. El detalle y el CSV distinguen monto original, caja aplicada, crédito NC y saldo. Consultar CxC/CxP sigue disponible aunque Tesorería esté desactivada. Registrar caja requiere sus permisos y módulo.
 
-**Crear NC/ND desde los listados de obra:** en **Proyecto → Facturas emitidas** y **Proyecto → Facturas proveedor**, usá **Nueva nota de crédito** o **Nueva nota de débito**, junto a **Nueva factura**. El selector **Factura de referencia** busca por código o cliente/proveedor y ofrece únicamente facturas emitidas de esa obra. Revisá el monto de la NC (total o parcial hasta el saldo), o las líneas del borrador de ND, antes de emitir. El detalle de la factura original se actualiza al emitir/anular la nota para reflejar el saldo y las notas vinculadas.
+**Crear NC/ND desde los listados de obra:** en **Finanzas de obra → Clientes → Facturas emitidas** y **Finanzas de obra → Proveedores → Facturas de proveedor**, usá **Nueva nota de crédito** o **Nueva nota de débito**, junto a **Nueva factura**. El selector **Factura de referencia** busca por código o cliente/proveedor y ofrece únicamente facturas emitidas de esa obra. Revisá el monto de la NC (total o parcial hasta el saldo), o las líneas del borrador de ND, antes de emitir. El detalle de la factura original se actualiza al emitir/anular la nota para reflejar el saldo y las notas vinculadas.
 
 **Letra del comprobante** es el nombre del campo A/B/C/E en los formularios de empresa y proyecto. Ese campo no elige Factura/NC/ND: las notas se inician con **Nueva nota de crédito / Nueva nota de débito** desde el listado o desde la factura emitida de referencia.
 
@@ -1572,6 +1593,10 @@ Casos como capacitaciones, venta de materiales o servicios de estructura **sin p
 *Ingreso corporativo con CxC.*
 
 ### 12.2 Facturas de proveedor y pagos (AP) — D-052 · D-089
+
+En **Finanzas de obra → Proveedores → Facturas de proveedor** podés consultar los comprobantes con tu permiso de lectura de Cuentas por pagar. Los datos para preparar un nuevo comprobante, como las órdenes de compra, dependen además de tus permisos en el módulo de origen.
+
+Si podés editar una factura en borrador y tu acceso a los datos de origen es limitado, **Editar** te permite cambiar la fecha de emisión, el vencimiento y las notas. **Guardar cambios** conserva el proveedor, las órdenes, los renglones y las partidas ya vinculadas.
 
 ```mermaid
 flowchart LR
@@ -1601,7 +1626,7 @@ En el detalle de una factura de proveedor, la columna **Cantidad** identifica la
 **Alta en obra (`/nueva`):**
 
 1. Orden del formulario: **A quién se le paga** → **Letra del comprobante** (letra A/B/C/E) → fechas de emisión/vencimiento → **Imputación de costo** (toggle **Contra orden de compra** / **Costo directo**, con badge **Compra comprometida** o **Costo directo de obra**) → checkbox **El precio unitario incluye IVA**.
-2. Modo Contra OC: picker de OC (**confirmadas, parcialmente recibidas o recibidas** del mismo proveedor) + “Traer líneas” (baja el comprometido abierto; copia partida EDT, tipo de costo e **insumo APU** de la OC si había, [D-110]). Costo directo: sin OC; imputá partida y tipo de costo (no reduce comprometido). Desde Operación → **Mano de obra** / **Equipos** → **Factura**, el alta llega tipada LAB/EQP con vínculo APU prellenado. Borradores nacidos desde la OC (**Completar factura**) quedan fijos en Contra OC (proveedor y OC no se cambian).
+2. Modo Contra OC: picker de OC (**confirmadas, parcialmente recibidas o recibidas** del mismo proveedor) + “Traer líneas” (baja el comprometido abierto; copia partida EDT, tipo de costo e **insumo APU** de la OC si había, [D-110]). Costo directo: sin OC; imputá partida y tipo de costo (no reduce comprometido). Desde Recursos de obra → **Mano de obra** / **Equipos** → **Factura**, el alta llega tipada LAB/EQP con vínculo APU prellenado. Borradores nacidos desde la OC (**Completar factura**) quedan fijos en Contra OC (proveedor y OC no se cambian).
 3. Líneas (cada una con **partida EDT obligatoria**, D-055; **Tipo de costo**; **insumo APU** opcional — se limpia si cambiás la partida; **P. unit.** / **P. unit. (c/IVA)**; **Desc. %** opcional antes de IVA; **Descuento general %** para copiar el mismo % a todas), **Percepción IIBB** a nivel documento (alícuota editable, default **3%** sobre el neto; el total = subtotal + IVA + percepción [D-112]), **adjunto** opcional (foto/PDF del comprobante).
 4. Desde OC / recepción: botón **Registrar factura** del panel Facturación abre en modo Contra OC y copia la partida EDT (y APU) de cada línea.
 5. Sin más: **Crear factura** → queda en **borrador** → luego **Emitir** en el detalle (crea CxP + **asiento DRAFT** en contabilidad, ver §15).
@@ -1704,7 +1729,7 @@ Si el “empleado” es monotributista y te pasa factura C: cargalo como **Prove
 
 #### Crear una factura de obra con renglones de varias órdenes
 
-1. En **Proyecto → Facturas proveedor → Nueva factura**, elegí el proveedor, la letra y las fechas del comprobante. En **Imputación de costo**, seleccioná **Contra varias OC**. El alta manual trabaja en ARS.
+1. En **Finanzas de obra → Proveedores → Facturas de proveedor → Nueva factura**, elegí el proveedor, la letra y las fechas del comprobante. En **Imputación de costo**, seleccioná **Contra varias OC**. El alta manual trabaja en ARS.
 2. En **Buscar orden de compra**, abrí la primera OC y marcá los renglones recibidos que aparecen en la factura. Elegí la siguiente OC del mismo proveedor y repetí la selección. En **Renglones elegidos** podés reducir la cantidad hasta lo que indica el comprobante. El disponible descuenta las unidades facturadas y las reservadas en otros borradores.
 3. Revisá neto, IVA y alícuota IIBB. En **Reparto de percepción por OC**, ingresá la percepción de cada orden o usá **Aplicar sugerencia** y ajustá los centavos. Cuando la suma coincida con la cabecera, pulsá **Confirmar reparto**.
 4. Para emitir después, elegí **Guardar borrador**. Al reabrir la factura, **Reparto por orden de compra** muestra el neto y la percepción de cada OC. Podés usar **Editar reparto → Guardar reparto** antes de **Emitir factura**. **Ver C×P** abre la única cuenta por pagar.
@@ -1735,7 +1760,7 @@ La carga desde la obra admite varias OC en **Nueva factura**. El ingreso por lot
 
 #### 12.2.3 Anticipar a un proveedor antes de recibir su factura
 
-1. Abrí **Obra → Facturas proveedor → Anticipos a proveedores**. Elegí la OC del proveedor, la cuenta de origen en la moneda de la compra, la fecha de entrega y el importe. Si la moneda es extranjera, ingresá el tipo de cambio de la entrega. **Registrar anticipo** refleja el egreso efectivo y deja el importe disponible en esa OC.
+1. Abrí **Finanzas de obra → Proveedores → Facturas de proveedor → Anticipos a proveedores**. Elegí la OC del proveedor, la cuenta de origen en la moneda de la compra, la fecha de entrega y el importe. Si la moneda es extranjera, ingresá el tipo de cambio de la entrega. **Registrar anticipo** refleja el egreso efectivo y deja el importe disponible en esa OC.
 2. Emití la factura de la compra. **Anticipo aplicado** indica cuánto se compensó y **Saldo** muestra cuánto falta pagar. En una factura de varias OC se respeta la porción de cada orden. **Emitir y pagar ahora** debita únicamente lo que quede pendiente después de la compensación.
 3. Cuando recibas la devolución, abrí **Devolver saldo** e indicá importe, fecha y referencia del ingreso. La devolución se acredita en la misma cuenta que entregó los fondos.
 4. Consultá el resumen de todas tus obras desde **Finanzas → Cuentas por pagar → Estado de anticipos por proveedor**. Las entregas, aplicaciones, devoluciones y saldos se presentan por empresa, proveedor y moneda. Cada aplicación enlaza su factura.
@@ -1744,7 +1769,7 @@ Para corregir una carga equivocada, abrí **Movimientos de tesorería → Correg
 
 ### 12.3 Ingreso documental por lotes y revisión recuperable — D-154
 
-Abrí **Ingreso documental** desde Facturas y gastos de la empresa o desde Facturas proveedor de la obra correspondiente. Elegí el tipo de comprobante, la letra A/B/C/E y la moneda del original. En moneda extranjera ingresá la cotización manual en pesos por unidad con hasta seis decimales.
+En la empresa, abrí **Finanzas → Facturas y gastos → Ingreso documental**. Para cargar una factura de obra, entrá por **Finanzas de obra → Proveedores → Facturas de proveedor → Ingreso documental**. Elegí el tipo de comprobante, la letra A/B/C/E y la moneda del original. En moneda extranjera ingresá la cotización manual en pesos por unidad con hasta seis decimales.
 
 Para una **nota de crédito o débito**, seleccioná la factura emitida del mismo proveedor, empresa, obra y moneda. La nota comparte la letra de la factura. Si la factura cubría varias OC, elegí el renglón de origen. Para una NC ingresá la cantidad y la percepción exacta a acreditar. Para una ND por diferencia de precio indicá la diferencia neta por unidad. Al emitir, la NC reduce la deuda de la factura y la ND abre su propia cuenta por pagar.
 
@@ -1779,7 +1804,7 @@ El comprometido abierto se calcula por cada compromiso de origen antes de sumar:
 
 Con filtros de fechas, los bloques del detalle se identifican como **Físico del período**, **Económico del período** y **Costo del período**; cantidades y montos corresponden a ese mismo lapso. No se muestran **Restante** ni **Saldo qty**, porque ese recorte no representa el saldo global de la partida. Sin filtros se conservan los acumulados históricos y esos saldos.
 
-- **Menú:** Planificación → **EDT y costos**.
+- **Menú:** Presupuesto y costos → **EDT y costos**.
 - **Ruta:** `/proyectos/[id]/control-costos` (título de pantalla: **Estructura de Desglose de Trabajo y Costos**).
 - **Detalle de partida:** en el listado, tocá una fila (código o nombre, p. ej. `1.1 Replanteo de Obra`) para abrir el detalle en un **diálogo**, sin salir del tablero. La misma UX aplica al tocar el código EDT en **Materiales / Mano de obra / Equipos** (Operativo y Varianza). La ruta directa `/control-costos/[wbsNodeId]` sigue disponible (p. ej. Ctrl+clic). En el detalle, secciones de cobertura APU **Materiales / Mano de obra / Equipos** enlazan al tablero operativo de esa partida (cantidades; el presupuesto dueño del nodo EDT se resuelve solo).
 - Es el **tablero de control de costos** del proyecto. Materiales / Mano de obra / Equipos (cantidades) y Compras (documentos) alimentan este tablero; no lo reemplazan. **Subcontratos** (Compras) es el listado de paquetes contractuales — no es un tablero de cobertura APU como Materiales/MO/Equipos.
@@ -1787,7 +1812,7 @@ Con filtros de fechas, los bloques del detalle se identifican como **Físico del
 - **Filtro por tipo de costo ([D-099]):** en la barra superior, selector *Tipo de costo* (Todos / Materiales / Mano de obra / Equipos / Subcontratos / Otros). Al elegir un tipo, la tabla reemplaza los importes por los del bucket, oculta columnas de cantidad / recepción / avance libro / certificado (son atributos de la partida entera, no de un tipo), y los totales del proyecto se recalculan para ese tipo. El CSV / PDF respeta el filtro (queda en la URL como `?costType=`).
 - **Desglose por tipo de costo ([D-099]):** en partidas hoja, el chevron junto al código EDT abre filas de solo lectura por categoría presente (Materiales / Mano de obra / Equipos / Subcontratos / Otros). El presupuesto por tipo viene del APU; el gasto tipado de OC, factura, subcontrato y consumo. Categorías vacías se ocultan. En el diálogo de partida, sección **Por tipo de costo**. El chevron se desactiva cuando el filtro por tipo está activo (redundante).
 - **Tipo en OC / factura de obra:** cada línea tiene **Tipo de costo**. **Auto-tipado al elegir partida ([D-099]):** si el APU de la partida tiene **una sola** categoría con costo (p. ej. baño químico = EQP), la línea se pre-tipa con esa. Si el APU es **mixto** (aunque una categoría sea mayoría), queda **Materiales** con hint “varios tipos, elegí el correcto” — evitá que un pedido de clavos en Replanteo se tipifique como Mano de obra. Si elegís un insumo APU específico, prevalece su categoría. Desde Pedir en Materiales / Mano de obra / Equipos, el tipado viene del tablero. Si cambiaste el tipo a mano, no se pisa al mover la partida.
-- **Mano de obra externa ([D-099]/[D-109]):** no todo LAB es subcontrato. Contratás cuadrilla, empresa de albañilería o pagás un jornal como factura AP → tipo **Mano de obra** (tablero Operación → **Mano de obra**). Subcontrato con contrato + certificación (módulo Subcontratos) → **SUB**. Empleado propio con payee EMPLOYEE ([D-089]) → factura AP tipo **Mano de obra**. Alquiler de equipos → **Equipos** (tablero Operación → **Equipos**). No hay timesheet ni equipment log en v1.
+- **Mano de obra externa ([D-099]/[D-109]):** no todo LAB es subcontrato. Contratás cuadrilla, empresa de albañilería o pagás un jornal como factura AP → tipo **Mano de obra** (tablero Recursos de obra → **Mano de obra**). Subcontrato con contrato + certificación (módulo Subcontratos) → **SUB**. Empleado propio con payee EMPLOYEE ([D-089]) → factura AP tipo **Mano de obra**. Alquiler de equipos → **Equipos** (tablero Recursos de obra → **Equipos**). No hay timesheet ni equipment log en v1.
 - Si las líneas de factura de proveedor tienen partida EDT, el devengado/pagado se imputa **por línea**; si hay vínculo a línea de OC (`purchaseOrderLineId`, D-066), se usa esa partida; si no (legacy), se prorratea vía OC (D-055).
 - **Monedas (D-122):** se identifica la moneda original del presupuesto. Si una fuente que contribuye al alcance consultado está en otra moneda, se impide el resultado económico con un mensaje y **Restablecer filtros**; no se convierte ni se omite silenciosamente. El cronograma temporal y los tableros de cantidades siguen disponibles.
 - **Consumo inventario (D-124):** **—** / **Sin valuación** indica costo desconocido, sin sumar un subtotal conocido como total completo. **Variación de costo** conserva la comparación según exposición documental; no es valuación del consumo. El detalle y CSV/PDF mantienen advertencias. Los pagos se consultan por fecha de pago aunque su factura/certificado sea anterior al período; no se convierten en sin imputar por esa diferencia de fecha.
@@ -1802,7 +1827,7 @@ Con filtros de fechas, los bloques del detalle se identifican como **Físico del
 
 **Smoke manual — trazabilidad partida → pago**
 
-1. Planificación → **EDT y costos** → abrir una partida con saldo (diálogo).
+1. Presupuesto y costos → **EDT y costos** → abrir una partida con saldo (diálogo).
 2. Compras → crear/confirmar **OC** imputada a esa partida (insumo APU opcional; **Tipo** Materiales u otro).
 3. Registrar **recepción**; crear **factura de proveedor** desde la OC (“Traer líneas”) y **emitir** (el tipo se hereda de la OC).
 4. Opcional: factura directa tipada **LAB** o **EQP** a la misma partida → debe aparecer en el expand por tipo.
@@ -1817,7 +1842,7 @@ Con filtros de fechas, los bloques del detalle se identifican como **Físico del
 ### 13.2 Rentabilidad y reportes
 
 - **Tablero de finanzas de obra** (`/proyectos/[id]/finanzas`). Después de la visión rápida del mes calendario actual, **Tendencia mensual** muestra ingresos vs gastos por moneda para Este mes, 3, 6 o 12 meses.
-- **Hub de obra:** Planificación → **Reportes** → `/proyectos/[id]/reportes` (título: **Reportes del proyecto**). Las cards se agrupan en **Financieros** y **Operativos**.
+- **Hub de obra:** Documentación y reportes → **Reportes** → `/proyectos/[id]/reportes` (título: **Reportes del proyecto**). Las cards se agrupan en **Financieros** y **Operativos**.
 - **Financieros:** aging CxC/CxP, **Caja y proyección**, **Flujo de caja (detalle)**, **Ingresos vs gastos**, **Rentabilidad**.
 - **Operativos:** **Avances del proyecto** (§13.3, D-120), **EDT y costos** (control $ por partida + composición APU + gasto por tipo + filtro por tipo de costo, [D-099]), **Certificaciones**, **Proveedores** (`/reportes/proveedores`: tabla, líderes por pedidos/monto/saldo CxP, concentración), **Análisis de compras** (varianza OC vs APU, [D-044]; **no** solapa con EDT), **Materiales**, **Subcontratos**.
 - En la cartera de **Certificaciones**, el estado de cobro incluye las notas de débito emitidas vinculadas. En **Avances del proyecto**, una cuenta o cobranza cuyo vínculo no se puede comprobar genera una advertencia y deja sin calcular los cobros y saldos afectados. La facturación comprobable se sigue mostrando.
@@ -1830,8 +1855,10 @@ Con filtros de fechas, los bloques del detalle se identifican como **Físico del
 - **Rentabilidad** (`/proyectos/[id]/reportes/rentabilidad`). Elegí el presupuesto, la capa de costo y la base de ingresos. **Facturado neto** usa los subtotales de facturas emitidas de certificaciones de ese presupuesto, más notas de débito y menos notas de crédito emitidas de la factura de origen. El IVA, IIBB y las ventas directas quedan fuera de esta base. Consultá las ventas directas en **Facturas** de la obra según tus permisos. **Certificado** conserva el acumulado aprobado. El margen se calcula cuando ingresos y costos tienen una base comparable. `OWNER` y `ADMIN` pueden consultar el margen neto con los GG imputados.
 - **Ingresos vs gastos** (`/proyectos/[id]/reportes/ingresos-gastos`). Leé certificado por fin del período, facturado por emisión y cobrado por fecha de cobranza. El costo devengado se presenta por fecha de factura o certificado de subcontrato y el pagado por fecha de pago. Con monedas distintas, el reporte separa las cifras y deja el margen sin calcular. Una fuente deshabilitada o sin permiso queda fuera de la lectura.
 - **Proyección de caja** desde **Flujo de caja** de la obra. **Fecha de proyección** combina caja confirmada hasta la fecha elegida con saldos abiertos actuales cuyo vencimiento cae en esa fecha o antes. Para simular una demora, marcá **Comparar atraso de cobranza**, ingresá **Atraso hipotético (días corridos)** y elegí **Aplicar**. Se admiten enteros entre 0 y 3650 días y una fecha de proyección desde hoy, según la zona horaria de la empresa. Para las cobranzas vencidas, el atraso parte de hoy; para las futuras, de su vencimiento. **Capital con atraso** y **Diferencia frente a la base** se muestran por moneda, junto con el saldo que pasa fuera de la fecha elegida. Cero días reproduce la base. **Limpiar** restablece los filtros del panel. La comparación requiere acceso a Cuentas por cobrar; si otra fuente no está disponible, se identifica la información parcial. El escenario solo cambia esta consulta: no modifica vencimientos, saldos, movimientos ni avisos. La exportación de Flujo de caja conserva los movimientos registrados y no incluye este escenario.
-- **Gastos generales de obra:** `/proyectos/[id]/reportes/gastos-generales` — compara **presupuesto GG** (partidas cuyo nombre/grupo sugiere «Gastos generales», «Indirectos» o código `GG…`) vs **gastado** = **devengado** en esas partidas + **devengado** sin partida EDT + **GG de empresa imputados** (OWNER/ADMIN; solo si la moneda coincide). El comprometido abierto se muestra aparte. Si hay varios presupuestos aprobados/cerrados, abre el principal; el filtro permite ver una adenda. Export CSV. Requiere permiso de control de costos. No reemplaza EDT y costos ni la Imputación GG corporativa.
-- **Hub de empresa:** General → **Reportes** → `/reportes` — mismas secciones **Financieros** (rentabilidad multi-obra, aging CxC/CxP, flujo de caja, GG por proyecto) y **Operativos** (portafolio, compras multi-obra, inventario) ([D-098]).
+- **Gastos generales de obra:** `/proyectos/[id]/reportes/gastos-generales` — compara **presupuesto GG** (partidas cuyo nombre/grupo sugiere «Gastos generales», «Indirectos» o código `GG…`) vs **gastado** = **devengado** en esas partidas + **devengado** sin partida EDT + **GG de empresa imputados** (OWNER/ADMIN; solo si la moneda coincide). El comprometido abierto se muestra aparte. Si hay varios presupuestos aprobados/cerrados, abre el principal; el filtro permite ver una adenda. Export CSV. Requiere permiso de control de costos. No reemplaza EDT y costos ni la Imputación de gastos generales corporativa.
+- **Hub de empresa:** Empresa → **Reportes** → `/reportes` — mismas secciones **Financieros** (rentabilidad multi-obra, aging CxC/CxP, flujo de caja, GG por proyecto) y **Operativos** (portafolio, compras multi-obra, inventario) ([D-098]).
+- Para abrir **Portafolio** necesitás lectura de proyectos y los módulos Proyectos y Presupuestos activos. Para **Compras multi-obra**, necesitás Compras habilitado y lectura de compras u órdenes de compra.
+- En el reporte **Subcontratos** de una obra activa, **Crear contrato** aparece junto a las partidas pendientes cuando tenés permiso para editar subcontratos.
 - **Exportar:** en cada pantalla de reporte, menú **Exportar** → **CSV** / **PDF** (o botón **Exportar PDF** si solo hay PDF). Contabilidad/tesorería/finanzas/inventario/registro siguen el mismo patrón; algunos libros ofrecen también XLSX.
 - **Exportar listados de obra:** **Facturas proveedor**, **Facturas emitidas**, **Órdenes de compra**, **Solicitudes de compra**, **Recepciones**, **Pagos** y **Cobranzas** ofrecen **Exportar → Excel / PDF**, con la misma descarga y aviso **Generando…** que los reportes. Facturas y compras conservan sus filtros de búsqueda y clasificación/estado; Recepciones, Pagos y Cobranzas incluyen el listado completo autorizado. La paginación de pantalla no recorta el Excel. Las descargas respetan empresa, obra, permisos y módulos de consulta, y mantienen cada moneda sin sumar importes de monedas distintas.
 - **Límites de esos listados y Facturas y gastos corporativos:** hasta **10.000 registros**. Si se supera ese límite se informa el error; acotá los filtros donde estén disponibles. El **PDF** puede limitar el detalle: el pie identifica las filas omitidas y pide **Excel** para el detalle completo.
@@ -1845,7 +1872,7 @@ Con filtros de fechas, los bloques del detalle se identifican como **Físico del
 
 **Cierre semanal R-002.** En **Cronograma → Reporte de avances**, la semana va del lunes a hoy. En el Gantt de escritorio, el reporte abre con el presupuesto base visible y su moneda. Al volver a un reporte que incluía varios presupuestos, recuperás ese alcance. Si el Libro de obra está deshabilitado, la ficha de la tarea muestra el plan y señala que el avance físico está sin fuente. Para cerrar una semana anterior, elegí ambas fechas y pulsá **Aplicar**. En **Detalle por partida**, podés buscar por tarea o marcar **Debajo del plan**. El desvío se expresa en puntos porcentuales y se calcula restando el plan vigente al avance del libro aprobado. Requiere ambas mediciones. **Ver tarea** abre el Gantt en esa tarea y conserva el corte, el presupuesto y la moneda. La ficha distingue el avance al corte de las barras actuales. **Volver al reporte del corte** recupera el mismo alcance. **Exportar → Excel** conserva estos valores en **Partidas** y la cobertura en **Resumen**. En la hoja Partidas, el físico y el plan son porcentajes numéricos y el desvío es un número en puntos porcentuales. Podés usarlos en fórmulas. Una celda de desvío vacía indica que faltan datos para comparar.
 
-**Ruta:** Planificación → **Reportes** → **Avances del proyecto** (`/proyectos/[id]/reportes/avances`). En **Resumen** y **Cronograma**, el acceso **Reporte de avances** lleva a la misma pantalla.
+**Ruta:** Documentación y reportes → **Reportes** → **Avances del proyecto** (`/proyectos/[id]/reportes/avances`). En **Resumen** y **Cronograma**, el acceso **Reporte de avances** lleva a la misma pantalla.
 
 1. Elegí **Presupuesto** y **Moneda**. Sin recortar presupuesto, se incluyen principal y adendas **Aprobados/Cerrados** de la moneda elegida. Una adenda suma alcance: no reemplaza al principal. No se convierten automáticamente presupuestos de otra moneda ni se mezclan sus importes.
 2. Elegí **Movimientos desde** y **Fecha de corte**. Los accesos **Esta semana / Este mes / Últimos 90 días / Este año** completan las fechas y conservan el presupuesto y la moneda seleccionados. Usá **Aplicar** para actualizar el reporte con todos los filtros. El corte no puede ser futuro. La ventana visible admite hasta **120 meses calendario**; si la superás, acercá Desde al corte. Ese límite solo acota la evolución visible: los acumulados siguen contando desde el inicio hasta el corte y conservan el saldo anterior. Se considera la fecha de ejecución del parte y el estado aprobado que tiene hoy; no es una reconstrucción de cómo estaban aprobados los documentos en aquella fecha.
@@ -1870,7 +1897,7 @@ Las facturas y cuentas por pagar **sin proyecto** requieren permisos de finanzas
 - **Finanzas corporativas** (`/finanzas`): tablero con **Indicadores** en grilla 4+4 (no copia los KPIs de Tesorería: saldo / ingresos-egresos del mes). **Fila 1 (empresa):** Egresos imputados a obras · Egresos corporativos · Facturas borrador (siempre visible, también en 0) · Pagos esperados (90d) (C×P corporativas abiertas con vencimiento ≤90d, incluye vencidas). **Fila 2 (CxP/CxC):** C×P corporativas · C×P vencidas · C×C abiertas · C×C vencidas. Luego **Tendencia mensual** (ingresos vs gastos; rangos Este mes / 3 / 6 / 12 meses; pestaña Caja para tesorería), proyección de liquidez y actividad consolidada. Contabilidad se abre desde el menú **Contabilidad**, no desde una card del tablero.
 - **Transacciones** (`/finanzas/transacciones`): alta rápida de **gasto corporativo (AP)** a proveedor o **empleado** ([D-089], §12.2), **factura/CxC corporativa (AR, D-051)** y **ingreso solo caja** (`TREASURY_INFLOW`, sin obligación). El listado es el ledger de caja operativa (sin transferencias internas). Clic en la descripción = detalle del movimiento.
 - **Cuentas por cobrar empresa** (`/finanzas/cuentas-por-cobrar`): consolida obra + filas **Empresa**; detalle y cobranza corporativa en `/finanzas/cuentas-por-cobrar/[id]`. **Ver comprobantes** abre **Comprobantes de venta** (`/finanzas/facturas`), solo empresa sin proyecto, con facturas y NC/ND. La factura vinculada abre `/finanzas/facturas/[id]` (NC/ND [D-115]).
-- **Imputación GG** (`/finanzas/gastos-generales`): en **Método de imputación a obra** elegí **Manual (% empresa + imputaciones)** o **Automático por peso del CD**. El reparto automático usa el costo directo devengado neto en pesos. Para un comprobante en otra moneda, utiliza su cotización histórica comprobable. En **Vista previa del período** elegí un mes abierto y pulsá **Actualizar vista**. Si alguna fuente requiere una cotización comprobable, vas a ver **Cálculo suspendido** y `—` en los importes y pesos no calculables. En el **Resumen por período (imputación automática)** ese mes figura como **Abierto · Cierre suspendido** y **Cerrar período** queda deshabilitado. Los meses cerrados conservan sus importes fijados. Si reabrís un período, se aplica el criterio vigente de cálculo. [D-142]
+- **Imputación de gastos generales** (`/finanzas/gastos-generales`): en **Método de imputación a obra** elegí **Manual (% empresa + imputaciones)** o **Automático por peso del CD**. El reparto automático usa el costo directo devengado neto en pesos. Para un comprobante en otra moneda, utiliza su cotización histórica comprobable. En **Vista previa del período** elegí un mes abierto y pulsá **Actualizar vista**. Si alguna fuente requiere una cotización comprobable, vas a ver **Cálculo suspendido** y `—` en los importes y pesos no calculables. En el **Resumen por período (imputación automática)** ese mes figura como **Abierto · Cierre suspendido** y **Cerrar período** queda deshabilitado. Los meses cerrados conservan sus importes fijados. Si reabrís un período, se aplica el criterio vigente de cálculo. [D-142]
 - **Inventario corporativo** (`/inventario`): hub con **Productos**, **Depósitos**, **Movimientos**, **Transferencias** y **Reportes** (misma subnav en todas las pantallas). Productos (`/inventario/productos`), depósitos (`/inventario/depositos`), movimientos (`/inventario/movimientos`, ledger append‑only; el saldo se calcula sumando movimientos), transferencias (`/inventario/transferencias`) y reportes (`/inventario/reportes`: **Stock actual** y **Movimientos** confirmados).
 
 <!-- capture:37 inventario-con-subnav -->
@@ -1902,7 +1929,7 @@ Contabilidad **gerencial interna** (libro mayor). No sustituye estados oficiales
 ### 15.0 Procedimiento — Puesta en marcha (una vez por empresa)
 
 1. Confirmar módulo Contabilidad habilitado y usuario con permiso de editar/contabilizar.
-2. Ir a **Contabilidad → Cuentas** (`/contabilidad/cuentas`).
+2. Ir a **Contabilidad → Plan de cuentas** (`/contabilidad/cuentas`).
 3. Si el plan está vacío: **Aplicar plantilla AR** (~40 cuentas típicas AR + reglas de mapeo). Es **idempotente por código** (reaplicar no duplica).
 4. Revisar **Reglas** (`/contabilidad/reglas`): mapeo evento → cuentas Debe/Haber; ajustar si la empresa usa códigos propios.
 5. Opcional: alta manual de cuentas (**Nueva cuenta**) si faltan rubros.
@@ -2079,7 +2106,7 @@ flowchart LR
 | Reescribir el monto “a ojo” al pagar el total | Residual o rechazo | Usar el saldo pendiente que muestra el sistema (2 decimales); click en el saldo para autocompletar |
 | Pagar con cuenta sin fondos | Operación bloqueada | Verificar saldo de tesorería antes |
 | Esperar “Cobrar ahora” al crear factura de obra | No existe (diferido) | Cobrar desde CxC del proyecto |
-| Buscar Recepciones bajo Operación | No aparece | Menú **Compras → Recepciones** |
+| Buscar Recepciones en Recursos de obra | No aparece | Menú **Compras → Recepciones** |
 | Cancelar pago/cobranza con movimiento **Conciliado** | Bloqueo | Desemparejar (o reabrir sesión) y recién entonces cancelar |
 | Operar caja en un mes **Cerrado** | Error `PERIOD_CLOSED` | Reabrir el período (OWNER/ADMIN + motivo) o usar fecha de mes abierto |
 | Confundir cierre de período con cierre de GG | Expectativa incorrecta | Cierres GL = `/contabilidad/cierres`; GG = `/finanzas/gastos-generales` |
@@ -2125,7 +2152,7 @@ flowchart LR
 - [ ] Libro de obra al día y aprobado (materiales con partida EDT si hay varias partidas)
 - [ ] Tablero **Materiales** revisado (faltantes → Pedir)
 - [ ] Certificaciones periódicas (y CTA a factura cuando corresponda)
-- [ ] Recepciones (Compras) y consumos (Operación) al día
+- [ ] Recepciones (Compras) y consumos (Inventario y consumos) al día
 - [ ] **EDT y costos** revisado semanalmente (tablero de $; Materiales = cantidades; Compras = documentos)
 - [ ] Smoke: partida → OC → factura → pago visible en el diálogo de la partida en EDT y costos
 
@@ -2192,7 +2219,7 @@ flowchart LR
 | **Documentos** | Si el almacenamiento no está disponible, las nuevas cargas se bloquean. Los registros históricos **PLACEHOLDER** no tienen original descargable. |
 | **Lectura asistida de facturas** | Solo cuando esté habilitada: alta manual de factura normal ARS, PDF/JPEG/PNG/WebP hasta 3 MiB, revisión y borrador. Sin deduplicación fiscal ni lectura para OC/NC/ND/otras monedas. Ver §12.2. |
 | **Compartir OC** | PDF individual para compartir manualmente, y **WhatsApp y seguimiento** para envío oficial individual con revisión y confirmación cuando el canal esté configurado. El seguimiento distingue aceptación, entrega, lectura e incertidumbre; no confirma la compra. Ver §9.2 y §22. |
-| **Anticipo a proveedor** | Disponible por OC en **Obra → Facturas proveedor → Anticipos a proveedores**. El estado por proveedor y moneda está en **Finanzas → Cuentas por pagar**. |
+| **Anticipo a proveedor** | Disponible por OC en **Finanzas de obra → Proveedores → Facturas de proveedor → Anticipos a proveedores**. El estado por proveedor y moneda está en **Finanzas → Cuentas por pagar**. |
 | **Cobrar ahora en factura de obra** | Disponible en alta manual de factura de proyecto ([D-077] / Q-055); requiere `EDIT TREASURY`. Certificación sigue: emitir → cobrar aparte. Corporativo: cobro opcional en Transacciones. |
 | **Ajustes de caja** | **Hay UI** de ajuste manual por cuenta (§4.3). Ajustes de **stock** siguen sin pantalla dedicada de ajuste genérico. |
 | **Notificaciones** | Preferencias email por categoría + digest OA ([D-114]); sin mute de campana / Web Push; polling 30 s (D-054). Libro de obra: in-app + email filtrado ([D-091]/[D-114]). |

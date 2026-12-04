@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
-import { can, type UserRole } from "@bloqer/domain";
+import { can, OVERVIEW_MODULES, type UserRole } from "@bloqer/domain";
+import * as listRouteQuery from "../../../lib/list-route-query";
 import * as validators from "@bloqer/validators";
 
 type Element = { type: string; props: Record<string, unknown> };
@@ -39,7 +40,7 @@ class RedirectSignal extends Error {
 
 type PageModule = { default: (props?: unknown) => Promise<unknown> };
 
-function projectPage(role: UserRole, enabled = true) {
+function projectPage(role: UserRole, enabled = true, total = 25) {
   const reads = { contacts: 0, gates: 0, projects: 0 };
   const filters: Record<string, unknown>[] = [];
   const createProjectAction = async () => ({ id: "created-project" });
@@ -49,6 +50,7 @@ function projectPage(role: UserRole, enabled = true) {
     "next/navigation": { redirect: (href: string) => { throw new RedirectSignal(href); } },
     "@bloqer/domain": { can },
     "@bloqer/validators": validators,
+    "@/lib/list-route-query": listRouteQuery,
     "@/lib/auth": {
       getCurrentUser: async () => ({
         session: { user: { id: "actor" } },
@@ -57,7 +59,7 @@ function projectPage(role: UserRole, enabled = true) {
     },
     "@bloqer/services": {
       ServiceError: class extends Error {},
-      listProjects: async (input: Record<string, unknown>) => { reads.projects++; filters.push(input); return { data: [], total: 0 }; },
+      listProjects: async (input: Record<string, unknown>) => { reads.projects++; filters.push(input); return { data: [], total }; },
       getTenantModuleGate: async () => {
         reads.gates++;
         return { isEnabled: (module: string) => module !== "PROJECTS" || enabled };
@@ -76,7 +78,6 @@ function projectPage(role: UserRole, enabled = true) {
     },
     "@/components/ui/button": { Button: "button" },
     "@/components/ui/list-view-toggle": { ListViewToggle: "view-toggle" },
-    "@/components/ui/pagination": { Pagination: "pagination" },
     "@/components/layout/page-shell": { PageShell: "page-shell" },
     "@/components/ui/page-list-header": { PageListHeader: "page-header" },
     "@/components/ui/list-section-skeleton": { ListSectionSkeleton: "skeleton" },
@@ -112,6 +113,48 @@ test("project query values use a safe page and a documented status before reachi
   await valid.list({ searchParams: Promise.resolve({ page: "2", status: "ON_HOLD" }) });
   assert.equal(valid.filters[0]!.page, 2);
   assert.equal(valid.filters[0]!.status, "ON_HOLD");
+});
+
+test("a stale portfolio bookmark returns to the last accessible page and keeps its filters and view", async () => {
+  for (const [total, pageParam] of [[0, null], [1, null], [25, "2"]] as const) {
+    const page = projectPage("VIEWER", true, total);
+    await assert.rejects(page.list({ searchParams: Promise.resolve({ page: "8", search: ["Obra", "Otra"], status: "ACTIVE", view: "table" }) }), (error: unknown) => {
+      if (!(error instanceof RedirectSignal)) return false;
+      const url = new URL(error.href, "http://example.test");
+      return url.pathname === "/proyectos" && url.searchParams.get("page") === pageParam && url.searchParams.get("view") === "table" && url.searchParams.get("search") === "Obra";
+    });
+    assert.equal(page.filters[0]!.search, "Obra");
+  }
+  const page = projectPage("OWNER");
+  await assert.rejects(page.list({ searchParams: Promise.resolve({ search: "A".repeat(205) }) }), (error: unknown) =>
+    error instanceof RedirectSignal && error.href === "/proyectos?search=" + "A".repeat(200));
+  assert.equal(page.filters[0]!.search, "A".repeat(200));
+});
+
+test("a failed module read cannot enable menus; a successful default-on read still does", async () => {
+  for (const mode of ["unavailable", "no-context", "resolved"] as const) {
+    const component = loadModule<PageModule>("../../../app/(app)/layout.tsx", {
+      "next/navigation": { redirect: () => { throw Error("unexpected redirect"); } },
+      "@bloqer/domain": { OVERVIEW_MODULES },
+      "@/lib/auth": { getCurrentUser: async () => ({ session: { user: { id: "a" } }, tenantCtx: { tenantId: "t" } }) },
+      "@/lib/tenant-service-context": { buildTenantServiceContext: async () => mode === "no-context" ? null : {} },
+      "@/lib/rsc-cached-tenant": { getCachedFieldPendingCounts: async () => ({ total: 1 }) },
+      "@/components/layout/app-layout": { AppLayout: "shell" },
+      "@bloqer/services": {
+        isPlatformSuperadmin: async () => false, getUnreadNotificationCount: async () => 0,
+        getTenantLogoDisplayMeta: async () => ({ hasLogo: false, version: null }),
+        getTenantModuleGate: async () => {
+          if (mode !== "resolved") throw new Error("unavailable");
+          return { isEnabled: (module: string) => module !== "RFIS" };
+        },
+      },
+    });
+    const shell = await component.default({ children: null }) as Element;
+    const snapshot = shell.props.moduleGateSnapshot as Record<string, boolean>;
+    for (const permissionModule of OVERVIEW_MODULES) {
+      assert.equal(snapshot[permissionModule], mode === "resolved" && permissionModule !== "RFIS");
+    }
+  }
 });
 
 test("successful project creation refreshes its layout, list and dashboard while failed creation does not", async () => {

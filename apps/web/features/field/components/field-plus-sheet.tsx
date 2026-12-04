@@ -2,8 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import type { UserRole } from "@bloqer/domain";
-import type { PermissionModule } from "@bloqer/domain";
+import type { PermissionModule, UserRole } from "@bloqer/domain";
 import type { FieldHomeProject } from "@bloqer/services";
 import { Button } from "@/components/ui/button";
 import {
@@ -21,6 +20,13 @@ import {
   type FieldQuickActionId,
 } from "@/lib/field-quick-actions";
 import { FieldProjectPickerSheet } from "./field-project-picker";
+
+type RegistrationProjects =
+  | { status: "loading" }
+  | { status: "error" }
+  | { status: "ready"; projects: FieldHomeProject[] };
+
+const loadingProjects: RegistrationProjects = { status: "loading" };
 
 type Props = {
   open: boolean;
@@ -43,61 +49,61 @@ export function FieldPlusSheet({
   const { pathProjectId } = useFieldProjectContext();
   const gate = tenantGateFromSnapshot(moduleGateSnapshot);
   const actions = listFieldQuickActions(roles, (m) => gate.isEnabled(m));
-  const [pickerOpen, setPickerOpen] = useState(false);
   const [pendingAction, setPendingAction] = useState<FieldQuickActionId | null>(null);
-  const [projects, setProjects] = useState<FieldHomeProject[]>([]);
-  const [projectsLoading, setProjectsLoading] = useState(false);
-  const [projectsError, setProjectsError] = useState<string | null>(null);
+  const [result, setResult] = useState<RegistrationProjects>(loadingProjects);
   const [retryVersion, setRetryVersion] = useState(0);
-  // Both path and remembered IDs must still be in the active, authorized registration list.
   const preferredProjectId = pathProjectId ?? convenienceProjectId;
-  const actionProjectId = projects.some((project) => project.id === preferredProjectId)
-    ? preferredProjectId
-    : null;
-
+  const projects = result.status === "ready" ? result.projects : [];
+  const actionProject = projects.find((project) => project.id === preferredProjectId);
+  const pickerOpen = pendingAction != null;
   const selectingProject = open || pickerOpen;
+  const hasActions = actions.length > 0;
+
   useEffect(() => {
-    if (!selectingProject) return;
-    let cancelled = false;
-    setProjects([]);
-    setProjectsLoading(true);
-    setProjectsError(null);
-    void fetch("/api/field/projects", { credentials: "same-origin" })
+    setResult(loadingProjects);
+    if (!selectingProject || !hasActions) return;
+    const controller = new AbortController();
+    void fetch("/api/field/projects", {
+      credentials: "same-origin", cache: "no-store", signal: controller.signal,
+    })
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error("projects"))))
       .then((data: { projects?: FieldHomeProject[] }) => {
-        if (!cancelled) setProjects(data.projects ?? []);
+        if (!Array.isArray(data.projects)) throw new Error("projects");
+        if (!controller.signal.aborted) setResult({ status: "ready", projects: data.projects });
       })
       .catch(() => {
-        if (!cancelled) {
-          setProjects([]);
-          setProjectsError("No pudimos cargar las obras. Volvé a intentar.");
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setProjectsLoading(false);
+        if (!controller.signal.aborted) setResult({ status: "error" });
       });
-    return () => {
-      cancelled = true;
-    };
-  }, [selectingProject, pathProjectId, retryVersion]);
+    return () => controller.abort();
+  }, [selectingProject, pathProjectId, retryVersion, hasActions]);
+
+  function changeOpen(next: boolean) {
+    if (!next) setResult(loadingProjects);
+    onOpenChange(next);
+  }
 
   function run(id: FieldQuickActionId) {
-    if (actionProjectId) {
-      onOpenChange(false);
-      router.push(fieldQuickActionHref(actionProjectId, id));
+    if (actionProject) {
+      changeOpen(false);
+      router.push(fieldQuickActionHref(actionProject.id, id));
       return;
     }
     setPendingAction(id);
     onOpenChange(false);
-    setPickerOpen(true);
   }
 
   const operacion = actions.filter((a) => a.group === "operacion");
   const compras = actions.filter((a) => a.group === "compras");
+  let description = "Elegí la acción y luego seleccioná una obra.";
+  if (!hasActions) description = "No tenés acciones de campo habilitadas.";
+  else if (result.status === "loading") description = "Cargando obras…";
+  else if (result.status === "error") description = "No pudimos cargar las obras.";
+  else if (projects.length === 0) description = "No hay obras disponibles.";
+  else if (actionProject) description = `${actionProject.code} · ${actionProject.name}`;
 
   return (
     <>
-      <Sheet open={open} onOpenChange={onOpenChange}>
+      <Sheet open={open} onOpenChange={changeOpen}>
         <SheetContent
           side="bottom"
           onCloseAutoFocus={pickerOpen ? (event) => event.preventDefault() : onCloseAutoFocus}
@@ -106,15 +112,21 @@ export function FieldPlusSheet({
         >
           <SheetHeader>
             <SheetTitle>Registrar</SheetTitle>
-            <SheetDescription>
-              {actionProjectId
-                ? "Elegí una acción. Se abre el flujo existente de la obra."
-                : "Primero tenés que elegir una obra."}
+            <SheetDescription
+              role={result.status === "error" ? "alert" : "status"}
+              className={result.status === "error" ? "text-destructive" : undefined}
+            >
+              {description}
             </SheetDescription>
           </SheetHeader>
-          {actions.length === 0 ? (
-            <p className="mt-4 text-sm text-muted-foreground">No tenés acciones de campo habilitadas.</p>
-          ) : (
+          {hasActions && result.status === "error" && (
+            <div className="mt-4 flex justify-center sm:justify-start">
+              <Button type="button" variant="outline" className="min-h-11" onClick={() => setRetryVersion((version) => version + 1)}>
+                Reintentar
+              </Button>
+            </div>
+          )}
+          {hasActions && projects.length > 0 && (
             <div className="mt-4 space-y-4">
               {operacion.length > 0 ? (
                 <div className="space-y-2">
@@ -153,19 +165,13 @@ export function FieldPlusSheet({
         </SheetContent>
       </Sheet>
       <FieldProjectPickerSheet
-        open={pickerOpen}
-        onOpenChange={(next) => {
-          setPickerOpen(next);
-          if (!next) setPendingAction(null);
+        action={pendingAction}
+        onClose={() => {
+          setPendingAction(null);
+          setResult(loadingProjects);
         }}
         projects={projects}
-        loading={projectsLoading}
-        error={projectsError}
-        onRetry={() => setRetryVersion((version) => version + 1)}
         onCloseAutoFocus={onCloseAutoFocus}
-        afterSelectHref={
-          pendingAction ? (projectId) => fieldQuickActionHref(projectId, pendingAction) : undefined
-        }
       />
     </>
   );

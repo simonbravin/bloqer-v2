@@ -11,7 +11,7 @@ export const DIRECTORY_ARTICLES: HelpArticle[] = [
     level: "company",
     typicalRoles: ["Administración", "Compras", "OWNER / ADMIN"],
     permissionHint: "Necesitás permiso para ver/editar Directorio.",
-    where: { menu: "General → Directorio → + Nuevo contacto" },
+    where: { menu: "Empresa → Directorio → + Nuevo contacto" },
     hrefs: [
       { kind: "company", path: "/directorio/nuevo?role=SUPPLIER", label: "Nuevo contacto (Proveedor)" },
       { kind: "company", path: "/directorio", label: "Ir al Directorio" },
@@ -62,7 +62,7 @@ export const DIRECTORY_ARTICLES: HelpArticle[] = [
     level: "company",
     typicalRoles: ["Administración", "OWNER / ADMIN", "Comercial"],
     permissionHint: "Necesitás permiso de Directorio.",
-    where: { menu: "General → Directorio → + Nuevo contacto" },
+    where: { menu: "Empresa → Directorio → + Nuevo contacto" },
     hrefs: [
       { kind: "company", path: "/directorio/nuevo?role=CLIENT", label: "Nuevo contacto (Cliente)" },
     ],
@@ -88,7 +88,7 @@ export const DIRECTORY_ARTICLES: HelpArticle[] = [
     level: "company",
     typicalRoles: ["Administración", "OWNER / ADMIN"],
     permissionHint: "Necesitás permiso de Directorio.",
-    where: { menu: "General → Directorio → + Nuevo contacto" },
+    where: { menu: "Empresa → Directorio → + Nuevo contacto" },
     hrefs: [
       { kind: "company", path: "/directorio/nuevo?role=EMPLOYEE", label: "Nuevo contacto (Empleado)" },
     ],
@@ -115,7 +115,7 @@ export const DIRECTORY_ARTICLES: HelpArticle[] = [
     level: "company",
     typicalRoles: ["Administración", "PM", "Compras"],
     permissionHint: "Necesitás permiso de Directorio.",
-    where: { menu: "General → Directorio → + Nuevo contacto" },
+    where: { menu: "Empresa → Directorio → + Nuevo contacto" },
     hrefs: [
       {
         kind: "company",
@@ -126,7 +126,7 @@ export const DIRECTORY_ARTICLES: HelpArticle[] = [
     steps: [
       "Abrí Directorio → + Nuevo contacto (?role=SUBCONTRACTOR).",
       "Marcá Subcontratista (podés sumar Proveedor si también vende materiales).",
-      "En la obra: Compras → Subcontratos → Nuevo subcontrato.",
+      "En la obra: Abastecimiento → Subcontratos → Nuevo subcontrato.",
     ],
     effects: ["Queda disponible al crear un Subcontrato (buscá por razón social o nombre fantasía)."],
     pitfalls: ["No pagues un paquete de obra con OC ni con gasto genérico: usá el flujo de subcontrato."],
@@ -142,7 +142,7 @@ export const DIRECTORY_ARTICLES: HelpArticle[] = [
     modules: ["directorio"],
     level: "company",
     typicalRoles: ["Administración"],
-    where: { menu: "General → Directorio → editar contacto" },
+    where: { menu: "Empresa → Directorio → editar contacto" },
     hrefs: [{ kind: "company", path: "/directorio", label: "Ir al Directorio" }],
     steps: [
       "Buscá el contacto existente.",
@@ -163,7 +163,7 @@ export const DIRECTORY_ARTICLES: HelpArticle[] = [
     level: "company",
     typicalRoles: ["Administración"],
     permissionHint: "El módulo debe estar habilitado; modificar contactos y perfiles requiere edición de Directorio.",
-    where: { menu: "General → Directorio → ficha del contacto" },
+    where: { menu: "Empresa → Directorio → ficha del contacto" },
     hrefs: [{ kind: "company", path: "/directorio", label: "Ir al Directorio" }],
     steps: [
       "Buscá por razón social, nombre fantasía o identificación fiscal. Un CUIT/CUIL completo se encuentra con o sin guiones o espacios.",
@@ -188,7 +188,7 @@ export const DIRECTORY_ARTICLES: HelpArticle[] = [
     modules: ["directorio", "finanzas", "compras"],
     level: "both",
     typicalRoles: ["Administración", "Compras", "Finanzas"],
-    where: { menu: "General → Directorio" },
+    where: { menu: "Empresa → Directorio" },
     hrefs: [{ kind: "company", path: "/directorio", label: "Ir al Directorio" }],
     steps: [
       "Proveedor: quien nos factura o vende (incluye monotributista) → OC y/o factura de proveedor.",

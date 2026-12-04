@@ -5,7 +5,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { buildTenantServiceContext } from "@/lib/tenant-service-context";
 import { LAST_PROJECT_COOKIE, isProjectIdValue } from "@/lib/last-project-cookie";
 import { getCachedFieldPendingCounts } from "@/lib/rsc-cached-tenant";
-import { MobileFieldHome, ClearStaleLastProjectCookie } from "./mobile-field-home";
+import { MobileFieldHome, FieldHomeProjectPreference } from "./mobile-field-home";
 import { FieldHomeSkeleton } from "./field-home-skeleton";
 
 export async function FieldHomeLoader() {
@@ -29,19 +29,19 @@ export async function FieldHomeLoader() {
     throw err;
   }
 
-  if (home.projects.length === 0) {
-    return (
-      <div className="space-y-3" data-testid="field-home-corporate">
-        <ClearStaleLastProjectCookie />
-        <h1 className="text-xl font-semibold">Inicio</h1>
-        <p className="text-sm text-muted-foreground">
-          No hay obras operativas. El tablero corporativo está en escritorio.
-        </p>
-      </div>
-    );
-  }
-
-  return <MobileFieldHome home={home} />;
+  return (
+    <>
+      <FieldHomeProjectPreference requested={preferred} resolved={home.rememberedProjectId} />
+      {home.projects.length === 0 ? (
+        <div className="space-y-3" data-testid="field-home-corporate">
+          <h1 className="text-xl font-semibold">Inicio</h1>
+          <p className="text-sm text-muted-foreground">
+            No hay obras para mostrar en Inicio. El tablero corporativo está en escritorio.
+          </p>
+        </div>
+      ) : <MobileFieldHome home={home} />}
+    </>
+  );
 }
 
 export function FieldHomeFallback() {

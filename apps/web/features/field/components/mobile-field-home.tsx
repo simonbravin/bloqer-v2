@@ -36,16 +36,6 @@ export function MobileFieldHome({ home }: Props) {
   const featured = home.featuredProject;
   const { needsProjectSelection } = home;
 
-  useEffect(() => {
-    if (featured) {
-      writeLastProjectIdCookie(featured.id);
-      return;
-    }
-    const cookieId = readLastProjectIdFromDocument();
-    if (cookieId && !home.projects.some((project) => project.id === cookieId)) {
-      clearLastProjectIdCookie();
-    }
-  }, [featured, featured?.id, home.projects]);
   const actions = QUICK.filter((action) => home.actions[action.id]);
   const obraHref = featured ? `/proyectos/${featured.id}` : "/proyectos";
   const pendingBits: string[] = [];
@@ -198,10 +188,11 @@ export function MobileFieldHome({ home }: Props) {
   );
 }
 
-/** Clears a last-obra cookie when Inicio has no operational projects. */
-export function ClearStaleLastProjectCookie() {
+export function FieldHomeProjectPreference({ requested, resolved }: { requested: string | null; resolved: string | null }) {
   useEffect(() => {
-    clearLastProjectIdCookie();
-  }, []);
+    if (requested === resolved || readLastProjectIdFromDocument() !== requested) return;
+    if (resolved) writeLastProjectIdCookie(resolved);
+    else clearLastProjectIdCookie();
+  }, [requested, resolved]);
   return null;
 }

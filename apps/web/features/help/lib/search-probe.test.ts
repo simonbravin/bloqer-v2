@@ -39,6 +39,9 @@ const TIGHT_QUERIES: { q: string; max: number; topSlugIncludes?: string }[] = [
   { q: "cinco caminos", max: 4, topSlugIncludes: "elegir-camino" },
   { q: "factura proveedor", max: 8 },
   { q: "gasto ferreteria", max: 5 },
+  { q: "¿cómo cambio de obra?", max: MAX_HITS, topSlugIncludes: "navegar-entre-empresa-y-obra" },
+  { q: "¿dónde respondo una consulta?", max: MAX_HITS, topSlugIncludes: "gestionar-consulta-tecnica" },
+  { q: "¿dónde registro el consumo?", max: MAX_HITS, topSlugIncludes: "registrar-consumo-materiales" },
 ];
 
 /** Single broad tokens — must not dump half the catalog. */

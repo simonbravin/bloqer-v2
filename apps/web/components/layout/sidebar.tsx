@@ -1,17 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { TenantBrandLogo } from "@/components/brand/tenant-brand-logo";
-import { useEffect, useMemo, useState } from "react";
-import { usePathname, useSearchParams } from "next/navigation";
-import { CollapsibleNavSection } from "@/features/shell/components/collapsible-nav-section";
-import { tenantGateFromSnapshot } from "@/features/projects/tenant-gate-from-snapshot";
+import { usePathname } from "next/navigation";
+import { useMemo } from "react";
 import type { PermissionModule, UserRole } from "@bloqer/domain";
-import { buildGlobalNavSections } from "@/lib/global-workspace-nav";
+import { TenantBrandLogo } from "@/components/brand/tenant-brand-logo";
+import { tenantGateFromSnapshot } from "@/features/projects/tenant-gate-from-snapshot";
+import { NavItem } from "@/features/shell/components/nav-item";
+import { WorkspaceNavSection } from "@/features/shell/components/workspace-nav-section";
 import { GlobalNavIcon } from "@/lib/global-nav-icons";
-import { isNavLinkActive } from "@/lib/nav-link-active";
-import { HelpSidebarFooter } from "./help-sidebar-footer";
+import {
+  buildCompanySidebarSections,
+  buildGlobalNavSections,
+  isCompanySidebarItemActive,
+  type CompanySidebarItem,
+} from "@/lib/global-workspace-nav";
 import { usePendingInboxCount } from "@/lib/pending-inbox-count-context";
+import { HelpSidebarFooter } from "./help-sidebar-footer";
 
 interface SidebarProps {
   /** Membership roles; empty = only items without `require` (e.g. Inicio) */
@@ -32,36 +37,35 @@ export function Sidebar({
   tenantLogoVersion = null,
 }: SidebarProps) {
   const pathname = usePathname();
-  const searchParams = useSearchParams();
   const { tenantCount } = usePendingInboxCount();
-  const gate = useMemo(() => tenantGateFromSnapshot(moduleGateSnapshot ?? {}), [moduleGateSnapshot]);
-  const sections = useMemo(
-    () => isTenantUser
-      ? buildGlobalNavSections(roles, (m) => gate.isEnabled(m))
-      : [{ title: "General", items: [{ href: "/dashboard", label: "Inicio", matchExact: true }] }],
-    [roles, gate, isTenantUser],
-  );
+  const sections = useMemo(() => {
+    if (!isTenantUser) {
+      return buildCompanySidebarSections([{ id: "general", title: "General", items: [{ href: "/dashboard", label: "Inicio" }] }]);
+    }
+    const gate = tenantGateFromSnapshot(moduleGateSnapshot ?? {});
+    return buildCompanySidebarSections(buildGlobalNavSections(roles, gate.isEnabled));
+  }, [roles, moduleGateSnapshot, isTenantUser]);
+  const settings = sections.find(({ id }) => id === "settings");
 
-  const [openByTitle, setOpenByTitle] = useState<Record<string, boolean>>({});
-
-  useEffect(() => {
-    setOpenByTitle((prev) => {
-      const next: Record<string, boolean> = {};
-      for (const s of sections) {
-        const hasActive = s.items.some((item) =>
-          isNavLinkActive(pathname, searchParams, item.href, { matchExact: item.matchExact }),
-        );
-        next[s.title] = hasActive ? true : (prev[s.title] ?? false);
-      }
-      return next;
-    });
-  }, [pathname, searchParams, sections]);
+  function renderItem(item: CompanySidebarItem) {
+    return (
+      <NavItem
+        key={item.areaHref}
+        href={item.href}
+        label={item.label}
+        active={isCompanySidebarItemActive(pathname, item)}
+        icon={<GlobalNavIcon href={item.areaHref} />}
+        badgeCount={item.areaHref === "/pendientes" ? tenantCount : undefined}
+      />
+    );
+  }
 
   return (
     <aside className="flex h-full min-h-0 w-full flex-col bg-sidebar text-sidebar-foreground">
       <div className="flex h-14 shrink-0 items-center border-b border-sidebar-border/80 px-3 py-1">
         <Link
           href="/dashboard"
+          aria-label={isTenantUser ? "Inicio de empresa" : "Inicio"}
           className="flex h-full items-center rounded-md outline-none ring-offset-sidebar focus-visible:ring-2 focus-visible:ring-ring"
         >
           <TenantBrandLogo
@@ -72,32 +76,15 @@ export function Sidebar({
           />
         </Link>
       </div>
-      <nav
-        aria-label="Navegación principal"
-        className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-y-contain px-2 py-3 pr-1"
-      >
-        {sections.map((section, sectionIndex) => {
-          const open = openByTitle[section.title] ?? false;
-          return (
-            <CollapsibleNavSection
-              key={section.title}
-              title={section.title}
-              sectionIndex={sectionIndex}
-              open={open}
-              onToggle={() =>
-                setOpenByTitle((prev) => ({
-                  ...prev,
-                  [section.title]: !(prev[section.title] ?? false),
-                }))
-              }
-              items={section.items.map((item) => ({
-                ...item,
-                icon: <GlobalNavIcon href={item.href} />,
-                badgeCount: item.href === "/pendientes" ? tenantCount : undefined,
-              }))}
-            />
-          );
-        })}
+      <nav aria-label="Navegación de empresa" className="flex min-h-0 flex-1 flex-col">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-y-contain px-2 py-3">
+          {sections.filter(({ id }) => id !== "settings").map((section) => (
+            <WorkspaceNavSection key={section.id} title={section.title}>
+              {section.items.map(renderItem)}
+            </WorkspaceNavSection>
+          ))}
+        </div>
+        {settings ? <div className="shrink-0 px-2 py-1">{settings.items.map(renderItem)}</div> : null}
       </nav>
       {isTenantUser ? <HelpSidebarFooter /> : null}
     </aside>

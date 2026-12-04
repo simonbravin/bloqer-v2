@@ -87,7 +87,7 @@ export function CompanyProcurementNotificationSettingsForm({
             href="/configuracion/notificaciones"
             className="font-medium text-foreground underline-offset-4 hover:underline"
           >
-            Configuración → Notificaciones
+            Menú de cuenta → Preferencias de notificaciones
           </Link>
           .
         </CardDescription>
@@ -232,7 +232,7 @@ export function CompanyProcurementNotificationSettingsForm({
 
           <Section
             title="Avisos de pago"
-            description="Canal cuando hay CxP lista para pagar o se confirma un pago. El email personal sigue sujeto a Configuración → Notificaciones."
+            description="Canal cuando hay CxP lista para pagar o se confirma un pago. El email personal sigue sujeto a Menú de cuenta → Preferencias de notificaciones."
           >
             <div className="space-y-2 max-w-md">
               <Label htmlFor="notif-apPaymentNotificationChannel">
@@ -256,7 +256,7 @@ export function CompanyProcurementNotificationSettingsForm({
               <p className="text-xs text-muted-foreground">
                 El email requiere Resend configurado; si no, queda solo la notificación en la
                 plataforma. Aunque el canal permita email, cada usuario puede apagarlo en
-                Configuración → Notificaciones: categoría «CxP — listo para pagar» y, para pago
+                Menú de cuenta → Preferencias de notificaciones, en la categoría «CxP — listo para pagar» y, para pago
                 confirmado, «Compras — flujo diario (SC / OC)».
               </p>
             </div>

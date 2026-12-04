@@ -10,6 +10,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { usePathname } from "next/navigation";
 
 type BreadcrumbOverrideContextValue = {
   tailLabel: string | null;
@@ -20,12 +21,16 @@ type BreadcrumbOverrideContextValue = {
 
 const BreadcrumbOverrideContext = createContext<BreadcrumbOverrideContextValue | null>(null);
 
+type PageOverride<T> = { pathname: string; value: T };
+
 function mergeSegmentLabelMaps(
-  owners: Map<symbol, Record<string, string>>,
+  owners: Map<symbol, PageOverride<Record<string, string>>>,
+  pathname: string,
 ): Readonly<Record<string, string>> {
   const merged: Record<string, string> = {};
-  for (const labels of owners.values()) {
-    for (const [segmentId, label] of Object.entries(labels)) {
+  for (const entry of owners.values()) {
+    if (entry.pathname !== pathname) continue;
+    for (const [segmentId, label] of Object.entries(entry.value)) {
       const trimmed = label.trim();
       if (trimmed) merged[segmentId] = trimmed;
     }
@@ -34,8 +39,9 @@ function mergeSegmentLabelMaps(
 }
 
 export function BreadcrumbOverrideProvider({ children }: { children: ReactNode }) {
-  const tailOwnersRef = useRef(new Map<symbol, string>());
-  const segmentOwnersRef = useRef(new Map<symbol, Record<string, string>>());
+  const pathname = usePathname();
+  const tailOwnersRef = useRef(new Map<symbol, PageOverride<string>>());
+  const segmentOwnersRef = useRef(new Map<symbol, PageOverride<Record<string, string>>>());
   const [version, setVersion] = useState(0);
 
   const bump = useCallback(() => setVersion((v) => v + 1), []);
@@ -43,37 +49,36 @@ export function BreadcrumbOverrideProvider({ children }: { children: ReactNode }
   const setTailLabel = useCallback(
     (ownerId: symbol, label: string | null) => {
       if (label?.trim()) {
-        tailOwnersRef.current.set(ownerId, label.trim());
-      } else {
+        tailOwnersRef.current.set(ownerId, { pathname, value: label.trim() });
+      } else if (tailOwnersRef.current.get(ownerId)?.pathname === pathname) {
         tailOwnersRef.current.delete(ownerId);
       }
       bump();
     },
-    [bump],
+    [bump, pathname],
   );
 
   const setSegmentLabels = useCallback(
     (ownerId: symbol, labels: Record<string, string> | null) => {
       if (labels && Object.keys(labels).length > 0) {
-        segmentOwnersRef.current.set(ownerId, labels);
-      } else {
+        segmentOwnersRef.current.set(ownerId, { pathname, value: labels });
+      } else if (segmentOwnersRef.current.get(ownerId)?.pathname === pathname) {
         segmentOwnersRef.current.delete(ownerId);
       }
       bump();
     },
-    [bump],
+    [bump, pathname],
   );
 
   const tailLabel = useMemo(() => {
     void version;
-    const values = [...tailOwnersRef.current.values()];
-    return values.at(-1) ?? null;
-  }, [version]);
+    return [...tailOwnersRef.current.values()].findLast((entry) => entry.pathname === pathname)?.value ?? null;
+  }, [version, pathname]);
 
   const segmentLabels = useMemo(() => {
     void version;
-    return mergeSegmentLabelMaps(segmentOwnersRef.current);
-  }, [version]);
+    return mergeSegmentLabelMaps(segmentOwnersRef.current, pathname);
+  }, [version, pathname]);
 
   const value = useMemo(
     () => ({ tailLabel, segmentLabels, setTailLabel, setSegmentLabels }),

@@ -1,6 +1,8 @@
 import { notFound, redirect } from "next/navigation";
-import { getCurrentUser } from "@/lib/auth";
 import { getProjectShellInfo, getTenantModuleGate, ServiceError } from "@bloqer/services";
+import { buildProjectWorkspaceNavigation } from "@bloqer/services/project-workspace-nav";
+import { ProjectWorkspaceSubnav } from "@/components/layout/project-workspace-subnav";
+import { getCurrentUser } from "@/lib/auth";
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -20,12 +22,12 @@ export default async function ProjectScopedLayout({ children, params }: LayoutPr
   };
 
   try {
-    await Promise.all([getProjectShellInfo(id, ctx), getTenantModuleGate(ctx)]);
+    const [, gate] = await Promise.all([getProjectShellInfo(id, ctx), getTenantModuleGate(ctx)]);
+    const groups = buildProjectWorkspaceNavigation(id, gate, ctx.roles);
+    return <ProjectWorkspaceSubnav groups={groups}>{children}</ProjectWorkspaceSubnav>;
   } catch (err) {
     if (err instanceof ServiceError && err.code === "NOT_FOUND") notFound();
     if (err instanceof ServiceError && err.code === "FORBIDDEN") redirect("/dashboard");
     throw err;
   }
-
-  return <>{children}</>;
 }
