@@ -15,7 +15,7 @@ type RoleSession = (role: TaskRole, scope: "project" | "company") => Promise<Pag
 async function login(page: Page, email: string) {
   await page.goto(new URL("/login", base).href);
   await page.locator("#login-email").fill(email);
-  await page.locator("#login-password").fill(process.env.BLOQER_AI_E2E_PASSWORD || "bloqer-ai-e2e-local-only");
+  await page.locator("#login-password").fill(process.env.BLOQER_AI_E2E_PASSWORD!.trim());
   await page.getByRole("button", { name: /iniciar sesión/i }).click();
   await expect(page).toHaveURL((url) => url.origin === base.origin && url.pathname === "/dashboard");
 }

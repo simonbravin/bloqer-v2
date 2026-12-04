@@ -2,7 +2,7 @@
 
 ## Navegación de empresa y obra
 
-`workspace-navigation.spec.ts` y `workspace-role-tasks.spec.ts` utilizan la aplicación compilada y dos obras de la fixture `seedD111ScopedFixtures`. Definí `E2E_BASE_URL` con un puerto libre de loopback, por ejemplo `http://127.0.0.1:3187`, y `BLOQER_NAV_E2E=1`. Playwright arranca su propio servidor y lo detiene al terminar. Si la fixture usa una contraseña propia, definí `BLOQER_AI_E2E_PASSWORD`. Para usar Chrome instalado se admite `PLAYWRIGHT_CHANNEL=chrome`.
+`workspace-navigation.spec.ts` y `workspace-role-tasks.spec.ts` utilizan la aplicación compilada y dos obras de la fixture `seedD111ScopedFixtures`. Definí `E2E_BASE_URL` con un puerto libre de loopback, por ejemplo `http://127.0.0.1:3187`, y `BLOQER_NAV_E2E=1`. Playwright arranca su propio servidor y lo detiene al terminar. Antes de cargar la fixture y ejecutar los recorridos, definí la misma contraseña de ensayo en `BLOQER_AI_E2E_PASSWORD`. Para usar Chrome instalado se admite `PLAYWRIGHT_CHANNEL=chrome`.
 
 Exportá al proceso de Playwright las `DATABASE_URL` y `DIRECT_URL` del PostgreSQL descartable de loopback, junto con `CI=true` y `BLOQER_AUDIT_TEST_DATABASE=bloqer_audit_documents_ci`. La suite comprueba el nombre efectivo de la base antes de abrir las sesiones. El proceso web recibe esas mismas conexiones. La prueba de Depósito prepara sus existencias en un depósito exclusivo de A1. [Guardas del entorno de prueba](../../../packages/services/src/testing/audit-fixture.ts)
 

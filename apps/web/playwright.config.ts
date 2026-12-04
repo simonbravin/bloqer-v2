@@ -12,6 +12,7 @@ const baseURL = process.env.E2E_BASE_URL?.trim() || "http://127.0.0.1:3000";
 const navigation = process.env.BLOQER_NAV_E2E === "1";
 
 function navigationServer() {
+  assert.ok(process.env.BLOQER_AI_E2E_PASSWORD?.trim(), "Set BLOQER_AI_E2E_PASSWORD to the password used when seeding the disposable fixture");
   assert.ok(process.env.E2E_BASE_URL?.trim(), "Set the disposable navigation server URL explicitly");
   const url = new URL(baseURL);
   assert.ok(url.protocol === "http:" && url.hostname === "127.0.0.1" && url.port && url.href === url.origin + "/",

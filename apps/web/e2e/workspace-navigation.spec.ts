@@ -23,7 +23,7 @@ test.setTimeout(300_000);
 async function login(page: Page, email: string, destination?: string) {
   await page.goto(new URL(destination ?? "/login", base).href);
   await page.locator("#login-email").fill(email);
-  await page.locator("#login-password").fill(process.env.BLOQER_AI_E2E_PASSWORD || "bloqer-ai-e2e-local-only");
+  await page.locator("#login-password").fill(process.env.BLOQER_AI_E2E_PASSWORD!.trim());
   await page.getByRole("button", { name: /iniciar sesión/i }).click();
   await expect(page).toHaveURL((url) => url.pathname + url.search === (destination ?? "/dashboard"), { timeout: 100_000 });
 }
