@@ -76,7 +76,7 @@ async function receiptState(route: DocumentIntakeEmailRoute, key: string, file?:
     if (!origin) throw conflict();
     let disposition: DocumentIntakeEmailResult["disposition"] | null = null;
     if (item.discardedAt) disposition = "discarded";
-    else if (doc.status === "ACTIVE" || (item.finalizedAt && doc.status === "ARCHIVED")) {
+    else if (doc.status === "ACTIVE" || doc.status === "ARCHIVED") {
       if (doc.contentSha256 !== item.declaredSourceSha256) throw conflict();
       disposition = item.finalizedAt ? "finalized" : "received";
     } else if (item.finalizedAt || doc.status !== "UPLOADING") throw conflict();

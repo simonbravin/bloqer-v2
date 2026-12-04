@@ -1,7 +1,7 @@
 # Plan de automatización — primer paquete
 
 > **Fecha de apertura:** 19/11/2026.  
-> **Corte vigente al 04/12/2026.** Compras y Finanzas tienen cierre de desarrollo. En Obra están implementados el parte por voz, la búsqueda por página, las observaciones y el circuito consulta → orden de cambio → adenda. Gantt y el reporte semanal R-002 están en producción. La recepción de comprobantes por correo (I1) sigue como piloto de demo. [Publicación y verificaciones pendientes](#cierre-semanal-gantt-r002)
+> **Plan prioritario cerrado el 04/12/2026.** Compras y Finanzas tienen cierre de desarrollo. En Obra están implementados el parte por voz, la búsqueda por página, las observaciones y el circuito consulta → orden de cambio → adenda. Gantt y el reporte semanal R-002 están en producción. La recepción de comprobantes por correo (I1) queda en demo. [Evidencia y seguimiento](#cierre-semanal-gantt-r002)
 > **Origen:** relevamiento «Bloqer: competencia, IA y automatización operativa», 19/11/2026: 40 oportunidades en 10 categorías.  
 > **Relación con otros planes:** complementa el [roadmap técnico](./08-architecture/IMPLEMENTATION_ROADMAP.md) y el [roadmap de Bloqer AI](./BLOQER_AI_ROADMAP.md). Sus etapas P0/P1a son lotes de esta iniciativa; no reemplazan las fases generales 0–5 ni las versiones V1–V4 de AI.
 
@@ -11,15 +11,17 @@ Diseño técnico del lote inicial: [ADR-019 — lectura asistida efímera de com
 
 <a id="cierre-semanal-gantt-r002"></a>
 
-## Corte operativo del 04/12/2026 · Gantt y reporte semanal R-002
+## Cierre del plan prioritario · 04/12/2026
 
 **Desarrollo y evidencia local.** En Obra Demo Norte, el jefe vinculó la tarea de tendido sanitario con la partida 02.01. El capataz registró dos partes y el jefe los aprobó. Para el corte del viernes 11/09, Gantt, Avances del proyecto y el Excel descargado mostraron 50 de 200 metros lineales, un físico del 25 %, un plan del 50 % y un desvío de −25 puntos porcentuales. La cobertura física fue 12,6998 % del costo directo (una de siete partidas); la del plan fue 34,4838 %. El parte del lunes 14/09 agregó 20 metros y llevó el físico a 35 % en ese corte. Se puede repetir el recorrido con el caso de navegador [Gantt y R-002](../../apps/web/e2e/authenticated-smoke/gantt-weekly-progress.spec.ts).
 
 **Publicación de Gantt y R-002.** El PR #85 se integró en `main` como `349e5a1`. El 04/12 a las 10:37 de Argentina, Vercel confirmó Production para ese commit. El identificador de compilación servido por `portal.bloqer.app` cambió, el login respondió 200 y las rutas de Cronograma y Avances redirigieron al login. La prueba con el capataz y el jefe corresponde a la demo. [PR #85](https://github.com/simonbravin/bloqer-v2/pull/85) · [Despliegue](https://vercel.com/simons-projects-6be5b5cc/bloqer-v2-web/HgBus9iQRo6Zd79VtjeKF3mcWEF8)
 
-**Piloto de correo.** El caso de demo utiliza una cuenta de Finanzas y un comprobante sintético. El receptor procesa dos entregas firmadas del mismo evento, Finanzas ve un solo ingreso pendiente y abre el PDF. El navegador coteja los bytes del original con el adjunto enviado. El PR #84 queda en su rama de demo. [Recorrido reproducible](../../apps/web/e2e/authenticated-smoke/document-intake-email.spec.ts) · [Controles del piloto](https://github.com/simonbravin/bloqer-v2/pull/84/checks)
+**Piloto de correo.** El caso de demo utiliza una cuenta de Finanzas y un comprobante sintético. El receptor procesa dos entregas firmadas del mismo evento, Finanzas ve un solo ingreso pendiente y abre el PDF. El navegador coteja los bytes del original con el adjunto enviado. El PR #84 queda en su rama de demo. [Recorrido de Finanzas en la rama de demo](https://github.com/simonbravin/bloqer-v2/blob/00e42c4274e4408700d2cf4946649f9f59ef678b/apps/web/e2e/authenticated-smoke/document-intake-email.spec.ts) · [Controles del piloto](https://github.com/simonbravin/bloqer-v2/pull/84/checks)
 
-**Próximo cierre operativo.** Quedan dos comprobaciones condicionadas a los accesos. Con la cuenta de prueba de producción, abrir Ingreso documental, Nueva OC y el circuito de cambios de obra. Con el buzón exclusivo de demo, recibir un adjunto desde el proveedor real y cotejar el original en Finanzas. La OC-005 sigue reservada a Compras, Depósito, Finanzas y Tesorería. La aceptación de operadores se registrará cuando usen el circuito. Para etapas posteriores quedan el portal externo, el dossier y las garantías, las integraciones con terceros, WhatsApp y la capacitación ampliada. Las siguientes correcciones se priorizarán según el uso de clientes.
+**Seguimiento después del cierre.** Quedan dos comprobaciones operativas para cuando estén disponibles los accesos. Con la cuenta de prueba de producción, abrir Ingreso documental, Nueva OC y el circuito de cambios de obra. Con el buzón exclusivo de demo, recibir un adjunto desde el proveedor real y cotejar el original en Finanzas. La OC-005 sigue reservada a Compras, Depósito, Finanzas y Tesorería. La aceptación de operadores se registrará cuando usen el circuito. Para etapas posteriores quedan el portal externo, el dossier y las garantías, las integraciones con terceros, WhatsApp y la capacitación ampliada. Las siguientes correcciones se priorizarán según el uso de clientes.
+
+**Auditoría del piloto.** Se corrigieron dos fallas de reentrega. Un adjunto temporalmente indisponible permite recibir los demás, y el archivo manual de un original se respeta al repetir el evento. Pasaron las cinco pruebas de integración en PostgreSQL aislado y las diecinueve pruebas unitarias con proveedor simulado. [Regresiones de recepción](../../packages/services/src/ap/document-intake-email.live.test.ts)
 
 ## 1. Objetivo y alcance autorizado
 

@@ -65,23 +65,27 @@ export async function handleDocumentIntakeEmailWebhook(request: Request, depende
 
     await assertDocumentIntakeEmailRoute(route);
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(50_000)]);
+    let pendingDownload: ResendInboundError | undefined;
     for (const attachment of event.attachments) {
       signal.throwIfAborted();
       // Resend attachment IDs are immutable. Resume after the last durable original on a retry.
       if (await getCompletedDocumentIntakeEmailAttachment(route, event.emailId, attachment.id)) continue;
-      const original = await downloadResendInboundAttachment(event.emailId, attachment, {
-        apiKey: config.apiKey, fetchImpl: dependencies.fetchImpl, signal,
-      });
-      if (!original) continue;
       try {
+        const original = await downloadResendInboundAttachment(event.emailId, attachment, {
+          apiKey: config.apiKey, fetchImpl: dependencies.fetchImpl, signal,
+        });
+        if (!original) continue;
         await receiveDocumentIntakeEmailAttachment(route, {
           emailId: event.emailId, attachmentId: attachment.id, originalFileName: original.fileName,
           mimeType: original.mimeType, bytes: original.bytes,
         });
       } catch (error) {
-        if (!(error instanceof InvalidDocumentIntakeEmailOriginal)) throw error;
+        if (error instanceof InvalidDocumentIntakeEmailOriginal) continue;
+        if (!(error instanceof ResendInboundError && error.retryable)) throw error;
+        pendingDownload = error;
       }
     }
+    if (pendingDownload) throw pendingDownload;
     return reply(204);
   } catch (error) {
     if (error instanceof ResendInboundError && !error.retryable) {

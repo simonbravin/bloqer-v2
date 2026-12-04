@@ -4,7 +4,7 @@ import { after, before, describe, it, mock } from "node:test";
 import { prisma } from "@bloqer/database";
 import { DOCUMENT_INTAKE_MAX_BYTES, type DocumentIntakeReview } from "@bloqer/validators";
 import { handleDocumentIntakeEmailWebhook } from "../communications/document-intake-email-webhook-http";
-import { getDocumentFileBytes } from "../documents/document.service";
+import { archiveDocument, getDocumentFileBytes, restoreDocument } from "../documents/document.service";
 import { extractPdfSearchPages } from "../documents/extract-pdf-pages";
 import { assertAuditDatabaseIdentity } from "../testing/audit-fixture";
 import { withSyntheticStorageObjects } from "../testing/storage-signing-fixture";
@@ -143,18 +143,20 @@ describe("I1 inbound email stages durable originals in corporate AP on disposabl
     } finally { await prisma.$disconnect(); }
   });
 
-  it("signed delivery opens the precise original in the correct inbox; replay skips its download and creates no financial record", async () => {
+  it("signed delivery stages available originals while another download retries; replay skips completed originals", async () => {
     await withLocalObjects(async () => {
-      const file = syntheticAttachment(), malformedId = randomUUID();
+      const file = syntheticAttachment(), malformedId = randomUUID(), delayedId = randomUUID();
       // This PNG has the leading magic expected by the provider, but its remaining bytes do not identify a PNG.
       const truncated = Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]);
-      const parts = [{ id: malformedId, filename: "truncado.png", content_type: "image/png" },
+      const parts = [{ id: delayedId, filename: "diferido.pdf", content_type: file.mimeType },
+        { id: malformedId, filename: "truncado.png", content_type: "image/png" },
         { id: file.attachmentId, filename: file.originalFileName, content_type: file.mimeType }];
       const to = "ingresos-a@demo.example.invalid";
       const secret = randomBytes(32);
       const body = JSON.stringify({ type: "email.received", data: { email_id: file.emailId, message_id: "<replay@demo.example.invalid>",
         created_at: new Date().toISOString(), to: [to], cc: [], bcc: [], attachments: parts.map(part => ({ ...part, content_disposition: "attachment" })) } });
       let originalsDownloaded = 0;
+      let delayedAvailable = false;
       const dependencies = { getConfig: () => ({ signingSecret: "whsec_" + secret.toString("base64"), apiKey: "synthetic-fixture-only", routes: [{ ...routeA, address: to }] }),
         fetchImpl: async (input: URL | string | Request, init?: RequestInit) => {
           const url = new URL(input instanceof Request ? input.url : input);
@@ -163,6 +165,7 @@ describe("I1 inbound email stages durable originals in corporate AP on disposabl
           const bytes = part.id === malformedId ? truncated : file.bytes;
           if (url.hostname === "api.resend.com") {
             assert.equal(new Headers(init?.headers).get("authorization"), "Bearer synthetic-fixture-only");
+            if (part.id === delayedId && !delayedAvailable) return new Response(null, { status: 503 });
             return Response.json({ object: "attachment", ...part, size: bytes.length, download_url: "https://original.example.invalid/" + part.id });
           }
           assert.equal(url.hostname, "original.example.invalid");
@@ -171,12 +174,19 @@ describe("I1 inbound email stages durable originals in corporate AP on disposabl
           return new Response(new Uint8Array(bytes));
         } };
       const before = await financialCounts();
+      const partial = await handleDocumentIntakeEmailWebhook(signedRequest(body, secret), dependencies);
+      assert.equal(partial.status, 503);
+      assert.equal(partial.headers.get("Retry-After"), "60");
+      assert.equal(await getCompletedDocumentIntakeEmailAttachment(routeA, file.emailId, delayedId), null);
+      assert.equal((await getCompletedDocumentIntakeEmailAttachment(routeA, file.emailId, file.attachmentId))?.disposition, "received");
+      delayedAvailable = true;
       for (let attempt = 0; attempt < 2; attempt++) {
         const response = await handleDocumentIntakeEmailWebhook(signedRequest(body, secret), dependencies);
         assert.equal(response.status, 204);
         assert.equal(await response.text(), "");
       }
       assert.equal(originalsDownloaded, 1);
+      assert.equal((await getCompletedDocumentIntakeEmailAttachment(routeA, file.emailId, delayedId))?.disposition, "received");
       const receipt = await getCompletedDocumentIntakeEmailAttachment(routeA, file.emailId, file.attachmentId);
       assert.equal(receipt?.disposition, "received");
       assert.equal(await getCompletedDocumentIntakeEmailAttachment(routeA, file.emailId, malformedId), null);
@@ -268,7 +278,7 @@ describe("I1 inbound email stages durable originals in corporate AP on disposabl
     });
   });
 
-  it("respects a human discard and finalized draft and preserves the immutable original after replay", async () => {
+  it("respects human archival, discard and finalization and preserves the immutable original after replay", async () => {
     await withLocalObjects(async () => {
       const discardedFile = syntheticAttachment();
       const first = await receiveDocumentIntakeEmailAttachment(routeA, discardedFile);
@@ -279,6 +289,11 @@ describe("I1 inbound email stages durable originals in corporate AP on disposabl
 
       const file = syntheticAttachment();
       const second = await receiveDocumentIntakeEmailAttachment(routeA, file);
+      await archiveDocument(second.documentId, operator);
+      assert.deepEqual(await getCompletedDocumentIntakeEmailAttachment(routeA, file.emailId, file.attachmentId), second);
+      assert.deepEqual(await receiveDocumentIntakeEmailAttachment(routeA, file), second);
+      assert.equal((await prisma.documentAttachment.findUniqueOrThrow({ where: { id: second.documentId } })).status, "ARCHIVED");
+      await restoreDocument(second.documentId, operator);
       const review: DocumentIntakeReview = { version: 1, invoice: { supplierContactId: supplierId, issueDate: "2026-11-30", dueDate: "2026-12-30",
         invoiceLetter: "C", pricesIncludeTax: false, iibbPerceptionRate: "0", purchaseOrderId: null, notes: "Cargada por el operador de prueba",
         lines: [{ description: "SYNTHETIC / SIN VALIDEZ FISCAL", quantity: "1", unitPrice: "1.01", taxRate: "0", discountPct: "0", costType: "MATERIAL" }] },

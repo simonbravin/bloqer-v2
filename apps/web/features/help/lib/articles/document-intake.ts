@@ -27,7 +27,7 @@ export const DOCUMENT_INTAKE_ARTICLES: HelpArticle[] = [{
     "Descartar ingreso conserva original y revisión; Reabrir permite continuar antes de finalizar. La bandeja filtra pendientes, borradores creados, descartados y lote, con paginación.",
   ],
   pitfalls: [
-    "Un reintento del servicio de correo recupera el mismo ingreso. Si reenviás el archivo en un correo nuevo, usá Comprobar coincidencias antes de crear el borrador.",
+    "Si un adjunto falla temporalmente, los demás pueden aparecer primero. El reintento recupera el mismo ingreso para cada archivo y conserva los que archivaste. Si reenviás el archivo en un correo nuevo, usá Comprobar coincidencias antes de crear el borrador.",
     "El tipo de cambio se completa manualmente para cada comprobante. Revisá las letras A/B/C/E y el tratamiento de IVA contra el original. La lectura asistida pide intervención si hay importes o impuestos que no puede interpretar.",
     "Un archivo que no terminó de subirse debe seleccionarse otra vez con igual nombre, tipo, tamaño y contenido. Reintentá la misma carga; no crees otra por un timeout.",
     "Sin coincidencias no significa documento único: el historial sin referencia revisada y los documentos sin permiso no participan. No hay backfill ni validación fiscal oficial.",

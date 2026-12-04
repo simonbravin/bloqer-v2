@@ -1,12 +1,12 @@
 {
   "version": "2",
-  "generatedAt": "2026-12-04T13:38:46.466Z",
-  "sourceHash": "2cfd096735db80eed2187e5b5dac22f9f550ca584c278ddfcb5086783204098a",
+  "generatedAt": "2026-12-04T14:12:57.623Z",
+  "sourceHash": "62a0e670aeaaf4104431828053d5d4925cb9292e33f2980008f92dcfd979516d",
   "sources": [
     {
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
-      "sha256": "1f39bdb6145487f489c12bde39d59e671043db5b17ada1f063077d90cffafbab",
-      "bytes": 296372
+      "sha256": "f83b73c266446c5f550588e4ef9a84e209ff47cd7e02ff9346e786585dbfeed2",
+      "bytes": 296512
     },
     {
       "path": "docs/bloqer2.0/00-product/GLOSSARY.md",
@@ -2366,7 +2366,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "12. Facturar, cobrar y pagar (nivel proyecto y empresa)",
-      "text": "### 12.3 Ingreso documental por lotes y revisión recuperable — D-154\n\nAbrí **Ingreso documental** desde Facturas y gastos de la empresa o desde Facturas proveedor de la obra correspondiente. Elegí el tipo de comprobante, la letra A/B/C/E y la moneda del original. En moneda extranjera ingresá la cotización manual en pesos por unidad con hasta seis decimales.\n\n**Recepción por correo en demo.** Si tu empresa participa, Finanzas verá su dirección en la bandeja de empresa. Poné esa única dirección en **Para** y adjuntá hasta 20 originales PDF, JPEG, PNG o WebP de hasta 3 MiB cada uno. Abrí la misma bandeja, actualizala y elegí **Revisar** en el renglón del archivo. El ingreso queda sin obra. Para una compra que debas imputar a una obra, cargá el original desde **Facturas proveedor** de esa obra.\n\nSi el servicio de correo reintenta la misma entrega, se recupera el renglón ya creado. Reenviar como mensaje nuevo puede generar otro ingreso. Usá **Comprobar coincidencias** antes de crear el borrador. Si falta un original, revisá destinatario, formato y tamaño. También podés cargarlo en la bandeja. La creación del borrador, la emisión y el pago requieren sus acciones habituales.\n\nPara una **n"
+      "text": "### 12.3 Ingreso documental por lotes y revisión recuperable — D-154\n\nAbrí **Ingreso documental** desde Facturas y gastos de la empresa o desde Facturas proveedor de la obra correspondiente. Elegí el tipo de comprobante, la letra A/B/C/E y la moneda del original. En moneda extranjera ingresá la cotización manual en pesos por unidad con hasta seis decimales.\n\n**Recepción por correo en demo.** Si tu empresa participa, Finanzas verá su dirección en la bandeja de empresa. Poné esa única dirección en **Para** y adjuntá hasta 20 originales PDF, JPEG, PNG o WebP de hasta 3 MiB cada uno. Abrí la misma bandeja, actualizala y elegí **Revisar** en el renglón del archivo. El ingreso queda sin obra. Para una compra que debas imputar a una obra, cargá el original desde **Facturas proveedor** de esa obra.\n\nSi falla temporalmente la descarga de un adjunto, los demás pueden aparecer en la bandeja mientras el servicio reintenta la entrega. El reintento recupera cada renglón ya creado y respeta los originales que Finanzas archivó. Reenviar como mensaje nuevo puede generar otro ingreso. Usá **Comprobar coincidencias** antes de crear el borrador. Si falta un original, revisá destinatario, formato y tam"
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#283",
@@ -2374,7 +2374,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "12. Facturar, cobrar y pagar (nivel proyecto y empresa)",
-      "text": "ota de crédito o débito**, seleccioná la factura emitida del mismo proveedor, empresa, obra y moneda. La nota comparte la letra de la factura. Si la factura cubría varias OC, elegí el renglón de origen. Para una NC ingresá la cantidad y la percepción exacta a acreditar. Para una ND por diferencia de precio indicá la diferencia neta por unidad. Al emitir, la NC reduce la deuda de la factura y la ND abre su propia cuenta por pagar."
+      "text": "año. También podés cargarlo en la bandeja. La creación del borrador, la emisión y el pago requieren sus acciones habituales.\n\nPara una **nota de crédito o débito**, seleccioná la factura emitida del mismo proveedor, empresa, obra y moneda. La nota comparte la letra de la factura. Si la factura cubría varias OC, elegí el renglón de origen. Para una NC ingresá la cantidad y la percepción exacta a acreditar. Para una ND por diferencia de precio indicá la diferencia neta por unidad. Al emitir, la NC reduce la deuda de la factura y la ND abre su propia cuenta por pagar."
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#284",
