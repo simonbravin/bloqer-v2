@@ -33,7 +33,7 @@ function fixture(options: {
   const state = {
     streams: [] as Array<{ stops: number }>, recorders: [] as FakeRecorder[],
     permissions: [] as Array<() => void>, calls: [] as FormData[], pending: [] as boolean[],
-    manual: [] as Array<{ photo: File | null; narrative: string }>, urls: new Set<string>(),
+    notes: "", urls: new Set<string>(),
   };
   const react = {
     useId: () => "preparation",
@@ -101,6 +101,7 @@ function fixture(options: {
     }).outputText;
     runInNewContext(code, { exports, ...globals, require(name: string) {
       if (name === "@/lib/use-ai-quota-cooldown") return { useAiQuotaCooldown: () => ({ blocked: false, isBlocked: () => false, onResponse: (_response: unknown, message: string) => message }) };
+      if (name === "lucide-react") return { Mic: "Mic", Square: "Square", Paperclip: "Paperclip" };
       if (name === "react") return react;
       if (name === "react/jsx-runtime") return { jsx: (type: unknown, props: Record<string, unknown>) => ({ type, props }), jsxs: (type: unknown, props: Record<string, unknown>) => ({ type, props }) };
       if (name === "@/lib/use-local-audio-recorder") return load("../../../lib/use-local-audio-recorder.ts");
@@ -112,7 +113,13 @@ function fixture(options: {
   }
   const { JobsiteLogPreparation } = load("../components/jobsite-log-preparation.tsx") as { JobsiteLogPreparation: (props: unknown) => Element };
   const props = { projectId: "project", onApply: () => assert.fail("Recording must never apply a proposal"),
-    onManual: (photo: File | null, narrative: string) => state.manual.push({ photo, narrative }), onPendingChange: (value: boolean) => state.pending.push(value) };
+    get text() { return state.notes; }, onSourcePhoto: () => {},
+    onTranscript: (value: string) => {
+      const next = [state.notes, value].filter(Boolean).join("\n");
+      if (!jobsiteLogNotesFit(next)) return false;
+      state.notes = next;
+      return true;
+    }, onPendingChange: (value: boolean) => state.pending.push(value) };
   function render(): Element {
     cursor = 0; const tree = JobsiteLogPreparation(props);
     if (effects.length) { while (effects.length) effects.shift()!(); return render(); }
@@ -120,7 +127,7 @@ function fixture(options: {
   }
   function button(name: string) { const node = elements(render(), "Button").find(value => text(value.props.children) === name); assert.ok(node, `Button ${name}`); return node; }
   const click = (name: string) => { const node = button(name); assert.notEqual(node.props.disabled, true, `${name} disabled`); (node.props.onClick as () => void)(); };
-  const changeText = (value: string) => { (elements(render(), "AutoGrowTextarea")[0]!.props.onChange as (event: unknown) => void)({ target: { value } }); };
+  const changeText = (value: string) => { state.notes = value; render(); };
   const chooseFile = (file: File) => {
     (elements(render(), "Input")[0]!.props.onChange as (event: unknown) => void)({ target: { files: [file], value: "file" } });
   };
@@ -141,9 +148,9 @@ test("recorded relato stays local until explicit transcription, with canonical W
     const data = f.state.calls[0]!; const file = data.get("file") as File;
     assert.equal(file.name, `relato.${mime ?? "webm"}`); assert.equal(file.type, `audio/${mime ?? "webm"}`);
     assert.equal(data.get("kind"), "audio"); assert.equal(data.get("projectId"), "project");
-    assert.equal(elements(f.render(), "AutoGrowTextarea")[0]!.props.value, "Relato grabado para revisar.");
-    f.changeText("Relato corregido por la persona."); f.click("Continuar manualmente");
-    assert.deepEqual(f.state.manual, [{ photo: null, narrative: "Relato corregido por la persona." }]);
+    assert.equal(f.state.notes, "Relato grabado para revisar.");
+    f.changeText("Relato corregido por la persona.");
+    assert.equal(f.state.notes, "Relato corregido por la persona.");
     f.unmount(); assert.equal(f.state.urls.size, 0);
   }
 });
@@ -162,7 +169,7 @@ test("denied access, unavailable codecs and encoder failures give the applicable
     assert.equal(f.state.calls.length, 0); assert.equal(f.timers.size, 0);
     assert.equal(f.button("Grabar relato").props.disabled, false);
     assert.ok(f.state.streams.every(stream => stream.stops > 0));
-    f.click("Continuar manualmente"); assert.equal(f.state.manual[0]!.narrative, "Relato manual conservado.");
+    assert.equal(f.state.notes, "Relato manual conservado.");
     f.unmount();
   }
 });
@@ -171,7 +178,7 @@ test("duplicate clicks and a late microphone permission after manual fallback ca
   const f = fixture({ permission: "deferred" });
   const start = f.button("Grabar relato").props.onClick as () => void;
   start(); start(); assert.equal(f.state.streams.length, 1);
-  f.click("Continuar manualmente"); f.state.permissions[0]!(); await f.settle();
+  f.click("Cancelar preparación"); f.state.permissions[0]!(); await f.settle();
   assert.equal(f.state.recorders.length, 0); assert.equal(f.state.streams[0]!.stops, 1); assert.equal(f.state.calls.length, 0);
   assert.equal(f.state.pending.at(-1), false); f.unmount();
 });
@@ -245,7 +252,7 @@ test("losing the microphone preserves earlier files or makes the first partial r
     assert.match(text(f.render()), /Se interrumpió el micrófono/);
     assert.equal(f.timers.size, 0); assert.ok(f.state.streams[0]!.stops > 0);
     assert.equal(f.state.pending.at(-1), false); assert.equal(f.state.calls.length, 0);
-    assert.equal(elements(f.render(), "AutoGrowTextarea")[0]!.props.value, "Tareas que ya revisó el capataz.");
+    assert.equal(f.state.notes, "Tareas que ya revisó el capataz.");
     if (!hasPrevious) {
       assert.match(text(f.render()), /audio parcial/);
       assert.notEqual(elements(f.render(), "audio")[0]!.props.src, previousUrl);
@@ -258,7 +265,7 @@ test("losing the microphone preserves earlier files or makes the first partial r
   }
 });
 
-test("changing the audio or retrying transcription keeps a corrected narrative until an explicit choice", async () => {
+test("changing the audio or retrying transcription appends to the corrected notes exactly once", async () => {
   const f = fixture();
   f.chooseFile(new File(["first"], "primero.wav", { type: "audio/x-wav" }));
   f.click("Transcribir audio"); await f.settle();
@@ -266,16 +273,10 @@ test("changing the audio or retrying transcription keeps a corrected narrative u
   const corrected = "Tareas del frente que revisó el capataz.";
   f.changeText(corrected);
   f.chooseFile(new File(["second"], "segundo.m4a", { type: "audio/x-m4a" }));
-  assert.equal(f.button("Preparar propuesta").props.disabled, true);
-  f.click("Conservar mi relato");
-  assert.equal(f.button("Preparar propuesta").props.disabled, false);
   f.click("Transcribir audio"); await f.settle();
   assert.equal((f.state.calls[1]!.get("file") as File).type, "audio/x-m4a");
-  assert.equal(elements(f.render(), "AutoGrowTextarea")[0]!.props.value, corrected);
-  assert.equal(f.button("Preparar propuesta").props.disabled, true);
-  f.click("Reemplazar mi relato");
-  assert.equal(elements(f.render(), "AutoGrowTextarea")[0]!.props.value, "Relato grabado para revisar.");
-  assert.equal(f.button("Preparar propuesta").props.disabled, false);
+  assert.equal(f.state.notes, corrected + "\nRelato grabado para revisar.");
+  assert.equal(f.button("Transcribir audio").props.disabled, true);
   f.unmount();
 });
 
@@ -294,29 +295,28 @@ test("a failed request or rejected attachment keeps the audio, narrative, propos
   assert.equal(f.button("Usar propuesta").props.disabled, false);
   f.chooseFile(new File(["ok"], "relato.wav", { type: "audio/wav" }));
   const audioUrl = elements(f.render(), "audio")[0]!.props.src;
-  assert.equal(f.button("Usar propuesta").props.disabled, true);
+  assert.equal(f.button("Usar propuesta").props.disabled, false);
   f.chooseFile(new File(["bad"], "incorrecto.txt", { type: "text/plain" }));
   assert.equal(elements(f.render(), "audio")[0]!.props.src, audioUrl);
   f.click("Transcribir audio"); await f.settle();
   assert.match(text(f.render()), /No se pudo conectar/);
-  f.click("Conservar mi relato");
   assert.equal(f.button("Usar propuesta").props.disabled, false);
-  f.click("Continuar manualmente");
-  assert.equal(f.state.manual[0]!.narrative, "Hormigonado.");
+  assert.equal(f.state.notes, "Hormigonado.");
   f.unmount();
 });
 
-test("manual continuation keeps the entire narrative until its rich notes fit", () => {
+test("a transcript that does not fit stays editable without losing existing notes", async () => {
   const f = fixture();
-  const narrative = "x".repeat(7995);
-  f.changeText(narrative);
-  f.click("Continuar manualmente");
-  assert.equal(f.state.manual.length, 0);
-  assert.match(text(f.render()), /Acortá el relato/);
-  assert.equal(elements(f.render(), "AutoGrowTextarea")[0]!.props.value, narrative);
-  f.changeText(narrative.slice(0, 7993));
-  f.click("Continuar manualmente");
-  assert.equal(f.state.manual[0]!.narrative.length, 7993);
+  const previous = "x".repeat(7965);
+  f.changeText(previous);
+  f.chooseFile(new File(["audio"], "parte.wav", { type: "audio/wav" }));
+  f.click("Transcribir audio"); await f.settle();
+  assert.equal(f.state.notes, previous);
+  const editor = elements(f.render(), "AutoGrowTextarea")[0]!;
+  assert.equal(editor.props.value, "Relato grabado para revisar.");
+  (editor.props.onChange as (event: unknown) => void)({ target: { value: "Breve." } });
+  f.click("Agregar a Notas generales");
+  assert.equal(f.state.notes, previous + "\nBreve.");
   f.unmount();
 });
 
@@ -326,7 +326,7 @@ test("overlong proposed notes can be shortened while keeping the original photo 
   f.chooseFile(new File(["original"], "cuaderno.png", { type: "image/png" }));
   f.click("Leer foto"); await f.settle();
   assert.equal(f.button("Usar propuesta").props.disabled, true);
-  const editor = elements(f.render(), "AutoGrowTextarea")[1]!;
+  const editor = elements(f.render(), "AutoGrowTextarea")[0]!;
   assert.equal(editor.props.value, notes);
   (editor.props.onChange as (event: unknown) => void)({ target: { value: "Texto revisado." } });
   const checkbox = elements(f.render(), "input")[0]!;

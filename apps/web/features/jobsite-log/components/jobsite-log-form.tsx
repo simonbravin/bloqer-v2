@@ -3,6 +3,10 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import type { JobsiteLogProposal } from "@bloqer/ai";
+import { createJobsiteLogSchema } from "@bloqer/validators";
+import { JobsiteLogPreparation } from "./jobsite-log-preparation";
+import { narrativeToNotes } from "../lib/jobsite-log-proposal";
 import { Button }   from "@/components/ui/button";
 import { DecimalInput } from "@/components/ui/decimal-input";
 import { Input }    from "@/components/ui/input";
@@ -19,7 +23,7 @@ import {
 } from "@/lib/searchable-options";
 import { ListEmptyState } from "@/components/ui/list-empty-state";
 import type { WbsIncrementalProgressSnapshot } from "@bloqer/services";
-import { addDecimal, compareDecimal, formatDateLong, multiplyDecimal, QTY_DECIMALS, roundQty, toIsoDateInTimeZone } from "@bloqer/utils";
+import { addDecimal, compareDecimal, formatDateLong, multiplyDecimal, QTY_DECIMALS, roundQty, richNoteToPlainText, toIsoDateInTimeZone } from "@bloqer/utils";
 import { compareQty, formatQtyDisplay, formatRatePctFromString } from "@/lib/format-money";
 import { useIdempotencyKey } from "@/lib/use-idempotency-key";
 import {
@@ -170,6 +174,7 @@ type Props = {
   submitLabel?: string;
   mode?: "create" | "edit";
   cancelHref?: string;
+  onSourcePhoto?: (photo: File | null) => void;
   extraSections?: (saving: boolean) => ReactNode;
   onCancel?: () => void;
   onSavingChange?: (saving: boolean) => void;
@@ -194,7 +199,7 @@ export function JobsiteLogForm({
   stockPreviewAction,
   action, defaultValues: incomingValues, recovery, submitLabel = "Crear parte", mode = "create",
   cancelHref = `/proyectos/${projectId}/libro-obra`,
-  extraSections,
+  extraSections, onSourcePhoto,
   onCancel,
   onSavingChange,
   onSuccess,
@@ -211,7 +216,11 @@ export function JobsiteLogForm({
   const defaultValues = openedValues.current;
   const [title, setTitle] = useState(defaultValues?.title ?? "");
   const [workFront, setWorkFront] = useState(defaultValues?.workFront ?? "");
-  const [generalNotes, setGeneralNotes] = useState(defaultValues?.generalNotes ?? "");
+  const initialNotes = defaultValues?.generalNotes ??
+    (recovery?.restored?.stage === "narrative" ? narrativeToNotes(recovery.restored.text) : "");
+  const [generalNotes, setGeneralNotes] = useState(initialNotes);
+  const [assistanceBusy, setAssistanceBusy] = useState(false);
+  const dateEdited = useRef(Boolean(restored));
 
   const [progress,  setProgress, progressRef]  = useSyncedList<ProgressLine>(() => withRowKeys(defaultValues?.progress ?? []));
   const [labor,     setLabor, laborRef]        = useSyncedList<LaborLine>(() => withRowKeys(defaultValues?.labor ?? []));
@@ -239,9 +248,9 @@ export function JobsiteLogForm({
   const saveCopy = recovery?.save;
   useEffect(() => {
     if (!saveCopy || saving.current || committed.current || unconfirmedCreate) return;
-    if (values === firstValues.current && (mode === "edit" || !defaultValues) && !restored) return;
+    if (values === firstValues.current && (mode === "edit" || !defaultValues) && !recovery?.restored) return;
     saveCopy({ stage: "form", key: idempotencyKey, values });
-  }, [values, saveCopy, mode, defaultValues, restored, idempotencyKey, unconfirmedCreate]);
+  }, [values, saveCopy, mode, defaultValues, recovery?.restored, idempotencyKey, unconfirmedCreate]);
 
   const shiftSelectValue = !shift
     ? SELECT_NONE
@@ -428,7 +437,7 @@ export function JobsiteLogForm({
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (saving.current) return;
+    if (saving.current || assistanceBusy) return;
     if (recovery && typeof navigator !== "undefined" && navigator.onLine === false) {
       setError("Estás sin conexión. Cuando vuelva la señal, guardá desde esta pestaña.");
       return;
@@ -509,6 +518,25 @@ export function JobsiteLogForm({
     return `Disponible: ${formatQtyDisplay(balance)}${unit ? ` ${unit}` : ""}`;
   }
 
+  function appendNotes(text: string): boolean {
+    const editor = generalNotesRef.current;
+    if (!editor || fieldsLocked) return false;
+    const next = editor.sync() + narrativeToNotes(text);
+    if (!createJobsiteLogSchema.shape.generalNotes.safeParse(next).success) return false;
+    editor.setValue(next);
+    return true;
+  }
+
+  function applyProposal(proposal: JobsiteLogProposal, photo: File | null): boolean {
+    if (photo && proposal.generalNotes && !appendNotes(proposal.generalNotes)) return false;
+    setTitle(previous => previous || proposal.title || "");
+    setWorkFront(previous => previous || proposal.workFront || "");
+    setShift(previous => previous || proposal.shift || "");
+    setWeather(previous => previous || proposal.weather || "");
+    if (!dateEdited.current) setSelectedLogDate(proposal.logDate ?? "");
+    return true;
+  }
+
   const fields = (
     <>
       {legacyPhysicalPctWarning && (
@@ -518,6 +546,11 @@ export function JobsiteLogForm({
         </div>
       )}
       <section className="form-section space-y-4 p-4 sm:p-5">
+        {onSourcePhoto && (
+          <JobsiteLogPreparation projectId={projectId} text={richNoteToPlainText(generalNotes)}
+            onTranscript={appendNotes} onApply={applyProposal} onSourcePhoto={onSourcePhoto}
+            onPendingChange={value => { setAssistanceBusy(value); onSavingChange?.(value); }} />
+        )}
         <h2 className="font-semibold">Encabezado</h2>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="space-y-1">
@@ -540,7 +573,7 @@ export function JobsiteLogForm({
               max={todayLocalInputDate()}
               className="min-h-11 md:min-h-10"
               value={selectedLogDate}
-              onChange={(event) => setSelectedLogDate(event.currentTarget.value)}
+              onChange={(event) => { dateEdited.current = true; setSelectedLogDate(event.currentTarget.value); }}
               aria-describedby={selectedLogDate ? `${formId}-log-date-label` : undefined}
             />
             {selectedLogDate && (
@@ -604,7 +637,7 @@ export function JobsiteLogForm({
             ref={generalNotesRef}
             id="generalNotes"
             name="generalNotes"
-            defaultValue={defaultValues?.generalNotes}
+            defaultValue={initialNotes}
             onValueChange={setGeneralNotes}
             disabled={fieldsLocked}
             aria-label="Notas generales"
@@ -1004,7 +1037,7 @@ export function JobsiteLogForm({
         <Button
           type="submit"
           className="min-h-11 md:min-h-9"
-          disabled={pending}
+          disabled={pending || assistanceBusy}
         >
           {pending ? "Guardando…" : unconfirmedCreate ? "Reintentar guardado" : submitLabel}
         </Button>

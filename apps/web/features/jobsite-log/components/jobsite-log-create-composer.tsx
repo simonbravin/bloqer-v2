@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import type { JobsiteLogProposal } from "@bloqer/ai";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   JobsiteLogForm,
@@ -15,8 +14,6 @@ import { JobsiteLogEvidencePicker } from "./jobsite-log-evidence-picker";
 import { PendingEvidenceRetryPanel } from "@/features/documents/components/pending-evidence-retry-panel";
 import { usePendingEntityEvidence } from "@/features/documents/lib/use-pending-entity-evidence";
 import type { WbsIncrementalProgressSnapshot } from "@bloqer/services";
-import { JobsiteLogPreparation } from "./jobsite-log-preparation";
-import { jobsiteLogProposalDefaults } from "../lib/jobsite-log-proposal";
 import type { JobsiteLogDraftRecovery } from "../lib/jobsite-log-tab-draft";
 
 type Props = {
@@ -45,27 +42,17 @@ export function JobsiteLogCreateComposer({
   onSuccess,
   ...formProps
 }: Props) {
-  const restoredStage = recovery?.restored?.stage;
-  const [preparing, setPreparing] = useState<boolean | null>(restoredStage === "form" ? false : null);
-  const [assistanceAvailable, setAssistanceAvailable] = useState(true);
-  const [proposal, setProposal] = useState<JobsiteLogProposal | null>(null);
+  const [assistanceAvailable, setAssistanceAvailable] = useState(false);
   const [sourcePhoto, setSourcePhoto] = useState<File | null>(null);
-  const capabilityRequest = useRef<AbortController | null>(null);
   useEffect(() => {
-    if (restoredStage === "form") return;
-    const controller = new AbortController(); capabilityRequest.current = controller;
-    function finish(enabled: boolean) {
-      if (controller.signal.aborted) return;
-      setAssistanceAvailable(enabled);
-      setPreparing(enabled || restoredStage === "narrative");
-    }
-    void fetch("/api/ai/jobsite-log-preview", { credentials: "same-origin", cache: "no-store", signal: controller.signal })
-      .then(async (response) => {
-        const data = response.ok ? await response.json() as { enabled?: boolean } : null;
-        finish(data?.enabled === true);
-      }).catch(() => finish(false));
+    const controller = new AbortController();
+    setAssistanceAvailable(false);
+    void fetch("/api/ai/jobsite-log-preview", { cache: "no-store", signal: controller.signal })
+      .then(async response => response.ok ? await response.json() as { enabled?: boolean } : null)
+      .then(data => { if (!controller.signal.aborted) setAssistanceAvailable(data?.enabled === true); })
+      .catch(() => { /* The manual form is already available. */ });
     return () => controller.abort();
-  }, [projectId, restoredStage]);
+  }, [projectId]);
   const evidence = usePendingEntityEvidence({
     projectId,
     linkedEntityType: "JOBSITE_LOG",
@@ -103,25 +90,6 @@ export function JobsiteLogCreateComposer({
     );
   }
 
-  if (preparing === null) {
-    return <div className="space-y-3">
-      <p role="status" className="text-sm text-muted-foreground">Cargando formulario…</p>
-      <Button type="button" variant="outline" onClick={() => { capabilityRequest.current?.abort(); setAssistanceAvailable(false); setPreparing(restoredStage === "narrative"); }}>Continuar manualmente</Button>
-    </div>;
-  }
-  if (preparing) {
-    return <JobsiteLogPreparation key={projectId} projectId={projectId}
-      onPendingChange={formProps.onSavingChange}
-      assistanceAvailable={assistanceAvailable}
-      initialNarrative={recovery?.restored?.stage === "narrative" ? recovery.restored.text : ""}
-      onNarrativeChange={recovery ? text => text ? recovery.save({ stage: "narrative", text }) : recovery.clear() : undefined}
-      onApply={(next, photo) => { setProposal(next); setSourcePhoto(photo); setPreparing(false); }}
-      onManual={(photo, narrative) => {
-        if (narrative.trim()) setProposal({ logDate: null, title: null, workFront: null, shift: null, weather: null, generalNotes: narrative });
-        setSourcePhoto(photo); setPreparing(false);
-      }} />;
-  }
-
   return (
     <JobsiteLogForm
       projectId={projectId}
@@ -129,7 +97,7 @@ export function JobsiteLogCreateComposer({
       onCancel={onCancel}
       onSuccess={onSuccess}
       onCreated={evidence.handleCreated}
-      defaultValues={proposal ? jobsiteLogProposalDefaults(proposal) : undefined}
+      onSourcePhoto={assistanceAvailable ? setSourcePhoto : undefined}
       extraSections={(saving) => (
         <div className="space-y-3">
           {sourcePhoto && !evidence.files.some((item) => item.file === sourcePhoto) && (

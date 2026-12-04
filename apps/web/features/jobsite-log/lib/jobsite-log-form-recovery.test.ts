@@ -9,6 +9,7 @@ import * as formatMoney from "../../../lib/format-money";
 import * as searchOptions from "../../../lib/searchable-options";
 import * as lines from "./jobsite-log-form-lines";
 import * as options from "./jobsite-log-options";
+import * as proposal from "./jobsite-log-proposal";
 import * as tabDraft from "./jobsite-log-tab-draft";
 
 type Element = { type: unknown; props: Record<string, unknown> };
@@ -109,7 +110,8 @@ function formFixture() {
     "@/lib/searchable-options": searchOptions, "@/lib/format-money": formatMoney,
     "@/lib/use-idempotency-key": { useIdempotencyKey: () => ({ idempotencyKey: "same-intent" }) },
     "../lib/jobsite-log-options": options, "../lib/jobsite-log-form-lines": lines,
-    "../lib/jobsite-log-tab-draft": tabDraft,
+    "../lib/jobsite-log-tab-draft": tabDraft, "../lib/jobsite-log-proposal": proposal,
+    "@bloqer/validators": validators, "./jobsite-log-preparation": { JobsiteLogPreparation: "Preparation" },
   }, { FormData: BrowserFormData });
   const props = {
     projectId: "obra", companyId: "empresa", wbsOptions: [], contactOptions: [], subcontractOptions: [], warehouseOptions: [], productOptions: [],
@@ -200,4 +202,30 @@ test("create action returns a committed ID on cache failure and keeps an unknown
   await assert.rejects(actions.createJobsiteLogAction(data), /No se pudo confirmar/);
   failure = new ServiceError("Revisá la obra");
   assert.equal((await actions.createJobsiteLogAction(data)).error, "Revisá la obra");
+});
+
+test("dictation uses the current editor contents and preserves previously entered header fields", () => {
+  const { render, props } = formFixture();
+  const form = { ...props, onSourcePhoto: () => {}, action: async () => ({ id: "unused" }) };
+  const tree = render(form);
+  const notes = elements(tree, "RichNoteEditor")[0]!;
+  let html = "<p><strong>Nota escrita.</strong></p>";
+  (notes.props.ref as { current: unknown }).current = {
+    sync: () => html,
+    setValue(value: string) { html = value; (notes.props.onValueChange as (v: string) => void)(value); },
+  };
+  const append = elements(tree, "Preparation")[0]!.props.onTranscript as (v: string) => boolean;
+  assert.ok(append("Otra tarea <3 m."));
+  assert.equal(html, "<p><strong>Nota escrita.</strong></p><p>Otra tarea &lt;3 m.</p>");
+  const before = html;
+  assert.equal(append("x".repeat(8000)), false);
+  assert.equal(html, before);
+  const title = elements(tree, "Input").find(node => node.props.name === "title")!;
+  (title.props.onChange as (e: unknown) => void)({ target: { value: "Título manual" } });
+  const apply = elements(render(form), "Preparation")[0]!.props.onApply as (p: unknown, f: File | null) => boolean;
+  assert.ok(apply({ title: "Otra sugerencia", workFront: "Norte", logDate: "2026-12-03" }, null));
+  const updated = elements(render(form), "Input");
+  assert.equal(updated.find(n => n.props.name === "title")?.props.value, "Título manual");
+  assert.equal(updated.find(n => n.props.name === "workFront")?.props.value, "Norte");
+  assert.equal(html, before);
 });
