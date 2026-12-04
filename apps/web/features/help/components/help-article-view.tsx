@@ -29,8 +29,12 @@ function renderHelpText(text: string) {
   });
 }
 
-export function HelpArticleView({ article }: { article: HelpArticle }) {
-  const { convenienceProjectId } = useFieldProjectContext();
+export function HelpArticleView({ article, projectId }: { article: HelpArticle; projectId: string | null }) {
+  const { canViewProjects } = useFieldProjectContext();
+  const needsProject = !projectId && article.hrefs.some((link) => link.kind === "project");
+  const visibleLinks = article.hrefs.filter((link) =>
+    link.kind === "project" ? Boolean(projectId) : link.path !== "/proyectos" || canViewProjects,
+  );
   const related = article.relatedSlugs
     .map((slug) => getHelpArticle(slug))
     .filter((a): a is HelpArticle => a != null);
@@ -87,25 +91,27 @@ export function HelpArticleView({ article }: { article: HelpArticle }) {
             <p className="text-sm text-muted-foreground">{article.permissionHint}</p>
           ) : null}
           <div className="flex flex-wrap gap-2 pt-1">
-            {article.hrefs.map((href, i) => {
-              const resolved = resolveHelpHref(href, convenienceProjectId);
+            {visibleLinks.map((href, i) => {
+              const resolved = resolveHelpHref(href, projectId);
               const key = href.kind === "company" ? href.path : href.suffix;
               return (
                 <Button key={key} asChild size="sm" variant={i === 0 ? "default" : "outline"}>
                   <Link href={resolved.href}>
-                    {resolved.needsProject ? "Elegí una obra" : resolved.label}
-                    {!resolved.needsProject ? (
-                      <ExternalLink className="ml-1.5 h-3.5 w-3.5 opacity-70" aria-hidden />
-                    ) : null}
+                    {resolved.label}
+                    <ExternalLink className="ml-1.5 h-3.5 w-3.5 opacity-70" aria-hidden />
                   </Link>
                 </Button>
               );
             })}
+            {needsProject && canViewProjects && !visibleLinks.some((link) => link.kind === "company" && link.path === "/proyectos") && (
+              <Button asChild size="sm" variant="outline"><Link href="/proyectos">Elegí una obra</Link></Button>
+            )}
           </div>
-          {article.hrefs.some((h) => h.kind === "project") && !convenienceProjectId ? (
+          {needsProject ? (
             <p className="text-xs text-muted-foreground">
-              Este procedimiento es de obra: entrá a un proyecto y volvé, o abrí Proyectos y seguí el menú
-              indicado.
+              {canViewProjects
+                ? "Elegí una obra en Proyectos y seguí el menú indicado."
+                : "Abrí la ayuda después de entrar a una obra a la que tengas acceso."}
             </p>
           ) : null}
         </CardContent>

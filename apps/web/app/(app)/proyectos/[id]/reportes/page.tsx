@@ -5,16 +5,9 @@ import {
   getProjectShellInfo,
   getTenantModuleGate,
   ServiceError,
-  canViewArProjectArea,
-  canViewApProjectArea,
   canManageScheduledReports,
-  canViewProjectCostControlReport,
-  canViewProjectProfitabilityReport,
-  canViewProjectCashFlowReport,
-  canViewProcurementProjectArea,
-  canViewSubcontractsArea,
 } from "@bloqer/services";
-import { can } from "@bloqer/domain";
+import { getProjectReportAccess, hasAvailableReports } from "@bloqer/services/report-hub-access";
 import { ReportsHub } from "@/features/reports";
 import { PageShell } from "@/components/layout/page-shell";
 import { ProjectPageHeader } from "@/components/layout/project-page-header";
@@ -40,51 +33,11 @@ export default async function ProjectReportesPage({ params }: PageProps) {
     await getProjectShellInfo(projectId, ctx);
   } catch (err) {
     if (err instanceof ServiceError && (err.code === "NOT_FOUND" || err.code === "FORBIDDEN")) notFound();
-    if (err instanceof ServiceError && err.code === "FORBIDDEN") redirect("/dashboard");
     throw err;
   }
 
   const gate = await getTenantModuleGate(ctx);
-  const canCost =
-    gate.isEnabled("PROJECTS") &&
-    gate.isEnabled("BUDGETS") &&
-    canViewProjectCostControlReport(ctx.roles);
-  const canAr = gate.isEnabled("AR") && canViewArProjectArea(ctx.roles);
-  const canAp = gate.isEnabled("AP") && canViewApProjectArea(ctx.roles);
-  const canCert =
-    gate.isEnabled("PROJECTS") &&
-    gate.isEnabled("BUDGETS") &&
-    gate.isEnabled("CERTIFICATIONS") &&
-    (can(ctx.roles, "VIEW", "CERTIFICATIONS") || can(ctx.roles, "VIEW", "PROJECTS"));
-  const canCash = gate.isEnabled("PROJECTS") && (canAr || canAp) && canViewProjectCashFlowReport(ctx.roles);
-  const canProcurement =
-    gate.isEnabled("PROJECTS") &&
-    gate.isEnabled("BUDGETS") &&
-    gate.isEnabled("PROCUREMENT") &&
-    (canViewProcurementProjectArea(ctx.roles) || can(ctx.roles, "VIEW", "PROJECTS"));
-  const canSubcontracts =
-    gate.isEnabled("PROJECTS") &&
-    gate.isEnabled("BUDGETS") &&
-    gate.isEnabled("SUBCONTRACTS") &&
-    (canViewSubcontractsArea(ctx.roles) || can(ctx.roles, "VIEW", "PROJECTS"));
-
-  const canProfitability = gate.isEnabled("PROJECTS") && gate.isEnabled("BUDGETS")
-    && canViewProjectProfitabilityReport(ctx.roles);
-  const canInventory =
-    gate.isEnabled("PROJECTS") &&
-    gate.isEnabled("BUDGETS") &&
-    gate.isEnabled("INVENTORY") &&
-    canCost;
-  const hasAnyReport =
-    canAr ||
-    canAp ||
-    canCost ||
-    canCert ||
-    canCash ||
-    canProcurement ||
-    canSubcontracts ||
-    canProfitability ||
-    canInventory;
+  const access = getProjectReportAccess(ctx.roles, gate);
 
   return (
     <PageShell variant="default" className="space-y-6">
@@ -93,14 +46,14 @@ export default async function ProjectReportesPage({ params }: PageProps) {
         subtitle="Agrupados en financieros (caja, cobros, margen) y operativos (costos, compras y avance)."
       />
 
-      {!hasAnyReport ? (
+      {!hasAvailableReports(access) ? (
         <div className="rounded-lg border bg-card p-8 text-center space-y-3">
           <p className="font-semibold">Sin reportes disponibles</p>
           <p className="text-sm text-muted-foreground">
-            Activá presupuestos o revisá tus permisos.
+            Consultá con la administración de tu empresa qué reportes podés ver en esta obra.
           </p>
           <Button variant="outline" size="sm" asChild>
-            <Link href={`/proyectos/${projectId}`}>Volver al resumen</Link>
+            <Link href="/dashboard">Volver al inicio</Link>
           </Button>
         </div>
       ) : (
@@ -114,18 +67,7 @@ export default async function ProjectReportesPage({ params }: PageProps) {
               </Button>
             </div>
           ) : null}
-          <ReportsHub
-            projectId={projectId}
-            canAr={canAr}
-            canAp={canAp}
-            canCostReports={canCost}
-            canCertReports={canCert}
-            canProcurementReports={canProcurement}
-            canSubcontractReports={canSubcontracts}
-            canCashFlow={canCash}
-            canProfitability={canProfitability}
-            canInventoryReports={canInventory}
-          />
+          <ReportsHub projectId={projectId} {...access} />
         </>
       )}
     </PageShell>

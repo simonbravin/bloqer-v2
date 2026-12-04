@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { fieldPendingEmptyObraCta } from "@/lib/field-pending-empty-cta";
+import { useFieldProjectContext } from "@/lib/field-project-context";
 import { Input } from "@/components/ui/input";
 import { ReportExportActions } from "@/features/reports/report-export-actions";
 
@@ -61,6 +62,7 @@ export function FieldPendingInbox({
   lockProject = false,
 }: Props) {
   const router = useRouter();
+  const { canViewProjects } = useFieldProjectContext();
   const [search, setSearch] = useState("");
   const [overdue, setOverdue] = useState(false);
   const [sort, setSort] = useState("operational");
@@ -104,7 +106,7 @@ export function FieldPendingInbox({
     return q ? `/pendientes?${q}` : "/pendientes";
   };
 
-  const obraCta = fieldPendingEmptyObraCta({ projectId, projects, lastProjectId });
+  const obraCta = fieldPendingEmptyObraCta({ canViewProjects, projectId, projects, lastProjectId });
   const helpComprasHref = "/ayuda/circuito-comprar-material-hasta-pagarlo";
 
   return (
@@ -160,7 +162,7 @@ export function FieldPendingInbox({
           <Input type="search" className="h-11" placeholder="Documento, proveedor, obra o solicitante…" value={search}
             onChange={(event) => { setSearch(event.target.value); resetPage(); }} />
         </label>
-        {!lockProject && <label className="space-y-1 text-xs font-medium"><span>Obra</span>
+        {!lockProject && (projects.length > 0 || projectId) && <label className="space-y-1 text-xs font-medium"><span>Obra</span>
           <select className={selectClass} value={projectId ?? ""} onChange={(event) => {
             const params = new URLSearchParams();
             if (group) params.set("grupo", group);
@@ -168,6 +170,9 @@ export function FieldPendingInbox({
             router.push(`/pendientes?${params}`);
           }}>
             <option value="">Todas las obras</option>
+            {projectId && !projects.some((project) => project.id === projectId) && (
+              <option value={projectId}>{list.items[0]?.projectCode ?? "Obra seleccionada"}</option>
+            )}
             {projects.map((project) => <option key={project.id} value={project.id}>{project.code}</option>)}
           </select>
         </label>}
@@ -201,11 +206,11 @@ export function FieldPendingInbox({
               <Button asChild className="min-h-11">
                 <Link href={helpComprasHref}>Ver caminito de compra</Link>
               </Button>
-            ) : (
+            ) : obraCta ? (
               <Button asChild className="min-h-11">
                 <Link href={obraCta.href}>{obraCta.label}</Link>
               </Button>
-            )}
+            ) : null}
             <Button asChild variant="outline" className="min-h-11">
               <Link href="/notificaciones">Ver notificaciones</Link>
             </Button>

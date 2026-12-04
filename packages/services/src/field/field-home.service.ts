@@ -50,6 +50,8 @@ export type FieldHomeActions = {
 export type FieldHomeView = {
   projects: FieldHomeProject[];
   featuredProject: FieldHomeProject | null;
+  /** A validated preference can still be used by Registrar when the overview is unavailable. */
+  rememberedProjectId: string | null;
   needsProjectSelection: boolean;
   todayItems: FieldHomeTodayItem[];
   pendingCounts: FieldPendingCounts;
@@ -69,13 +71,13 @@ function getFieldHomeActions(roles: ServiceContext["roles"], gate: TenantModuleG
   };
 }
 
-/** Overview requires project listing access; registration uses the eligible project workspaces. */
+/** Only the home overview is bounded. The inbox filter and Registrar offer all eligible works. */
 export async function listFieldProjects(
   ctx: ServiceContext,
-  options?: { registration?: boolean },
+  purpose: "overview" | "registration" | "pendingFilter" = "overview",
 ): Promise<FieldHomeProject[]> {
   const gate = await getTenantModuleGate(ctx);
-  const registration = options?.registration === true;
+  const registration = purpose === "registration";
   const canList = registration
     ? canAccessProjectLayout(ctx.roles, gate) && Object.values(getFieldHomeActions(ctx.roles, gate)).some(Boolean)
     : gate.isEnabled("PROJECTS") && can(ctx.roles, "VIEW", "PROJECTS");
@@ -89,7 +91,7 @@ export async function listFieldProjects(
     },
     select: { id: true, code: true, name: true, status: true },
     orderBy: { code: "asc" },
-    ...(registration ? {} : { take: FIELD_PROJECT_LIST_LIMIT }),
+    ...(purpose === "overview" ? { take: FIELD_PROJECT_LIST_LIMIT } : {}),
   });
 }
 
@@ -100,6 +102,7 @@ export async function getFieldHome(
   const started = Date.now();
   const gate = await getTenantModuleGate(ctx);
   const canListProjects = gate.isEnabled("PROJECTS") && can(ctx.roles, "VIEW", "PROJECTS");
+  const actions = getFieldHomeActions(ctx.roles, gate);
 
   const projects = canListProjects ? await listFieldProjects(ctx) : [];
 
@@ -108,22 +111,19 @@ export async function getFieldHome(
       ? options.preferredProjectId
       : null;
   const preferredRow =
-    preferred && canListProjects && canAccessProjectLayout(ctx.roles)
+    preferred && canAccessProjectLayout(ctx.roles, gate) && (canListProjects || Object.values(actions).some(Boolean))
       ? await prisma.project.findFirst({
           where: {
             id: preferred,
             tenantId: ctx.tenantId,
-            status: { not: "CANCELLED" },
+            status: canListProjects ? { not: "CANCELLED" } : "ACTIVE",
             AND: [projectRowIdWhereForScope(await resolveAccessibleProjectScope(ctx))],
           },
           select: { id: true, code: true, name: true, status: true },
         })
       : null;
-  const featuredProject =
-    preferredRow ?? (projects.length === 1 ? projects[0]! : null);
+  const featuredProject = canListProjects ? preferredRow ?? (projects.length === 1 ? projects[0]! : null) : null;
   const needsProjectSelection = projects.length > 1 && featuredProject == null;
-
-  const actions = getFieldHomeActions(ctx.roles, gate);
 
   const todayScopeIds = featuredProject ? [featuredProject.id] : projects.map((p) => p.id);
   const canViewSchedule =
@@ -194,6 +194,7 @@ export async function getFieldHome(
   return {
     projects,
     featuredProject,
+    rememberedProjectId: preferredRow?.id ?? featuredProject?.id ?? null,
     needsProjectSelection,
     todayItems,
     pendingCounts: pending.counts,

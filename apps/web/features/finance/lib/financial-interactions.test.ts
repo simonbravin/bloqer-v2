@@ -7,6 +7,8 @@ import * as utils from "@bloqer/utils";
 import * as domain from "@bloqer/domain";
 import * as money from "../../../lib/format-money";
 import * as options from "../../../lib/searchable-options";
+import { toDateInput } from "../../../lib/date-input";
+import { fiscalDocumentListEmptyCopy } from "./fiscal-document-list-empty";
 
 type Element = { type: unknown; props: Record<string, unknown> };
 const jsx = (type: unknown, props: Record<string, unknown>): Element => ({ type, props });
@@ -88,6 +90,150 @@ function set(tree: unknown, component: string, value: string, occurrence = 0) {
 function submit(tree: unknown, fields: Record<string, unknown> = {}) {
   (elements(tree, "form")[0]!.props.onSubmit as (event: unknown) => void)({ preventDefault() {}, currentTarget: { fields } });
 }
+
+test("the project invoice lists retain their own read and note actions with restricted creation sources", async () => {
+  const env = environment();
+  let roles: domain.UserRole[] = ["PROJECT_FINANCE"];
+  const services = {
+    getProjectShellInfo: async () => ({ companyId: "company" }),
+    getTenantModuleGate: async () => ({ isEnabled: () => true }),
+    listInvoicesByProject: async () => ({ data: [], total: 0 }),
+    listSupplierInvoicesByProject: async () => ({ data: [], total: 0 }),
+    canEditArArea: (userRoles: domain.UserRole[]) => domain.can(userRoles, "EDIT", "AR"),
+    canViewProcurementProjectArea: (userRoles: domain.UserRole[]) => domain.can(userRoles, "VIEW", "PROCUREMENT"),
+    canRegisterApPayment: () => true,
+    getCompanyFiscalContext: async () => null,
+    getProjectClientContactId: async () => "own-project-client",
+    assertContactRoleInTenant: async () => {},
+    listAllContacts: () => assert.fail("project-only or unrelated directory contacts must not be read"),
+    listLinkablePurchaseOrders: () => assert.fail("inaccessible orders must not be read"),
+    listProcurementWbsOptions: () => assert.fail("inaccessible procurement options must not be read"),
+    listSelectableTreasuryAccounts: () => assert.fail("no treasury picker is needed"),
+  };
+  Object.assign(env.dependencies, {
+    "@bloqer/services": services,
+    "@bloqer/config": { isStorageConfigured: () => false },
+    "@/lib/auth": { getCurrentUser: async () => ({ session: { user: { id: "actor" } }, tenantCtx: { tenantId: "tenant", companyId: "company", roles } }) },
+    "@/lib/parse-page": { parsePage: () => 1 },
+    "@/features/finance/lib/fiscal-document-list-empty": { fiscalDocumentListEmptyCopy },
+    "next/link": { default: "Link" },
+  });
+  env.dependencies["@/features/sales-invoices/project-invoice-client"] = load(
+    "../../sales-invoices/project-invoice-client.ts", env.dependencies,
+  );
+  env.dependencies["@/features/ap/lib/project-invoice-sources"] = load(
+    "../../ap/lib/project-invoice-sources.ts", env.dependencies,
+  );
+  const params = { params: Promise.resolve({ id: "project" }), searchParams: Promise.resolve({}) };
+  const sales = load<{ default(p: unknown): Promise<Element> }>(
+    "../../../app/(app)/proyectos/[id]/facturas/page.tsx", env.dependencies,
+  );
+  const salesList = await sales.default(params);
+  assert.equal(elements(salesList, "SalesInvoiceListSection").length, 1);
+  assert.equal(elements(salesList, "NewFiscalNoteDialog").length, 2);
+  const clients = elements(salesList, "NewProjectSalesInvoiceDialog")[0]!.props.clients as { id: string }[];
+  assert.equal(clients.length, 1);
+  assert.equal(clients[0]!.id, "own-project-client");
+  roles = ["TREASURER"];
+  const suppliers = load<{ default(p: unknown): Promise<Element> }>(
+    "../../../app/(app)/proyectos/[id]/facturas-proveedor/page.tsx", env.dependencies,
+  );
+  const supplierList = await suppliers.default(params);
+  assert.equal(elements(supplierList, "ProjectPageHeader").length, 1);
+  assert.equal(elements(supplierList, "NewFiscalNoteDialog").length, 2);
+  assert.equal(elements(supplierList, "NewProjectSupplierInvoiceDialog").length, 0);
+});
+
+test("a restricted AP editor opens a linked draft and saves its header without replacing its order or budget lines", async () => {
+  const env = environment();
+  const changes: unknown[][] = [];
+  const original = {
+    id: "invoice", code: "FP-1", documentKind: "INVOICE", status: "DRAFT",
+    issueDate: "2026-12-01", dueDate: "2026-12-20", notes: null, allocatedPurchaseOrderIds: [],
+    supplierContactId: "saved-supplier", purchaseOrderId: "saved-order",
+    lines: [{ id: "saved-line", purchaseOrderLineId: "order-line", wbsNodeId: "saved-wbs" }],
+  };
+  Object.assign(env.dependencies, {
+    "@bloqer/services": {
+      getSupplierInvoiceById: async () => original,
+      getTenantModuleGate: async () => ({ isEnabled: () => true }),
+      canViewProcurementProjectArea: (role: domain.UserRole[]) => domain.can(role, "VIEW", "PROCUREMENT"),
+      listAllContacts: () => assert.fail("header editing must not list suppliers"),
+      listLinkablePurchaseOrders: () => assert.fail("orders are restricted"),
+      listProcurementWbsOptions: () => assert.fail("procurement items are restricted"),
+    },
+    "@/lib/auth": { getCurrentUser: async () => ({ session: { user: { id: "actor" } }, tenantCtx: { tenantId: "tenant", companyId: "company", roles: ["TREASURER"] } }) },
+    "@/lib/date-input": { toDateInput },
+    "@/app/(app)/ayuda/demo-factura-dos-ordenes/demo-environment": {},
+    "@/app/(app)/proyectos/[id]/facturas-proveedor/actions": {
+      updateSupplierInvoiceAction: async (...args: unknown[]) => { changes.push(args); return { id: original.id }; },
+    },
+  });
+  env.dependencies["@/features/ap/lib/project-invoice-sources"] = load(
+    "../../ap/lib/project-invoice-sources.ts", env.dependencies,
+  );
+  const { default: Page } = load<{ default(p: unknown): Promise<Element> }>(
+    "../../../app/(app)/proyectos/[id]/facturas-proveedor/[supplierInvoiceId]/editar/page.tsx", env.dependencies,
+  );
+  const page = await Page({ params: Promise.resolve({ id: "project", supplierInvoiceId: original.id }) });
+  const header = elements(page, "EditSupplierInvoiceHeader")[0]!;
+  assert.ok(header);
+  assert.equal(elements(page, "SupplierInvoiceEditForm").length, 0);
+  const { EditSupplierInvoiceHeader } = load<{ EditSupplierInvoiceHeader(p: Record<string, unknown>): Element }>(
+    "../../ap/components/edit-supplier-invoice-header.tsx", env.dependencies,
+  );
+  const edit = env.render(() => EditSupplierInvoiceHeader(header.props));
+  submit(edit, { issueDate: original.issueDate, dueDate: "2026-12-21", notes: "Updated",
+    purchaseOrderId: "", supplierContactId: "", lines: [], wbsNodeId: "" });
+  await env.settle();
+  assert.deepEqual(JSON.parse(JSON.stringify(changes)), [["invoice", "project", { dueDate: "2026-12-21", notes: "Updated" }]]);
+  assert.deepEqual(env.navigation, ["/proyectos/project/facturas-proveedor/invoice"]);
+});
+
+test("advance collection requires edit access to treasury and keeps archived or unrelated customers out of the form", async () => {
+  const env = environment();
+  let role: domain.UserRole = "PROJECT_FINANCE";
+  let activeCustomer = true;
+  let treasuryEnabled = true;
+  let accountReads = 0;
+  class ServiceError extends Error { constructor(public code: string) { super(code); } }
+  Object.assign(env.dependencies, {
+    "@bloqer/services": {
+      ServiceError, getProjectShellInfo: async () => ({ id: "project" }),
+      canEditArArea: (roles: domain.UserRole[]) => domain.can(roles, "EDIT", "AR"),
+      getTenantModuleGate: async () => ({ isEnabled: (module: string) => module === "TREASURY" ? treasuryEnabled : module !== "DIRECTORY" }),
+      getProjectClientContactId: async () => "assigned-client",
+      listSelectableTreasuryAccounts: async () => { accountReads++; return []; },
+      getContactById: () => assert.fail("directory data is restricted"),
+      assertContactRoleInTenant: async (id: string, contactRole: string, tenant: string) => {
+        assert.deepEqual([id, contactRole, tenant], ["assigned-client", "CLIENT", "tenant"]);
+        if (!activeCustomer) throw new ServiceError("CONFLICT");
+      },
+    },
+    "@/lib/auth": { getCurrentUser: async () => ({ session: { user: { id: "actor" } }, tenantCtx: { tenantId: "tenant", companyId: "company", roles: [role] } }) },
+    "next/navigation": { redirect: (href: string) => { throw new Error(href); }, notFound: () => { throw new Error("NOT_FOUND"); } },
+  });
+  env.dependencies["@/features/sales-invoices/project-invoice-client"] = load(
+    "../../sales-invoices/project-invoice-client.ts", env.dependencies,
+  );
+  const { default: Page } = load<{ default(p: unknown): Promise<Element> }>(
+    "../../../app/(app)/proyectos/[id]/facturas/anticipo/nueva/page.tsx", env.dependencies,
+  );
+  const params = { params: Promise.resolve({ id: "project" }) };
+  await assert.rejects(() => Page(params), /proyectos\/project\/facturas/);
+  role = "TREASURER";
+  treasuryEnabled = false;
+  await assert.rejects(() => Page(params), /proyectos\/project\/facturas/);
+  assert.equal(accountReads, 0);
+  treasuryEnabled = true;
+  const form = elements(await Page(params), "AdvanceInvoiceForm")[0]!;
+  assert.equal(form.props.defaultClientId, "assigned-client");
+  assert.equal((form.props.clients as unknown[]).length, 1);
+  activeCustomer = false;
+  const archived = elements(await Page(params), "AdvanceInvoiceForm")[0]!;
+  assert.equal(archived.props.defaultClientId, undefined);
+  assert.equal((archived.props.clients as unknown[]).length, 0);
+});
 
 for (const kind of ["payment", "collection"] as const) {
   test(`${kind}: a foreign-currency application keeps explicit FX and blocks a duplicate before rerender`, async () => {

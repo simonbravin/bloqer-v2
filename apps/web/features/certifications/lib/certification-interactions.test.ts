@@ -288,6 +288,49 @@ function actionEnvironment() {
   return { ...env, services, current, cert, writes, invalidated };
 }
 
+test("the certificate list needs budgets only when an editor can open the creation form", async () => {
+  const env = actionEnvironment();
+  let budgetEnabled = false;
+  let budgetReads = 0;
+  Object.assign(env.services, {
+    getProjectShellInfo: async () => ({ id: ids.project }),
+    listCertificationsByProject: async () => [env.cert],
+    getTenantModuleGate: async () => ({ isEnabled: (module: string) => module !== "BUDGETS" || budgetEnabled }),
+    canViewBudgetsArea: () => true,
+    listBudgetsByProject: async () => {
+      budgetReads++;
+      assert.ok(budgetEnabled, "the disabled budget source must not be read");
+      return [];
+    },
+    pickPrincipalContractualBudget: () => null,
+  });
+  Object.assign(env.dependencies, {
+    "@bloqer/domain": domain,
+    "next/navigation": { notFound: () => { throw new Error("NOT_FOUND"); } },
+    "@/components/layout/page-shell": { PageShell: "PageShell" },
+    "@/components/layout/project-page-header": { ProjectPageHeader: "ProjectPageHeader" },
+    "@/features/certifications": { CertificationListSection: "List", NewCertificationDialog: "Create" },
+    "./actions": { createCertificationAction: () => {} },
+  });
+  const { default: Page } = load<{ default(p: unknown): Promise<Element> }>(
+    "../../../app/(app)/proyectos/[id]/certificaciones/page.tsx", env.dependencies,
+  );
+  for (const [role, enabled, canCreate] of [
+    ["OWNER", false, false], ["PROJECT_VIEWER", true, false], ["OWNER", true, true],
+  ] as const) {
+    budgetEnabled = enabled;
+    env.current.tenantCtx.roles = [role];
+    const tree = await Page({ params: Promise.resolve({ id: ids.project }), searchParams: Promise.resolve({ create: "1" }) });
+    assert.equal(elements(tree, "List").length, 1);
+    assert.equal(elements(tree, "Create").length, Number(canCreate));
+  }
+  assert.equal(budgetReads, 1);
+  env.current.tenantCtx.roles = ["WAREHOUSE"];
+  await assert.rejects(() => Page({
+    params: Promise.resolve({ id: ids.project }), searchParams: Promise.resolve({}),
+  }), /NOT_FOUND/);
+});
+
 test("certificate creation rejects a route/payload project mismatch before a write", async () => {
   const env = actionEnvironment();
   const actions = load<Record<string, (...args: unknown[]) => Promise<Record<string, unknown>>>>(

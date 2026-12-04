@@ -197,7 +197,7 @@ export default async function ConfiguracionPoliticasPage({ searchParams }: PageP
               href="/configuracion/notificaciones"
               className="font-medium text-foreground underline-offset-4 hover:underline"
             >
-              Configuración → Notificaciones
+              Menú de cuenta → Preferencias de notificaciones
             </Link>
             . La campana in-app no se apaga desde ahí.
           </p>

@@ -4,10 +4,12 @@ import { getCurrentUser } from "@/lib/auth";
 import {
   getProcurementDeviationReport,
   getPurchaseOrderVarianceReport,
+  getTenantModuleGate,
   listApprovedBudgetsForProject,
   getProjectShellInfo,
   ServiceError,
 } from "@bloqer/services";
+import { getProjectReportAccess } from "@bloqer/services/report-hub-access";
 import {
   ProcurementSupplierTable,
   ProcurementUnallocatedTable,
@@ -48,10 +50,13 @@ export default async function ReporteComprasProveedoresPage({ params, searchPara
   }
 
   const filters = { budgetId: sp.budgetId, dateFrom: sp.dateFrom, dateTo: sp.dateTo };
+  const access = getProjectReportAccess(ctx.roles, await getTenantModuleGate(ctx));
+  if (!access.canProcurementReports) redirect("/dashboard");
 
   let availableBudgets: Awaited<ReturnType<typeof listApprovedBudgetsForProject>> = [];
   const [costRead, historyRead] = await Promise.allSettled([
     (async () => {
+      if (!access.canCostReports) return null;
       availableBudgets = await listApprovedBudgetsForProject(projectId, ctx);
       return getProcurementDeviationReport(projectId, filters, ctx);
     })(),
@@ -99,19 +104,21 @@ export default async function ReporteComprasProveedoresPage({ params, searchPara
         <Button variant="ghost" size="sm" asChild>
           <Link href={`/proyectos/${projectId}/reportes`}>← Reportes</Link>
         </Button>
-        <Button variant="ghost" size="sm" asChild>
-          <Link href={`/proyectos/${projectId}/control-costos`}>EDT y costos</Link>
-        </Button>
-        <Button variant="ghost" size="sm" asChild>
-          <Link href={`/proyectos/${projectId}/materiales`}>Materiales</Link>
-        </Button>
+        {access.canCostReports && <>
+          <Button variant="ghost" size="sm" asChild>
+            <Link href={`/proyectos/${projectId}/control-costos`}>EDT y costos</Link>
+          </Button>
+          <Button variant="ghost" size="sm" asChild>
+            <Link href={`/proyectos/${projectId}/materiales`}>Materiales</Link>
+          </Button>
+        </>}
         <Button variant="ghost" size="sm" asChild>
           <Link href={`/proyectos/${projectId}/reportes/proveedores`}>Proveedores</Link>
         </Button>
         <Button variant="ghost" size="sm" asChild>
           <Link href={`/proyectos/${projectId}/ordenes-compra`}>Órdenes de compra</Link>
         </Button>
-        {report?.type === "REPORT" && report.apAvailable ? (
+        {access.canAp ? (
           <Button variant="ghost" size="sm" asChild>
             <Link href={`/proyectos/${projectId}/cuentas-por-pagar`}>Cuentas por pagar</Link>
           </Button>
@@ -120,18 +127,18 @@ export default async function ReporteComprasProveedoresPage({ params, searchPara
 
       <ReportDateFilters budgets={availableBudgets} currentBudgetId={report?.type === "REPORT" ? report.budgetId : filters.budgetId} />
 
-      {!report || filterError ? (
+      {filterError || (access.canCostReports && !report) ? (
         <p role="alert" className="rounded-lg border bg-card p-4 text-sm">
           {filterError ?? "El análisis de costos no está disponible."}
         </p>
-      ) : report.type === "NO_APPROVED_BUDGETS" ? (
+      ) : report?.type === "NO_APPROVED_BUDGETS" ? (
         <div className="rounded-lg border bg-card p-8 text-center space-y-3">
           <p className="font-semibold">No hay presupuesto aprobado o cerrado</p>
           <Button variant="outline" size="sm" asChild>
             <Link href={`/proyectos/${projectId}/presupuestos`}>Ir a presupuestos</Link>
           </Button>
         </div>
-      ) : (
+      ) : report ? (
         <>
           {report.warnings.length > 0 && (
             <div className="rounded-lg border border-yellow-300 bg-yellow-50 dark:bg-yellow-950/20 p-3 space-y-1">
@@ -172,8 +179,8 @@ export default async function ReporteComprasProveedoresPage({ params, searchPara
             </CardContent>
           </Card>
         </>
-      )}
-      {poVariance && (poVariance.rows.length > 0 || report?.type === "REPORT") ? (
+      ) : null}
+      {poVariance && (!access.canCostReports || poVariance.rows.length > 0 || report?.type === "REPORT") ? (
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-base">Desvíos en líneas de OC</CardTitle>

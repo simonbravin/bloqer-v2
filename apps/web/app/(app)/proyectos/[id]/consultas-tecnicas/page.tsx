@@ -61,8 +61,8 @@ export default async function ProjectRfisPage({ params, searchParams }: {
     {canConfigure ? <RfiResponseDays days={responseDays} saveAction={saveRfiDaysAction.bind(null, id)} /> :
       <p className="text-sm text-muted-foreground">{responseDays === null ? "El jefe de obra debe configurar el plazo antes de enviar una consulta." :
         `Plazo de respuesta de la obra · ${responseDays} ${responseDays === 1 ? "día corrido" : "días corridos"}`}</p>}
-    <nav aria-label="Bandejas de consultas técnicas" className="flex flex-wrap gap-2">
-      {views.map(item => <Button asChild key={item.key} className="min-h-11" variant={view === item.key ? "default" : "ghost"}>
+    <nav aria-label="Bandejas de consultas técnicas" className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+      {views.map(item => <Button asChild key={item.key} className="h-auto min-h-11 whitespace-normal px-2 text-center leading-snug sm:px-4" variant={view === item.key ? "default" : "ghost"}>
         <Link href={item.key === "todas" ? base : `${base}?vista=${item.key}`} aria-current={view === item.key ? "page" : undefined}>{item.label}</Link>
       </Button>)}
     </nav>

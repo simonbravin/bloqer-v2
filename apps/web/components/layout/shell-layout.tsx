@@ -22,7 +22,7 @@ import {
 import { FieldProjectProvider } from "@/lib/field-project-context";
 import { isFieldImmersivePath } from "@/lib/field-immersive-routes";
 import { FieldBottomNav } from "@/features/field/components/field-bottom-nav";
-import type { PermissionModule, UserRole } from "@bloqer/domain";
+import { can, type PermissionModule, type UserRole } from "@bloqer/domain";
 import { usePathname } from "next/navigation";
 import { PendingInboxCountProvider } from "@/lib/pending-inbox-count-context";
 
@@ -115,7 +115,7 @@ export function ShellLayout({
     <SidebarShellProvider motionReady={motionReady}>
       <BreadcrumbOverrideProvider>
         <ProjectShellProvider>
-          <FieldProjectProvider>
+          <FieldProjectProvider canViewProjects={moduleGateSnapshot.PROJECTS !== false && can(roles, "VIEW", "PROJECTS")}>
             <PendingInboxCountProvider tenantInitial={pendingCount}>
               <div className="flex h-dvh overflow-hidden bg-background">
                 <a

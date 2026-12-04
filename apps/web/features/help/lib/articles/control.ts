@@ -9,10 +9,10 @@ export const CONTROL_ARTICLES: HelpArticle[] = [
     modules: ["presupuesto", "compras", "finanzas"],
     level: "project",
     typicalRoles: ["PM", "Finanzas de obra", "OWNER"],
-    where: { menu: "Planificación → EDT y costos" },
+    where: { menu: "Presupuesto y costos → EDT y costos" },
     hrefs: [{ kind: "project", suffix: "/control-costos", label: "EDT y costos" }],
     steps: [
-      "Planificación → EDT y costos.",
+      "Presupuesto y costos → EDT y costos.",
       "Comprometido = OC confirmada / subcontrato (neto, sin IVA).",
       "Devengado = factura emitida.",
       "Pagado = egreso de caja aplicado.",
@@ -36,7 +36,7 @@ export const CONTROL_ARTICLES: HelpArticle[] = [
       "Presupuesto vs real ya no es una pantalla aparte: vivía acá ([D-098]).",
       "**% recepción ≠ % avance libro**: recepción = costo recibido (cant. × PU de la OC) / presupuesto; avance libro = suma del % del día de partes APPROVED. Recibir toda una OC chica no da 100% de la partida. Si el capataz cargó 95% pero no hay OC recibida, % recepción queda en 0 y eso es correcto ([D-045]). Un parte solo enviado (SUBMITTED) no mueve % avance libro. Facturas emitidas sin vincular a la OC no bajan el comprometido abierto. La vista *Financiero* no muestra esas columnas: usá *Cantidades* o *% Avance*.",
       "Al elegir la partida en una OC / factura, el sistema pre-tipa la línea solo si el APU tiene **una sola** categoría (baño químico = EQP). Si es mixto, queda Materiales y te pide elegir el tipo — así un pedido de clavos en Replanteo no cae en Mano de obra. Podés cambiarla en el selector; si lo hacés a mano, no la pisamos cuando cambies la partida.",
-      "**Mano de obra en factura de proveedor**: si contratás una cuadrilla externa o pagás un jornal como AP, tipá la línea como **LAB** — no hace falta que sea subcontrato. Subcontrato = módulo Subcontratos con certificación (SUB). El vínculo APU en la factura ([D-110]) hace que el tablero Operación → Mano de obra baje el faltante de esa fila.",
+      "**Mano de obra en factura de proveedor**: si contratás una cuadrilla externa o pagás un jornal como AP, tipá la línea como **LAB** — no hace falta que sea subcontrato. Subcontrato = módulo Subcontratos con certificación (SUB). El vínculo APU en la factura ([D-110]) hace que el tablero Recursos de obra → Mano de obra baje el faltante de esa fila.",
     ],
     relatedSlugs: [
       "circuito-comprar-material-hasta-pagarlo",
@@ -97,7 +97,7 @@ export const CONTROL_ARTICLES: HelpArticle[] = [
     where: { menu: "Contabilidad → Plan de cuentas" },
     hrefs: [{ kind: "company", path: "/contabilidad/cuentas", label: "Plan de cuentas" }],
     steps: [
-      "Contabilidad → Cuentas.",
+      "Contabilidad → Plan de cuentas.",
       "Si está vacío: Aplicar plantilla AR.",
       "Revisá reglas de mapeo en Contabilidad → Reglas.",
     ],
@@ -237,7 +237,7 @@ export const CONTROL_ARTICLES: HelpArticle[] = [
     level: "company",
     typicalRoles: ["Depósito", "Compras", "ADMIN"],
     permissionHint: "Permiso de Inventario + módulo habilitado.",
-    where: { menu: "General → Inventario" },
+    where: { menu: "Empresa → Inventario" },
     hrefs: [
       { kind: "company", path: "/inventario", label: "Inventario" },
       { kind: "company", path: "/inventario/productos", label: "Productos" },
@@ -289,7 +289,7 @@ export const CONTROL_ARTICLES: HelpArticle[] = [
     slug: "usar-notificaciones",
     title: "Usar notificaciones (campana)",
     summary:
-      "Inbox personal desde la campana del encabezado. El email se configura aparte en Configuración → Notificaciones.",
+      "Inbox personal desde la campana del encabezado. El email se configura aparte en Menú de cuenta → Preferencias de notificaciones.",
     intents: ["notificaciones"],
     modules: ["general"],
     level: "both",
@@ -373,7 +373,7 @@ export const CONTROL_ARTICLES: HelpArticle[] = [
     typicalRoles: ["Todos", "Propietario", "Administrador", "Compras", "Jefe de obra"],
     permissionHint:
       "Cualquier miembro activo. Política de organización: solo Propietario/Administrador.",
-    where: { menu: "Configuración → Notificaciones" },
+    where: { menu: "Menú de cuenta → Preferencias de notificaciones" },
     hrefs: [
       {
         kind: "company",
@@ -388,7 +388,7 @@ export const CONTROL_ARTICLES: HelpArticle[] = [
       { kind: "company", path: "/notificaciones", label: "Inbox (Configurar emails)" },
     ],
     steps: [
-      "Configuración → Notificaciones (`/configuracion/notificaciones`), o desde el inbox → Configurar emails.",
+      "Menú de cuenta → Preferencias de notificaciones (`/configuracion/notificaciones`), o desde el inbox → Configurar emails.",
       "Vas a ver categorías agrupadas (Compras, Finanzas, Obra, Otras alertas, Resumen diario si sos dirección).",
       "Cada interruptor es «Recibir por email». El badge indica si es el default de tu rol o una preferencia que guardaste.",
       "Por defecto: Compras / Jefe de obra / Depósito reciben el flujo diario SC/OC; Propietario/Administrador no (sí ven la campana). Escalamientos (SLA, umbral alto) sí llegan a dirección.",
@@ -438,18 +438,18 @@ export const CONTROL_ARTICLES: HelpArticle[] = [
     modules: ["general", "compras", "libro-obra", "certificaciones"],
     level: "both",
     typicalRoles: ["OWNER / ADMIN", "PM", "Compras", "Depósito"],
-    where: { menu: "General → Pendientes (empresa) o Resumen → Pendientes (obra)" },
+    where: { menu: "Pendientes de empresa o Pendientes de la obra abierta" },
     hrefs: [
       { kind: "company", path: "/pendientes", label: "Pendientes de la empresa" },
       { kind: "project", suffix: "/pendientes", label: "Pendientes de esta obra" },
     ],
     steps: [
-      "En el menú lateral, General → Pendientes (/pendientes): todas las obras. El globo rojo es tu recuento (en desktop también en la sección General si está plegada).",
+      "En el menú lateral, Pendientes (/pendientes) reúne tus acciones de las obras accesibles. El globo muestra tu recuento.",
       "Buscá por documento, proveedor/descripción, obra o solicitante. Solo vencidos filtra por el indicador existente. Agrupar por permite Etapa / tipo u Obra, con contadores y grupos plegables; Ordenar por permite orden operativo, más antiguos o más recientes. La vista compacta muestra 25 acciones por página; podés cambiar a vista detallada.",
       "Exportar vista descarga CSV, Excel o PDF de todos los resultados filtrados, incluidas otras páginas y grupos plegados. Exportar todos quita los filtros de tipo, búsqueda y vencidos, y conserva la obra o empresa seleccionada. Se revalidan los permisos al descargar. Si supera 10.000 acciones, la bandeja mantiene los filtros y muestra una selección con una advertencia; la búsqueda y los indicadores se limitan a esa selección. Acotá por obra o tipo; las exportaciones que excedan el límite se rechazan y no se descarga un archivo parcial.",
       "Los montos exportados son del documento, no saldos a pagar. Una OC puede aparecer en más de una acción; no sumes esas filas ni monedas distintas como deuda.",
       "En mobile, el ítem Pendientes de la barra inferior muestra el mismo globo (9+ si hay más de nueve).",
-      "Dentro de un proyecto, Resumen → Pendientes lista solo esa obra; el globo de ese ítem es el recuento de esa obra.",
+      "Dentro de un proyecto, Pendientes lista solo esa obra; el globo de ese ítem es el recuento de esa obra.",
       "Filtro Compras: etapas Cotizar → **Aprobación** → Confirmar → Recibir → Facturar. CTAs: Cotizar / Elegir cotización; **Aprobar** o **Aprobar y comprometer** (si política [D-107]); Confirmar al proveedor (reserva $); Recibir (abre el formulario); **Registrar factura** o **Completar factura** (abre la OC / borrador).",
       "Una recepción sigue en Facturar mientras queden cantidades pendientes de emisión, incluso tras una factura parcial. Requiere CxP activo y permiso de edición. Si ya hay borrador ([D-108]), elegí Completar factura. La alerta diaria para una OC sin factura emitida tiene su propio plazo configurable.",
       "Ítems vencidos ([D-097]) traen un badge rojo Vencida N d: OC con entrega prevista pasada, SC con fecha requerida pasada.",
@@ -546,10 +546,10 @@ export const CONTROL_ARTICLES: HelpArticle[] = [
     modules: ["finanzas"],
     level: "company",
     typicalRoles: ["Finanzas", "OWNER / ADMIN"],
-    where: { menu: "Finanzas → Imputación GG" },
-    hrefs: [{ kind: "company", path: "/finanzas/gastos-generales", label: "Imputación GG" }],
+    where: { menu: "Finanzas → Imputación de gastos generales" },
+    hrefs: [{ kind: "company", path: "/finanzas/gastos-generales", label: "Imputación de gastos generales" }],
     steps: [
-      "Finanzas → Imputación GG.",
+      "Finanzas → Imputación de gastos generales.",
       "En Método de imputación a obra elegí Manual (% empresa + imputaciones) o Automático por peso del CD.",
       "En Automático, elegí un mes abierto en Vista previa del período y pulsá Actualizar vista. El reparto usa el costo directo devengado neto en pesos.",
       "En Resumen por período (imputación automática) elegí Cerrar período para fijar los montos cuando la base esté completa.",

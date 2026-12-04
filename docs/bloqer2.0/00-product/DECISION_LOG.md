@@ -1715,6 +1715,7 @@
   5. Sin timesheets, nómina ni equipment logs (refuerza [D-099] y `PRODUCT_SCOPE` sueldos).
 - **Implicancias:** EDT drilldown muestra secciones LAB/EQP; hub de reportes enlaza ambos tableros; catálogo APU de SC incluye LABOR/EQUIPMENT además de MATERIAL.
 - **Documentos afectados:** [`GUIA_OPERATIVA_BLOQER_V2.md`](../GUIA_OPERATIVA_BLOQER_V2.md) §5 · §9.0.1–§9.0.2 · §9.1 · §13, help `tablero-mano-obra` / `tablero-equipos` / `pedir-material-desde-faltante` / `solicitud-de-compra`, caminito `mapa-flujo-mano-obra-equipos-si-no`, [D-099](./DECISION_LOG.md).
+- **Evolución de la navegación (04/12/2026).** Los tableros de Materiales, Mano de obra y Equipos se abren desde **Ejecución de obra → Recursos de obra**. El acceso a **Subcontratos** está en **Abastecimiento**. Las rutas, los cálculos de cobertura y los circuitos de solicitud, factura y certificación conservan lo dispuesto en esta decisión. Ver [Guía operativa §5.2](../GUIA_OPERATIVA_BLOQER_V2.md#52-menú-del-proyecto-rutas-reales).
 
 ---
 

@@ -6,9 +6,10 @@ import type { CreateProjectInput, UpdateProjectInput, ListProjectsInput, Project
 import { log } from "../audit/audit.service";
 import { canViewArProjectArea } from "../ar/ar-access";
 import { canViewApProjectArea } from "../ap/ap-access";
-import { canViewProjectCostControlReport } from "../cost-control/cost-control.service";
-import { canViewProcurementProjectArea } from "../procurement/procurement-access";
-import { canViewProjectCashFlowReport } from "../project-cash-flow/project-cash-flow.service";
+import { canViewJobsiteLogArea } from "../jobsite-log/jobsite-log-access";
+import { canViewPurchaseRequests } from "../procurement/procurement-access";
+import { canViewSubcontractsArea } from "../subcontracts/subcontract-access";
+import { canViewBudgetsArea, canViewProjectCashFlowReport } from "./project-nav-guards";
 import {
   assertNoOpenOperationalDocuments,
   resolveReactivationTargetStatus,
@@ -88,15 +89,14 @@ export function canAccessProjectLayout(
     (enabled("AR") && canViewArProjectArea(roles)) ||
     (enabled("AP") && canViewApProjectArea(roles)) ||
     (enabled("PROJECTS") && canViewProjectCashFlowReport(roles)) ||
-    (enabled("PROJECTS") && enabled("BUDGETS") && canViewProjectCostControlReport(roles)) ||
-    (enabled("PROCUREMENT") && canViewProcurementProjectArea(roles)) ||
-    (enabled("SUBCONTRACTS") && can(roles, "VIEW", "SUBCONTRACTS")) ||
+    (enabled("PROCUREMENT") && canViewPurchaseRequests(roles)) ||
+    (enabled("SUBCONTRACTS") && canViewSubcontractsArea(roles)) ||
     (enabled("INVENTORY") && can(roles, "VIEW", "INVENTORY")) ||
-    (enabled("JOBSITE_LOG") && can(roles, "VIEW", "JOBSITE_LOG")) ||
+    (enabled("JOBSITE_LOG") && canViewJobsiteLogArea(roles)) ||
     (enabled("RFIS") && can(roles, "VIEW", "RFIS")) ||
     (enabled("CONTRACTS") && can(roles, "VIEW", "CONTRACTS")) ||
     (enabled("CHANGE_ORDERS") && can(roles, "VIEW", "CHANGE_ORDERS")) ||
-    (enabled("BUDGETS") && can(roles, "VIEW", "BUDGETS")) ||
+    (enabled("BUDGETS") && canViewBudgetsArea(roles)) ||
     (enabled("CERTIFICATIONS") && can(roles, "VIEW", "CERTIFICATIONS"))
   );
 }

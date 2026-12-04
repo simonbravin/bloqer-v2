@@ -6,6 +6,10 @@ Este registro permite retomar la auditoría global de Bloqer o revisar un área 
 
 **AG-00 a AG-13 publicadas.** [Publicación AG-13](./2026-11-05-ag-13-publication.md), PR #11 y Production `f3b76b37`. [AG-14 cerrada localmente](./2026-11-05-ag-14-cross-regression.md). La revisión integral de UX/UI queda pendiente.
 
+## Navegación entre empresa y obra · 04/12/2026
+
+La [auditoría de navegación multiobra](./2026-12-04-navegacion-multiobra.md) registra las correcciones de permisos, reportes, selector de obras, Campo y ayuda sobre la revisión local `5f225f10`.
+
 ## Cierre del plan prioritario · 04/12/2026
 
 La [auditoría de Gantt, R-002 y la recepción por correo en demo](./2026-12-04-cierre-prioritario.md) registra las correcciones y el entorno en el que se verificó cada recorrido. El [plan](../../PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md#cierre-semanal-gantt-r002) conserva el seguimiento operativo.

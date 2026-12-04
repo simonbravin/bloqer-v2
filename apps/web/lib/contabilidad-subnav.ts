@@ -5,7 +5,7 @@ import type { ModuleSubnavLink } from "@/components/layout/module-subnav";
  */
 export const CONTABILIDAD_SUBNAV_LINKS: ModuleSubnavLink[] = [
   { href: "/contabilidad", label: "Resumen", match: "exact", title: "Hub de contabilidad" },
-  { href: "/contabilidad/cuentas", label: "Cuentas", title: "Plan de cuentas" },
+  { href: "/contabilidad/cuentas", label: "Plan de cuentas" },
   { href: "/contabilidad/asientos", label: "Asientos", title: "Asientos contables" },
   { href: "/contabilidad/cierres", label: "Cierres", title: "Cierre de períodos" },
   { href: "/contabilidad/reglas", label: "Reglas", title: "Reglas de mapeo" },

@@ -16,6 +16,7 @@
     "./dashboard-format": "./src/dashboard/dashboard-format.ts",
     "./tenant-module-gate": "./src/tenant-modules/tenant-module-gate.ts",
     "./project-workspace-nav": "./src/project/project-workspace-nav.ts",
+    "./report-hub-access": "./src/reports/report-hub-access.ts",
     "./schedule-field": "./src/schedule/schedule-field.ts",
     "./schedule-placement": "./src/schedule/schedule-placement.ts",
     "./schedule-bar-color": "./src/schedule/schedule-bar-color.ts",

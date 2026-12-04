@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
+import * as reportHubAccess from "@bloqer/services/report-hub-access";
 import { compareDecimal } from "@bloqer/utils";
 import * as orderProcess from "./purchase-order-process-steps";
 import { purchaseRequestWbsLabel } from "./purchase-request-wbs-label";
@@ -74,6 +75,34 @@ test("procurement analysis shortcut respects the budget module required by its d
   const tree = await Page({ params: Promise.resolve({ id: "project" }) });
   const hrefs = elements(tree, "Link").map((node) => node.props.href);
   assert.ok(!hrefs.includes("/analysis")); assert.ok(hrefs.includes("/suppliers-report")); assert.ok(hrefs.includes("/orders"));
+});
+
+test("the purchasing report can show order history when budgets and cost links are unavailable", async () => {
+  let historyReads = 0;
+  const { default: Page } = load<{ default: (props: unknown) => Promise<Element> }>(
+    "../../../app/(app)/proyectos/[id]/reportes/compras-proveedores/page.tsx",
+    {
+      ServiceError,
+      getProjectShellInfo: async () => ({ id: "project" }),
+      getTenantModuleGate: async () => ({ isEnabled: (module: string) => module === "PROCUREMENT" }),
+      listApprovedBudgetsForProject: () => assert.fail("unexpected budget lookup"),
+      getProcurementDeviationReport: () => assert.fail("unexpected cost lookup"),
+      getPurchaseOrderVarianceReport: async () => { historyReads++; return { rows: [] }; },
+    },
+    {
+      "@bloqer/services/report-hub-access": reportHubAccess,
+      "@/lib/auth": { getCurrentUser: async () => ({
+        session: { user: { id: "actor" } }, tenantCtx: { tenantId: "tenant", companyId: "company", roles: ["PROCUREMENT"] },
+      }) },
+    },
+  );
+  const tree = await Page({ params: Promise.resolve({ id: "project" }), searchParams: Promise.resolve({}) });
+  assert.equal(historyReads, 1);
+  assert.equal(elements(tree, "PurchaseOrderVarianceTable").length, 1);
+  assert.ok(!elements(tree, "p").some(({ props }) => props.role === "alert"));
+  assert.deepEqual(elements(tree, "Link").map(({ props }) => props.href), [
+    "/proyectos/project/reportes", "/proyectos/project/reportes/proveedores", "/proyectos/project/ordenes-compra",
+  ]);
 });
 
 function followUpPanel(rows: unknown[], page = 1, total = rows.length) {
