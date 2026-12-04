@@ -10,7 +10,7 @@ type CutItem = Pick<
   ProjectProgressRow,
   "wbsNodeId" | "wbsCode" | "wbsName" | "planPct" | "physicalPct" | "variancePp"
 > & { taskId: string };
-type Cut = { dateTo: string; reportHref: string; items: CutItem[] };
+type Cut = { dateTo: string; reportHref: string; items: CutItem[]; jobsiteAvailable: boolean };
 const ProgressCut = createContext<Cut | null>(null);
 
 export function ScheduleProgressCutProvider({ cut, children }: { cut: Cut; children: ReactNode }) {
@@ -38,19 +38,24 @@ export function ScheduleTaskProgressCut({ taskId }: { taskId: string }) {
               <dt className="text-xs">Plan vigente</dt>
               <dd>{formatRatePctWithSymbol(item.planPct)}</dd>
             </div>
-            <div>
-              <dt className="text-xs">Libro aprobado</dt>
-              <dd>{formatRatePctWithSymbol(item.physicalPct)}</dd>
-            </div>
-            <div>
-              <dt className="text-xs">Desvío</dt>
-              <dd>
-                {item.variancePp === null ? "—" : `${formatRatePctDisplay(item.variancePp)} pp`}
-              </dd>
-            </div>
+            {cut.jobsiteAvailable && (
+              <>
+                <div>
+                  <dt className="text-xs">Libro aprobado</dt>
+                  <dd>{formatRatePctWithSymbol(item.physicalPct)}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs">Desvío</dt>
+                  <dd>
+                    {item.variancePp === null ? "—" : `${formatRatePctDisplay(item.variancePp)} pp`}
+                  </dd>
+                </div>
+              </>
+            )}
           </dl>
         </div>
       ))}
+      {!cut.jobsiteAvailable && <p className="text-xs text-muted-foreground">Libro de obra no disponible.</p>}
       <Link href={cut.reportHref} className="inline-block py-1 text-primary underline">
         Volver al reporte del corte
       </Link>

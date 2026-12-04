@@ -5,7 +5,6 @@ import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import type { ScheduleItemStatus } from "@bloqer/database";
 import { can } from "@bloqer/domain";
-import { computeDateRangePreset } from "@bloqer/utils";
 import {
   getProjectScheduleFieldWorkspace,
   getProjectScheduleWorkspace,
@@ -19,7 +18,10 @@ import { ProjectPageHeader } from "@/components/layout/project-page-header";
 import { ScheduleWorkspace } from "@/features/schedule";
 import { ScheduleFieldExperience } from "@/features/schedule/components/schedule-field-experience";
 import { ScheduleReportReview } from "@/features/schedule/components/schedule-report-review";
-import { progressScopeQuery } from "@/features/project-progress/lib/progress-scope-query";
+import {
+  progressScopeQuery,
+  scheduleProgressReportScope,
+} from "@/features/project-progress/lib/progress-scope-query";
 import { budgetFilterOptionLabel } from "@/features/budgets/components/budget-status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -69,20 +71,28 @@ export default async function ProyectoCronogramaPage({ params, searchParams }: P
 
   const hint = parseViewportHint((await cookies()).get(VIEWPORT_COOKIE)?.value);
   const gate = await getTenantModuleGate(ctx);
-  const period = sp.dateTo ? { dateFrom: sp.dateFrom, dateTo: sp.dateTo } : computeDateRangePreset("week");
-  const reportFilters = { ...period, budgetId: sp.budgetId, currency: sp.currency };
-  const progressReportHref = `/proyectos/${projectId}/reportes/avances?${progressScopeQuery(reportFilters)}`;
+  const reportPath = `/proyectos/${projectId}/reportes/avances`;
+  const reportFilters = scheduleProgressReportScope(sp);
   const canReview = gate.isEnabled("PROJECTS") && gate.isEnabled("BUDGETS") &&
     (can(ctx.roles, "VIEW", "PROJECTS") || can(ctx.roles, "VIEW", "BUDGETS"));
-  const progressReportAction = canReview ? (
+  function progressReportAction(visibleBudgetId?: string | null) {
+    if (!canReview) return undefined;
+    const scope = visibleBudgetId ? scheduleProgressReportScope(sp, visibleBudgetId) : reportFilters;
+    return (
       <Button variant="outline" size="sm" asChild>
-        <Link href={progressReportHref}>Reporte de avances</Link>
+        <Link href={`${reportPath}?${progressScopeQuery(scope)}`}>Reporte de avances</Link>
       </Button>
-    ) : undefined;
+    );
+  }
   function withReportCut(children: ReactNode) {
     if (!sp.dateTo || !canReview) return children;
     return (
-      <ScheduleReportReview projectId={projectId} filters={reportFilters} ctx={ctx} reportHref={progressReportHref}>
+      <ScheduleReportReview
+        projectId={projectId}
+        filters={reportFilters}
+        ctx={ctx}
+        reportHref={`${reportPath}?${progressScopeQuery(reportFilters)}`}
+      >
         {children}
       </ScheduleReportReview>
     );
@@ -104,7 +114,7 @@ export default async function ProyectoCronogramaPage({ params, searchParams }: P
         <ProjectPageHeader
           title="Cronograma"
           subtitle="Tareas de la obra"
-          actions={progressReportAction}
+          actions={progressReportAction()}
         />
         {withReportCut(<ScheduleFieldExperience projectId={projectId} workspace={field} queryMs={queryMs} />)}
       </PageShell>
@@ -141,7 +151,7 @@ export default async function ProyectoCronogramaPage({ params, searchParams }: P
     <PageShell variant="default" className="space-y-6">
       <ProjectPageHeader
         title="Cronograma"
-        actions={progressReportAction}
+        actions={progressReportAction(result.type === "WORKSPACE" ? result.budgetId : null)}
         subtitle={
           result.type === "WORKSPACE"
             ? result.budgetName ? `Presupuesto base: ${result.budgetName}` : "Planificación independiente · Sin presupuesto base"
@@ -170,7 +180,9 @@ export default async function ProyectoCronogramaPage({ params, searchParams }: P
           <CardContent className="flex flex-wrap gap-2">
             {result.availableBudgets.map((b) => (
               <Button key={b.id} variant="outline" asChild>
-                <Link href={`/proyectos/${projectId}/cronograma?${progressScopeQuery({ ...(sp.dateTo ? period : {}), budgetId: b.id })}`}>
+                <Link href={`/proyectos/${projectId}/cronograma?${progressScopeQuery({
+                  dateFrom: sp.dateTo ? sp.dateFrom : undefined, dateTo: sp.dateTo, budgetId: b.id,
+                })}`}>
                   {budgetFilterOptionLabel(b)}
                 </Link>
               </Button>

@@ -133,7 +133,17 @@ export function ProjectProgressFilters(props: Props) {
             Aplicar
           </Button>
           <Button type="button" variant="ghost" size="sm" asChild>
-            <Link href={pathname}>Limpiar</Link>
+            <Link
+              href={pathname}
+              onClick={() => {
+                setBudgetId(props.budgetId ?? "");
+                setCurrency(props.currency);
+                setDateFrom(props.dateFrom);
+                setDateTo(props.dateTo);
+              }}
+            >
+              Limpiar
+            </Link>
           </Button>
         </div>
       </form>

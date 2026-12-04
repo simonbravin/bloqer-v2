@@ -653,9 +653,9 @@ export async function getProjectProgressReport(
           : null,
       };
     });
-  const coverageAt = (cut: string) =>
+  const physicalCoverage = (rows: ReturnType<typeof physicalAt>) =>
     aggregateProjectProgressCoverage(
-      physicalAt(cut).map(({ node, value }) => ({
+      rows.map(({ node, value }) => ({
         cost: node.costItem == null ? null : node.costItem.totalCostDirect.toFixed(4),
         ...value,
       })),
@@ -714,7 +714,8 @@ export async function getProjectProgressReport(
       collectionPct: settlementAvailable ? ratio(collected, invoiced) : null,
     };
   };
-  const physical = coverageAt(dateTo);
+  const physicalRows = physicalAt(dateTo);
+  const physical = physicalCoverage(physicalRows);
   const plan = aggregateProjectProgressCoverage(planAt(dateTo), access.schedule);
   if (physical.hasLegacy)
     warnings.push(
@@ -759,7 +760,7 @@ export async function getProjectProgressReport(
       certifiedByWbs.set(line.wbsNodeId, totals);
     }
   }
-  const rows: ProjectProgressRow[] = physicalAt(dateTo).map(({ node, value }) => {
+  const rows: ProjectProgressRow[] = physicalRows.map(({ node, value }) => {
     const ci = node.costItem;
     const certTotals = certifiedByWbs.get(node.id);
     const certQty = certTotals?.qty ?? ZERO;
@@ -946,9 +947,10 @@ export async function getProjectProgressReport(
     const end = new Date(next);
     end.setUTCDate(end.getUTCDate() - 1);
     const cut = dateKey(end) < dateTo ? dateKey(end) : dateTo;
-    const f = financialAt(cut);
-    const p = coverageAt(cut);
-    const planPoint = aggregateProjectProgressCoverage(planAt(cut), access.schedule);
+    const f = cut === dateTo ? financial : financialAt(cut);
+    const p = cut === dateTo ? physical : physicalCoverage(physicalAt(cut));
+    const planPoint =
+      cut === dateTo ? plan : aggregateProjectProgressCoverage(planAt(cut), access.schedule);
     series.push({
       periodKey: cursor.slice(0, 7),
       periodLabel: monthLabel(cursor.slice(0, 7)),
@@ -973,7 +975,7 @@ export async function getProjectProgressReport(
       .sort()
       .at(-1) ?? null;
   const validJobsiteNodes = new Set(
-    physicalAt(dateTo)
+    physicalRows
       .filter(({ value }) => value.pct != null)
       .map(({ node }) => node.id),
   );
@@ -1051,7 +1053,7 @@ export async function getProjectProgressReport(
       costAccrued: opening.costAccrued,
       costExposure: opening.costExposure,
       costPaid: opening.costPaid,
-      physicalObservedPct: coverageAt(openingCut).observedPct,
+      physicalObservedPct: physicalCoverage(physicalAt(openingCut)).observedPct,
     },
     series,
     rows,

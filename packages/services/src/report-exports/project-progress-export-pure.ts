@@ -236,6 +236,12 @@ export function buildProjectProgressExportSheets(report: ProjectProgressReport):
       headers: rowHeaders,
       rows: detailRows,
       preamble: meta,
+      numericFormats: {
+        "Físico (%)": "0.0000%",
+        "Plan vigente (%)": "0.0000%",
+        "Por ejecutar (%)": "0.0000%",
+        "Desvío físico menos plan (pp)": "0.0000",
+      },
       freeze: { xSplit: 2, ySplit: meta.length + 2 },
     },
     { sheetName: "Evolución", headers: seriesHeaders, rows: seriesRows, preamble: meta },
