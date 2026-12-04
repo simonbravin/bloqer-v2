@@ -12,7 +12,7 @@ ADMIN / PM con permiso.
 - Un **Change Order** aprobado puede ser el **origen documental** del pedido de adenda, pero la adenda es quien formaliza el impacto contractual.
 
 ## 4. Pasos
-1. **Contratos** → registrar **Addendum** con monto y alcance ([`CONTRACTS_AND_ADDENDUMS.md`](../02-modules/CONTRACTS_AND_ADDENDUMS.md)) — módulo formal diferido ([Q-057](../00-product/OPEN_QUESTIONS.md)); hoy se omite o queda fuera de Bloqer.
+1. En **Operación → Contratos**, abrir el contrato activo del cliente y preparar la adenda con el motivo, la diferencia de monto y/o el nuevo fin y la fecha de efecto. Otro usuario con rol Administrador o Propietario la aprueba. Registrar el PDF firmado por las partes para que el cambio tenga efecto desde la fecha pactada. [Contratos y adendas](../02-modules/CONTRACTS_AND_ADDENDUMS.md)
 2. Crear **nuevo Budget** con `parent_budget_id` apuntando al activo (`CLOSED` o cadena vigente). La UI prellena **BudgetSettings** (% GG / financiero / utilidad / impuesto) y moneda del padre.
 3. Construir WBS/EDT incremental (solo ítems nuevos o ajustes contractuales) — no se copia automáticamente el árbol del padre.
 4. Aprobar nuevo budget complementario.

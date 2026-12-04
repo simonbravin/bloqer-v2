@@ -2266,3 +2266,7 @@ El 03/12/2026 el Owner aprobó el registro y la asignación en obra, la carga de
 ## D-162 — Plazo de respuesta y aviso interno de una consulta técnica
 
 El 03/12/2026 el Owner eligió que el jefe configure el plazo de respuesta en días corridos por obra. Al formalizar la consulta se calcula su vencimiento con el plazo vigente. La fecha se conserva para poder revisar el compromiso asumido. Al vencer una consulta que sigue enviada y pendiente de respuesta, corresponde un único aviso interno al jefe y a Administración con acceso vigente a esa obra. La respuesta, el cierre excepcional con motivo y la cancelación siguen las transiciones documentadas. [Consultas técnicas](../02-modules/RFIS.md) · [Estados](../01-domain/STATE_MACHINES.md#16-rfi-request-for-information)
+
+## D-163 — Adenda al contrato de cliente por obra
+
+El 03/12/2026 el Owner aprobó que el jefe de obra prepare la adenda y que un Administrador o Propietario distinto de quien la creó la apruebe. Registrar el PDF firmado por las partes da efecto a la adenda desde su fecha pactada. Se conservan el contrato original, el motivo, la diferencia con signo en la moneda del contrato, el nuevo vencimiento cuando cambia y el monto y fin antes y después. Un cambio puede afectar solo el monto, solo el plazo o ambos. El presupuesto complementario se tramita por su propio circuito. [Q-057](./OPEN_QUESTIONS.md#q-057--módulo-contract--addendum--changeorder-entidades-legales) · [Módulo](../02-modules/CONTRACTS_AND_ADDENDUMS.md)

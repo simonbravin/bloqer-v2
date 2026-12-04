@@ -158,11 +158,13 @@
 - **Propósito:** contrato legal con cliente o con proveedor/subcontratista.
 - **Atributos clave:** project_id, contact_id, contract_type (`CLIENT` / `SUPPLIER` / `SUBCONTRACTOR`), amount, currency, start_date, end_date, document_id, status.
 - **Estados:** `DRAFT | ACTIVE | EXPIRED | CANCELLED`.
+- En H2 el contrato de cliente conserva las condiciones acordadas originalmente y el PDF con el que se activó. Las condiciones vigentes se consultan por fecha.
 
 ### Addendum
 - **Propósito:** adenda que extiende un contrato.
 - **Atributos clave:** contract_id, amount_delta, scope_change, effective_date, document_id, `status` (`DRAFT` \| `IN_REVIEW` \| `APPROVED` \| `SIGNED` \| `CANCELLED`).
 - **Estados:** ver [`STATE_MACHINES.md`](./STATE_MACHINES.md) §4.2 Addendum ([BR-ADD-001]).
+- En H2 se registran motivo, diferencia con signo en la moneda original, nuevo fin si cambia y fecha pactada. Quedan identificados el autor, quien aprobó, el PDF firmado y las condiciones antes y después de la firma. [D-163](../00-product/DECISION_LOG.md#d-163--adenda-al-contrato-de-cliente-por-obra)
 
 ---
 

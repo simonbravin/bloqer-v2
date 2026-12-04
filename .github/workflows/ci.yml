@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.event.pull_request.head.ref || github.ref_name }}
@@ -12,7 +13,7 @@ concurrency:
 jobs:
   quality:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v5
 
@@ -92,6 +93,7 @@ jobs:
           pnpm --filter @bloqer/services exec node --import tsx --test src/contact/contact.audit.live.test.ts
           pnpm --filter @bloqer/services exec node --import tsx --test src/notifications/notification-digest-recovery.live.test.ts
           pnpm --filter @bloqer/services exec node --import tsx --test src/notifications/rfi-overdue.live.test.ts
+          pnpm --filter @bloqer/services exec node --import tsx --test src/contracts/contract-lifecycle.live.test.ts
           pnpm --filter @bloqer/services exec node --import tsx --test src/ap/document-intake.live.test.ts
           pnpm --filter @bloqer/services exec node --import tsx --test src/procurement/purchase-order-closure.live.test.ts
           pnpm --filter @bloqer/services exec node --import tsx --test src/ai/ai-quota.live.test.ts

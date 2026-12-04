@@ -2,13 +2,13 @@ import { z } from "zod";
 import { prisma, type Prisma } from "@bloqer/database";
 import { can } from "@bloqer/domain";
 import { listProjectDocumentsSchema } from "@bloqer/validators";
-import { companyScopeFilter, isCrossCompany } from "../company-scope";
+import { companyScopeFilter } from "../company-scope";
 import { requireProjectAccess } from "../security/access";
 import { ServiceError, type ServiceContext } from "../types";
 import { resolveUserDisplayNames } from "../user/resolve-user-display-names";
 import { buildCsv } from "../report-exports/csv-export.service";
 import { buildXlsxWorkbook } from "../report-exports/xlsx-export.service";
-import { canViewDocumentByLink, resolveDocumentLinkScopes } from "./document-link-scope";
+import { resolveReadableProjectDocumentScopes } from "./document-link-scope";
 import { buildDocumentDeliveryRows, documentDeliveryTable, DOCUMENT_DELIVERY_CATEGORY_LABELS } from "./document-delivery-index-pure";
 
 const MAX_DOCUMENTS = 10_000;
@@ -53,10 +53,8 @@ async function readDocumentDeliveryIndex(projectId: string, params: DocumentDeli
   if (documents.length > MAX_DOCUMENTS) throw new ServiceError("CONFLICT", "El índice supera los 10.000 archivos. Acotá la búsqueda o categoría; no se generó un índice incompleto.");
 
   const authorize = async (rows: typeof documents) => {
-    const readable = rows.filter((doc) => canViewDocumentByLink(doc.linkedEntityType, ctx.roles, projectId));
-    const scoped = await resolveDocumentLinkScopes(readable, [project], ctx.tenantId);
-    return scoped.filter(({ scope: target }) => !isCrossCompany(target.companyId, ctx))
-      .map(({ doc, scope: target }) => ({ ...doc, effectiveCompanyId: target.companyId }));
+    const scoped = await resolveReadableProjectDocumentScopes(rows, project, ctx);
+    return scoped.map(({ doc, scope: target }) => ({ ...doc, effectiveCompanyId: target.companyId }));
   };
   const visible = await authorize(documents);
   const ids = visible.map((doc) => doc.id);

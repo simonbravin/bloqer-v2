@@ -1,9 +1,11 @@
 import { prisma } from "@bloqer/database";
 import type { LinkedEntityType } from "@bloqer/database";
 import { can } from "@bloqer/domain";
+import { isContractDocumentLink } from "@bloqer/validators";
 import { canMutateApForScope, canViewApProjectArea, canViewCompanyAp } from "../ap/ap-access";
 import { canMutateArForScope, canViewArProjectArea, canViewCompanyAr } from "../ar/ar-access";
 import { isCrossCompany } from "../company-scope";
+import { readableContractProject } from "../contracts/contract-access";
 import { canMutateJobsiteLogAsContributor, canViewJobsiteLogArea } from "../jobsite-log/jobsite-log-access";
 import {
   canEditPurchaseOrders,
@@ -22,7 +24,8 @@ type LinkType = LinkedEntityType | null;
 
 export function isDocumentOperationalLink(type: string): type is Exclude<LinkedEntityType, "PROJECT" | "WAREHOUSE_TRANSFER" | "SCHEDULED_REPORT" | "OTHER"> {
   return [
-    "DOCUMENT_INTAKE_ITEM", "BUDGET", "JOBSITE_LOG", "JOBSITE_OBSERVATION", "RFI", "CERTIFICATION", "SUPPLIER_INVOICE", "SALES_INVOICE",
+    "DOCUMENT_INTAKE_ITEM", "BUDGET", "JOBSITE_LOG", "JOBSITE_OBSERVATION", "RFI", "CONTRACT", "ADDENDUM",
+    "CERTIFICATION", "SUPPLIER_INVOICE", "SALES_INVOICE",
     "PURCHASE_ORDER", "PURCHASE_RECEIPT", "PURCHASE_REQUEST", "PROCUREMENT_QUOTE",
     "SUBCONTRACT", "SUBCONTRACT_CERTIFICATION",
   ].includes(type);
@@ -35,6 +38,8 @@ export function canViewDocumentByLink(type: LinkType, roles: Roles, projectId: s
     case "JOBSITE_LOG": return canViewJobsiteLogArea(roles);
     case "JOBSITE_OBSERVATION": return projectId !== null && canViewJobsiteLogArea(roles);
     case "RFI": return projectId !== null && can(roles, "VIEW", "RFIS");
+    case "CONTRACT":
+    case "ADDENDUM": return projectId !== null && can(roles, "VIEW", "CONTRACTS") && can(roles, "VIEW", "DOCUMENTS");
     case "CERTIFICATION": return can(roles, "VIEW", "CERTIFICATIONS");
     case "DOCUMENT_INTAKE_ITEM":
     case "SUPPLIER_INVOICE": return projectId === null ? canViewCompanyAp(roles) : canViewApProjectArea(roles);
@@ -53,6 +58,8 @@ export function canViewDocumentByLink(type: LinkType, roles: Roles, projectId: s
 export function canMutateDocumentByLink(type: LinkType, roles: Roles, projectId: string | null): boolean {
   switch (type) {
     // Originals are retained. Each workflow authorizes new uploads under its own row lock.
+    case "CONTRACT":
+    case "ADDENDUM":
     case "RFI":
     case "JOBSITE_OBSERVATION": return false;
     case null:
@@ -82,7 +89,7 @@ const parentSelect = { id: true, ...scopeSelect } as const;
 /** Legacy links may inherit their company. New operational attachments require an exact company. */
 function mergeScope(scope: DocumentLinkScope & { linkedEntityType?: LinkType }, other: DocumentLinkScope | null): DocumentLinkScope | null {
   if (other === null) return scope;
-  if ((scope.linkedEntityType === "JOBSITE_OBSERVATION" || scope.linkedEntityType === "RFI") &&
+  if ((scope.linkedEntityType === "JOBSITE_OBSERVATION" || scope.linkedEntityType === "RFI" || isContractDocumentLink(scope.linkedEntityType)) &&
       (!scope.companyId || scope.companyId !== other.companyId || !scope.projectId)) return null;
   if (scope.tenantId !== other.tenantId || scope.projectId !== other.projectId ||
       (scope.companyId !== null && other.companyId !== null && scope.companyId !== other.companyId)) {
@@ -108,7 +115,14 @@ function collectValidParents<T extends ParentRow>(
 async function loadDocumentParents(type: LinkedEntityType, ids: string[], tenantId: string): Promise<ParentRow[]> {
   const where = { tenantId, id: { in: ids } };
   const select = parentSelect;
+  const contractModules = { tenantModuleSettings: { none: { moduleKey: { in: ["CONTRACTS", "DOCUMENTS"] }, isEnabled: false } } };
   switch (type) {
+    case "CONTRACT":
+      return prisma.contract.findMany({ where: { ...where, type: "CLIENT", tenant: contractModules }, select });
+    case "ADDENDUM":
+      return collectValidParents(await prisma.addendum.findMany({
+        where: { ...where, contract: { type: "CLIENT" }, tenant: contractModules }, select: { ...select, contract: { select: scopeSelect } },
+      }), (row) => [row.contract]);
     case "DOCUMENT_INTAKE_ITEM": return prisma.documentIntakeItem.findMany({ where, select });
     case "BUDGET": return prisma.budget.findMany({ where, select });
     case "JOBSITE_LOG": return prisma.jobsiteLog.findMany({ where, select });
@@ -162,11 +176,24 @@ async function loadDocumentParents(type: LinkedEntityType, ids: string[], tenant
   }
 }
 
+async function contractOriginalCompany(projectId: string, ctx: ServiceContext): Promise<string | null> {
+  const access = await readableContractProject(projectId, ctx);
+  if (!can(ctx.roles, "VIEW", "DOCUMENTS") || !can(access.liveRoles, "VIEW", "DOCUMENTS")) {
+    throw new ServiceError("FORBIDDEN", "Sin permiso vigente para ver el PDF contractual.");
+  }
+  return access.contractCompanyId;
+}
+
 export async function requireDocumentParent(type: LinkedEntityType, id: string, ctx: ServiceContext): Promise<DocumentLinkScope> {
   const [parent] = await loadDocumentParents(type, [id], ctx.tenantId);
   if (!parent) throw new ServiceError("NOT_FOUND", "Entidad del adjunto no encontrada");
   if (isCrossCompany(parent.companyId, ctx)) {
     throw new ServiceError("FORBIDDEN", "La entidad del adjunto no pertenece a la empresa activa");
+  }
+  if (isContractDocumentLink(type)) {
+    if (!parent.projectId || !parent.companyId) throw new ServiceError("NOT_FOUND", "Original contractual no encontrado.");
+    const activeCompany = await contractOriginalCompany(parent.projectId, ctx);
+    if (activeCompany && parent.companyId !== activeCompany) throw new ServiceError("FORBIDDEN", "El contrato pertenece a otra empresa.");
   }
   return parent;
 }
@@ -257,13 +284,26 @@ export async function resolveDocumentLinkScopes<T extends DocumentLink>(
   return scoped.filter(({ scope }) => scope.companyId === null || validCompanies.has(scope.companyId));
 }
 
-export async function filterProjectDocumentsByLink<T extends DocumentLink>(
+export async function resolveReadableProjectDocumentScopes<T extends DocumentLink>(
   documents: T[],
   project: DocumentProject,
   ctx: ServiceContext,
-): Promise<T[]> {
+) {
   const readable = documents.filter((doc) => doc.projectId === project.id &&
     canViewDocumentByLink(doc.linkedEntityType, ctx.roles, doc.projectId));
   const scoped = await resolveDocumentLinkScopes(readable, [project], ctx.tenantId);
-  return scoped.filter(({ scope }) => !isCrossCompany(scope.companyId, ctx)).map(({ doc }) => doc);
+  const visible = scoped.filter(({ scope }) => !isCrossCompany(scope.companyId, ctx));
+  if (!visible.some(({ doc }) => isContractDocumentLink(doc.linkedEntityType))) return visible;
+  try {
+    const activeCompany = await contractOriginalCompany(project.id, ctx);
+    return visible.filter(({ doc, scope }) => !isContractDocumentLink(doc.linkedEntityType) ||
+      !activeCompany || scope.companyId === activeCompany);
+  } catch (error) {
+    if (!(error instanceof ServiceError) || (error.code !== "FORBIDDEN" && error.code !== "NOT_FOUND")) throw error;
+    return visible.filter(({ doc }) => !isContractDocumentLink(doc.linkedEntityType));
+  }
+}
+
+export async function filterProjectDocumentsByLink<T extends DocumentLink>(documents: T[], project: DocumentProject, ctx: ServiceContext): Promise<T[]> {
+  return (await resolveReadableProjectDocumentScopes(documents, project, ctx)).map(({ doc }) => doc);
 }

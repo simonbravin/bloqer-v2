@@ -104,6 +104,20 @@ try {
         'rfis_raisedByUserId_tenantId_fkey','rfis_raisedToUserId_tenantId_fkey','rfis_tenantId_raisedToContactId_fkey')
   ) AS ready`;
   if (!rfis?.ready) throw new Error("Project RFI schema is incomplete");
+  const [contracts] = await db.$queryRaw`SELECT EXISTS (
+    SELECT 1 FROM public._prisma_migrations WHERE migration_name = '20261204010000_project_contracts_addenda'
+      AND finished_at IS NOT NULL AND rolled_back_at IS NULL
+  ) AND (SELECT count(*) = 2 FROM pg_enum WHERE enumtypid = to_regtype('public."LinkedEntityType"')
+      AND enumlabel IN ('CONTRACT','ADDENDUM'))
+    AND EXISTS (SELECT 1 FROM pg_index WHERE indexrelid = to_regclass('public.addenda_signed_sequence_key') AND indisvalid AND indisready)
+    AND (SELECT count(*) = 5 FROM pg_constraint WHERE conrelid = to_regclass('public.contracts') AND convalidated
+      AND conname IN ('contracts_amount_dates_check','contracts_activation_check','contracts_tenantId_companyId_fkey',
+        'contracts_tenantId_projectId_fkey','contracts_tenantId_companyId_projectId_originalDocumentId_fkey'))
+    AND (SELECT count(*) = 6 FROM pg_constraint WHERE conrelid = to_regclass('public.addenda') AND convalidated
+      AND conname IN ('addenda_terms_check','addenda_approval_check','addenda_snapshot_check','addenda_signature_check',
+        'addenda_tenantId_companyId_projectId_contractId_fkey','addenda_tenantId_companyId_projectId_originalDocumentId_fkey')) AS ready`;
+  if (!contracts?.ready) throw new Error("Client contract and addendum schema is incomplete");
+  console.log(`[vercel-migrate] Client contract and signed addendum scopes, originals and terms verified (${migration.target})`);
   console.log(`[vercel-migrate] RFI response deadlines, scope constraints and notification type verified (${migration.target})`);
   console.log(`[vercel-migrate] Jobsite observations, evidence link and scope constraints verified (${migration.target})`);
   console.log(`[vercel-migrate] Private document search pages and index verified (${migration.target})`);

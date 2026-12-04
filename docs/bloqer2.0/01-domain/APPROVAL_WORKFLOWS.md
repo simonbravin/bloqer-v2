@@ -294,8 +294,10 @@ flowchart LR
 | Certification | registrar aprobación/rechazo cliente | PM, ADMIN, OWNER | — |
 | Certification | acción “facturar” (emite `SalesInvoice` vinculada; no cambia `Certification.status` a estado facturado) | FINANCE, ADMIN, OWNER | — |
 | SalesInvoice | emitir | SALES, FINANCE, ADMIN, OWNER | — |
-| Contract | activar | ADMIN, OWNER | — |
-| Addendum | activar | ADMIN, OWNER | — |
+| Contract (cliente por obra) | activar con el PDF original firmado | ADMIN, OWNER | Acceso vigente a la obra |
+| Addendum | preparar y enviar a revisión | PM, ADMIN, OWNER | Acceso vigente a la obra |
+| Addendum | aprobar | ADMIN, OWNER | Persona distinta del creador y de quienes editaron las condiciones propuestas (D-163) |
+| Addendum | registrar la firma | ADMIN, OWNER | Adenda aprobada y PDF firmado por las partes. Rige desde la fecha pactada. |
 | ChangeOrder | aprobar | PM, ADMIN, OWNER | configurable |
 | Subcontract | activar | ADMIN, OWNER | — |
 | SubcontractCertification | aprobar | PM, ADMIN, OWNER | — |

@@ -1,6 +1,9 @@
+import { isUuid } from "@bloqer/utils";
+
 type EntityHrefOptions = {
   projectId?: string | null;
   accountId?: string;
+  after?: unknown;
 };
 
 type FinancialEntityType =
@@ -79,6 +82,16 @@ export function buildAuditEntityHref(
       return projectId ? `/proyectos/${projectId}/ordenes-compra` : null;
     case "Budget":
       return projectId ? `/proyectos/${projectId}/presupuestos/${entityId}` : null;
+    case "Contract":
+      return projectId ? `/proyectos/${projectId}/contratos/${entityId}` : null;
+    case "Addendum": {
+      const after = options?.after;
+      if (!projectId || !after || typeof after !== "object" || !("contractId" in after)) return null;
+      const { contractId } = after;
+      return typeof contractId === "string" && isUuid(contractId)
+        ? `/proyectos/${projectId}/contratos/${contractId}#adenda-${entityId}`
+        : null;
+    }
     case "Certification":
       return projectId ? `/proyectos/${projectId}/certificaciones/${entityId}` : null;
     case "Subcontract":

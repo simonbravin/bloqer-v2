@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { isStorageConfigured } from "@bloqer/config";
 import { prisma, type LinkedEntityType } from "@bloqer/database";
@@ -11,7 +11,7 @@ import { getDocumentVersionLinks } from "./document-versions.service";
 import { getDocumentPageCitation, searchProjectDocumentPages, setDocumentSearchIncluded } from "./document-search.service";
 import { buildProjectDocumentDeliveryExport, getProjectDocumentDeliveryIndex } from "./document-delivery-index.service";
 import { ServiceError, type ServiceContext } from "../types";
-import { createDocumentFolder, listProjectDocumentFolders, moveDocumentFolder } from "./document-folder.service";
+import { createDocumentFolder, listProjectDocumentFolders, moveDocumentFolder, moveLibraryDocumentToFolder } from "./document-folder.service";
 import { exportDocumentHistory, getDocumentHistory } from "./document-history.service";
 import { parseBuiltCsv } from "../report-exports/csv-export.service";
 import { createSupplierInvoice } from "../ap/supplier-invoice.service";
@@ -53,7 +53,8 @@ describe("AG-13 document parent and company scopes on isolated SQL", {
   const buyer: ServiceContext = { ...owner, actorUserId: randomUUID(), roles: ["PROCUREMENT"] };
   const sibling: ServiceContext = { ...owner, companyId: companyB, actorUserId: randomUUID(), roles: ["OWNER"] };
   const foreman: ServiceContext = { ...owner, actorUserId: randomUUID(), roles: ["SITE_FOREMAN"] };
-  const actors = [owner, reader, finance, buyer, sibling, foreman];
+  const manager: ServiceContext = { ...owner, actorUserId: randomUUID(), roles: ["PROJECT_MANAGER"] };
+  const actors = [owner, reader, finance, buyer, sibling, foreman, manager];
   let verified = false;
 
   async function addDocument(input: {
@@ -99,7 +100,7 @@ describe("AG-13 document parent and company scopes on isolated SQL", {
         id: projectId, tenantId, companyId: null, name: "Obra compartida de prueba", code: "AG13-DOCS", status: "ACTIVE",
         clientContactId: supplierId, country: "AR",
       } });
-      await tx.projectMembership.createMany({ data: [reader, finance, buyer, foreman].map(({ actorUserId }) => ({ tenantId, projectId, userId: actorUserId })) });
+      await tx.projectMembership.createMany({ data: [reader, finance, buyer, foreman, manager].map(({ actorUserId }) => ({ tenantId, projectId, userId: actorUserId })) });
       await tx.supplierInvoice.createMany({ data: [
         { id: invoiceA, companyId: companyA, projectId, number: 1 },
         { id: invoiceB, companyId: companyB, projectId, number: 1 },
@@ -114,6 +115,8 @@ describe("AG-13 document parent and company scopes on isolated SQL", {
       await prisma.$transaction(async (tx) => {
         await tx.notification.deleteMany({ where: { tenantId } });
         await tx.auditLog.deleteMany({ where: { tenantId } });
+        await tx.addendum.deleteMany({ where: { tenantId } });
+        await tx.contract.deleteMany({ where: { tenantId } });
         await tx.documentAttachment.updateMany({ where: { tenantId }, data: { replacesAttachmentId: null } });
         await tx.documentAttachment.deleteMany({ where: { tenantId } });
         await tx.jobsiteObservation.deleteMany({ where: { tenantId } });
@@ -559,6 +562,102 @@ describe("AG-13 document parent and company scopes on isolated SQL", {
       } finally {
         await prisma.tenantModuleSetting.deleteMany({ where: { tenantId, moduleKey: "RFIS" } });
       }
+    });
+  });
+
+  it("retains the verified PDF selected for a client contract and its signed addendum", async () => {
+    const scope = { tenantId, projectId, companyId: companyA };
+    const contract = await prisma.contract.create({ data: {
+      ...scope, clientContactId: supplierId, createdByUserId: manager.actorUserId, baseAmount: "150.25",
+      currency: "ARS", startDate: date, endDate: new Date("2027-01-30"),
+    } });
+    await withSyntheticStorageObjects(async objects => {
+      const bytes = Buffer.concat([Buffer.from("%PDF-1.7\nContract original\n"), Buffer.alloc(95_000, 32), Buffer.from("\n%%EOF")]);
+      const input = { projectId, linkedEntityType: "CONTRACT" as const, linkedEntityId: contract.id,
+        originalFileName: "contrato.pdf", mimeType: "application/pdf" as const, sizeBytes: bytes.length,
+        category: "CONTRACT" as const, idempotencyKey: randomUUID() };
+      await assert.rejects(initiateDocumentUpload(input, foreman), denied);
+      await assert.rejects(initiateDocumentUpload({ ...input, mimeType: "image/png", originalFileName: "original.png" }, manager), { code: "VALIDATION" });
+      const initial = await initiateDocumentUpload(input, manager);
+      const pending = await prisma.documentAttachment.findUniqueOrThrow({ where: { id: initial.documentId } });
+      objects.set(pending.storageKey, Buffer.alloc(bytes.length, 65));
+      await assert.rejects(confirmDocumentUpload(pending.id, manager), { code: "VALIDATION" });
+      const retry = await initiateDocumentUpload(input, manager);
+      assert.equal(retry.documentId, pending.id);
+      const renewed = await prisma.documentAttachment.findUniqueOrThrow({ where: { id: pending.id } });
+      assert.notEqual(renewed.storageKey, pending.storageKey);
+      objects.set(renewed.storageKey, bytes);
+      await assert.rejects(confirmDocumentUpload(pending.id, owner), denied);
+      await confirmDocumentUpload(pending.id, manager);
+      const confirmed = await prisma.documentAttachment.findUniqueOrThrow({ where: { id: pending.id } });
+      assert.equal(confirmed.contentSha256, createHash("sha256").update(bytes).digest("hex"));
+
+      const late = await initiateDocumentUpload({ ...input, idempotencyKey: randomUUID() }, manager);
+      await prisma.contract.update({ where: { id: contract.id }, data: {
+        status: "ACTIVE", originalDocumentId: confirmed.id, activatedByUserId: owner.actorUserId, activatedAt: date,
+      } });
+      await assert.rejects(confirmDocumentUpload(late.documentId, manager), { code: "CONFLICT" });
+      await assert.rejects(initiateDocumentUpload({ ...input, idempotencyKey: randomUUID() }, manager), { code: "CONFLICT" });
+      assert.equal((await initiateDocumentUpload(input, manager)).uploadUrl, null);
+      await assert.rejects(archiveDocument(confirmed.id, owner), denied);
+      await assert.rejects(softDeleteDocument(confirmed.id, owner), denied);
+      await assert.rejects(moveLibraryDocumentToFolder(confirmed.id, projectId, confirmed.folderId!, owner), { code: "VALIDATION" });
+      await assert.rejects(initiateDocumentUpload({ ...input, replacesAttachmentId: confirmed.id }, manager), { code: "VALIDATION" });
+      await assert.rejects(getDocumentDownloadUrl(confirmed.id, sibling), denied);
+      await assert.rejects(getDocumentById(confirmed.id, foreman), denied);
+      assert.deepEqual((await getDocumentFileBytes(confirmed.id, manager)).body, bytes);
+
+      const addendum = await prisma.addendum.create({ data: {
+        ...scope, contractId: contract.id, reason: "Mayor alcance", amountDelta: "10.25",
+        effectiveDate: date, createdByUserId: manager.actorUserId,
+      } });
+      const signedBytes = Buffer.from("%PDF-1.7\nAdenda firmada\n%%EOF");
+      const signedInput = { ...input, linkedEntityType: "ADDENDUM" as const, linkedEntityId: addendum.id,
+        originalFileName: "adenda-firmada.pdf", sizeBytes: signedBytes.length, idempotencyKey: randomUUID() };
+      await assert.rejects(uploadDocument(signedInput, signedBytes, owner), { code: "CONFLICT" });
+      await prisma.addendum.update({ where: { id: addendum.id }, data: {
+        status: "APPROVED", approvedByUserId: owner.actorUserId, approvedAt: date, beforeAmount: "150.25",
+        afterAmount: "160.50", beforeEndDate: contract.endDate, afterEndDate: contract.endDate,
+      } });
+      await assert.rejects(uploadDocument(signedInput, signedBytes, manager), denied);
+      const signedPdf = await uploadDocument(signedInput, signedBytes, owner);
+      const finishing = await initiateDocumentUpload({ ...signedInput, idempotencyKey: randomUUID() }, owner);
+      await prisma.addendum.update({ where: { id: addendum.id }, data: {
+        status: "SIGNED", originalDocumentId: signedPdf.documentId, signedByUserId: owner.actorUserId, signedAt: date, signedSequence: 1,
+      } });
+      await assert.rejects(confirmDocumentUpload(finishing.documentId, owner), { code: "CONFLICT" });
+      assert.equal((await uploadDocument(signedInput, signedBytes, owner)).documentId, signedPdf.documentId);
+      assert.equal((await getDocumentById(signedPdf.documentId, manager)).relatedEntityId, contract.id);
+      assert.deepEqual((await getDocumentFileBytes(signedPdf.documentId, owner)).body, signedBytes);
+      assert.ok((await listEntityDocuments("ADDENDUM", addendum.id, owner, { projectId })).some(d => d.id === signedPdf.documentId && !d.canMutate));
+      await assert.rejects(archiveDocument(signedPdf.documentId, owner), denied);
+      const membership = { tenantId, projectId, userId: manager.actorUserId };
+      await prisma.projectMembership.deleteMany({ where: membership });
+      await assert.rejects(getDocumentDownloadUrl(signedPdf.documentId, { ...manager }), denied);
+      await prisma.projectMembership.create({ data: membership });
+      const memberKey = { userId_tenantId: { tenantId, userId: manager.actorUserId } };
+      await prisma.userMembership.update({ where: memberKey, data: { roles: ["SITE_FOREMAN"] } });
+      try {
+        await assert.rejects(getDocumentDownloadUrl(signedPdf.documentId, { ...manager }), denied);
+        await assert.rejects(listEntityDocuments("CONTRACT", contract.id, { ...manager }, { projectId }), denied);
+        assert.ok(!(await listProjectDocuments(projectId, {}, { ...manager })).some(row => row.id === signedPdf.documentId));
+        assert.ok(!(await getProjectDocumentDeliveryIndex(projectId, { search: "contrato.pdf" }, { ...manager })).rows.some(row => row.id === confirmed.id));
+      } finally { await prisma.userMembership.update({ where: memberKey, data: { roles: manager.roles } }); }
+      await prisma.userMembership.update({ where: memberKey, data: { companyId: companyB } });
+      try {
+        const oldGlobalContext = { ...manager, companyId: null };
+        await assert.rejects(getDocumentFileBytes(confirmed.id, oldGlobalContext), denied);
+        assert.ok(!(await listProjectDocuments(projectId, { search: "contrato.pdf" }, oldGlobalContext)).some(row => row.id === confirmed.id));
+      } finally { await prisma.userMembership.update({ where: memberKey, data: { companyId: companyA } }); }
+      for (const moduleKey of ["CONTRACTS", "DOCUMENTS"]) {
+        const setting = await prisma.tenantModuleSetting.create({ data: { tenantId, moduleKey, isEnabled: false } });
+        try {
+          await assert.rejects(getDocumentDownloadUrl(signedPdf.documentId, owner), missing);
+          await assert.rejects(getDocumentFileBytes(confirmed.id, owner), missing);
+          assert.ok(!(await listProjectDocuments(projectId, {}, owner)).some(row => row.id === confirmed.id || row.id === signedPdf.documentId));
+        } finally { await prisma.tenantModuleSetting.delete({ where: { id: setting.id } }); }
+      }
+      assert.equal(await prisma.notification.count({ where: { tenantId, linkedEntityType: { in: ["CONTRACT", "ADDENDUM"] } } }), 0);
     });
   });
 

@@ -51,6 +51,8 @@ const PATH_SEGMENT_LABELS: Record<string, string> = {
   "libro-obra": "Libro de obra",
   observaciones: "Observaciones",
   "consultas-tecnicas": "Consultas técnicas",
+  contratos: "Contratos",
+  adendas: "Adendas",
   certificaciones: "Certificaciones",
   documentos: "Documentos",
   "solicitudes-compra": "Solicitudes de compra",
@@ -96,6 +98,7 @@ function labelForSegment(segment: string): string {
 function isNonPageContainer(path: string): boolean {
   return (
     path === "/finanzas/pagos-proveedor" ||
+    /^\/proyectos\/[^/]+\/contratos\/[^/]+\/adendas$/.test(path) ||
     /^\/proyectos\/[^/]+\/subcontratos\/[^/]+\/certificaciones$/.test(path) ||
     /^\/proyectos\/[^/]+\/ordenes-compra\/[^/]+\/recepciones$/.test(path)
   );

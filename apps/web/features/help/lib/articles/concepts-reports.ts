@@ -100,7 +100,7 @@ export const CONCEPTS_REPORTS_ARTICLES: HelpArticle[] = [
     slug: "crear-adenda-de-presupuesto",
     title: "Crear una adenda / fase de presupuesto",
     summary:
-      "Cambio contractual operativo = nuevo presupuesto hijo (Crear adenda / fase). No hay entidad formal Contract/CO.",
+      "Abrí un presupuesto complementario para cotizar la fase adicional y aprobarla en el presupuesto de la obra.",
     intents: ["adenda-presupuesto", "presupuesto-edt-apu"],
     modules: ["presupuesto"],
     level: "project",
@@ -119,13 +119,14 @@ export const CONCEPTS_REPORTS_ARTICLES: HelpArticle[] = [
       "Con la adenda Aprobada, el KPI Presupuesto (venta) del Resumen y la fila Presupuesto (costo/venta, partida, capítulo) suman el principal y las adendas de la misma moneda.",
     ],
     pitfalls: [
-      "Contratos, adendas y órdenes de cambio formales aún no existen como módulo (§19).",
+      "Para cambiar las condiciones firmadas con el cliente, registrá la adenda en Operación → Contratos.",
       "Un segundo presupuesto sin padre no se aprueba si ya hay un Principal Aprobado. Tiene que nacer con Crear adenda / fase.",
       "Un borrador no suma en el Resumen hasta aprobarse.",
     ],
     relatedSlugs: [
       "armar-presupuesto-edt-apu",
       "aprobar-el-presupuesto",
+      "registrar-contrato-y-adenda",
       "limitaciones-actuales-de-bloqer",
     ],
     keywords: [
@@ -140,6 +141,31 @@ export const CONCEPTS_REPORTS_ARTICLES: HelpArticle[] = [
       "suma presupuestos",
     ],
     guideRef: "§6.3 · §19",
+  },
+  {
+    slug: "registrar-contrato-y-adenda",
+    title: "Registrar un contrato de cliente y su primera adenda",
+    summary: "Dejá asentado qué firmaron las partes, quién aprobó el cambio y desde qué fecha rigen el monto y el plazo.",
+    intents: ["contrato-cliente", "documentos-obra"],
+    modules: ["proyectos"],
+    level: "project",
+    typicalRoles: ["Jefe de obra", "Administrador", "Propietario"],
+    where: { menu: "Obra → Operación → Contratos" },
+    hrefs: [{ kind: "project", suffix: "/contratos", label: "Contratos" }],
+    steps: [
+      "Elegí Nuevo contrato. Comprobá el Cliente de la obra, completá monto, moneda y fechas, y elegí Guardar borrador. Un Administrador o Propietario adjunta el PDF firmado y elige Activar contrato.",
+      "En el contrato activo, elegí Preparar adenda. Ingresá el motivo y la fecha pactada. Indicá la variación del monto con signo, la nueva fecha de fin o ambos cambios.",
+      "Enviá la adenda a revisión. Un Administrador o Propietario que no haya creado la adenda ni editado sus condiciones la aprueba. Puede devolverla con observaciones para que el autor corrija.",
+      "Con la adenda aprobada, Administración o el Propietario carga el PDF firmado por ambas partes y registra la firma.",
+      "Volvé a la ficha para consultar las condiciones originales, las vigentes, el detalle antes y después y los dos originales firmados.",
+    ],
+    effects: [
+      "Una adenda firmada modifica el monto o el plazo desde su fecha pactada. Una adenda aprobada queda a la espera de firma.",
+      "Para presupuestar el trabajo adicional, creá y aprobá el presupuesto complementario desde Presupuestos.",
+    ],
+    relatedSlugs: ["crear-adenda-de-presupuesto", "aprobar-el-presupuesto"],
+    keywords: ["contrato", "cliente", "adenda contractual", "cambio de monto", "extensión de plazo", "aprobar adenda", "PDF firmado", "fecha de vigencia"],
+    guideRef: "§6.4",
   },
   {
     slug: "anular-devolver-cancelar-documentos",
@@ -775,7 +801,7 @@ export const CONCEPTS_REPORTS_ARTICLES: HelpArticle[] = [
     slug: "limitaciones-actuales-de-bloqer",
     title: "Limitaciones actuales de Bloqer",
     summary:
-      "Qué aún no hace el producto (contratos formales, nómina, 2FA, API banco, AFIP, etc.) para no asumir de más.",
+      "Consultá el alcance de los contratos de cliente y los pendientes en nómina, 2FA, API bancaria e impuestos.",
     intents: ["limitaciones"],
     modules: ["general", "configuracion"],
     level: "both",
@@ -785,7 +811,7 @@ export const CONCEPTS_REPORTS_ARTICLES: HelpArticle[] = [
     steps: [
       "Contabilidad: DRAFT auto, Contabilizar manual; sin cierre de ejercicio GL ni AFIP.",
       "Conciliación: CSV/OFX sí; API directa al banco no.",
-      "Contratos/CO formales no; adenda operativa = presupuesto hijo.",
+      "La obra admite contratos de cliente y adendas firmadas. Quedan pendientes las órdenes de cambio formales y los contratos con otras contrapartes.",
       "Pendientes de producto: 2FA, nómina/liquidación de haberes y valuación FIFO de stock.",
       "Multi-moneda: misma moneda por operación; sin consolidación FX.",
       "Los documentos sin almacenamiento de originales configurado figuran como PLACEHOLDER.",

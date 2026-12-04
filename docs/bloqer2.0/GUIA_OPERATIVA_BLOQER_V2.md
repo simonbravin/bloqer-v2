@@ -383,7 +383,7 @@ En **Políticas → Notificaciones**, **Hora mínima del resumen** ofrece las ho
 
 - Acciones jerárquicas: **VER < EDITAR < APROBAR** sobre cada módulo.
 - **Ruta:** `/configuracion/permisos` muestra la matriz de permisos. **Es una vista de solo lectura** (informativa); no se editan asignaciones desde ahí. Un banner lo aclara y remite a **Equipo** para asignar roles. Los grupos de módulos empiezan **replegados**; abrí el que quieras consultar.
-- La matriz identifica como **no disponibles en esta versión** los contratos formales, las órdenes de cambio y los impuestos dedicados. Las consultas técnicas se abren desde la obra (§8.6). Para conciliación bancaria y cierre de períodos, ver §4.2 y §15.3.
+- En la obra podés registrar contratos de cliente y adendas firmadas (§6.4) y tramitar consultas técnicas (§8.6). Siguen pendientes las órdenes de cambio formales y los impuestos dedicados. Para conciliación bancaria y cierre de períodos, ver §4.2 y §15.3.
 - La autorización se aplica **también en el backend** (servicios), no solo en la interfaz.
 
 <!-- capture:07 matriz-de-permisos-solo-lectura -->
@@ -712,7 +712,7 @@ Al entrar a la obra, el sidebar muestra (según permisos y módulos):
 |---------|----------------------------------|
 | Resumen | Resumen → `/proyectos/[id]` |
 | Planificación | Presupuesto → `/presupuestos` · Cronograma → `/cronograma` · **EDT y costos** → `/control-costos` · Reportes → `/reportes` |
-| Operación | Libro de obra → `/libro-obra` · Observaciones → `/observaciones` · Consultas técnicas → `/consultas-tecnicas` · Certificaciones → `/certificaciones` · **Materiales** → `/materiales` · **Mano de obra** → `/mano-obra` · **Equipos** → `/equipos` · Inventario → `/inventario` · Consumos → `/consumos` · Documentos → `/documentos` |
+| Operación | Libro de obra → `/libro-obra` · Observaciones → `/observaciones` · Consultas técnicas → `/consultas-tecnicas` · Contratos → `/contratos` · Certificaciones → `/certificaciones` · **Materiales** → `/materiales` · **Mano de obra** → `/mano-obra` · **Equipos** → `/equipos` · Inventario → `/inventario` · Consumos → `/consumos` · Documentos → `/documentos` |
 | Compras | **Tablero de compras** → `/compras` · **Solicitudes de compra** → `/solicitudes-compra` · **Órdenes de compra** → `/ordenes-compra` · **Recepciones** → `/recepciones` · **Subcontratos** → `/subcontratos` |
 | Finanzas del proyecto | **Tablero de finanzas** → `/finanzas` · Flujo de caja → `/flujo-caja` · CxP → `/cuentas-por-pagar` · CxC → `/cuentas-por-cobrar` · Facturas proveedor → `/facturas-proveedor` · Facturas emitidas → `/facturas` |
 | Administración | Configuración → `/editar` (datos de la obra + **Equipo de obra** al final) |
@@ -853,15 +853,23 @@ stateDiagram-v2
 
 *Presupuesto aprobado / EDT.*
 
-### 6.3 Adendas — limitación actual
+### 6.3 Crear una adenda o fase del presupuesto
 
-- Cambio contractual hoy = **adenda operativa**: nuevo presupuesto con vínculo opcional `parentBudgetId` al APPROVED/CLOSED (UI: **Crear adenda / fase**). No copia la EDT sola.
+- Para presupuestar trabajo adicional, abrí el presupuesto aprobado o cerrado y elegí **Crear adenda / fase**. El nuevo presupuesto queda vinculado al principal. Cargá la EDT de la nueva fase.
 - Al crear la adenda se **prellenan** los % económicos (GG, financiero, utilidad, IVA) y la moneda del presupuesto padre; son editables.
 - El rótulo `v{n}` en UI es numeración de presentación, no versionado contractual.
 - En el listado y en el detalle, el presupuesto sin padre se rotula **Principal** y el hijo **Adenda**.
 - La adenda se aprueba con el principal todavía **Aprobado**. No hace falta cerrarlo. Un segundo presupuesto sin padre sigue bloqueado mientras el principal esté `APPROVED`.
 - En el **Resumen** de la obra (`/proyectos/[id]`), el KPI **Presupuesto (venta)** es la suma del precio de venta de todos los presupuestos `APPROVED` y `CLOSED` de la misma moneda (principal + adendas). La fila **Presupuesto** (costo/venta, partida, capítulo, categoría) usa la misma base. Si hay más de una moneda, el monto dice **Multimoneda** y esa fila no mezcla cifras. Un borrador no entra hasta que se aprueba. En el inicio de la empresa, el monto de cada obra usa la misma suma; si las fases no comparten moneda, ese monto no se muestra. EDT y costos, cronograma, materiales, mano de obra, equipos, gastos generales y rentabilidad abren por defecto el **principal**. El filtro muestra `nombre · Principal|Adenda (estado)` para cambiar de fase.
-- **Contratos, adendas y órdenes de cambio como entidades formales no están implementados** (ver §19).
+- Si el trabajo cambia las condiciones pactadas con el cliente, registrá también la adenda contractual (§6.4).
+
+### 6.4 Registrar el contrato de cliente y su primera adenda
+
+1. Abrí **Operación → Contratos** en la obra y elegí **Nuevo contrato**. Comprobá el **Cliente de la obra**, que viene de la ficha del proyecto. Completá **Moneda**, **Monto original**, **Fecha de inicio** y **Fecha de fin original**. Elegí **Guardar borrador**. Un Administrador o Propietario adjunta el PDF original firmado y elige **Activar contrato**.
+2. Desde el contrato activo, el jefe abre **Preparar adenda**. Completá **Motivo de la adenda** y **Vigencia pactada**. En **Variación del monto**, ingresá una diferencia positiva para aumentar el monto o negativa para reducirlo. Si cambia el plazo, indicá la **Nueva fecha de fin**. Podés cambiar solo el monto, solo el plazo o ambos.
+3. Elegí **Enviar a revisión**. Un Administrador o Propietario que no haya creado la adenda ni editado sus condiciones coteja el cambio y elige **Aprobar adenda**. Puede devolverla con observaciones para que el autor corrija y la vuelva a enviar. Después de aprobar, las condiciones vigentes siguen siendo las anteriores.
+4. Cuando ambas partes hayan firmado, Administración o el Propietario adjunta el PDF de **esa adenda** y elige **Registrar firma**. Abrí el contrato para comparar los valores originales, los vigentes y el historial. Si la vigencia pactada es futura, el monto y el fin cambian al llegar esa fecha.
+5. Para reconocer el alcance adicional en el presupuesto de la obra, seguí el procedimiento de §6.3. La aprobación de ese presupuesto tiene su propio historial.
 
 ---
 
@@ -2167,7 +2175,7 @@ flowchart LR
 |------------|---------|
 | **Contabilidad: sin auto-POST** | Los asientos **sí** se crean en `DRAFT` solos (D-061); hay que **Contabilizar** a mano. Stock/consumos aún **sin** auto-DRAFT. Hay **cierre mensual operativo** (§15.3); **no** hay cierre de ejercicio GL ni numeración correlativa. Reportes gerenciales ≠ AFIP. |
 | **Conciliación bancaria** | **Implementada** (manual + CSV/OFX, §4.2). **No** hay conexión API directa con el banco (integración futura). |
-| **Contratos, adendas y órdenes de cambio** | Entidades formales Contract/CO no implementadas (Q-057). Adenda operativa = presupuesto hijo con `parentBudgetId` (UI **Crear adenda / fase**). |
+| **Contratos, adendas y órdenes de cambio** | Contrato de cliente por obra y adendas con aprobación y PDF firmado (§6.4). El presupuesto complementario se gestiona en §6.3. Quedan pendientes los contratos de otros tipos y la orden de cambio formal. |
 | **Respuesta de un contacto externo** | El jefe registra en la consulta técnica la respuesta recibida por el canal acordado con el contacto (§8.6). El acceso directo de clientes corresponde al futuro portal. |
 | **Multi‑moneda en tesorería** | Cobros, pagos y transferencias exigen misma moneda. Contabilidad: bloques por moneda sin consolidación FX. |
 | **Valuación de inventario** | Sin política FIFO/promedio configurable; por eso el costeo de stock no auto-asienta aún. |

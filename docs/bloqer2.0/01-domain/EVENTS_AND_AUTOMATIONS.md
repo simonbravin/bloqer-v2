@@ -61,6 +61,7 @@
 
 | Evento | Cuándo |
 |---|---|
+| `addendum.updated` | Edición del trámite en borrador |
 | `addendum.submitted_for_review` | `DRAFT` → `IN_REVIEW` |
 | `addendum.approved` | `IN_REVIEW` → `APPROVED` |
 | `addendum.returned_to_draft` | `IN_REVIEW` → `DRAFT` |

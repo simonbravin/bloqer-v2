@@ -64,6 +64,9 @@ export function buildProjectWorkspaceNavSections(
   if (gate.isEnabled("RFIS") && can(roles, "VIEW", "RFIS")) {
     operacion.push({ label: "Consultas técnicas", href: `${base}/consultas-tecnicas` });
   }
+  if (gate.isEnabled("CONTRACTS") && can(roles, "VIEW", "CONTRACTS")) {
+    operacion.push({ label: "Contratos", href: `${base}/contratos` });
+  }
   if (gate.isEnabled("CERTIFICATIONS") && can(roles, "VIEW", "CERTIFICATIONS")) {
     operacion.push({ label: "Certificaciones", href: `${base}/certificaciones` });
   }
