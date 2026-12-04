@@ -102,6 +102,8 @@ function setup(t: TestContext) {
   for (const model of ["certificationLine", "purchaseOrderLine", "purchaseRequestLine", "supplierInvoiceLine", "stockMovement", "subcontractLine", "scheduleItemWbsLink", "jobsiteLogProgress", "jobsiteLogMaterialUsage"] as const) {
     stub(t, prisma[model], "count", async () => state.links[model] ?? 0);
   }
+  stub(t, prisma.changeOrderLine, "findFirst", async (args: { where: { costItem: { wbsNodeId: { in: string[] } } } }) =>
+    state.links.changeOrderLine && args.where.costItem.wbsNodeId.in.includes("node") ? { costItemId: "item" } : null);
   stub(t, prisma.certificationLine, "findMany", async () => [{ cumulativeQty: D(state.certifiedQty) }]);
   stub(t, prisma.product, "findUnique", async () => state.product);
   stub(t, prisma.contact, "findUnique", async () => state.contact);
@@ -175,6 +177,18 @@ describe("WBS/APU mutations use current transactional state", { concurrency: fal
     await assert.rejects(() => removeWbsNode("node", ctx), conflict);
     await assert.rejects(() => addWbsNode("budget", { parentId: "node", type: "ITEM", name: "Hijo" }, ctx), conflict);
     assert.equal(state.writes, 0);
+  });
+
+  it("preserves a change order's budget item when deleting, moving its APU to a child or replacing the EDT", async (t) => {
+    const state = setup(t);
+    state.budget.status = "APPROVED";
+    state.links.changeOrderLine = 1;
+    const linkedOrder = (error: unknown) => conflict(error) && error instanceof Error && /orden de cambio/.test(error.message);
+    await assert.rejects(() => removeWbsNode("node", ctx), linkedOrder);
+    await assert.rejects(() => addWbsNode("budget", { parentId: "node", type: "ITEM", name: "Hijo", subdivideApu: "migrate" }, ctx), linkedOrder);
+    await assert.rejects(() => executeImport("budget", [{ code: "1", type: "ITEM", name: "Partida nueva" }], ctx, { replaceExisting: true }), linkedOrder);
+    assert.equal(state.writes, 0);
+    assert.equal(state.items[0]?.wbsNodeId, "node");
   });
 
   it("uses current quantity for resource APU normalization and ignores forged totals", async (t) => {

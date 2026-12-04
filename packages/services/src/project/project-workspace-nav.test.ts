@@ -122,3 +122,12 @@ test("disabled PROJECTS removes overview and documents without hiding enabled op
   assert.ok(items.some((item) => item.href === "/proyectos/proj-1/cuentas-por-pagar"));
   assert.ok(items.some((item) => item.href === "/proyectos/proj-1/libro-obra"));
 });
+
+test("change orders are reachable under Operación only with the module and read permission", () => {
+  const gate: TenantModuleGate = { isEnabled: key => key === "CHANGE_ORDERS" };
+  const href = "/proyectos/proj-1/ordenes-cambio";
+  const items = buildProjectWorkspaceNavSections("proj-1", gate, ["PROJECT_MANAGER"]).find(s => s.title === "Operación")?.items;
+  assert.ok(items?.some(item => item.href === href && item.label === "Órdenes de cambio"));
+  assert.ok(!buildProjectWorkspaceNavSections("proj-1", gate, ["SITE_FOREMAN"]).some(s => s.items.some(i => i.href === href)));
+  assert.ok(!buildProjectWorkspaceNavSections("proj-1", { isEnabled: () => false }, ["OWNER"]).some(s => s.items.some(i => i.href === href)));
+});

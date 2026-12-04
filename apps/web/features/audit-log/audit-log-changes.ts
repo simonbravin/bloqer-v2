@@ -40,6 +40,11 @@ const FIELD_LABELS_ES: Record<string, string> = {
   certificationId: "Certificación",
   contactId: "Contacto",
   contractId: "Contrato",
+  sourceRfiId: "Consulta técnica de origen",
+  sourceChangeOrderId: "Orden de cambio de origen",
+  requiresAddendum: "Requiere adenda",
+  estimatedCostDelta: "Variación estimada de costo",
+  lineCount: "Cantidad de partidas",
   baseAmount: "Monto original",
   amountDelta: "Variación del monto",
   effectiveDate: "Vigencia pactada",
@@ -61,6 +66,7 @@ const STATUS_VALUE_ES: Record<string, string> = {
   PENDING: "Pendiente",
   PENDING_APPROVAL: "Pendiente de aprobación",
   APPROVED: "Aprobado",
+  APPLIED: "Aplicado",
   ISSUED: "Emitido",
   CONFIRMED: "Confirmado",
   ACTIVE: "Activo",
@@ -258,6 +264,7 @@ export function describeAuditChanges(
 
 export const ENTITY_TYPE_LABEL_ES: Record<string, string> = {
   Contract: "Contrato",
+  ChangeOrder: "Orden de cambio",
   Addendum: "Adenda",
   PurchaseOrder: "Orden de compra",
   PurchaseReceipt: "Recepción de compra",

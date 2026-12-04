@@ -11,12 +11,12 @@ PM.
 - Identificación de ítems WBS afectados.
 
 ## 4. Pasos
-1. Crear **ChangeOrder** `DRAFT`.
-2. Describir motivo y adjuntar respaldo (RFI, mail).
-3. Simular impacto económico por línea.
+1. En la obra, abrir una consulta técnica formal y elegir **Preparar orden de cambio**. El expediente de origen conserva la pregunta, respuesta y originales.
+2. Describir motivo e impacto. Identificar el contrato cuando se modifiquen condiciones acordadas con el cliente.
+3. Cargar las partidas afectadas y la variación por línea. Cotejar el total estimado en la moneda del presupuesto antes de enviar.
 4. Enviar a `SUBMITTED`.
-5. Aprobador (ADMIN/OWNER) → `APPROVED`.
-6. **Aplicar** (`APPLIED`): cierra el circuito operativo del CO. **No** escribir en `Budget` `CLOSED` ni alterar precio vendido / WBS contractual sin **Adenda** + budget complementario. Si el cambio es contractual, iniciar o completar [`ADD_PHASE_OR_ADDENDUM.md`](./ADD_PHASE_OR_ADDENDUM.md) ([BR-CO-002], [BR-CO-003]).
+5. Un Administrador o Propietario distinto de quienes prepararon la orden registra su decisión. El requisito se aplica a los cambios internos y contractuales. [D-164](../00-product/DECISION_LOG.md#d-164--aprobación-independiente-de-toda-orden-de-cambio)
+6. Si el cambio es contractual, preparar la adenda desde la orden aprobada. Registrar sus condiciones comerciales y tramitar su aprobación y firma. La orden conserva el vínculo al cerrar el trámite interno como `APPLIED`. La ficha de la adenda conserva el enlace de vuelta. El presupuesto complementario sigue su flujo independiente. [Adenda y fase](./ADD_PHASE_OR_ADDENDUM.md)
 
 ## 5. Postcondiciones
 - Cambio operativo trazado; impacto contractual/económico reflejado solo tras **Adenda** cuando corresponda.

@@ -21,7 +21,7 @@ const addendumDraft = z.object({
 }).refine(value => value.amountDelta !== "0.00" || value.newEndDate !== null, "Indicá un cambio en el monto o en la fecha de fin.")
   .refine(value => !value.newEndDate || value.newEndDate >= value.effectiveDate, "El nuevo fin no puede ser anterior a la vigencia.");
 
-export const createContractAddendumSchema = addendumDraft.and(z.object({ id: z.string().uuid() }));
+export const createContractAddendumSchema = addendumDraft.and(z.object({ id: z.string().uuid(), sourceChangeOrderId: z.string().guid().nullish() }));
 export const updateContractAddendumSchema = addendumDraft.and(z.object({ expectedVersion: version }));
 export const transitionContractAddendumSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("submit"), expectedVersion: version }),

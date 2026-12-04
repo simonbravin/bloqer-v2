@@ -10,7 +10,7 @@ Registrar el **marco legal y económico** del acuerdo con cliente o proveedor/su
 
 Desde **Operación → Contratos**, el jefe de obra prepara el contrato de cliente y las adendas. Administración o el Propietario registra el original firmado del contrato para activarlo. Cada adenda identifica el motivo, la diferencia en la misma moneda, el nuevo fin si cambia y la fecha de efecto pactada. Un Administrador o Propietario con acceso a la obra, distinto de quien preparó la adenda, revisa y aprueba. Una vez registrado el PDF firmado por las partes, la ficha muestra las condiciones antes y después y aplica el cambio desde la fecha pactada. El original queda consultable junto a cada instrumento firmado. Un presupuesto complementario se crea y se aprueba por separado. [D-163](../00-product/DECISION_LOG.md#d-163--adenda-al-contrato-de-cliente-por-obra)
 
-Los contratos con proveedores o subcontratistas y las órdenes de cambio formales siguen pendientes de alcance. [Q-057](../00-product/OPEN_QUESTIONS.md#q-057--módulo-contract--addendum--changeorder-entidades-legales)
+Una adenda puede originarse en una orden de cambio aprobada del mismo contrato. El expediente permite volver a la orden y desde allí a la consulta técnica que la originó. El monto y la fecha se deciden en la adenda. Los contratos con proveedores o subcontratistas siguen pendientes de alcance. [Orden de cambio](./CHANGE_ORDERS.md) · [Q-057](../00-product/OPEN_QUESTIONS.md#q-057--módulo-contract--addendum--changeorder-entidades-legales)
 
 ## 3. Problema que resuelve
 Las certificaciones y pagos grandes necesitan respaldo contractual explícito; las adendas deben quedar auditadas.

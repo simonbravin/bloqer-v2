@@ -11,7 +11,6 @@ import {
 
 test("unavailable modules include the product-approved keys (shipped modules excluded)", () => {
   assert.deepEqual([...MODULES_UNAVAILABLE_IN_THIS_VERSION].sort(), [
-    "CHANGE_ORDERS",
     "TAXES",
   ]);
   assert.equal(isPermissionModuleUnavailableInThisVersion("BANK_RECONCILIATION"), false);
@@ -27,6 +26,7 @@ test("permission matrix sections exclude unavailable modules", () => {
   assert.ok(all.includes("PROCUREMENT"));
   assert.ok(all.includes("RFIS"));
   assert.ok(all.includes("CONTRACTS"));
+  assert.ok(all.includes("CHANGE_ORDERS"));
 });
 
 test("buildPermissionMatrixGrid does not include unavailable modules as columns", () => {
@@ -38,9 +38,9 @@ test("buildPermissionMatrixGrid does not include unavailable modules as columns"
 
 test("getUnavailablePermissionModulesForUi lists labels for UI notice", () => {
   const rows = getUnavailablePermissionModulesForUi();
-  assert.equal(rows.length, 2);
+  assert.equal(rows.length, 1);
   assert.ok(rows.every((r) => isPermissionModuleUnavailableInThisVersion(r.moduleKey)));
-  assert.ok(rows.some((r) => r.moduleKey === "CHANGE_ORDERS"));
+  assert.ok(rows.some((r) => r.moduleKey === "TAXES"));
   for (const row of rows) {
     assert.equal(row.labelEs, TENANT_MODULE_LABEL_ES[row.moduleKey]);
   }

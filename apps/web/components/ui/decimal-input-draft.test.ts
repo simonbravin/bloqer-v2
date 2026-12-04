@@ -58,4 +58,12 @@ describe("decimal editing preserves document precision", () => {
     assert.equal(editor.change("", 2), "");
     assert.equal(editor.hasInvalidEdit(""), false);
   });
+
+  it("keeps an incomplete grouping editable without committing a different amount", () => {
+    const editor = new DecimalInputDraft();
+    assert.equal(editor.change("1,234,5", 4), null);
+    assert.equal(editor.commit("1,234,5", 4), null);
+    assert.equal(editor.change("1,234,567", 4), "1234567.0000");
+    assert.equal(editor.commit("1,234,567", 4), "1234567.0000");
+  });
 });

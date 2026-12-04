@@ -2,6 +2,7 @@ import { prisma, type Prisma } from "@bloqer/database";
 import { can } from "@bloqer/domain";
 import { AMERICAS_CURRENCY_CODES } from "@bloqer/validators";
 import { resolveActiveCompanyId } from "../company/company.service";
+import { changeAccess } from "../change-orders/change-order-access";
 import { getTenantModuleGate } from "../tenant-modules/tenant-module.service";
 import { ServiceError, type ServiceContext } from "../types";
 import {
@@ -74,13 +75,14 @@ export async function getProjectContract(projectId: string, id: string, ctx: Ser
     const addendaIds = row.addenda.map(item => item.id);
     const gate = await getTenantModuleGate(ctx, tx);
     const canViewOriginals = gate.isEnabled("DOCUMENTS") && can(ctx.roles, "VIEW", "DOCUMENTS");
-    const [documents, events] = await Promise.all([
+    const [documents, events, changeOrderAccess] = await Promise.all([
       canViewOriginals ? tx.documentAttachment.findMany({ where: { OR: [
         scopedOriginals(scope, "CONTRACT", [id]), scopedOriginals(scope, "ADDENDUM", addendaIds),
       ] }, select: originalSelect, orderBy: [{ createdAt: "asc" }, { id: "asc" }] }) : [],
       tx.auditLog.findMany({ where: { ...scope, OR: [{ entityType: "Contract", entityId: id }, { entityType: "Addendum", entityId: { in: addendaIds } }] },
         select: { entityId: true, action: true, actorUserId: true, createdAt: true, after: true, actor: { select: { name: true, email: true } } },
         orderBy: [{ createdAt: "asc" }, { id: "asc" }] }),
+      row.addenda.some(addendum => addendum.sourceChangeOrderId) ? changeAccess(tx, projectId, ctx, row.companyId) : null,
     ]);
     const editedByMe = new Set(events.filter(event => event.action === "addendum.updated" && event.actorUserId === ctx.actorUserId).map(event => event.entityId));
     const signed = row.addenda.filter(item => item.status === "SIGNED")
@@ -108,6 +110,7 @@ export async function getProjectContract(projectId: string, id: string, ctx: Ser
         const actions = addendumActions(item, ctx, activeContract, activeProject, editedByMe.has(item.id));
         const originals = originalsByEntity.get(item.id) ?? [];
         return { id: item.id, status: item.status, reason: item.reason, ...proposedFields(item), version: addendumVersion(item, review),
+          sourceChangeOrderId: changeOrderAccess?.view ? item.sourceChangeOrderId : null,
           beforeAmount: review.snapshot?.beforeAmount ?? null, afterAmount: review.snapshot?.afterAmount ?? null,
           beforeEndDate: review.snapshot?.beforeEndDate ?? null, afterEndDate: review.snapshot?.afterEndDate ?? null,
           signatureConflict: review.conflict, approvedAt: item.approvedAt?.toISOString() ?? null, signedAt: item.signedAt?.toISOString() ?? null,

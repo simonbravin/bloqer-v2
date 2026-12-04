@@ -1,17 +1,4 @@
-import { notFound, redirect } from "next/navigation";
-import { ServiceError } from "@bloqer/services";
-import { buildTenantServiceContext } from "@/lib/tenant-service-context";
-
-export async function contractContext() {
-  const ctx = await buildTenantServiceContext();
-  if (!ctx) redirect("/login");
-  return ctx;
-}
-
-export function handleContractPageError(error: unknown): never {
-  if (error instanceof ServiceError && (error.code === "FORBIDDEN" || error.code === "NOT_FOUND")) notFound();
-  throw error;
-}
+export { projectOperationContext as contractContext, handleProjectOperationPageError as handleContractPageError } from "@/lib/project-operation-context";
 
 export function contractReference(id: string) {
   return id.slice(-8).toUpperCase();

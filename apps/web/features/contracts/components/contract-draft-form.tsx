@@ -13,7 +13,7 @@ import { useHasMounted } from "@/lib/media-query";
 type DraftAction = (data: FormData) => Promise<{ id: string } | { error: string; conflict?: boolean }>;
 type Props = { projectId: string; saveAction: DraftAction } & (
   | { kind: "contract"; currencies: string[]; clientName: string }
-  | { kind: "addendum"; contractId: string; currency: string;
+  | { kind: "addendum"; contractId: string; currency: string; returnPath?: string;
       existing?: { reason: string; amountDelta: string; effectiveDate: string; newEndDate: string | null; version: string } }
 );
 
@@ -49,7 +49,7 @@ export function ContractDraftForm(props: Props) {
         }
         if (props.kind === "contract") router.push(`${base}/${result.id}`);
         else if (existing) { setSaved(true); router.refresh(); }
-        else router.push(back);
+        else router.push(props.returnPath ? `${back}#adenda-${result.id}` : back);
       } catch { setError("La conexión se interrumpió. Los datos siguen en este formulario para reintentar."); }
     });
   }
@@ -104,7 +104,7 @@ export function ContractDraftForm(props: Props) {
     </div>}
     <div className="flex flex-wrap gap-2">
       <Button type="submit" className="min-h-11" disabled={changed || pending}>{pending ? "Guardando…" : existing ? "Guardar cambios" : "Guardar borrador"}</Button>
-      {!existing && <Button asChild className="min-h-11" variant="outline"><Link href={back}>Volver sin guardar</Link></Button>}
+      {!existing && <Button asChild className="min-h-11" variant="outline"><Link href={props.kind === "addendum" && props.returnPath ? props.returnPath : back}>Volver sin guardar</Link></Button>}
     </div>
   </fieldset></form>;
 }

@@ -648,6 +648,7 @@ model VerificationToken {
 // ─── Tenant & company ─────────────────────────────────────────────────────────
 
 model Tenant {
+  changeOrders ChangeOrder[]
   contracts Contract[]
   addenda Addendum[]
   rfis Rfi[]
@@ -793,6 +794,7 @@ model PlatformAuditLog {
 }
 
 model Company {
+  changeOrders ChangeOrder[]
   contracts Contract[]
   addenda Addendum[]
   rfis Rfi[]
@@ -972,6 +974,7 @@ model OverheadAutoPeriodSnapshot {
 // ─── RBAC ─────────────────────────────────────────────────────────────────────
 
 model UserMembership {
+  createdChangeOrders ChangeOrder[] @relation("ChangeOrderAuthor")
   preparedContracts Contract[] @relation("ContractAuthor")
   activatedContracts Contract[] @relation("ContractActivator")
   preparedAddenda Addendum[] @relation("AddendumAuthor")
@@ -1185,6 +1188,7 @@ model SubcontractorProfile {
 // BR-PROJ-003: COMPLETED/CANCELLED projects are read-only.
 
 model Project {
+  changeOrders ChangeOrder[]
   contracts Contract[]
   addenda Addendum[]
   rfis Rfi[]
@@ -1406,6 +1410,8 @@ model ScheduleItemWbsLink {
 /// `budgets_one_approved_root_per_project_key` (migration 20260923180000). Not a Prisma @@unique
 /// (that would incorrectly block multiple DRAFT/CLOSED). No extra table.
 model Budget {
+  changeOrderLines ChangeOrderLine[]
+  @@unique([tenantId, projectId, id], map: "budgets_change_order_scope_key")
   id             String       @id @default(uuid())
   tenantId       String
   companyId      String?
@@ -1493,6 +1499,8 @@ model WbsNode {
 }
 
 model CostItem {
+  changeOrderLines ChangeOrderLine[]
+  @@unique([budgetId, id], map: "cost_items_budget_id_key")
   id              String   @id @default(uuid())
   budgetId        String
   wbsNodeId       String   @unique
@@ -3153,6 +3161,7 @@ enum AddendumStatus {
 
 /// H2: legal original independent of budgets, certification and cash.
 model Contract {
+  changeOrders ChangeOrder[]
   id                String         @id @default(uuid())
   tenantId          String
   companyId         String
@@ -3186,6 +3195,9 @@ model Contract {
 }
 
 model Addendum {
+  sourceChangeOrderId String?
+  sourceChangeOrder ChangeOrder? @relation(fields: [tenantId, companyId, projectId, contractId, sourceChangeOrderId], references: [tenantId, companyId, projectId, contractId, id], onDelete: Restrict, onUpdate: Restrict, map: "addenda_change_order_scope_fkey")
+  @@index([tenantId, companyId, projectId, sourceChangeOrderId], map: "addenda_source_change_order_idx")
   id                  String         @id @default(uuid())
   tenantId            String
   companyId           String
@@ -3225,6 +3237,73 @@ model Addendum {
   @@map("addenda")
 }
 
+enum ChangeOrderStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  REJECTED
+  APPLIED
+  CANCELLED
+}
+
+model ChangeOrder {
+  id                 String @id @default(uuid())
+  tenantId           String
+  companyId          String
+  projectId          String
+  contractId         String?
+  sourceRfiId        String?
+  createdByUserId    String
+  description        String
+  currency           String @db.VarChar(3)
+  requiresAddendum   Boolean
+  estimatedCostDelta Decimal @db.Decimal(18, 4)
+  status             ChangeOrderStatus @default(DRAFT)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  company Company @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  project Project @relation(fields: [tenantId, projectId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  contract Contract? @relation(fields: [tenantId, companyId, projectId, contractId], references: [tenantId, companyId, projectId, id], onDelete: Restrict, onUpdate: Restrict, map: "change_orders_contract_scope_fkey")
+  sourceRfi Rfi? @relation(fields: [tenantId, companyId, projectId, sourceRfiId], references: [tenantId, companyId, projectId, id], onDelete: Restrict, onUpdate: Restrict, map: "change_orders_rfi_scope_fkey")
+  author UserMembership @relation("ChangeOrderAuthor", fields: [createdByUserId, tenantId], references: [userId, tenantId], onDelete: Restrict, onUpdate: Restrict)
+  lines ChangeOrderLine[]
+  addenda Addendum[]
+
+  @@unique([tenantId, companyId, projectId, id], map: "change_orders_scope_id_key")
+  @@unique([tenantId, companyId, projectId, contractId, id], map: "change_orders_contract_scope_key")
+  @@index([tenantId, projectId, companyId, createdAt], map: "change_orders_project_list_idx")
+  @@index([tenantId, companyId, projectId, sourceRfiId], map: "change_orders_source_rfi_idx")
+  @@map("change_orders")
+}
+
+/// Snapshot of one budget item and the proposed variation. Its live budget is never updated by the change order.
+model ChangeOrderLine {
+  tenantId           String
+  companyId          String
+  projectId          String
+  changeOrderId      String
+  budgetId           String
+  costItemId         String
+  wbsCode            String
+  wbsName            String
+  unit               String
+  baseQuantity       Decimal @db.Decimal(18, 4)
+  quantityDelta      Decimal @db.Decimal(18, 4)
+  estimatedUnitCost  Decimal @db.Decimal(18, 4)
+  estimatedCostDelta Decimal @db.Decimal(18, 4)
+  position           Int
+
+  changeOrder ChangeOrder @relation(fields: [tenantId, companyId, projectId, changeOrderId], references: [tenantId, companyId, projectId, id], onDelete: Restrict, onUpdate: Restrict, map: "change_order_lines_order_scope_fkey")
+  budget Budget @relation(fields: [tenantId, projectId, budgetId], references: [tenantId, projectId, id], onDelete: Restrict, onUpdate: Restrict, map: "change_order_lines_budget_scope_fkey")
+  costItem CostItem @relation(fields: [budgetId, costItemId], references: [budgetId, id], onDelete: Restrict, onUpdate: Restrict, map: "change_order_lines_item_budget_fkey")
+
+  @@id([changeOrderId, costItemId])
+  @@unique([changeOrderId, position])
+  @@map("change_order_lines")
+}
+
 enum RfiStatus {
   DRAFT
   SUBMITTED
@@ -3235,6 +3314,8 @@ enum RfiStatus {
 
 /// H1 / D-162. The due date is frozen on submission. Overdue is derived from this date and the status.
 model Rfi {
+  changeOrders ChangeOrder[]
+  @@unique([tenantId, companyId, projectId, id], map: "rfis_change_order_scope_key")
   id                           String    @id @default(uuid())
   tenantId                     String
   companyId                    String

@@ -474,7 +474,8 @@
 
 - **Categoría:** Contratos / presupuesto
 - **Resuelta para el contrato de cliente por obra y sus adendas.** El 03/12/2026 el Owner aprobó que el jefe de obra prepare la adenda, que otro usuario con rol Administrador o Propietario la apruebe y que el PDF firmado por las partes respalde el cambio desde la fecha pactada. Se conservan el original, el motivo, la diferencia con signo en la moneda original, el nuevo fin cuando corresponda y los valores antes y después. El presupuesto complementario conserva su aprobación propia. [D-163](./DECISION_LOG.md#d-163--adenda-al-contrato-de-cliente-por-obra)
-- **Sigue abierto** el alcance operativo de las órdenes de cambio formales, los contratos con proveedores o subcontratistas y las correcciones excepcionales de instrumentos ya firmados.
+- **Resuelta para la orden derivada de una consulta técnica.** El Owner confirmó la aprobación por otro Administrador o Propietario para todos los cambios, incluidos los internos. El jefe inicia una adenda vinculada cuando cambia lo pactado con el cliente. [D-164](./DECISION_LOG.md#d-164--aprobación-independiente-de-toda-orden-de-cambio)
+- **Quedan abiertos** los contratos con proveedores o subcontratistas y las correcciones excepcionales de instrumentos ya firmados.
 
 ---
 

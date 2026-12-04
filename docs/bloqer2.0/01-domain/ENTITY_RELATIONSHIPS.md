@@ -133,6 +133,8 @@ erDiagram
   CERTIFICATION ||--o| BUDGET : "respaldada por"
 
   CHANGE_ORDER }o--o| CONTRACT : "ajusta"
+  RFI |o--o{ CHANGE_ORDER : "origina"
+  CHANGE_ORDER |o--o{ ADDENDUM : "da origen a"
   CHANGE_ORDER ||--o{ COST_ITEM : "afecta"
 
   PROJECT {

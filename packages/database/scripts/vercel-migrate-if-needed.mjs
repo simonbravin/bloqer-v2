@@ -117,6 +117,18 @@ try {
       AND conname IN ('addenda_terms_check','addenda_approval_check','addenda_snapshot_check','addenda_signature_check',
         'addenda_tenantId_companyId_projectId_contractId_fkey','addenda_tenantId_companyId_projectId_originalDocumentId_fkey')) AS ready`;
   if (!contracts?.ready) throw new Error("Client contract and addendum schema is incomplete");
+  const [changeOrders] = await db.$queryRaw`SELECT EXISTS (
+    SELECT 1 FROM public._prisma_migrations WHERE migration_name = '20261204030000_project_change_orders'
+      AND finished_at IS NOT NULL AND rolled_back_at IS NULL
+  ) AND EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = to_regclass('public.addenda') AND convalidated
+    AND conname = 'addenda_change_order_scope_fkey')
+    AND (SELECT count(*) = 4 FROM pg_constraint WHERE conrelid = to_regclass('public.change_orders') AND convalidated
+      AND conname IN ('change_orders_proposal_check','change_orders_rfi_scope_fkey','change_orders_contract_scope_fkey','change_orders_tenantId_projectId_fkey'))
+    AND (SELECT count(*) = 4 FROM pg_constraint WHERE conrelid = to_regclass('public.change_order_lines') AND convalidated
+      AND conname IN ('change_order_lines_estimate_check','change_order_lines_order_scope_fkey','change_order_lines_budget_scope_fkey','change_order_lines_item_budget_fkey'))
+    AS ready`;
+  if (!changeOrders?.ready) throw new Error("Change order scope, estimates or legal origin schema is incomplete");
+  console.log(`[vercel-migrate] Change order scope, cost estimates and addendum origins verified (${migration.target})`);
   console.log(`[vercel-migrate] Client contract and signed addendum scopes, originals and terms verified (${migration.target})`);
   console.log(`[vercel-migrate] RFI response deadlines, scope constraints and notification type verified (${migration.target})`);
   console.log(`[vercel-migrate] Jobsite observations, evidence link and scope constraints verified (${migration.target})`);

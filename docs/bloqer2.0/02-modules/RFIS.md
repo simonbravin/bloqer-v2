@@ -52,7 +52,7 @@ Ver [`STATE_MACHINES.md`](../01-domain/STATE_MACHINES.md) §16 Rfi ([BR-RFI-001]
 _No monetarias._
 
 ## 13. Casos borde
-- RFI genérico sin impacto en costo vs RFI que desencadena Change Order — vínculo opcional.
+- Una consulta enviada, respondida o cerrada puede ser el origen de una orden de cambio. El operador puede volver al expediente original desde la orden y consultar los cambios vinculados desde la pregunta cuando tiene acceso al módulo correspondiente. [Órdenes de cambio](./CHANGE_ORDERS.md)
 
 ## 14. Reportes relacionados
 - RFIs abiertos por proyecto, tiempo medio de respuesta (Fase 2).
