@@ -8,7 +8,7 @@ import {
 } from "./project-finance-snapshot.service";
 import { getProjectFinanceOverview, type ProjectFinanceOverview } from "./project-finance-overview.service";
 import { getProjectAttributedCashBalance } from "./project-attributed-cash.service";
-import { canViewProjectCashFlowReport } from "../project-cash-flow/project-cash-flow.service";
+import { getProjectReportAccess } from "../reports/report-hub-access";
 import { getTenantModuleGate } from "../tenant-modules/tenant-module.service";
 import { getProjectIncomeExpenseReport, type IncomeExpenseReport } from "../reports/project-income-expense.service";
 import {
@@ -96,9 +96,8 @@ export async function getProjectFinanceDashboard(
 
   const gate = await getTenantModuleGate(ctx);
 
-  const canLoadAttributedCash =
-    canViewProjectCashFlowReport(ctx.roles) &&
-    (gate.isEnabled("AR") || gate.isEnabled("AP"));
+  const access = getProjectReportAccess(ctx.roles, gate);
+  const canLoadAttributedCash = access.canCashFlow && (access.canAr || access.canAp);
 
   const attributedCashPromise = canLoadAttributedCash
     ? getProjectAttributedCashBalance(projectId, ctx).catch(() => null)

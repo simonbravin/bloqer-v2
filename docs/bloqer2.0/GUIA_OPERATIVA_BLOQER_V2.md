@@ -229,9 +229,10 @@ Caminitos y láminas de compras, subcontrato, certificar, EDT/APU y cronograma e
 - Cada área abre la primera vista que tengas habilitada. Si tenés varias, elegí una en la barra de vistas. Ver una pantalla y poder crear, aprobar o exportar dependen de tus permisos, los módulos habilitados y, dentro de una obra, de tu acceso a ella.
 - Con teclado, el primer enlace es **Ir al contenido principal**. En teléfono, **Mostrar menú lateral** abre el menú; **Escape**, **Cerrar** o elegir una sección lo cierran. Al cerrar con Escape, el foco vuelve al botón del menú.
 - La barra inferior de campo ofrece **Inicio · Obra · Registrar · Pendientes · Más**. **Obra** abre el listado desde la empresa y el resumen desde una obra. Para cambiar de obra en el teléfono, usá **Más → General → Proyectos** y elegí otra. Si Proyectos está deshabilitado, **Obra** queda deshabilitada. **Pendientes** en la barra inferior abre la bandeja de empresa. Dentro de una obra, **Más** también ofrece su bandeja y sus accesos autorizados.
-- Al abrir **Registrar**, esperá a que termine **Cargando obras…**. Si seguís teniendo acceso a la obra activa, vas a ver su código y nombre antes de elegir **Nuevo parte** o **Registrar consumo**. Si hace falta otra obra, elegí la acción y usá **Seleccionar obra**. Si la consulta falla, tocá **Reintentar**. **No hay obras disponibles.** indica que la consulta terminó sin obras activas accesibles. Podés usar tus módulos de campo con Proyectos deshabilitado. Cerrar sesión o cambiar de empresa borra la preferencia.
+- Al abrir **Registrar**, esperá a que termine **Cargando obras…**. Comprobá el código y nombre antes de elegir **Nuevo parte** o **Registrar consumo**. Si tenés varias obras activas, usá **Cambiar de obra → Seleccionar obra**. Volvés a **Registrar** y la nueva obra se recuerda al iniciar la acción. Cancelar conserva la preferencia anterior. Si todavía no hay una obra elegida, seleccioná primero la acción y después la obra.
+- Podés usar las acciones de campo habilitadas aunque Proyectos esté desactivado. Si la consulta falla, tocá **Reintentar**. **No hay obras disponibles.** indica que no hay obras activas accesibles. Cerrar sesión o cambiar de empresa borra la preferencia.
 - En **Pendientes** de empresa, el filtro **Obra** permite elegir entre tus obras accesibles, incluso las pausadas o terminadas. La bandeja que abrís desde una obra muestra su código y nombre.
-- En un artículo de **Ayuda**, los enlaces de obra usan la última que visitaste si seguís teniendo acceso. **Elegí una obra** vuelve al listado cuando necesitás elegir otra y tenés acceso a Proyectos.
+- En **Ayuda** podés leer el procedimiento aunque tu rol no permita ejecutarlo. Los botones respetan tus permisos y los módulos habilitados. Revisá el código y el nombre junto a **Obra de los enlaces**. Se usa la última obra visitada si seguís teniendo acceso. Si necesitás elegir otra y podés entrar a Proyectos, usá **Elegí una obra**.
 - Las migas del encabezado permiten volver a pantallas existentes. Los nombres que solo agrupan páginas se muestran como texto. En pantallas angostas se prioriza la ubicación actual y, cuando hay espacio, el nivel anterior. Usá el menú lateral para el resto de la jerarquía.
 
 #### Carga y recuperación de pantallas
@@ -668,6 +669,8 @@ Desde **Empresa → Proyectos** (`/proyectos`) ves las obras que podés consulta
 
 La vista inicial es **Tarjetas**. Toda la tarjeta abre la obra. En **Tabla**, usá **Ver**, el código o el nombre. En su **Resumen** comprobá el nombre y el código antes de registrar datos. Para trabajar en otra, elegí **Cambiar de obra** y volvé a seleccionarla. El alta de **Nuevo proyecto** sigue en el menú de empresa.
 
+Buscá por nombre, código o ciudad. Al ordenar la tabla por **Estado**, se usan los nombres que ves en pantalla. Si el navegador bloquea el guardado de preferencias, podés seguir alternando entre **Tarjetas** y **Tabla** durante la sesión.
+
 **Exportar página CSV** descarga solo los proyectos de la página actual, respetando los filtros. Para exportar otra página, abrila primero.
 
 ### 5.1 Procedimiento — Alta de proyecto
@@ -676,7 +679,7 @@ La vista inicial es **Tarjetas**. Toda la tarjeta abre la obra. En **Tabla**, us
 
 **Prerrequisitos**
 
-1. En `/directorio`, existir al menos un contacto con rol **Cliente** activo (si no, el formulario lo dice y no deja elegir cliente).
+1. Debe existir al menos un contacto activo con rol **Cliente** activo. Si podés crear obras, el selector te permite elegirlo por razón social o nombre de fantasía aunque no puedas abrir Directorio. Si falta, pedile el alta a quien administra el Directorio.
 2. Permiso para crear proyectos (`EDIT` / alta en módulo Proyectos).
 
 **Pasos**
@@ -734,7 +737,9 @@ Las rutas de la tabla parten de `/proyectos/[id]`, donde `[id]` identifica la ob
 | Contratos y finanzas | Finanzas de obra → Clientes | Facturas emitidas → `/facturas` · Cuentas por cobrar → `/cuentas-por-cobrar` · Cobranzas → `/cobranzas` |
 | Contratos y finanzas | Finanzas de obra → Proveedores | Facturas de proveedor → `/facturas-proveedor` · Cuentas por pagar → `/cuentas-por-pagar` · Pagos → `/pagos` |
 | Documentación y reportes | Documentos · Reportes | Documentos → `/documentos` · Reportes → `/reportes` |
-| Al pie | Configuración de obra | `/editar` (datos del proyecto y **Equipo de obra**) |
+| Al pie | Configuración de obra | `/editar` (datos del proyecto y **Equipo de obra**). Requiere edición y se oculta en obras completadas o canceladas. |
+
+El **Resumen** muestra el nombre del cliente. Podés abrir su ficha si tenés acceso al Directorio. Los accesos a **Flujo de caja** y **Control de costos** dependen del permiso de consulta y de los módulos habilitados.
 
 En **Finanzas de obra**, elegí primero **Panorama**, **Clientes** o **Proveedores** y después la vista que necesitás. Si solo tenés un destino autorizado en una barra, entrás a él directamente. Los enlaces recibidos desde un aviso o una ficha abren la pantalla correspondiente de esa obra con tus permisos habituales.
 
@@ -890,10 +895,10 @@ stateDiagram-v2
 
 ### 6.5 Tramitar una orden de cambio desde una consulta técnica
 
-1. El jefe abre una consulta enviada, respondida o cerrada en **Seguimiento técnico → Consultas técnicas** y elige **Preparar orden de cambio**. La pregunta, la respuesta y los originales se consultan en esa ficha.
-2. Describí el motivo. En **Impacto del cambio**, elegí **Interno de obra** o **Contractual · requiere adenda**. Para un cambio contractual, seleccioná el contrato de cliente de la obra.
-3. En **Partidas y estimación**, seleccioná las partidas afectadas, ingresá la variación de cantidad con su signo y revisá la cantidad resultante y el costo estimado. Elegí **Guardar borrador** y luego **Enviar a aprobación**.
-4. Desde **Seguimiento técnico → Órdenes de cambio → Pendientes de aprobación**, un Administrador o Propietario distinto de quienes prepararon el contenido revisa las partidas y elige **Aprobar orden** o **Rechazar orden**. El motivo del rechazo queda en el historial y el jefe puede corregir la orden.
+1. El jefe abre una consulta enviada, respondida o cerrada en **Seguimiento técnico → Consultas técnicas** y elige **Preparar orden de cambio**. En una obra compartida por varias empresas, empezá desde esa ficha para usar la empresa de la consulta. Si entrás por **Nueva orden de cambio** y hay asuntos repetidos, cotejá la referencia con **Revisar consulta** antes de guardar. La consulta de origen queda vinculada a la orden.
+2. Describí el motivo. En **Impacto del cambio**, elegí **Interno de obra** o **Contractual · requiere adenda**. Para un cambio contractual necesitás acceso a Contratos y un contrato de cliente vigente. Si el contrato de un borrador dejó de estar disponible, elegí uno vigente. Para un cambio interno también podés elegir **Sin contrato vinculado**.
+3. En **Partidas y estimación**, seleccioná las partidas e ingresá la variación de cantidad con su signo y el costo unitario estimado. Elegí **Guardar borrador**. En la ficha revisá la cantidad resultante y el costo estimado antes de elegir **Enviar a aprobación**.
+4. Desde **Seguimiento técnico → Órdenes de cambio → Pendientes de aprobación**, un Administrador o Propietario distinto de quienes prepararon el contenido revisa las partidas y elige **Aprobar orden** o **Rechazar orden**. El motivo del rechazo queda en el historial y el jefe puede corregir la orden. **Volver a órdenes de cambio** conserva la bandeja desde la que abriste la ficha.
 5. Si es un cambio interno aprobado, elegí **Registrar aplicación** para cerrar el trámite. Para un cambio contractual, abrí **Preparar adenda** desde la orden e ingresá la diferencia de precio acordada con el cliente o la nueva fecha de fin. La estimación de costo queda en la orden. Podés volver desde **Orden de cambio de origen** y consultar **Adendas vinculadas**. La firma y vigencia se tramitan según §6.4, y el presupuesto adicional según §6.3.
 
 ---
@@ -1024,6 +1029,8 @@ La copia corresponde a tu cuenta, empresa y obra en esa pestaña. Guardá los ca
 
 ### 8.4 Procedimiento — Documentos de obra
 
+Para usar **Agregar documento** necesitás permiso de edición de Proyectos, una obra activa o en borrador y almacenamiento configurado. Si aparece **Almacenamiento de archivos no configurado**, conservá el original hasta que puedas subirlo. En ese caso se ocultan los atajos de carga en **Inicio** y **Registrar**. Podés seguir consultando la biblioteca con tus permisos habituales.
+
 **Consultar un pliego por su contenido.** Quien puede editar el archivo abre el detalle de la versión y elige **Incluir en la búsqueda**. Cuando aparece la cantidad de páginas, entrá en **Documentos → Buscar en documentos**, escribí tu pregunta y elegí **Buscar pasajes**. Dentro de una obra, **Preguntale a Bloqer → Consultar documentos de esta obra** lleva al mismo buscador.
 
 Cada pasaje indica el archivo, la fecha de la versión y la página física, contando la carátula. Abrí la cita y elegí **Abrir página en el PDF original** para cotejarla. Para consultar una revisión anterior incluida, marcá **Incluir versiones archivadas**. Cada revisión requiere su propia inclusión. **Retirar de la búsqueda** quita sus páginas y desactiva sus citas. La biblioteca conserva el original. La obra, empresa y entidad vinculada determinan quién puede consultar cada fuente.
@@ -1086,7 +1093,7 @@ La biblioteca, el detalle y los enlaces directos muestran archivos de la empresa
 
 1. Entrá a **Seguimiento técnico → Consultas técnicas**. Antes del primer envío, el jefe abre **Plazo de respuesta**, indica los **Días corridos** y elige **Guardar plazo**. Cero días significa que vence el día del envío. Cambiar el plazo aplica a los envíos futuros.
 2. En **Nueva consulta**, completá **Asunto**, **Pregunta** y **Destinatario**. Podés indicar la prioridad. Elegí **Guardar borrador** para conservar el trabajo. En la ficha podés editarlo, adjuntar el plano o documento de referencia y elegir **Enviar consulta**. Ahí queda registrada la fecha de vencimiento.
-3. Buscá la consulta en **Entrada**, **Salida** o **Todas**. La **Agenda de vencimientos** permite revisar los compromisos de la obra. Si una consulta enviada sigue sin respuesta después de su fecha, la revisión diaria genera un único aviso en la campana del jefe y de Administración con acceso a esa obra.
+3. Buscá la consulta en **Entrada**, **Salida** o **Todas**. La **Agenda de vencimientos** permite revisar los compromisos de la obra. **Volver a consultas** te devuelve a la bandeja que estabas usando. Si una consulta enviada sigue sin respuesta después de su fecha, la revisión diaria genera un único aviso en la campana del jefe y de Administración con acceso a esa obra.
 4. Si sos el destinatario interno, abrí la consulta, escribí la **Respuesta** y elegí **Registrar respuesta**. Para un contacto externo, el jefe registra la respuesta recibida por el canal acordado con ese contacto. El alta del destinatario en Bloqer registra a quién se dirigió la pregunta.
 5. El jefe elige **Cerrar consulta** y **Confirmar cierre**. Si todavía espera respuesta y debe cerrar el trámite, usa **Cerrar sin respuesta**, consigna el **Motivo del cierre sin respuesta** y confirma. **Historial** y **Exportar historial** permiten cotejar la pregunta, el vencimiento y qué hizo cada persona.
 6. Si la consulta da lugar a un cambio de obra, el jefe elige **Preparar orden de cambio**. Volvé a esta misma ficha para consultar las órdenes vinculadas y abrir su detalle (§6.5).
@@ -1554,12 +1561,15 @@ flowchart LR
 
 #### Obra (proyecto)
 
+En **Finanzas de obra → Panorama → Tablero de finanzas**, **Saldo visible acumulado** y **Saldo visible mensual** indican que solo podés consultar una parte de los movimientos. El importe incluye únicamente cobros confirmados o únicamente pagos confirmados, según tu acceso. Un guion en la proyección indica una fuente que no podés consultar. Para evaluar la caja completa necesitás ambas fuentes. El Resumen identifica la lectura parcial como **Flujo de caja visible**.
+
 **Exportar → Excel / PDF** en **Facturas emitidas** descarga todos los resultados de la búsqueda y los filtros, aunque ocupen varias páginas. En **Cobranzas** descarga el listado completo autorizado de la obra, incluidos sus estados. Ver §13.2.
 
 - **Facturas emitidas** (`/proyectos/[id]/facturas`, estados Borrador / Emitida / Anulada): una vez emitidas son inmutables; solo se pueden **anular**. Detalle: **Emitir** desde borrador; panel de **adjuntos** del comprobante. Al crear, el cliente se busca por razón social o nombre fantasía. En la línea: **Desc. %** opcional (antes de IVA; el precio unitario es de lista). En el pie: **Percepción IIBB** (alícuota editable, default 3% sobre el neto [D-112]). En el listado: buscador por código (`FAC-` / `NC-` / `ND-`) o cliente, y filtro **Tipo de documento**. El campo fiscal de letra es **Letra del comprobante** (A/B/C/E), no “tipo de factura”.
 - **Tipo de documento ([D-115]):** desde una factura **emitida**: **Nota de crédito** (abre diálogo con saldo pendiente y monto; NC parcial ≤ saldo) o **Nota de débito** (confirmá y se crea borrador). Badge **Tipo de documento** distinto de **Clase**. Códigos `NC-…` / `ND-…`. El borrador NC/ND se puede **editar** (monto/líneas) antes de emitir; en edición se muestra el **máximo** = saldo pendiente. En el detalle de la factura padre: panel **Notas vinculadas**. Acciones (Editar / Emitir / NC / ND / Anular) van en el **encabezado** del detalle (venta y proveedor, obra y empresa). **No** hay NC/ND “desde cero” sin factura de referencia (crédito abierto = fuera de v1). Anular NC restaura el saldo. No anular la factura padre si hay NC/ND emitidas.
 - **Cuentas por cobrar** (`/proyectos/[id]/cuentas-por-cobrar`): estados Pendiente / Parcial / Saldada / Vencida. Saldo = original − cobrado − créditos NC. **Saldada** puede incluir crédito sin ingreso de caja; el detalle separa cobros y créditos. Desde el detalle → **Cobrar** (`…/[receivableId]/cobrar`): cuenta, fecha, monto (2 decimales), método y referencia opcional. **Cobrar saldo total** usa el saldo guardado en el servidor. Para moneda extranjera ingresá el tipo de cambio de ese cobro (ARS por 1 unidad, hasta 6 decimales); la cuenta debe ser compatible con la moneda y empresa de la deuda. Solo la **cobranza confirmada** acredita tesorería ([D-072]).
-- **Cobranzas** (`/proyectos/[id]/cobranzas`): ingresan dinero (`INFLOW`) y bajan el saldo. **Cancelar cobranza** pide motivo y muestra el error si el movimiento ya está conciliado, el período está cerrado o faltan permisos. El historial identifica las anuladas y conserva el movimiento anterior para consulta.
+- En **Cobranzas** (`/proyectos/[id]/cobranzas`), **+ Nueva cobranza** requiere una obra activa, permiso de edición de Cuentas por cobrar y Tesorería habilitada. Confirmar ingresa dinero y baja el saldo. **Cancelar cobranza** pide motivo y avisa si el movimiento ya está conciliado, el período está cerrado o faltan permisos. El historial identifica las anuladas y conserva el movimiento anterior para consulta.
+- En **Nueva cobranza**, verificá el código del comprobante, el cliente y el saldo. Si la cuenta del enlace ya no aparece, elegí una de las pendientes o volvé a **Cuentas por cobrar**. Al cambiar de comprobante se reinician los datos del formulario y se ofrecen las cuentas de su empresa y las compartidas que coincidan con la moneda.
 - **Venta rápida / anticipo** (`/proyectos/[id]/facturas/anticipo/nueva`): factura + CxC y cobro en un paso; la cuenta elegida determina la moneda. Se resuelve la letra con los datos fiscales de empresa/cliente; en moneda extranjera se pide FX manual.
 - **Cobro inmediato de venta manual de obra:** con permisos y Tesorería activa, **Emitir y cobrar ahora** crea factura emitida, CxC, cobranza y entrada a caja en una transacción ([D-077]). El alta normal conserva el borrador.
 
@@ -1760,7 +1770,7 @@ La carga desde la obra admite varias OC en **Nueva factura**. El ingreso por lot
 
 #### 12.2.3 Anticipar a un proveedor antes de recibir su factura
 
-1. Abrí **Finanzas de obra → Proveedores → Facturas de proveedor → Anticipos a proveedores**. Elegí la OC del proveedor, la cuenta de origen en la moneda de la compra, la fecha de entrega y el importe. Si la moneda es extranjera, ingresá el tipo de cambio de la entrega. **Registrar anticipo** refleja el egreso efectivo y deja el importe disponible en esa OC.
+1. Abrí **Finanzas de obra → Proveedores → Facturas de proveedor → Anticipos a proveedores**. Con la obra activa, permiso de pago y los módulos de Cuentas por pagar, Compras y Tesorería habilitados, podés elegir la OC aunque tu rol no permita abrir el listado de Compras. Comprobá el proveedor y la moneda, elegí la cuenta de origen e ingresá la fecha de entrega y el importe. Si la moneda es extranjera, ingresá el tipo de cambio de la entrega. **Registrar anticipo** refleja el egreso efectivo y deja el importe disponible en esa OC.
 2. Emití la factura de la compra. **Anticipo aplicado** indica cuánto se compensó y **Saldo** muestra cuánto falta pagar. En una factura de varias OC se respeta la porción de cada orden. **Emitir y pagar ahora** debita únicamente lo que quede pendiente después de la compensación.
 3. Cuando recibas la devolución, abrí **Devolver saldo** e indicá importe, fecha y referencia del ingreso. La devolución se acredita en la misma cuenta que entregó los fondos.
 4. Consultá el resumen de todas tus obras desde **Finanzas → Cuentas por pagar → Estado de anticipos por proveedor**. Las entregas, aplicaciones, devoluciones y saldos se presentan por empresa, proveedor y moneda. Cada aplicación enlaza su factura.

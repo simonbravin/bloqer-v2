@@ -7,18 +7,32 @@ import { isUuid } from "@bloqer/utils";
 import { projectOperationContext } from "@/lib/project-operation-context";
 
 function field(data: FormData, name: string) {
-  return String(data.get(name) ?? "").trim();
+  const values = data.getAll(name);
+  return values.length === 1 && typeof values[0] === "string" ? values[0].trim() : "";
 }
 
 function draftFields(data: FormData) {
+  const impact = field(data, "impact");
+  if (impact !== "internal" && impact !== "contractual") return { error: "Elegí un único impacto del cambio." };
+  for (const key of ["sourceRfiId", "contractId"]) {
+    const values = data.getAll(key);
+    if (values.length > 1 || values.some(value => typeof value !== "string")) {
+      return { error: "Revisá la consulta y el contrato de la orden." };
+    }
+  }
+  const items = data.getAll("costItemId");
   const quantities = data.getAll("quantityDelta");
   const costs = data.getAll("estimatedUnitCost");
+  if (items.length !== quantities.length || items.length !== costs.length ||
+      [items, quantities, costs].some(column => column.some(value => typeof value !== "string"))) {
+    return { error: "Cada partida debe tener una cantidad y un costo unitario." };
+  }
   return {
     description: field(data, "description"), currency: field(data, "currency"),
     sourceRfiId: field(data, "sourceRfiId") || undefined, contractId: field(data, "contractId") || undefined,
-    requiresAddendum: field(data, "impact") === "contractual",
-    lines: data.getAll("costItemId").map((key, index) => ({
-      costItemId: String(key), quantityDelta: String(quantities[index] ?? ""), estimatedUnitCost: String(costs[index] ?? ""),
+    requiresAddendum: impact === "contractual",
+    lines: items.map((key, index) => ({
+      costItemId: String(key), quantityDelta: String(quantities[index]), estimatedUnitCost: String(costs[index]),
     })),
   };
 }
@@ -42,14 +56,19 @@ async function save(projectId: string, write: () => Promise<{ id: string }>, dat
 
 export async function createChangeOrderAction(projectId: string, data: FormData) {
   const ctx = await projectOperationContext();
-  const parsed = createProjectChangeOrderSchema.safeParse({ ...draftFields(data), id: field(data, "id"), projectId });
+  const draft = draftFields(data);
+  if (draft.error) return { error: draft.error };
+  if (!draft.sourceRfiId) return { error: "Elegí una consulta técnica de origen." };
+  const parsed = createProjectChangeOrderSchema.safeParse({ ...draft, id: field(data, "id"), projectId });
   if (!parsed.success) return { error: parsed.error.issues[0]!.message };
   return save(projectId, () => createProjectChangeOrder(parsed.data, ctx), data);
 }
 
 export async function updateChangeOrderAction(projectId: string, orderId: string, data: FormData) {
   const ctx = await projectOperationContext();
-  const parsed = updateProjectChangeOrderSchema.safeParse({ ...draftFields(data), expectedVersion: field(data, "version") });
+  const draft = draftFields(data);
+  if (draft.error) return { error: draft.error };
+  const parsed = updateProjectChangeOrderSchema.safeParse({ ...draft, expectedVersion: field(data, "version") });
   if (!parsed.success) return { error: parsed.error.issues[0]!.message };
   return save(projectId, () => updateProjectChangeOrder(projectId, orderId, parsed.data, ctx), data);
 }

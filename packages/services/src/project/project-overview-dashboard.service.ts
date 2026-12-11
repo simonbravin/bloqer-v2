@@ -1,8 +1,6 @@
 import { prisma } from "@bloqer/database";
-import type { PermissionModule } from "@bloqer/domain";
-import { can } from "@bloqer/domain";
-import { formatWbsIncidencePercent } from "@bloqer/domain";
-import { toIsoDateInTimeZone } from "@bloqer/utils";
+import { can, formatWbsIncidencePercent, type PermissionModule } from "@bloqer/domain";
+import { compareDecimal, toIsoDateInTimeZone } from "@bloqer/utils";
 import type { DashboardKpi } from "../dashboard/tenant-dashboard.service";
 import { fmtDecimalEs, pushMoneyRowsKpi } from "../dashboard/kpi-helpers";
 import { listBudgetsByProject } from "../budget/budget.service";
@@ -20,7 +18,7 @@ import {
 import { canViewProjectCostControlReport } from "../cost-control/cost-control.service";
 import { getProjectProfitabilityKpi } from "../reports/project-profitability.service";
 import { isPositiveMoneyDecimal, serializeMoneyDecimal } from "../finance/money-decimal";
-import { compareDecimal } from "@bloqer/utils";
+import { canViewJobsiteLogArea } from "../jobsite-log/jobsite-log-access";
 import { getProjectScheduleSummary } from "../schedule/schedule-workspace.service";
 import { canViewScheduleArea } from "../schedule/schedule-access";
 import { companyScopeFilter } from "../company-scope";
@@ -97,12 +95,12 @@ export type ProjectOverviewAlert = {
 
 export type ProjectOverviewCashFlowMiniPoint = {
   label: string;
-  inflows: string;
-  outflows: string;
+  netCashFlow: string;
 };
 
 export type ProjectOverviewCashFlowMini = {
   currency: string;
+  partial: boolean;
   points: ProjectOverviewCashFlowMiniPoint[];
 };
 
@@ -125,6 +123,7 @@ export type ProjectOverviewDashboard = {
     code: string | null;
     status: string;
     clientName: string | null;
+    canViewDirectory: boolean;
     startDate: string | null;
     estimatedEndDate: string | null;
   };
@@ -173,10 +172,6 @@ function computeScheduleProgress(startIso: string | null, endIso: string | null)
   }
   const elapsed = t - s;
   return { percent: Math.min(100, Math.max(0, Math.round((elapsed / span) * 100))), note: null };
-}
-
-function canViewJobsiteLogArea(roles: ServiceContext["roles"]): boolean {
-  return can(roles, "VIEW", "JOBSITE_LOG") || can(roles, "VIEW", "PROJECTS");
 }
 
 /**
@@ -347,10 +342,10 @@ export async function getProjectOverviewDashboard(
       if (row?.periods.length) {
         cashFlowMini = {
           currency: row.currency,
+          partial: !!cf.warnings.sectionsExcluded?.some(({ module }) => module === "AR" || module === "AP"),
           points: row.periods.map((p) => ({
             label: p.periodLabel,
-            inflows: p.inflows,
-            outflows: p.outflows,
+            netCashFlow: p.netCashFlow,
           })),
         };
       }
@@ -607,6 +602,7 @@ export async function getProjectOverviewDashboard(
       code: shell.code,
       status: shell.status,
       clientName,
+      canViewDirectory: gate.isEnabled("DIRECTORY") && can(ctx.roles, "VIEW", "DIRECTORY"),
       startDate,
       estimatedEndDate,
     },

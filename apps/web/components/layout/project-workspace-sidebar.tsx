@@ -38,15 +38,16 @@ export function ProjectWorkspaceSidebar({
   const { state: shellState } = useProjectShell();
   const { projectCount } = usePendingInboxCount();
   const gate = useMemo(() => tenantGateFromSnapshot(moduleGateSnapshot), [moduleGateSnapshot]);
-  const sections = useMemo(
-    () => buildProjectWorkspaceNavigation(projectId, gate, roles),
-    [projectId, gate, roles],
-  );
-  const activeArea = findProjectNavigationSelection(sections, pathname)?.area.id;
-  const footer = sections.find((section) => section.id === "footer");
-  const canChangeProject = gate.isEnabled("PROJECTS") && can(roles, "VIEW", "PROJECTS");
   const shellForProject =
     shellState.status !== "idle" && shellState.projectId === projectId ? shellState : null;
+  const projectStatus = shellForProject?.status === "ok" ? shellForProject.shell.status : undefined;
+  const sections = useMemo(
+    () => buildProjectWorkspaceNavigation(projectId, gate, roles, projectStatus),
+    [projectId, gate, roles, projectStatus],
+  );
+  const activeArea = findProjectNavigationSelection(sections, pathname)?.area.id;
+  const footer = projectStatus && sections.find((section) => section.id === "footer");
+  const canChangeProject = gate.isEnabled("PROJECTS") && can(roles, "VIEW", "PROJECTS");
 
   function renderGroup(section: ProjectNavigationGroup) {
     return (

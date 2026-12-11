@@ -1,3 +1,4 @@
+import { isStorageConfigured } from "@bloqer/config";
 import { can } from "@bloqer/domain";
 import { prisma, type ProjectStatus, type ScheduleItemStatus } from "@bloqer/database";
 import { isUuid, productCalendarDateUtc } from "@bloqer/utils";
@@ -67,7 +68,7 @@ function getFieldHomeActions(roles: ServiceContext["roles"], gate: TenantModuleG
       gate.isEnabled("PROCUREMENT") &&
       (can(roles, "EDIT", "PURCHASE_REQUESTS") || can(roles, "EDIT", "PROCUREMENT")),
     consumption: gate.isEnabled("INVENTORY") && can(roles, "EDIT", "INVENTORY"),
-    document: gate.isEnabled("PROJECTS") && can(roles, "EDIT", "PROJECTS"),
+    document: gate.isEnabled("PROJECTS") && can(roles, "EDIT", "PROJECTS") && isStorageConfigured(),
   };
 }
 

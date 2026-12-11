@@ -31,7 +31,7 @@ export default async function NewAddendumPage({ params, searchParams }: {
       <p className="text-sm text-muted-foreground">Ingresá la variación pactada con el cliente en la moneda del contrato.</p>
     </section>}
     <Card className="max-w-3xl"><CardContent className="p-4 sm:p-6">
-      <ContractDraftForm kind="addendum" projectId={id} contractId={contractId} currency={contract.currency}
+      <ContractDraftForm key={id + "/" + contractId + "/" + (source?.id ?? "")} kind="addendum" projectId={id} contractId={contractId} currency={contract.currency}
         returnPath={sourcePath} saveAction={createAddendumAction.bind(null, id, contractId, source?.id ?? null)} />
     </CardContent></Card>
   </PageShell>;

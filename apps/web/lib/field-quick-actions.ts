@@ -32,6 +32,7 @@ export function fieldQuickActionHref(projectId: string, id: FieldQuickActionId):
 export function listFieldQuickActions(
   roles: UserRole[],
   isEnabled: (module: PermissionModule) => boolean,
+  storageConfigured = false,
 ): FieldQuickAction[] {
   return ACTIONS.filter((action) => {
     switch (action.id) {
@@ -48,7 +49,7 @@ export function listFieldQuickActions(
       case "consumption":
         return isEnabled("INVENTORY") && can(roles, "EDIT", "INVENTORY");
       case "document":
-        return isEnabled("PROJECTS") && can(roles, "EDIT", "PROJECTS");
+        return storageConfigured && isEnabled("PROJECTS") && can(roles, "EDIT", "PROJECTS");
     }
   });
 }

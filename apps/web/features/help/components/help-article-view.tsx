@@ -5,7 +5,6 @@ import { ArrowLeft, ExternalLink } from "lucide-react";
 import type { HelpArticle } from "@/features/help/lib/types";
 import { HELP_MODULE_LABELS, getHelpArticle } from "@/features/help/lib/catalog";
 import { resolveHelpHref } from "@/features/help/lib/search";
-import { useFieldProjectContext } from "@/lib/field-project-context";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ImageLightbox } from "@/components/ui/image-lightbox";
@@ -29,12 +28,14 @@ function renderHelpText(text: string) {
   });
 }
 
-export function HelpArticleView({ article, projectId }: { article: HelpArticle; projectId: string | null }) {
-  const { canViewProjects } = useFieldProjectContext();
-  const needsProject = !projectId && article.hrefs.some((link) => link.kind === "project");
-  const visibleLinks = article.hrefs.filter((link) =>
-    link.kind === "project" ? Boolean(projectId) : link.path !== "/proyectos" || canViewProjects,
-  );
+export function HelpArticleView({ article, project, canViewProjects }: {
+  article: HelpArticle;
+  project: { id: string; code: string; name: string } | null;
+  canViewProjects: boolean;
+}) {
+  const hasProjectLinks = article.hrefs.some((link) => link.kind === "project");
+  const needsProject = !project && hasProjectLinks;
+  const visibleLinks = article.hrefs.filter((link) => link.kind === "company" || project);
   const related = article.relatedSlugs
     .map((slug) => getHelpArticle(slug))
     .filter((a): a is HelpArticle => a != null);
@@ -90,9 +91,12 @@ export function HelpArticleView({ article, projectId }: { article: HelpArticle; 
           {article.permissionHint ? (
             <p className="text-sm text-muted-foreground">{article.permissionHint}</p>
           ) : null}
-          <div className="flex flex-wrap gap-2 pt-1">
+          {project && hasProjectLinks && (
+            <p className="break-words text-sm">Obra de los enlaces: <strong>{project.code} · {project.name}</strong></p>
+          )}
+          {(visibleLinks.length > 0 || (needsProject && canViewProjects)) && <div className="flex flex-wrap gap-2 pt-1">
             {visibleLinks.map((href, i) => {
-              const resolved = resolveHelpHref(href, projectId);
+              const resolved = resolveHelpHref(href, project?.id ?? null);
               const key = href.kind === "company" ? href.path : href.suffix;
               return (
                 <Button key={key} asChild size="sm" variant={i === 0 ? "default" : "outline"}>
@@ -106,7 +110,7 @@ export function HelpArticleView({ article, projectId }: { article: HelpArticle; 
             {needsProject && canViewProjects && !visibleLinks.some((link) => link.kind === "company" && link.path === "/proyectos") && (
               <Button asChild size="sm" variant="outline"><Link href="/proyectos">Elegí una obra</Link></Button>
             )}
-          </div>
+          </div>}
           {needsProject ? (
             <p className="text-xs text-muted-foreground">
               {canViewProjects

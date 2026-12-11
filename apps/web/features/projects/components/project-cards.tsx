@@ -1,14 +1,9 @@
 import Link from "next/link";
+import type { ProjectListItem } from "@bloqer/services";
 import { Button } from "@/components/ui/button";
 import { ListEmptyState } from "@/components/ui/list-empty-state";
-import type { ProjectType } from "@bloqer/database";
-import type { ProjectListItem } from "@bloqer/services";
+import { PROJECT_TYPE_LABELS } from "../lib/project-list-labels";
 import { ProjectStatusBadge } from "./project-status-badge";
-
-const TYPE_LABELS: Record<ProjectType, string> = {
-  PUBLIC: "Público",
-  PRIVATE: "Privado",
-};
 
 interface ProjectCardsProps {
   projects: ProjectListItem[];
@@ -53,7 +48,7 @@ export function ProjectCards({ projects, canCreate }: ProjectCardsProps) {
           >
             {p.client.fantasyName ?? p.client.legalName}
           </p>
-          <p className="mt-auto pt-4 text-xs text-muted-foreground">{TYPE_LABELS[p.type]}</p>
+          <p className="mt-auto pt-4 text-xs text-muted-foreground">{PROJECT_TYPE_LABELS[p.type]}</p>
         </Link>
       ))}
     </div>

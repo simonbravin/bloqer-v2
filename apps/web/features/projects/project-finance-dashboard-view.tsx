@@ -75,6 +75,12 @@ export function ProjectFinanceDashboardView({ dashboard }: { dashboard: ProjectF
   const cashCur =
     dashboard.cashFlow?.currencies.find((c) => c.currency === moneyCurrency) ??
     dashboard.cashFlow?.currencies[0];
+  const exclusions = dashboard.cashFlow?.warnings.sectionsExcluded ?? [];
+  const inflowsAvailable = !exclusions.some(({ module }) => module === "AR");
+  const outflowsAvailable = !exclusions.some(({ module }) => module === "AP");
+  const completeCash = inflowsAvailable && outflowsAvailable;
+  const projectedInflowsAvailable = !dashboard.cashProjection?.sectionsExcluded.some(({ module }) => module === "AR");
+  const projectedOutflowsAvailable = !dashboard.cashProjection?.sectionsExcluded.some(({ module }) => module === "AP");
 
   return (
     <div className="space-y-6">
@@ -148,13 +154,15 @@ export function ProjectFinanceDashboardView({ dashboard }: { dashboard: ProjectF
             ) : null}
             {dashboard.monthCashFlow ? (
               <KpiStatCard
-                label={`Flujo de caja (${dashboard.monthCashFlow.periodLabel})`}
+                label={`${completeCash ? "Flujo de caja" : "Saldo visible"} (${dashboard.monthCashFlow.periodLabel})`}
                 value={formatMoneyAmount(
                   dashboard.monthCashFlow.netCashFlow,
                   dashboard.monthCashFlow.currency,
                 )}
-                helper={`Entradas ${formatMoneyAmount(dashboard.monthCashFlow.inflows, dashboard.monthCashFlow.currency)} · Salidas ${formatMoneyAmount(dashboard.monthCashFlow.outflows, dashboard.monthCashFlow.currency)}`}
-                tone={
+                helper={completeCash
+                  ? `Entradas ${formatMoneyAmount(dashboard.monthCashFlow.inflows, dashboard.monthCashFlow.currency)} · Salidas ${formatMoneyAmount(dashboard.monthCashFlow.outflows, dashboard.monthCashFlow.currency)}`
+                  : inflowsAvailable ? "Solo incluye cobros confirmados." : "Solo incluye pagos confirmados."}
+                tone={!completeCash ? "default" :
                   isZeroMoneyAmount(dashboard.monthCashFlow.netCashFlow)
                     ? "muted"
                     : isPositiveMoneyAmount(dashboard.monthCashFlow.netCashFlow)
@@ -203,7 +211,7 @@ export function ProjectFinanceDashboardView({ dashboard }: { dashboard: ProjectF
 
       {composition ? (
         <CostCompositionChart composition={composition} />
-      ) : (
+      ) : sections.budget?.canViewCostControl ? (
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-base">Composición de gastos</CardTitle>
@@ -211,20 +219,20 @@ export function ProjectFinanceDashboardView({ dashboard }: { dashboard: ProjectF
           <CardContent className="py-8 text-center text-sm text-muted-foreground">
             Sin datos de composición.{" "}
             <Link
-              href={`/proyectos/${projectId}/control-costos`}
+              href={sections.budget.costControlLink}
               className="underline underline-offset-2"
             >
               Control de costos
             </Link>
           </CardContent>
         </Card>
-      )}
+      ) : null}
 
       {cashCur && cashCur.periods.length > 0 ? (
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-base flex flex-wrap items-center gap-2">
-              Flujo de caja mensual
+                {completeCash ? "Flujo de caja mensual" : "Saldo visible mensual"}
               <FinanceLayerBadge layer="cash" />
             </CardTitle>
           </CardHeader>
@@ -238,6 +246,8 @@ export function ProjectFinanceDashboardView({ dashboard }: { dashboard: ProjectF
               periods={cashCur.periods}
               currency={cashCur.currency}
               variant="trend"
+              inflowsAvailable={inflowsAvailable}
+              outflowsAvailable={outflowsAvailable}
             />
           </CardContent>
         </Card>
@@ -312,7 +322,9 @@ export function ProjectFinanceDashboardView({ dashboard }: { dashboard: ProjectF
                     <TableHead>Moneda</TableHead>
                     <TableHead className="text-right">Cobros esp.</TableHead>
                     <TableHead className="text-right">Pagos esp.</TableHead>
-                    <TableHead className="text-right">Neto esp.</TableHead>
+                    <TableHead className="text-right">
+                      {projectedInflowsAvailable && projectedOutflowsAvailable ? "Neto esp." : "Saldo visible"}
+                    </TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -320,10 +332,10 @@ export function ProjectFinanceDashboardView({ dashboard }: { dashboard: ProjectF
                     <TableRow key={c.currency}>
                       <TableCell>{c.currency}</TableCell>
                       <TableCell className="text-right tabular-nums">
-                        {formatMoneyAmount(c.totalExpectedInflows, c.currency)}
+                        {projectedInflowsAvailable ? formatMoneyAmount(c.totalExpectedInflows, c.currency) : "—"}
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
-                        {formatMoneyAmount(c.totalExpectedOutflows, c.currency)}
+                        {projectedOutflowsAvailable ? formatMoneyAmount(c.totalExpectedOutflows, c.currency) : "—"}
                       </TableCell>
                       <TableCell className="text-right tabular-nums font-medium">
                         {formatMoneyAmount(c.netExpected, c.currency)}

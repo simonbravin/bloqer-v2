@@ -42,7 +42,7 @@ function loadComponent<T>(filename: string, dependencies: Record<string, unknown
 const currentProject = "11111111-1111-4111-8111-111111111111";
 const staleProject = "22222222-2222-4222-8222-222222222222";
 
-function bottomNav(pathname: string, projectsEnabled = true, isMdUp = false) {
+function bottomNav(pathname: string, projectsEnabled = true, isMdUp = false, storageConfigured = true) {
   const pathProjectId = pathname.startsWith(`/proyectos/${currentProject}`) ? currentProject : null;
   const component = loadComponent<{ FieldBottomNav: (props: unknown) => unknown }>("./field-bottom-nav.tsx", {
     react: { useState: () => [null, () => {}], useRef: () => ({ current: null }), useEffect: () => {} },
@@ -60,7 +60,7 @@ function bottomNav(pathname: string, projectsEnabled = true, isMdUp = false) {
     "./field-plus-sheet": { FieldPlusSheet: "plus-sheet" },
     "./field-more-sheet": { FieldMoreSheet: "more-sheet" },
   });
-  return component.FieldBottomNav({ roles: ["OWNER"], moduleGateSnapshot: { PROJECTS: projectsEnabled } });
+  return component.FieldBottomNav({ roles: ["OWNER"], moduleGateSnapshot: { PROJECTS: projectsEnabled }, storageConfigured });
 }
 
 test("Obra and Más cannot turn a stale saved UUID into project navigation from global pages", () => {
@@ -173,6 +173,7 @@ function mountRegistrar() {
   let pathProjectId: string | null = null;
   let open = true;
   const pushed: string[] = [];
+  const saved: string[] = [];
   const requests: { respond(projects: unknown[]): void; fail(): void; signal: AbortSignal }[] = [];
   const component = loadComponent<{ FieldPlusSheet: (props: unknown) => unknown }>("./field-plus-sheet.tsx", {
     react: {
@@ -193,6 +194,7 @@ function mountRegistrar() {
     },
     "@/features/projects/tenant-gate-from-snapshot": { tenantGateFromSnapshot },
     "@/lib/field-project-context": { useFieldProjectContext: () => ({ pathProjectId }) },
+    "@/lib/last-project-cookie": { writeLastProjectIdCookie: (id: string) => saved.push(id) },
     "@/lib/field-quick-actions": { fieldQuickActionHref, listFieldQuickActions },
     "./field-project-picker": { FieldProjectPickerSheet: "picker" },
   }, {
@@ -209,15 +211,16 @@ function mountRegistrar() {
   });
   return {
     pushed,
+    saved,
     requests,
-    render(projectId: string | null, nextOpen = open, roles = ["OWNER"]) {
+    render(projectId: string | null, nextOpen = open, roles = ["OWNER"], moduleGateSnapshot = {}, storageConfigured = true) {
       pathProjectId = projectId;
       open = nextOpen;
       stateIndex = 0;
       commitEffect = undefined;
       const tree = component.FieldPlusSheet({
         open, onOpenChange: (value: boolean) => { open = value; },
-        roles, moduleGateSnapshot: {}, convenienceProjectId: staleProject,
+        roles, moduleGateSnapshot, storageConfigured, convenienceProjectId: staleProject,
       });
       const buttons = descendants(tree, "button");
       const effect = commitEffect as (() => void) | undefined;
@@ -238,6 +241,20 @@ function mountRegistrar() {
 const flushRegistration = () => new Promise<void>((resolve) => setImmediate(resolve));
 const obraA = { id: currentProject, code: "A", name: "Obra norte" };
 const obraB = { id: staleProject, code: "B", name: "Obra sur" };
+
+function projectChoices(tree: unknown) {
+  const picker = descendants(tree, "picker")[0]!;
+  assert.equal(picker.props.open, true);
+  const { FieldProjectPickerSheet } = loadComponent<{ FieldProjectPickerSheet: (props: unknown) => unknown }>("./field-project-picker.tsx", {
+    "@/components/ui/button": { Button: "button" },
+    "@/components/ui/sheet": { Sheet: "sheet", SheetContent: "content", SheetDescription: "description", SheetHeader: "header", SheetTitle: "title" },
+  });
+  const sheet = FieldProjectPickerSheet(picker.props);
+  return {
+    choices: descendants(sheet, "button"),
+    cancel: () => (descendants(sheet, "sheet")[0]!.props.onOpenChange as (open: boolean) => void)(false),
+  };
+}
 
 test("Field Home applies only the validated preference from the same visit", () => {
   let cookie: string | null = obraA.id;
@@ -290,22 +307,74 @@ test("Registrar waits for authorization and keeps the latest work even if the pr
   registrar.requests[3]!.respond([obraA]);
   await flushRegistration();
   registrar.render(obraB.id).click("Nuevo parte");
-  const picker = descendants(registrar.render(obraB.id).tree, "picker")[0]!;
-  assert.equal(picker.props.action, "jobsiteLog");
-  assert.deepEqual(picker.props.projects, [obraA]);
-  let saved: string | null = null;
-  const { FieldProjectPickerSheet } = loadComponent<{ FieldProjectPickerSheet: (props: unknown) => unknown }>("./field-project-picker.tsx", {
-    "next/navigation": { useRouter: () => ({ push: (href: string) => registrar.pushed.push(href) }) },
-    "@/components/ui/button": { Button: "button" },
-    "@/components/ui/sheet": { Sheet: "sheet", SheetContent: "content", SheetDescription: "description", SheetHeader: "header", SheetTitle: "title" },
-    "@/lib/last-project-cookie": { writeLastProjectIdCookie: (id: string) => { saved = id; } },
-    "@/lib/field-quick-actions": { fieldQuickActionHref },
-  });
-  const choices = descendants(FieldProjectPickerSheet(picker.props), "button");
+  const { choices } = projectChoices(registrar.render(obraB.id).tree);
   assert.equal(choices.length, 1);
   (choices[0]!.props.onClick as () => void)();
-  assert.equal(saved, obraA.id);
+  assert.equal(registrar.saved.at(-1), obraA.id);
   assert.deepEqual(registrar.pushed, [`/proyectos/${obraB.id}/libro-obra/nuevo`, `/proyectos/${obraA.id}/libro-obra/nuevo`]);
+});
+
+test("Registrar hides only the upload shortcut when storage is unavailable", async () => {
+  for (const available of [false, true]) {
+    const nav = bottomNav("/dashboard", true, false, available);
+    const storage = descendants(nav, "plus-sheet")[0]!.props.storageConfigured;
+    assert.equal(storage, available);
+    const registrar = mountRegistrar();
+    const show = () => registrar.render(null, true, ["OWNER"], {}, storage);
+    show();
+    registrar.requests[0]!.respond([obraB]);
+    await flushRegistration();
+    const menu = show();
+    assert.equal(Boolean(menu.button("Subir documento/foto")), available);
+    assert.ok(menu.button("Nuevo parte"));
+    assert.ok(menu.button("Registrar consumo"));
+    assert.ok(menu.button("Solicitud de compra"));
+  }
+});
+
+test("Registrar can switch active works without Projects, saving the choice only on action", async () => {
+  for (const path of [obraB.id, null]) {
+    const registrar = mountRegistrar();
+    const show = () => registrar.render(path, undefined, ["SITE_FOREMAN"], { PROJECTS: false });
+    show();
+    registrar.requests[0]!.respond([obraA, obraB]);
+    await flushRegistration();
+    show().click("Cambiar de obra");
+    projectChoices(show().tree).cancel();
+    assert.equal(descendants(show().tree, "description")[0]?.props.children, "B · Obra sur");
+    show().click("Cambiar de obra");
+    const { choices } = projectChoices(show().tree);
+    assert.equal(choices.length, 2);
+    (choices[0]!.props.onClick as () => void)();
+    const menu = show();
+    assert.equal(descendants(menu.tree, "description")[0]?.props.children, "A · Obra norte");
+    assert.equal(menu.button("Subir documento/foto"), undefined);
+    assert.equal(registrar.requests.length, 1);
+    assert.deepEqual(registrar.saved, []);
+    assert.deepEqual(registrar.pushed, []);
+    menu.click("Nuevo parte");
+    assert.deepEqual(registrar.saved, [obraA.id]);
+    assert.deepEqual(registrar.pushed, [`/proyectos/${obraA.id}/libro-obra/nuevo`]);
+  }
+});
+
+test("closing Registrar discards an uncommitted change of work", async () => {
+  const registrar = mountRegistrar();
+  registrar.render(null);
+  registrar.requests[0]!.respond([obraA, obraB]);
+  await flushRegistration();
+  registrar.render(null).click("Cambiar de obra");
+  const { choices } = projectChoices(registrar.render(null).tree);
+  (choices[0]!.props.onClick as () => void)();
+  const sheet = descendants(registrar.render(null).tree, "sheet")[0]!;
+  (sheet.props.onOpenChange as (open: boolean) => void)(false);
+  registrar.render(null);
+  registrar.render(null, true);
+  registrar.requests[1]!.respond([obraA, obraB]);
+  await flushRegistration();
+  assert.equal(descendants(registrar.render(null).tree, "description")[0]?.props.children, "B · Obra sur");
+  assert.deepEqual(registrar.saved, []);
+  assert.deepEqual(registrar.pushed, []);
 });
 
 test("Registrar uses the saved active work only after checking it, handles zero works and skips loading for read-only users", async () => {
@@ -315,6 +384,7 @@ test("Registrar uses the saved active work only after checking it, handles zero 
   assert.equal(registrar.render(null).button("Nuevo parte"), undefined);
   registrar.requests[0]!.respond([obraB]);
   await flushRegistration();
+  assert.equal(registrar.render(null).button("Cambiar de obra"), undefined);
   registrar.render(null).click("Nuevo parte");
   assert.deepEqual(registrar.pushed, [`/proyectos/${obraB.id}/libro-obra/nuevo`]);
   registrar.render(null, false);

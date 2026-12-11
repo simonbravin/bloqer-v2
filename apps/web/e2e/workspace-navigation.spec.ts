@@ -32,7 +32,7 @@ test("la búsqueda del selector sobrevive al cambio inmediato de vista y a una p
   await login(page, AI_ADV.emails.ownerA);
   await companyNav(page).getByRole("link", { name: "Proyectos", exact: true }).click();
   const main = page.getByRole("main");
-  const search = main.getByRole("textbox", { name: "Buscar proyectos por nombre o código" });
+  const search = main.getByRole("textbox", { name: "Buscar proyectos por nombre, código o ciudad" });
   await search.fill("AIA-A2");
   await main.getByRole("button", { name: "Tabla", exact: true }).click();
   await expect(page).toHaveURL((url) => url.searchParams.get("search") === "AIA-A2" && url.searchParams.get("view") === "table", { timeout: 6_000 });
@@ -165,6 +165,7 @@ test("Ayuda vuelve a ofrecer el selector si el usuario perdió la obra recordada
   await page.goto(article.href);
   const main = page.getByRole("main");
   await expect(main.getByRole("link", { name: "Reportes del proyecto" })).toHaveAttribute("href", first + "/reportes");
+  await expect(main.getByRole("link", { name: "Envíos programados", exact: true })).toHaveCount(0);
   await page.context().addCookies([{ name: "bloqer-last-project-id", value: AI_ADV.tenantA.projectA2Id, url: base.origin }]);
   await page.reload();
   await expect(main.getByRole("link", { name: "Elegí una obra" })).toHaveAttribute("href", "/proyectos");
@@ -185,7 +186,7 @@ test.describe("interacción táctil", () => {
       page.locator('header button[aria-label^="Notificaciones"]'), page.locator('header button[aria-label="Cambiar tema"]'),
       page.getByRole("button", { name: "Menú de cuenta" }), page.getByRole("button", { name: "Tarjetas" }),
       page.getByRole("button", { name: "Tabla" }), page.getByRole("combobox", { name: "Filtrar proyectos por estado" }),
-      page.getByRole("textbox", { name: "Buscar proyectos por nombre o código" }),
+      page.getByRole("textbox", { name: "Buscar proyectos por nombre, código o ciudad" }),
     ]) {
       await expect(control).toBeVisible();
       const bounds = await control.boundingBox();

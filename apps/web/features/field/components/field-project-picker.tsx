@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import type { FieldHomeProject } from "@bloqer/services";
 import { Button } from "@/components/ui/button";
 import {
@@ -10,33 +9,24 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { writeLastProjectIdCookie } from "@/lib/last-project-cookie";
-import { fieldQuickActionHref, type FieldQuickActionId } from "@/lib/field-quick-actions";
 
 type Props = {
-  action: FieldQuickActionId | null;
+  open: boolean;
+  onSelect: (id: string) => void;
   onClose: () => void;
   projects: FieldHomeProject[];
   onCloseAutoFocus?: (event: Event) => void;
 };
 
 export function FieldProjectPickerSheet({
-  action,
+  open,
+  onSelect,
   onClose,
   projects,
   onCloseAutoFocus,
 }: Props) {
-  const router = useRouter();
-
-  function select(id: string) {
-    if (!action) return;
-    writeLastProjectIdCookie(id);
-    onClose();
-    router.push(fieldQuickActionHref(id, action));
-  }
-
   return (
-    <Sheet open={action != null} onOpenChange={(open) => { if (!open) onClose(); }}>
+    <Sheet open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
       <SheetContent
         side="bottom"
         onCloseAutoFocus={onCloseAutoFocus}
@@ -54,7 +44,7 @@ export function FieldProjectPickerSheet({
                 type="button"
                 variant="outline"
                 className="h-auto min-h-11 w-full justify-start whitespace-normal py-3 text-left"
-                onClick={() => select(project.id)}
+                onClick={() => onSelect(project.id)}
               >
                 <span className="min-w-0 break-words font-medium">
                   {project.code} · {project.name}

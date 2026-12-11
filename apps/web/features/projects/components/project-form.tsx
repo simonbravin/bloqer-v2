@@ -29,6 +29,7 @@ interface ClientOption {
 
 interface ProjectFormProps {
   clients: ClientOption[];
+  canEditDirectory?: boolean;
   defaultValues?: Partial<ProjectFormInput>;
   submitLabel?: string;
   successRedirect?: string;
@@ -39,6 +40,7 @@ interface ProjectFormProps {
 
 export function ProjectForm({
   clients,
+  canEditDirectory = false,
   defaultValues,
   submitLabel = "Crear proyecto",
   successRedirect,
@@ -139,16 +141,19 @@ export function ProjectForm({
         <Label htmlFor={clients.length ? `${formId}-client` : undefined}>Cliente *</Label>
         {clients.length === 0 ? (
           <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-foreground">
-            No hay contactos con rol <strong>Cliente</strong> activo. Los proyectos solo pueden asociarse a ese tipo
-            de contacto. Podés{" "}
-            <Link href="/directorio/nuevo?role=CLIENT" className="font-medium text-primary underline underline-offset-2">
-              crear un contacto
-            </Link>{" "}
-            y elegir &quot;Cliente&quot; en <strong>Rol</strong>, o editar uno existente en{" "}
-            <Link href="/directorio" className="font-medium text-primary underline underline-offset-2">
-              Directorio
-            </Link>{" "}
-            y asignarle el rol Cliente.
+            No hay contactos con rol <strong>Cliente</strong> activo.{" "}
+            {canEditDirectory ? (
+              <>
+                Podés{" "}
+                <Link href="/directorio/nuevo?role=CLIENT" className="font-medium text-primary underline underline-offset-2">
+                  crear un contacto
+                </Link>{" "}
+                o asignarle ese rol a uno existente en{" "}
+                <Link href="/directorio" className="font-medium text-primary underline underline-offset-2">
+                  Directorio
+                </Link>.
+              </>
+            ) : "Pedile a quien administra el Directorio que dé de alta al cliente para crear la obra."}
           </p>
         ) : (
           <SearchableCombobox

@@ -227,7 +227,7 @@ export async function listProjects(
         type: true,
         client: { select: { id: true, legalName: true, fantasyName: true } },
       },
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       skip: (page - 1) * pageSize,
       take: pageSize,
     }),
@@ -235,6 +235,23 @@ export async function listProjects(
   ]);
 
   return { data, total };
+}
+
+/** BR-PROJ-001. Project creators can select an active client without opening Directory. */
+export async function listProjectCreationClients(ctx: ServiceContext) {
+  if (!can(ctx.roles, "EDIT", "PROJECTS")) {
+    throw new ServiceError("FORBIDDEN", "Sin permisos para crear proyectos");
+  }
+  await assertTenantModuleEnabled(ctx, "PROJECTS");
+  return prisma.contact.findMany({
+    where: {
+      tenantId: ctx.tenantId,
+      status: "ACTIVE",
+      roles: { some: { tenantId: ctx.tenantId, role: "CLIENT", status: "ACTIVE" } },
+    },
+    select: { id: true, legalName: true, fantasyName: true },
+    orderBy: [{ legalName: "asc" }, { id: "asc" }],
+  });
 }
 
 // ─── Mutations ────────────────────────────────────────────────────────────────

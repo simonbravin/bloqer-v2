@@ -19,7 +19,7 @@ export default async function NewChangeOrderPage({ params, searchParams }: {
   if (!isUuid(id) || (consulta !== undefined && !isUuid(consulta))) notFound();
   const ctx = await projectOperationContext();
   const project = `/proyectos/${id}`;
-  const options = await getChangeOrderOptions(id, ctx).catch((error: unknown) => {
+  const options = await getChangeOrderOptions(id, ctx, consulta ? { sourceRfiId: consulta } : undefined).catch((error: unknown) => {
     if (error instanceof ServiceError && error.code === "CONFLICT") return { unavailable: error.message };
     return handleProjectOperationPageError(error);
   });
@@ -37,7 +37,7 @@ export default async function NewChangeOrderPage({ params, searchParams }: {
       options.items.length === 0 ? <ListEmptyState title="El presupuesto vigente de la obra necesita al menos una partida."
         action={<Button asChild variant="outline" className="min-h-11"><Link href={project + "/presupuestos"}>Ver presupuesto</Link></Button>} /> :
     <Card className="max-w-3xl"><CardContent className="p-4 sm:p-6">
-      <ChangeOrderForm projectId={id} initialSource={consulta} options={options} saveAction={createChangeOrderAction.bind(null, id)} />
+      <ChangeOrderForm key={id + "/" + (consulta ?? "")} projectId={id} initialSource={consulta} options={options} saveAction={createChangeOrderAction.bind(null, id)} />
     </CardContent></Card>}
   </PageShell>;
 }

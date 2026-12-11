@@ -22,8 +22,8 @@ export default async function ProjectScopedLayout({ children, params }: LayoutPr
   };
 
   try {
-    const [, gate] = await Promise.all([getProjectShellInfo(id, ctx), getTenantModuleGate(ctx)]);
-    const groups = buildProjectWorkspaceNavigation(id, gate, ctx.roles);
+    const [project, gate] = await Promise.all([getProjectShellInfo(id, ctx), getTenantModuleGate(ctx)]);
+    const groups = buildProjectWorkspaceNavigation(id, gate, ctx.roles, project.status);
     return <ProjectWorkspaceSubnav groups={groups}>{children}</ProjectWorkspaceSubnav>;
   } catch (err) {
     if (err instanceof ServiceError && err.code === "NOT_FOUND") notFound();

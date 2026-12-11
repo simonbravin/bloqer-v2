@@ -1,3 +1,4 @@
+import { isStorageConfigured } from "@bloqer/config";
 import { can, type PermissionModule } from "@bloqer/domain";
 import { canReadConfigNav } from "@/lib/configuracion-subnav";
 import { canViewProjectDocuments } from "@bloqer/services";
@@ -61,6 +62,7 @@ export function AppLayout({
       pendingCount={pendingCount}
       roles={roles}
       moduleGateSnapshot={moduleGateSnapshot}
+      storageConfigured={isStorageConfigured()}
       showFieldNavigation={Boolean(tenantCtx)}
     >
       {children}

@@ -14,6 +14,7 @@ import { requireProjectAccess } from "../security/access";
 import { ServiceError, type ServiceContext } from "../types";
 import {
   changeAccess,
+  changeDraftAccess,
   lockChangeOrder,
   requireChangeWrite,
   type ChangeAccess,
@@ -175,7 +176,8 @@ const linesFor = (tx: Db, scope: ChangeScope, id: string) =>
 export async function createProjectChangeOrder(raw: CreateProjectChangeOrderInput, ctx: ServiceContext) {
   const { id, projectId, ...proposal } = parse(createProjectChangeOrderSchema.safeParse(raw));
   return withProject(projectId, ctx, async (tx) => {
-    const access = await changeAccess(tx, projectId, ctx);
+    const access = await changeDraftAccess(tx, projectId, ctx,
+      proposal.sourceRfiId ? { sourceRfiId: proposal.sourceRfiId } : undefined);
     const scope = requireChangeWrite(access);
     if (!access.budget || (proposal.sourceRfiId && !access.rfis) || (proposal.contractId && !access.contracts)) {
       throw new ServiceError("FORBIDDEN", "Sin permiso para usar el respaldo o las partidas de esta orden.");

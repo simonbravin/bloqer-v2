@@ -39,7 +39,18 @@ export function canAttachRfi(row: ParticipantRow, ctx: Actor) {
 export async function readableRfiProject(projectId: string, ctx: ServiceContext) {
   await assertTenantModuleEnabled(ctx, "RFIS");
   if (!canViewRfi(ctx.roles)) throw new ServiceError("FORBIDDEN", "Sin permiso para ver consultas técnicas.");
-  return requireProjectAccess(projectId, ctx);
+  const [project, allowed, member] = await Promise.all([
+    requireProjectAccess(projectId, ctx),
+    filterUserIdsByProjectAccess(ctx.tenantId, projectId, [ctx.actorUserId]),
+    prisma.userMembership.findUnique({
+      where: { userId_tenantId: { userId: ctx.actorUserId, tenantId: ctx.tenantId } },
+      select: { roles: true, companyId: true },
+    }),
+  ]);
+  if (!allowed.length || !member || !canViewRfi(member.roles) || isCrossCompany(member.companyId, ctx)) {
+    throw new ServiceError("FORBIDDEN", "Sin permiso vigente para ver consultas técnicas de esta obra.");
+  }
+  return { ...project, rfiCompanyId: project.companyId ?? ctx.companyId ?? member.companyId, liveRoles: member.roles };
 }
 
 export async function requireRfiPermission(
@@ -81,9 +92,8 @@ export async function rfiRecipientOptions(
   const gate = await getTenantModuleGate(ctx, db);
   const contactWhere: Prisma.ContactWhereInput = { tenantId: scope.tenantId, status: "ACTIVE" };
   const actorHasDirectory = gate.isEnabled("DIRECTORY") && can(ctx.roles, "VIEW", "DIRECTORY");
-  // Recheck directory access before accepting an arbitrary contact ID in a mutation.
-  const canReadDirectory = actorHasDirectory && (db === prisma || (await filterUserIdsByProjectAccess(
-    scope.tenantId, scope.projectId, [ctx.actorUserId], { companyId: scope.companyId, canView: roles => can(roles, "VIEW", "DIRECTORY") }, db)).length > 0);
+  const canReadDirectory = actorHasDirectory && (await filterUserIdsByProjectAccess(
+    scope.tenantId, scope.projectId, [ctx.actorUserId], { companyId: scope.companyId, canView: roles => can(roles, "VIEW", "DIRECTORY") }, db)).length > 0;
   if (!canReadDirectory) {
     contactWhere.projects = { some: { id: scope.projectId, tenantId: scope.tenantId } };
   }

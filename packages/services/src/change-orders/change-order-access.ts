@@ -56,6 +56,24 @@ export async function changeAccess(db: Db, projectId: string, ctx: ServiceContex
   };
 }
 export type ChangeAccess = Awaited<ReturnType<typeof changeAccess>>;
+export type ChangeDraftOrigin = { sourceRfiId: string } | { changeOrderId: string };
+
+/** In a shared project, a global actor may have no default company. Only a stored
+ * source in this project can disambiguate the scope. Recheck it inside the write transaction. */
+export async function changeDraftAccess(db: Db, projectId: string, ctx: ServiceContext, origin?: ChangeDraftOrigin) {
+  const access = await changeAccess(db, projectId, ctx);
+  if (!origin || access.companyId || !access.prepare || !access.view || !access.active) return access;
+  const where = { tenantId: ctx.tenantId, projectId };
+  if ("sourceRfiId" in origin && !access.rfis) {
+    throw new ServiceError("FORBIDDEN", "Sin permiso para usar la consulta técnica de origen.");
+  }
+  const source = "sourceRfiId" in origin
+    ? await db.rfi.findFirst({ where: { ...where, id: origin.sourceRfiId }, select: { companyId: true } })
+    : await db.changeOrder.findFirst({ where: { ...where, id: origin.changeOrderId }, select: { companyId: true } });
+  if (!source) throw new ServiceError("NOT_FOUND", "No se encontró el expediente de origen en esta obra.");
+  return changeAccess(db, projectId, ctx, source.companyId);
+}
+
 export function requireChangeRead(access: ChangeAccess) {
   if (!access.view) throw new ServiceError("FORBIDDEN", "Sin permiso para ver las órdenes de cambio de esta obra.");
 }

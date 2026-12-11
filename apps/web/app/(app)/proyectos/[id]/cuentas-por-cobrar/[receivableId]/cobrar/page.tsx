@@ -5,7 +5,7 @@ import { CollectionForm } from "@/features/collections";
 import { getCurrentUser } from "@/lib/auth";
 import { PageShell } from "@/components/layout/page-shell";
 import { can } from "@bloqer/domain";
-import { getReceivableById, getTenantModuleGate, listSelectableTreasuryAccounts, ServiceError } from "@bloqer/services";
+import { getProjectShellInfo, getReceivableById, getTenantModuleGate, listSelectableTreasuryAccounts, ServiceError } from "@bloqer/services";
 import { isReceivablesFieldViewport, parseViewportHint, VIEWPORT_COOKIE } from "@/lib/viewport-hint-cookie";
 
 interface PageProps {
@@ -28,10 +28,13 @@ export default async function CobrarReceivablePage({ params }: PageProps) {
     roles: current.tenantCtx.roles,
   };
 
-  if (!(await getTenantModuleGate(ctx)).isEnabled("TREASURY")) redirect(`/proyectos/${id}/cuentas-por-cobrar/${receivableId}`);
   let receivable;
   let allAccounts;
   try {
+    const [project, gate] = await Promise.all([getProjectShellInfo(id, ctx), getTenantModuleGate(ctx)]);
+    if (project.status !== "ACTIVE" || !gate.isEnabled("TREASURY")) {
+      redirect(`/proyectos/${id}/cuentas-por-cobrar/${receivableId}`);
+    }
     const [receivableResult, accountsResult] = await Promise.all([
       getReceivableById(receivableId, ctx, id),
       listSelectableTreasuryAccounts(ctx),

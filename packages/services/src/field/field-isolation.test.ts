@@ -284,6 +284,30 @@ describe("Field project/company isolation", { concurrency: false }, () => {
     assert.deepEqual(result.items, []);
   });
 
+  it("Field Home and Registrar require storage for uploads without hiding the project overview", async (t) => {
+    setup(t);
+    const keys = ["R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET_NAME", "R2_PUBLIC_URL"];
+    for (const key of keys) {
+      const previous = process.env[key];
+      t.after(() => {
+        if (previous === undefined) delete process.env[key];
+        else process.env[key] = previous;
+      });
+      process.env[key] = key === "R2_PUBLIC_URL" ? "" : "synthetic";
+    }
+    prisma.tenantModuleSetting.findMany = (async () => ["JOBSITE_LOG", "PROCUREMENT", "SCHEDULE"]
+      .map((moduleKey) => ({ moduleKey, isEnabled: false }))) as unknown as typeof prisma.tenantModuleSetting.findMany;
+    const project = { id: assignedId, code: "A", name: "Obra A", status: "ACTIVE" };
+    stub(t, prisma.project, "findMany", async () => [project]);
+    for (const available of [true, false]) {
+      if (!available) delete process.env.R2_BUCKET_NAME;
+      const home = await getFieldHome({ ...ctx }, { pendingCounts });
+      assert.equal(home.actions.document, available);
+      assert.equal(home.featuredProject?.id, assignedId);
+      assert.deepEqual(await listFieldProjects({ ...ctx }, "registration"), available ? [project] : []);
+    }
+  });
+
   it("Field home hides disabled project uploads while retaining independent operational actions", async (t) => {
     setup(t);
     prisma.tenantModuleSetting.findMany = (async () => [{ moduleKey: "PROJECTS", isEnabled: false }]) as unknown as typeof prisma.tenantModuleSetting.findMany;

@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/sheet";
 import { tenantGateFromSnapshot } from "@/features/projects/tenant-gate-from-snapshot";
 import { useFieldProjectContext } from "@/lib/field-project-context";
+import { writeLastProjectIdCookie } from "@/lib/last-project-cookie";
 import {
   fieldQuickActionHref,
   listFieldQuickActions,
@@ -33,6 +34,7 @@ type Props = {
   onOpenChange: (open: boolean) => void;
   roles: UserRole[];
   moduleGateSnapshot: Partial<Record<PermissionModule, boolean>>;
+  storageConfigured: boolean;
   convenienceProjectId: string | null;
   onCloseAutoFocus?: (event: Event) => void;
 };
@@ -42,20 +44,22 @@ export function FieldPlusSheet({
   onOpenChange,
   roles,
   moduleGateSnapshot,
+  storageConfigured,
   convenienceProjectId,
   onCloseAutoFocus,
 }: Props) {
   const router = useRouter();
   const { pathProjectId } = useFieldProjectContext();
   const gate = tenantGateFromSnapshot(moduleGateSnapshot);
-  const actions = listFieldQuickActions(roles, (m) => gate.isEnabled(m));
-  const [pendingAction, setPendingAction] = useState<FieldQuickActionId | null>(null);
+  const actions = listFieldQuickActions(roles, (m) => gate.isEnabled(m), storageConfigured);
+  const [pickerFor, setPickerFor] = useState<FieldQuickActionId | "switch" | null>(null);
+  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [result, setResult] = useState<RegistrationProjects>(loadingProjects);
   const [retryVersion, setRetryVersion] = useState(0);
-  const preferredProjectId = pathProjectId ?? convenienceProjectId;
+  const preferredProjectId = selectedProjectId ?? pathProjectId ?? convenienceProjectId;
   const projects = result.status === "ready" ? result.projects : [];
   const actionProject = projects.find((project) => project.id === preferredProjectId);
-  const pickerOpen = pendingAction != null;
+  const pickerOpen = pickerFor !== null;
   const selectingProject = open || pickerOpen;
   const hasActions = actions.length > 0;
 
@@ -78,18 +82,36 @@ export function FieldPlusSheet({
   }, [selectingProject, pathProjectId, retryVersion, hasActions]);
 
   function changeOpen(next: boolean) {
-    if (!next) setResult(loadingProjects);
+    if (!next) {
+      setResult(loadingProjects);
+      setSelectedProjectId(null);
+    }
     onOpenChange(next);
   }
 
-  function run(id: FieldQuickActionId) {
-    if (actionProject) {
-      changeOpen(false);
-      router.push(fieldQuickActionHref(actionProject.id, id));
-      return;
-    }
-    setPendingAction(id);
+  function pickProject(target: FieldQuickActionId | "switch") {
+    setPickerFor(target);
     onOpenChange(false);
+  }
+
+  function run(id: FieldQuickActionId, projectId = actionProject?.id) {
+    if (!projectId) return pickProject(id);
+    writeLastProjectIdCookie(projectId);
+    changeOpen(false);
+    router.push(fieldQuickActionHref(projectId, id));
+  }
+
+  function finishPicker(projectId?: string) {
+    setPickerFor(null);
+    if (pickerFor === "switch") {
+      // Keep the selection local to Registrar until the user starts an action.
+      if (projectId) setSelectedProjectId(projectId);
+      onOpenChange(true);
+    } else if (pickerFor && projectId) {
+      run(pickerFor, projectId);
+    } else {
+      changeOpen(false);
+    }
   }
 
   const operacion = actions.filter((a) => a.group === "operacion");
@@ -119,6 +141,13 @@ export function FieldPlusSheet({
               {description}
             </SheetDescription>
           </SheetHeader>
+          {actionProject && projects.length > 1 && (
+            <div className="flex justify-center sm:justify-start">
+              <Button type="button" variant="link" className="min-h-11" onClick={() => pickProject("switch")}>
+                Cambiar de obra
+              </Button>
+            </div>
+          )}
           {hasActions && result.status === "error" && (
             <div className="mt-4 flex justify-center sm:justify-start">
               <Button type="button" variant="outline" className="min-h-11" onClick={() => setRetryVersion((version) => version + 1)}>
@@ -165,13 +194,11 @@ export function FieldPlusSheet({
         </SheetContent>
       </Sheet>
       <FieldProjectPickerSheet
-        action={pendingAction}
-        onClose={() => {
-          setPendingAction(null);
-          setResult(loadingProjects);
-        }}
+        open={pickerOpen}
+        onSelect={finishPicker}
+        onClose={() => finishPicker()}
         projects={projects}
-        onCloseAutoFocus={onCloseAutoFocus}
+        onCloseAutoFocus={open ? (event) => event.preventDefault() : onCloseAutoFocus}
       />
     </>
   );

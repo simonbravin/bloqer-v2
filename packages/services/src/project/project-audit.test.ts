@@ -277,6 +277,24 @@ describe("AG-03 project regressions (actual services, no database)", { concurren
     assert.equal(state.audit.length, 0);
   });
 
+  it("breaks creation date ties by project id on every page", async (t) => {
+    setup(t);
+    const queries: Prisma.ProjectFindManyArgs[] = [];
+    stub(t, prisma.project, "findMany", async (args: Prisma.ProjectFindManyArgs) => {
+      queries.push(args);
+      return [];
+    });
+    stub(t, prisma.project, "count", async () => 21);
+    const globalCtx = { ...ctx, companyId: null };
+    for (const page of [1, 2]) {
+      await listProjects({ page, pageSize: 20 }, globalCtx);
+    }
+    assert.deepEqual(queries.map(({ orderBy, skip, take }) => ({ orderBy, skip, take })), [
+      { orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip: 0, take: 20 },
+      { orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip: 20, take: 20 },
+    ]);
+  });
+
   it("rejects malformed pagination before querying project rows", async (t) => {
     setup(t);
     const query = t.mock.fn(async () => []);

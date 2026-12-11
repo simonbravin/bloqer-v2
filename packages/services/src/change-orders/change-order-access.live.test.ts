@@ -6,7 +6,8 @@ import { removeWbsNode } from "../budget/wbs.service";
 import { activateProjectContract, createContractAddendum, createProjectContract, getProjectContract } from "../contracts/contract.service";
 import { legalToday } from "../contracts/contract-terms";
 import { getDocumentById, listEntityDocuments } from "../documents/document.service";
-import { getProjectRfi, transitionProjectRfi } from "../rfis/rfi.service";
+import { exportRfiHistory } from "../report-exports/rfi-history-export.service";
+import { getProjectRfi, getProjectRfiWorkspace, transitionProjectRfi } from "../rfis/rfi.service";
 import { assertAuditDatabaseIdentity } from "../testing/audit-fixture";
 import { ServiceError, type ServiceContext, type ServiceErrorCode } from "../types";
 import {
@@ -24,7 +25,8 @@ describe("change orders respect source, budget and addendum access in shared pro
   }
   const pm = actor(["PROJECT_MANAGER"]), admin = actor(["OWNER"]), finance = actor(["FINANCE"]);
   const foreman = actor(["SITE_FOREMAN"]), sister = actor(["ADMIN"], sisterCompanyId);
-  const actors = [pm, admin, finance, foreman, sister];
+  const globalOwner: ServiceContext = { ...actor(["OWNER"]), companyId: null };
+  const actors = [pm, admin, finance, foreman, sister, globalOwner];
   const today = legalToday("America/Argentina/Buenos_Aires");
   let initialized = false;
 
@@ -164,6 +166,28 @@ describe("change orders respect source, budget and addendum access in shared pro
       assert.deepEqual(stillReadable.changeOrders, []);
       assert.equal((await getDocumentById(file.id, pm)).id, file.id);
     });
+  });
+
+  it("anchors a global owner's draft to the inquiry and refuses stale access from a sister company", async () => {
+    const source = await rfi("ANSWERED");
+    const file = await original("RFI", source.id);
+    await rejectsDomain(getChangeOrderOptions(projectId, globalOwner), "CONFLICT");
+    const options = await getChangeOrderOptions(projectId, globalOwner, { sourceRfiId: source.id });
+    assert.deepEqual(options.items.map(item => item.id), [activeItemId]);
+    const input = proposal(source.id);
+    const { id } = await createProjectChangeOrder(input, globalOwner);
+    const edit = await getChangeOrderOptions(projectId, globalOwner, { changeOrderId: id });
+    assert.deepEqual(edit.items.map(item => item.id), [activeItemId]);
+    const draft = await getProjectChangeOrder(projectId, id, globalOwner);
+    await updateProjectChangeOrder(projectId, id, { ...input, expectedVersion: draft.version, description: "Ajuste de alcance" }, globalOwner);
+    assert.equal((await prisma.changeOrder.findUniqueOrThrow({ where: { id } })).companyId, companyId);
+    const stale = { ...sister, companyId: null };
+    assert.ok(!(await getProjectRfiWorkspace(projectId, stale)).rows.some(row => row.id === source.id));
+    await rejectsDomain(getProjectRfi(projectId, source.id, stale), "NOT_FOUND", "FORBIDDEN");
+    await rejectsDomain(exportRfiHistory(projectId, source.id, stale), "NOT_FOUND", "FORBIDDEN");
+    await rejectsDomain(getDocumentById(file.id, stale), "NOT_FOUND", "FORBIDDEN");
+    await rejectsDomain(listEntityDocuments("RFI", source.id, stale, { projectId }), "NOT_FOUND", "FORBIDDEN");
+    assert.equal((await getDocumentById(file.id, globalOwner)).id, file.id);
   });
 
   it("keeps read-only and field roles, live project membership and the owning company independent", async () => {

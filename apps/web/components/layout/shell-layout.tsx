@@ -33,6 +33,7 @@ interface ShellLayoutProps {
   pendingCount?: number;
   roles?: UserRole[];
   moduleGateSnapshot?: Partial<Record<PermissionModule, boolean>>;
+  storageConfigured?: boolean;
   /** The SaaS platform console does not use tenant Field navigation. */
   showFieldNavigation?: boolean;
 }
@@ -85,6 +86,7 @@ export function ShellLayout({
   pendingCount = 0,
   roles = [],
   moduleGateSnapshot = {},
+  storageConfigured = false,
   showFieldNavigation = true,
 }: ShellLayoutProps) {
   const [motionReady, setMotionReady] = useState(false);
@@ -146,7 +148,7 @@ export function ShellLayout({
                     {children}
                   </main>
                   {showFieldNavigation ? (
-                    <FieldBottomNav roles={roles} moduleGateSnapshot={moduleGateSnapshot} />
+                    <FieldBottomNav roles={roles} moduleGateSnapshot={moduleGateSnapshot} storageConfigured={storageConfigured} />
                   ) : null}
                 </div>
               </div>

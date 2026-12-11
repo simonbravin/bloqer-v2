@@ -1,17 +1,15 @@
 import { Prisma } from "@bloqer/database";
-import { canViewArProjectArea } from "../ar/ar-access";
 import {
   summarizeReceivablesByProject,
   type ReceivablesProjectSummary,
 } from "../ar/receivable.service";
-import { canViewApProjectArea } from "../ap/ap-access";
 import {
   summarizePayablesByProject,
   type PayablesProjectSummary,
 } from "../ap/payable.service";
 import { pushMoneyKpi, pushSignedNetMoneyKpi } from "../dashboard/kpi-helpers";
 import type { DashboardKpi } from "../dashboard/tenant-dashboard.service";
-import { canViewProjectCashFlowReport } from "../project-cash-flow/project-cash-flow.service";
+import { getProjectReportAccess } from "../reports/report-hub-access";
 import { getTenantModuleGate, type TenantModuleGate } from "../tenant-modules/tenant-module.service";
 import type { ServiceContext } from "../types";
 import {
@@ -80,18 +78,18 @@ export async function getProjectFinanceSnapshot(
   const currenciesSeen = new Set<string>();
   const base = `/proyectos/${projectId}`;
 
-  const canAr = gate.isEnabled("AR") && canViewArProjectArea(ctx.roles);
-  const canAp = gate.isEnabled("AP") && canViewApProjectArea(ctx.roles);
-  const canCash = canViewProjectCashFlowReport(ctx.roles);
+  const { canAr, canAp, canCashFlow } = getProjectReportAccess(ctx.roles, gate);
+  const completeCash = canAr && canAp;
 
   let hasNegativeAttributedCash = false;
   let attributedCashMeta: ProjectFinanceSnapshotMeta | null = null;
 
-  if (canCash && (gate.isEnabled("AR") || gate.isEnabled("AP"))) {
+  if (canCashFlow && (canAr || canAp)) {
     try {
       const attributed =
         preload?.attributedCash ?? (await getProjectAttributedCashBalance(projectId, ctx));
-      if (attributed.byCurrency.length > 0) {
+      // A preloaded balance includes its first movement date. Neither can be reused across scopes.
+      if (attributed.sources.ar === canAr && attributed.sources.ap === canAp && attributed.byCurrency.length > 0) {
         attributedCashMeta = {
           inceptionDate: attributed.inceptionDate,
           inceptionSource: attributed.inceptionSource,
@@ -105,14 +103,17 @@ export async function getProjectFinanceSnapshot(
         pushSignedNetMoneyKpi(
           attributedCashKpis,
           "pf_cash_net",
-          "Caja imputada acumulada",
+          completeCash ? "Caja imputada acumulada" : "Saldo visible acumulado",
           netMap,
           `${base}/flujo-caja`,
           "Sin movimientos",
         );
         const cashKpi = attributedCashKpis.find((k) => k.key === "pf_cash_net");
         if (cashKpi && attributedCashMeta) {
-          cashKpi.helper = attributedCashHelper(attributedCashMeta);
+          cashKpi.helper = completeCash
+            ? attributedCashHelper(attributedCashMeta)
+            : canAr ? "Solo incluye cobros confirmados." : "Solo incluye pagos confirmados.";
+          if (!completeCash) cashKpi.tone = "default";
         }
       }
     } catch {
@@ -209,7 +210,7 @@ export async function getProjectFinanceSnapshot(
     }
   }
 
-  if (hasNegativeAttributedCash) {
+  if (completeCash && hasNegativeAttributedCash) {
     pushUniqueAlert(alerts, {
       variant: "warning",
       message:

@@ -44,27 +44,27 @@ export async function getProjectRfiWorkspace(
   const [settings, companyId, rows] = await Promise.all([
     prisma.project.findFirstOrThrow({ where: { id: projectId, tenantId: ctx.tenantId },
       select: { rfiResponseDays: true, tenant: { select: { timezone: true } } } }),
-    resolveActiveCompanyId(ctx, project.companyId),
-    options.includeRows === false ? [] : prisma.rfi.findMany({ where: { tenantId: ctx.tenantId, projectId, companyId: project.companyId ?? ctx.companyId ?? undefined },
+    resolveActiveCompanyId(ctx, project.rfiCompanyId),
+    options.includeRows === false ? [] : prisma.rfi.findMany({ where: { tenantId: ctx.tenantId, projectId, companyId: project.rfiCompanyId ?? undefined },
       select: listSelect, orderBy: [{ createdAt: "desc" }, { id: "desc" }] }),
   ]);
   const today = toIsoDateInTimeZone(new Date(), resolveDisplayTimeZone(settings.tenant.timezone));
-  const canCreate = companyId !== null && project.status === "ACTIVE" && canEditRfi(ctx.roles);
+  const canCreate = companyId !== null && project.status === "ACTIVE" && canEditRfi(ctx.roles) && canEditRfi(project.liveRoles);
   return {
     rows: rows.map(row => displayRow(row, today)), responseDays: settings.rfiResponseDays,
-    canCreate, canConfigure: project.status === "ACTIVE" && canSuperviseRfi(ctx.roles),
+    canCreate, canConfigure: project.status === "ACTIVE" && canSuperviseRfi(ctx.roles) && canSuperviseRfi(project.liveRoles),
     recipients: options.includeRecipients && canCreate && companyId
       ? await rfiRecipientOptions(prisma, { tenantId: ctx.tenantId, projectId, companyId }, ctx) : [],
   };
 }
 
-export async function getProjectRfi(projectId: string, id: string, ctx: ServiceContext) {
+export async function getProjectRfi(projectId: string, id: string, ctx: ServiceContext, options: { includeRecipients?: boolean } = {}) {
   const project = await readableRfiProject(projectId, ctx);
   const row = await prisma.rfi.findFirst({
-    where: { id, projectId, tenantId: ctx.tenantId, companyId: project.companyId ?? ctx.companyId ?? undefined },
+    where: { id, projectId, tenantId: ctx.tenantId, companyId: project.rfiCompanyId ?? undefined },
     include: {
       raisedBy: member, raisedToUser: member, raisedToContact: { select: { legalName: true } },
-      project: { select: { rfiResponseDays: true } }, tenant: { select: { timezone: true } },
+      project: { select: { rfiResponseDays: true } }, tenant: { select: { timezone: true } }, company: { select: { status: true } },
     },
   });
   if (!row) throw new ServiceError("NOT_FOUND", "Consulta técnica no encontrada.");
@@ -77,13 +77,20 @@ export async function getProjectRfi(projectId: string, id: string, ctx: ServiceC
   const submitted = events.find(event => event.action === "rfi.submitted")?.after;
   const committedDays = submitted && typeof submitted === "object" && !Array.isArray(submitted)
     && typeof submitted.responseDays === "number" ? submitted.responseDays : null;
-  const actions = project.status === "ACTIVE" ? rfiActions(row, ctx)
-    : { canEditDraft: false, canSubmit: false, canAnswer: false, canClose: false, canCancel: false, canAttach: false };
+  const actions = rfiActions(row, ctx);
+  const current = rfiActions(row, { actorUserId: ctx.actorUserId, roles: project.liveRoles });
+  for (const key of Object.keys(actions) as (keyof typeof actions)[]) {
+    actions[key] = project.status === "ACTIVE" && row.company.status === "ACTIVE" && actions[key] && current[key];
+  }
+  const [linkedOrders, recipients] = await Promise.all([
+    changeOrdersForRfi(prisma, row, ctx),
+    options.includeRecipients && actions.canEditDraft ? rfiRecipientOptions(prisma, row, ctx) : [],
+  ]);
   return {
     ...displayRow(row, toIsoDateInTimeZone(new Date(), resolveDisplayTimeZone(row.tenant.timezone))),
     projectId, description: row.description, priority: row.priority, response: row.response, raisedToContactId: row.raisedToContactId,
     closureWithoutResponseReason: row.closureWithoutResponseReason, responseDays: row.status === "DRAFT" ? row.project.rfiResponseDays : committedDays,
-    version: rfiVersion(row), ...actions, ...await changeOrdersForRfi(prisma, row, ctx),
+    version: rfiVersion(row), recipients, ...actions, ...linkedOrders,
     history: events.map(event => ({ action: event.action, createdAt: event.createdAt.toISOString(), actorName: event.actor ? personName(event.actor) : null })),
   };
 }

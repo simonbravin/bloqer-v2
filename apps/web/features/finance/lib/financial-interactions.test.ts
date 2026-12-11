@@ -144,6 +144,43 @@ test("the project invoice lists retain their own read and note actions with rest
   assert.equal(elements(supplierList, "NewProjectSupplierInvoiceDialog").length, 0);
 });
 
+test("Treasury can open supplier advances without listing Procurement orders, even in read-only mode", async () => {
+  const env = environment();
+  let status = "ACTIVE";
+  let pickerReads = 0;
+  Object.assign(env.dependencies, {
+    "@/lib/tenant-service-context": { buildTenantServiceContext: async () => ({ roles: ["TREASURER"] }) },
+    "@/lib/parse-page": { parsePage: () => 1 },
+    "next/link": { default: "Link" },
+    "@bloqer/services": {
+      getProjectShellInfo: async () => ({ status }),
+      getSupplierAdvanceStatement: async () => ({ rows: [] }),
+      getTenantModuleGate: async () => ({ isEnabled: () => true }),
+      canRegisterApPayment: () => true, canViewCompanyAp: () => true,
+      listLinkablePurchaseOrders: () => assert.fail("Procurement is not available"),
+      listSupplierAdvanceOrders: async (id: string) => {
+        assert.equal(id, "project");
+        pickerReads++;
+        return [{ id: "oc", companyId: "company" }];
+      },
+      listSelectableTreasuryAccounts: async () => [{ companyId: "company" }, { companyId: "other" }],
+    },
+  });
+  const page = load<{ default(p: unknown): Promise<Element> }>(
+    "../../../app/(app)/proyectos/[id]/anticipos-proveedor/page.tsx", env.dependencies,
+  );
+  const props = { params: Promise.resolve({ id: "project" }), searchParams: Promise.resolve({ oc: "oc" }) };
+  const active = await page.default(props);
+  const options = elements(active, "SupplierAdvanceForm")[0]!.props.options as { accounts: unknown[]; initialOrderId: string };
+  assert.equal(options.initialOrderId, "oc");
+  assert.deepEqual(options.accounts, [{ companyId: "company" }]);
+  status = "COMPLETED";
+  const completed = await page.default(props);
+  assert.equal(elements(completed, "SupplierAdvanceStatement")[0]!.props.canOperate, false);
+  assert.equal(elements(completed, "SupplierAdvanceForm").length, 0);
+  assert.equal(pickerReads, 1);
+});
+
 test("a restricted AP editor opens a linked draft and saves its header without replacing its order or budget lines", async () => {
   const env = environment();
   const changes: unknown[][] = [];

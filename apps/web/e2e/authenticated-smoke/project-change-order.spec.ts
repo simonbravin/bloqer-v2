@@ -118,6 +118,7 @@ test("la consulta origina una orden aprobada y el jefe conserva la trazabilidad 
       await owner.goto(orders);
       await owner.getByRole("link", { name: "Pendientes de aprobación", exact: true }).click();
       await owner.getByRole("link", { name: description, exact: true }).click();
+      await expect(owner.getByRole("link", { name: "Volver a órdenes de cambio" })).toHaveAttribute("href", orders + "?vista=pendientes");
       await confirm(owner, owner.getByRole("region", { name: "Acciones de la orden" }), "Aprobar orden", "Confirmar aprobación");
       await expect(owner.getByRole("status").filter({ hasText: /^Aprobada$/ })).toBeVisible(active);
       await page.goto(orderPath);

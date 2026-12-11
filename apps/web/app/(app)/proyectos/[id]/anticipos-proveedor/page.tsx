@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { canRegisterApPayment, canViewCompanyAp, getProjectShellInfo, getSupplierAdvanceStatement, getTenantModuleGate,
-  listLinkablePurchaseOrders, listSelectableTreasuryAccounts, ServiceError } from "@bloqer/services";
+  listSupplierAdvanceOrders, listSelectableTreasuryAccounts, ServiceError } from "@bloqer/services";
 import { toIsoDateInTimeZone } from "@bloqer/utils";
 import { PageShell } from "@/components/layout/page-shell";
 import { ProjectPageHeader } from "@/components/layout/project-page-header";
@@ -18,7 +18,7 @@ export default async function ProjectSupplierAdvancesPage({ params, searchParams
     const [project, statement, gate] = await Promise.all([getProjectShellInfo(id, ctx),
       getSupplierAdvanceStatement(ctx, { projectId: id, page: parsePage(query.page) }), getTenantModuleGate(ctx)]);
     const canOperate = project.status === "ACTIVE" && gate.isEnabled("PROCUREMENT") && gate.isEnabled("TREASURY") && canRegisterApPayment(ctx.roles);
-    const [orders, accounts] = canOperate ? await Promise.all([listLinkablePurchaseOrders(id, ctx), listSelectableTreasuryAccounts(ctx)]) : [[], []];
+    const [orders, accounts] = canOperate ? await Promise.all([listSupplierAdvanceOrders(id, ctx), listSelectableTreasuryAccounts(ctx)]) : [[], []];
     const scopedAccounts = accounts.filter(a => !a.companyId || orders.some(o => o.companyId === a.companyId));
     const today = toIsoDateInTimeZone();
     return <PageShell variant="default" className="space-y-6">

@@ -26,10 +26,15 @@ export function listViewStorageId(pathname: string, isMdUp: boolean): string {
   return `bloqer:list-view:${pathname}:${isMdUp ? "md" : "sm"}`;
 }
 
+// A stale saved value must not override the user's choice if storage becomes read-only.
+const unsavedViews = new Map<string, ListViewMode>();
+
 export function readStoredListView(pathname: string, isMdUp: boolean): ListViewMode | null {
+  const key = listViewStorageId(pathname, isMdUp);
+  const unsaved = unsavedViews.get(key);
+  if (unsaved) return unsaved;
   try {
-    const stored = localStorage.getItem(listViewStorageId(pathname, isMdUp));
-    return parseListViewParam(stored);
+    return parseListViewParam(localStorage.getItem(key));
   } catch {
     return null;
   }
@@ -38,10 +43,12 @@ export function readStoredListView(pathname: string, isMdUp: boolean): ListViewM
 export const LIST_VIEW_CHANGE_EVENT = "bloqer:list-view-change";
 
 export function persistListView(pathname: string, isMdUp: boolean, view: ListViewMode): void {
+  const key = listViewStorageId(pathname, isMdUp);
   try {
-    localStorage.setItem(listViewStorageId(pathname, isMdUp), view);
-    window.dispatchEvent(new Event(LIST_VIEW_CHANGE_EVENT));
+    localStorage.setItem(key, view);
+    unsavedViews.delete(key);
   } catch {
-    /* private mode */
+    unsavedViews.set(key, view);
   }
+  window.dispatchEvent(new Event(LIST_VIEW_CHANGE_EVENT));
 }

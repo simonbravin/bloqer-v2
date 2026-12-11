@@ -79,7 +79,8 @@ test("el capataz envía una consulta y el jefe responde y cierra el mismo expedi
     await expect(incoming).toBeVisible();
     await capture(manager, info, "bandeja-de-entrada");
     await incoming.click();
-    await expect(manager).toHaveURL(detail, { timeout: 90_000 });
+    await expect(manager).toHaveURL(detail + "?vista=entrada", { timeout: 90_000 });
+    await expect(manager.getByRole("link", { name: "Volver a consultas" })).toHaveAttribute("href", inbox + "?vista=entrada");
     await expect(manager.getByText(question, { exact: true })).toBeVisible();
     await manager.getByRole("button", { name: "Cerrar sin respuesta", exact: true }).click();
     await expect(manager.getByRole("button", { name: "Confirmar cierre" })).toBeDisabled();

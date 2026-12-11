@@ -173,7 +173,7 @@ export async function listReceivablesByProject(
 export async function listCollectibleReceivablesByProject(
   projectId: string,
   ctx: ServiceContext,
-): Promise<ReceivableView[]> {
+): Promise<(ReceivableView & { salesInvoiceCode: string })[]> {
   await assertArTenantModule(ctx);
   if (!canViewArProjectArea(ctx.roles)) {
     throw new ServiceError("FORBIDDEN", "Sin permisos para ver cuentas por cobrar");
@@ -199,7 +199,10 @@ export async function listCollectibleReceivablesByProject(
 
   rows.forEach((r) => assertArReceivableParents(r, ctx));
   return rows
-    .map(serializeReceivable)
+    .map(row => ({
+      ...serializeReceivable(row),
+      salesInvoiceCode: formatSalesInvoiceCode(row.salesInvoice.number, row.salesInvoice.documentKind),
+    }))
     .filter((r) => new Prisma.Decimal(r.balanceDue).greaterThan(0));
 }
 
@@ -405,7 +408,7 @@ export async function listReceivablesFieldBoard(
       id: base.id,
       clientName: base.clientName,
       salesInvoiceId: base.salesInvoiceId,
-      salesInvoiceCode: formatSalesInvoiceCode(salesInvoice?.number),
+      salesInvoiceCode: formatSalesInvoiceCode(salesInvoice.number, salesInvoice.documentKind),
       projectId: base.projectId,
       projectName: project?.name ?? null,
       issueDateIso: utcIsoDate(base.issueDate),

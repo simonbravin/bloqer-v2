@@ -19,6 +19,7 @@ import { FieldMoreSheet } from "./field-more-sheet";
 type Props = {
   roles: UserRole[];
   moduleGateSnapshot: Partial<Record<PermissionModule, boolean>>;
+  storageConfigured: boolean;
 };
 
 function restoreFieldMenuFocus(event: Event, trigger: HTMLButtonElement | null) {
@@ -27,7 +28,7 @@ function restoreFieldMenuFocus(event: Event, trigger: HTMLButtonElement | null) 
   else focusShellSidebarToggle();
 }
 
-export function FieldBottomNav({ roles, moduleGateSnapshot }: Props) {
+export function FieldBottomNav({ roles, moduleGateSnapshot, storageConfigured }: Props) {
   const pathname = usePathname();
   const isMdUp = useMediaQuery(MD_UP_QUERY);
   const { canViewProjects, convenienceProjectId, pathProjectId } = useFieldProjectContext();
@@ -149,6 +150,7 @@ export function FieldBottomNav({ roles, moduleGateSnapshot }: Props) {
             onOpenChange={(open) => setOpenMenu(open ? { kind: "plus", pathname } : null)}
             roles={roles}
             moduleGateSnapshot={moduleGateSnapshot}
+            storageConfigured={storageConfigured}
             convenienceProjectId={convenienceProjectId}
             onCloseAutoFocus={(event) => restoreFieldMenuFocus(event, plusButtonRef.current)}
           />

@@ -84,10 +84,10 @@ export async function createProjectRfi(raw: CreateProjectRfiInput, ctx: ServiceC
   const parsed = createProjectRfiSchema.safeParse(raw);
   if (!parsed.success) throw new ServiceError("VALIDATION", parsed.error.issues[0]?.message ?? "Revisá la consulta.");
   const { id, projectId, ...draft } = parsed.data;
-  await readableRfiProject(projectId, ctx);
+  const { rfiCompanyId } = await readableRfiProject(projectId, ctx);
   return prisma.$transaction(async tx => {
     const project = await lockProjectForOperationalMutation(tx, projectId, ctx);
-    const companyId = await resolveDefaultCompanyIdForTenant(ctx.tenantId, project.companyId ?? ctx.companyId, tx);
+    const companyId = await resolveDefaultCompanyIdForTenant(ctx.tenantId, project.companyId ?? rfiCompanyId, tx);
     if (!companyId) throw new ServiceError("VALIDATION", "No se pudo determinar la empresa de esta consulta.");
     const scope = { tenantId: ctx.tenantId, companyId, projectId };
     await requireRfiPermission(tx, scope, ctx, canEditRfi);

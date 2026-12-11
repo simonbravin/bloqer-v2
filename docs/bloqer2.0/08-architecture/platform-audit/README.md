@@ -6,6 +6,14 @@ Este registro permite retomar la auditoría global de Bloqer o revisar un área 
 
 **AG-00 a AG-13 publicadas.** [Publicación AG-13](./2026-11-05-ag-13-publication.md), PR #11 y Production `f3b76b37`. [AG-14 cerrada localmente](./2026-11-05-ag-14-cross-regression.md). La revisión integral de UX/UI queda pendiente.
 
+## Seguimiento técnico · 11/12/2026
+
+La [segunda revisión de navegación](./2026-12-11-seguimiento-tecnico.md) registra NAV-37 a NAV-46. Se corrigieron tres hallazgos críticos, cinco medios y dos leves en consultas técnicas, órdenes de cambio, adjuntos y preparación de adendas. Los cambios son locales.
+
+## Accesos y operaciones entre obras · 11/12/2026
+
+La [revisión de navegación multiobra](./2026-12-11-navegacion-multiobra.md) registra NAV-20 a NAV-36. Se corrigieron localmente cuatro hallazgos críticos, diez medios y tres leves. Incluye el aislamiento de caja por rol, el alta de obra, los anticipos y la selección de deuda al cobrar.
+
 ## Navegación entre empresa y obra · 04/12/2026
 
 La [auditoría de navegación multiobra](./2026-12-04-navegacion-multiobra.md) registra las correcciones de permisos, reportes, selector de obras, Campo y ayuda sobre la revisión local `5f225f10`.

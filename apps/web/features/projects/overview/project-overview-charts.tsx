@@ -27,12 +27,10 @@ function moneyTooltip(value: number | string) {
 }
 
 export function ProjectOverviewCharts({
-  projectId,
   billingVsCollections,
   cashFlowMini,
   cashFlowHref,
 }: {
-  projectId: string;
   billingVsCollections: ProjectOverviewBillingVsCollections | null;
   cashFlowMini: ProjectOverviewCashFlowMini | null;
   cashFlowHref?: string;
@@ -56,13 +54,10 @@ export function ProjectOverviewCharts({
     if (!cashFlowMini) return [];
     return cashFlowMini.points.map((p) => ({
       periodo: p.label,
-      ingresos: Number(p.inflows),
-      egresos: Number(p.outflows),
-      neto: Number(p.inflows) - Number(p.outflows),
+      neto: Number(p.netCashFlow),
     }));
   }, [cashFlowMini]);
-
-  const base = `/proyectos/${projectId}`;
+  const netLabel = cashFlowMini?.partial ? "Saldo visible" : "Neto";
 
   return (
     <div className="grid gap-4 lg:grid-cols-2">
@@ -94,7 +89,7 @@ export function ProjectOverviewCharts({
       <Card className="rounded-xl border bg-card shadow-sm">
         <CardHeader className="pb-2">
           <CardTitle className="text-base">
-            Flujo de caja imputado
+            {cashFlowMini?.partial ? "Flujo de caja visible" : "Flujo de caja imputado"}
             {cashFlowMini ? ` (${cashFlowMini.currency})` : ""}
           </CardTitle>
         </CardHeader>
@@ -106,11 +101,7 @@ export function ProjectOverviewCharts({
                 <Link href={cashFlowHref} className="font-medium text-primary underline-offset-4 hover:underline">
                   Abrir flujo de caja
                 </Link>
-              ) : (
-                <Link href={`${base}/flujo-caja`} className="font-medium text-primary underline-offset-4 hover:underline">
-                  Abrir flujo de caja
-                </Link>
-              )}
+              ) : null}
             </div>
           ) : (
             <ResponsiveContainer width="100%" height="100%">
@@ -136,7 +127,7 @@ export function ProjectOverviewCharts({
                 <Tooltip
                   formatter={(v, name) => [
                     moneyTooltip(v as number),
-                    name === "neto" ? "Neto" : String(name),
+                    name === "neto" ? netLabel : String(name),
                   ]}
                   contentStyle={{
                     fontSize: 12,
@@ -155,7 +146,7 @@ export function ProjectOverviewCharts({
                 <Line
                   type="monotone"
                   dataKey="neto"
-                  name="Neto"
+                  name={netLabel}
                   stroke="#6366f1"
                   strokeWidth={2.5}
                   dot={{ r: 3, fill: "#6366f1", strokeWidth: 0 }}

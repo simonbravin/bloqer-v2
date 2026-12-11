@@ -19,12 +19,12 @@ test("immersive paths hide bottom nav", () => {
 });
 
 test("VIEWER has no field create actions", () => {
-  const actions = listFieldQuickActions(["VIEWER"], () => true);
+  const actions = listFieldQuickActions(["VIEWER"], () => true, true);
   assert.equal(actions.length, 0);
 });
 
 test("PROJECT_MANAGER can create parte and SC but not consumption", () => {
-  const ids = listFieldQuickActions(["PROJECT_MANAGER"], () => true).map((a) => a.id);
+  const ids = listFieldQuickActions(["PROJECT_MANAGER"], () => true, true).map((a) => a.id);
   assert.equal(ids.includes("jobsiteLog"), true);
   assert.equal(ids.includes("purchaseRequest"), true);
   assert.equal(ids.includes("document"), true);
@@ -50,7 +50,7 @@ test("Registrar consumo opens the existing project consumption form", () => {
 });
 
 test("a disabled PROJECTS module removes document uploads while retaining other enabled Field actions", () => {
-  const ids = listFieldQuickActions(["OWNER"], (module) => module !== "PROJECTS").map((action) => action.id);
+  const ids = listFieldQuickActions(["OWNER"], (module) => module !== "PROJECTS", true).map((action) => action.id);
   assert.equal(ids.includes("document"), false);
   assert.equal(ids.includes("jobsiteLog"), true);
   assert.equal(ids.includes("purchaseRequest"), true);

@@ -146,6 +146,15 @@ test("finance links to the first authorized screen in each family, including AP/
   assert.equal(selected("/cobranzas", allOn, ["SITE_FOREMAN"]), undefined);
 });
 
+test("settings remain available on editable works only, including works on hold", () => {
+  for (const status of ["DRAFT", "ACTIVE", "ON_HOLD", "COMPLETED", "CANCELLED"] as const) {
+    const groups = buildProjectWorkspaceNavigation(projectId, allOn, ["PROJECT_MANAGER"], status);
+    assert.equal(Boolean(findProjectNavigationSelection(groups, base + "/editar")),
+      status !== "COMPLETED" && status !== "CANCELLED", status);
+    assert.ok(findProjectNavigationSelection(groups, base));
+  }
+});
+
 test("navigating to another leaf starts at its clean authorized URL and leaves filters with the current view", () => {
   const [technical] = getProjectLocalNavRows(selected("/consultas-tecnicas?vista=agenda"));
   assert.deepEqual(technical?.links, [

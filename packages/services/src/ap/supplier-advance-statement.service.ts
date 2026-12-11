@@ -1,9 +1,41 @@
 import { Prisma, prisma } from "@bloqer/database";
 import { can } from "@bloqer/domain";
+import { PO_INVOICE_LINKABLE_STATUSES } from "../procurement/procurement-constants";
+import { assertProjectAllowsOperationalMutation } from "../project/project-operational-guard";
 import { requireProjectAccess, projectIdWhereForScope, resolveAccessibleProjectScope } from "../security/access";
 import { getTenantModuleGate, assertTenantModuleEnabledWithGate } from "../tenant-modules/tenant-module.service";
 import { ServiceError, type ServiceContext } from "../types";
-import { canViewCompanyAp } from "./ap-access";
+import { canRegisterApPayment, canViewApProjectArea, canViewCompanyAp } from "./ap-access";
+
+/** D-157. Only the fields needed to identify the order and match the source account. */
+export async function listSupplierAdvanceOrders(projectId: string, ctx: ServiceContext) {
+  if (!canViewApProjectArea(ctx.roles) || !canRegisterApPayment(ctx.roles)) {
+    throw new ServiceError("FORBIDDEN", "Sin permiso para registrar anticipos a proveedores.");
+  }
+  const gate = await getTenantModuleGate(ctx);
+  for (const module of ["AP", "PROCUREMENT", "TREASURY"] as const) {
+    assertTenantModuleEnabledWithGate(gate, module);
+  }
+  const project = await assertProjectAllowsOperationalMutation(projectId, ctx);
+  const companyId = project.companyId ?? ctx.companyId;
+  const orders = await prisma.purchaseOrder.findMany({
+    where: {
+      tenantId: ctx.tenantId, projectId,
+      ...(companyId ? { companyId } : {}),
+      company: { tenantId: ctx.tenantId },
+      supplierContact: { tenantId: ctx.tenantId },
+      status: { in: [...PO_INVOICE_LINKABLE_STATUSES] },
+    },
+    select: {
+      id: true, number: true, companyId: true, currency: true, supplierContactId: true,
+      supplierContact: { select: { legalName: true } },
+    },
+    orderBy: [{ number: "asc" }, { id: "asc" }],
+  });
+  return orders.map(({ number, supplierContact, ...order }) => ({
+    ...order, code: `OC-${String(number).padStart(3, "0")}`, supplierName: supplierContact.legalName,
+  }));
+}
 
 function amounts(amount: Prisma.Decimal, applied: Prisma.Decimal, refunded: Prisma.Decimal) {
   return { amount: amount.toFixed(2), applied: applied.toFixed(2), refunded: refunded.toFixed(2),

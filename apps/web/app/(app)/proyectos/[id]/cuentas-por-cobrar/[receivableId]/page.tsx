@@ -7,7 +7,6 @@ import { ReceivableFieldDetailView, ReceivableStatusBadge } from "@/features/sal
 import { CollectionTable } from "@/features/collections";
 import type { CollectionListItem } from "@/features/collections";
 import { getCurrentUser } from "@/lib/auth";
-import { can } from "@bloqer/domain";
 import {
   canMutateArForScope,
   getTenantModuleGate,
@@ -60,14 +59,16 @@ export default async function ReceivableDetailPage({ params, searchParams }: Pag
   let receivable;
   let collections;
   let invoiceCode: string | null = null;
-  let projectName: string | null = null;
+  let project;
+  let gate;
   try {
-    [receivable, collections] = await Promise.all([
+    [receivable, collections, project, gate] = await Promise.all([
       getReceivableById(receivableId, ctx, id),
       listCollectionsByReceivable(receivableId, ctx, id),
+      getProjectShellInfo(id, ctx),
+      getTenantModuleGate(ctx),
     ]);
     if (loadField) {
-      projectName = (await getProjectShellInfo(id, ctx)).name;
       const invoice = await getSalesInvoiceById(receivable.salesInvoiceId, ctx, id);
       invoiceCode = invoice.code;
     }
@@ -77,12 +78,9 @@ export default async function ReceivableDetailPage({ params, searchParams }: Pag
   }
   if (receivable.projectId !== id) notFound();
 
-  const canEditAr = can(current.tenantCtx.roles, "EDIT", "AR");
-
-  const treasuryEnabled = (await getTenantModuleGate(ctx)).isEnabled("TREASURY");
-  const canCollectDesktop = treasuryEnabled && canEditAr && OPEN_STATUSES.has(receivable.status);
-  const canCollectField =
-    treasuryEnabled && canMutateArForScope(ctx.roles, receivable.projectId) && OPEN_STATUSES.has(receivable.status);
+  const canEditAr = canMutateArForScope(ctx.roles, receivable.projectId);
+  const canCollect = project.status === "ACTIVE" && gate.isEnabled("TREASURY") && canEditAr &&
+    OPEN_STATUSES.has(receivable.status);
   const canCancel =
     canEditAr && receivable.status !== "CANCELLED" && receivable.status !== "PAID";
 
@@ -93,7 +91,7 @@ export default async function ReceivableDetailPage({ params, searchParams }: Pag
           clientName={receivable.clientName}
           invoiceCode={invoiceCode}
           invoiceHref={`/proyectos/${id}/facturas/${receivable.salesInvoiceId}`}
-          projectName={projectName}
+          projectName={project.name}
           issueDate={receivable.issueDate}
           dueDate={receivable.dueDate}
           currency={receivable.currency}
@@ -112,9 +110,9 @@ export default async function ReceivableDetailPage({ params, searchParams }: Pag
             status: c.status,
             href: `/proyectos/${id}/cobranzas/${c.id}`,
           }))}
-          canCollect={canCollectField}
+          canCollect={canCollect}
           collectHref={
-            canCollectField
+            canCollect
               ? `/proyectos/${id}/cuentas-por-cobrar/${receivableId}/cobrar`
               : null
           }
@@ -152,7 +150,7 @@ export default async function ReceivableDetailPage({ params, searchParams }: Pag
         </div>
 
         <div className="flex items-center gap-2">
-          {canCollectDesktop && (
+          {canCollect && (
             <Button size="sm" asChild>
               <Link href={`/proyectos/${id}/cuentas-por-cobrar/${receivableId}/cobrar`}>
                 Registrar cobranza
@@ -239,7 +237,7 @@ export default async function ReceivableDetailPage({ params, searchParams }: Pag
       <DataTableSection
         title="Cobranzas"
         actions={
-          canCollectDesktop ? (
+          canCollect ? (
             <Button variant="outline" size="sm" asChild>
               <Link href={`/proyectos/${id}/cuentas-por-cobrar/${receivableId}/cobrar`}>
                 Registrar cobranza

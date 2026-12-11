@@ -16,13 +16,16 @@ import { formatMoneyAmount, formatQtyWithUnit, formatUnitPriceDisplay } from "@/
 import { handleProjectOperationPageError, projectOperationContext } from "@/lib/project-operation-context";
 import { transitionChangeOrderAction } from "../actions";
 
-export default async function ChangeOrderDetail({ params }: { params: Promise<{ id: string; changeOrderId: string }> }) {
+export default async function ChangeOrderDetail({ params, searchParams }: {
+  params: Promise<{ id: string; changeOrderId: string }>; searchParams: Promise<{ vista?: string }>;
+}) {
   const { id, changeOrderId } = await params;
   if (!isUuid(id) || !isUuid(changeOrderId)) notFound();
   const ctx = await projectOperationContext();
   const order = await getProjectChangeOrder(id, changeOrderId, ctx).catch(handleProjectOperationPageError);
   const base = `/proyectos/${id}`;
   const list = base + "/ordenes-cambio";
+  const back = (await searchParams).vista === "pendientes" ? list + "?vista=pendientes" : list;
   const contractPath = order.contract && `${base}/contratos/${order.contract.id}`;
   const title = `Orden de cambio ${changeOrderId.slice(-8).toUpperCase()}`;
   const actions: ChangeOrderTransition[] = [];
@@ -34,7 +37,7 @@ export default async function ChangeOrderDetail({ params }: { params: Promise<{ 
   if (order.canCancel) actions.push("cancel");
   return <PageShell breadcrumbLabel={title}>
     <ProjectPageHeader title={title} subtitle={<Badge role="status" variant="secondary">{changeOrderStatusLabels[order.status]}</Badge>}
-      actions={<Button asChild variant="outline" className="min-h-11"><Link href={list}>Volver a órdenes de cambio</Link></Button>} />
+      actions={<Button asChild variant="outline" className="min-h-11"><Link href={back}>Volver a órdenes de cambio</Link></Button>} />
     <section aria-label="Datos de la orden" className="min-w-0 space-y-4 rounded-xl border bg-card p-4 sm:p-6">
       <h2 className="text-lg font-semibold">Datos de la orden</h2>
       <DetailFieldGrid>
@@ -79,8 +82,11 @@ export default async function ChangeOrderDetail({ params }: { params: Promise<{ 
       {order.addenda.length ? <ul className="divide-y">{order.addenda.map(addendum => <li key={addendum.id} className="flex flex-wrap items-center gap-2 py-1">
         <Link href={`${contractPath}#adenda-${addendum.id}`} className="inline-flex min-h-11 items-center font-medium text-primary underline underline-offset-4">Adenda {contractReference(addendum.id)}</Link>
         <Badge variant="secondary">{addendumStatusLabels[addendum.status]}</Badge>
-      </li>)}</ul> : <p className="text-sm text-muted-foreground">{order.status === "APPROVED"
-        ? "Para registrar la aplicación contractual, prepará una adenda en el contrato de la obra." : "Todavía no se vinculó una adenda."}</p>}
+      </li>)}</ul> : order.status !== "APPROVED" && <p className="text-sm text-muted-foreground">Todavía no se vinculó una adenda.</p>}
+      {order.status === "APPROVED" && !order.addenda.some(item => item.status !== "CANCELLED") &&
+        <p className="text-sm text-muted-foreground">{order.canCreateAddendum
+          ? "Para registrar la aplicación, prepará una adenda desde esta orden."
+          : "Para registrar la aplicación se necesita una adenda vinculada que no esté cancelada."}</p>}
     </section>}
     <section aria-label="Historial de la orden" className="min-w-0 space-y-3 rounded-xl border bg-card p-4 sm:p-6">
       <h2 className="text-lg font-semibold">Historial de la orden</h2>

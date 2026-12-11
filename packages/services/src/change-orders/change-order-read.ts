@@ -5,9 +5,11 @@ import { requireProjectAccess } from "../security/access";
 import { ServiceError, type ServiceContext } from "../types";
 import {
   changeAccess,
+  changeDraftAccess,
   requireChangeRead,
   requireChangeWrite,
   type ChangeAccess,
+  type ChangeDraftOrigin,
   type ChangeRecord,
   type ChangeScope,
 } from "./change-order-access";
@@ -43,9 +45,9 @@ export async function activeChangeContracts(db: Prisma.TransactionClient, scope:
     .map((contract) => ({ id: contract.id, clientName: contract.client.legalName, currency: contract.currency }));
 }
 
-export async function getChangeOrderOptions(projectId: string, ctx: ServiceContext) {
+export async function getChangeOrderOptions(projectId: string, ctx: ServiceContext, origin?: ChangeDraftOrigin) {
   await requireProjectAccess(projectId, ctx);
-  const access = await changeAccess(prisma, projectId, ctx);
+  const access = await changeDraftAccess(prisma, projectId, ctx, origin);
   const scope = requireChangeWrite(access);
   const [items, contracts, rfis] = await Promise.all([
     access.budget ? availableCostItems(prisma, scope) : [],
@@ -59,8 +61,9 @@ export async function getChangeOrderOptions(projectId: string, ctx: ServiceConte
       : [],
   ]);
   return {
-    canCreate: access.budget,
+    canCreate: access.budget && access.rfis,
     canViewRfis: access.rfis,
+    canViewContracts: access.contracts,
     items,
     contracts,
     rfis,
@@ -78,7 +81,7 @@ export async function getProjectChangeOrders(projectId: string, ctx: ServiceCont
   });
   return {
     rows: rows.map(displayOrder),
-    canCreate: Boolean(access.companyId && access.active && access.prepare && access.budget),
+    canCreate: Boolean(access.companyId && access.active && access.prepare && access.budget && access.rfis),
   };
 }
 
