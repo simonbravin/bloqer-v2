@@ -116,8 +116,14 @@ test("la consulta origina una orden aprobada y el jefe conserva la trazabilidad 
       await expect(page.getByRole("status").filter({ hasText: /^Pendiente de aprobación$/ })).toBeVisible(active);
       await expect(actions.getByRole("button", { name: "Aprobar orden", exact: true })).toHaveCount(0);
       await owner.goto(orders);
-      await owner.getByRole("link", { name: "Pendientes de aprobación", exact: true }).click();
-      await owner.getByRole("link", { name: description, exact: true }).click();
+      const pending = owner.getByRole("link", { name: "Pendientes de aprobación", exact: true });
+      await pending.click();
+      // The same order is already clickable in Todas while the new tray is loading.
+      await expect(pending).toHaveAttribute("aria-current", "page", active);
+      const pendingOrder = owner.getByRole("link", { name: description, exact: true });
+      await expect(pendingOrder).toHaveAttribute("href", orderPath + "?vista=pendientes", active);
+      await pendingOrder.click();
+      await expect(owner).toHaveURL(url => url.pathname === orderPath && url.searchParams.get("vista") === "pendientes", active);
       await expect(owner.getByRole("link", { name: "Volver a órdenes de cambio" })).toHaveAttribute("href", orders + "?vista=pendientes");
       await confirm(owner, owner.getByRole("region", { name: "Acciones de la orden" }), "Aprobar orden", "Confirmar aprobación");
       await expect(owner.getByRole("status").filter({ hasText: /^Aprobada$/ })).toBeVisible(active);

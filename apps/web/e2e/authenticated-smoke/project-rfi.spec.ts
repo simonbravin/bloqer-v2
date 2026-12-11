@@ -81,7 +81,7 @@ test("el capataz envía una consulta y el jefe responde y cierra el mismo expedi
     await incoming.click();
     await expect(manager).toHaveURL(detail + "?vista=entrada", { timeout: 90_000 });
     await expect(manager.getByRole("link", { name: "Volver a consultas" })).toHaveAttribute("href", inbox + "?vista=entrada");
-    await expect(manager.getByText(question, { exact: true })).toBeVisible();
+    await expect(manager.getByRole("main").getByText(question, { exact: true })).toBeVisible();
     await manager.getByRole("button", { name: "Cerrar sin respuesta", exact: true }).click();
     await expect(manager.getByRole("button", { name: "Confirmar cierre" })).toBeDisabled();
     await manager.getByRole("dialog").getByRole("button", { name: "Volver", exact: true }).click();
@@ -92,9 +92,12 @@ test("el capataz envía una consulta y el jefe responde y cierra el mismo expedi
     await manager.getByRole("button", { name: "Confirmar cierre", exact: true }).click();
     await expect(manager.getByRole("status").filter({ hasText: /^Cerrada$/ })).toBeVisible(mutationResult);
     await page.goto(detail);
-    await expect(page.getByText(answer, { exact: true })).toBeVisible();
-    await expect(page.getByRole("group", { name: "Vencimiento" }).locator("time")).toHaveAttribute("datetime", due!);
-    const history = page.getByRole("region", { name: "Historial" });
+    const closedInquiry = page.getByRole("main");
+    await expect(closedInquiry.getByRole("heading", { level: 1, name: title, exact: true })).toBeVisible();
+    await expect(closedInquiry.getByRole("status").filter({ hasText: /^Cerrada$/ })).toBeVisible(mutationResult);
+    await expect(closedInquiry.getByText(answer, { exact: true })).toBeVisible();
+    await expect(closedInquiry.getByRole("group", { name: "Vencimiento" }).locator("time")).toHaveAttribute("datetime", due!);
+    const history = closedInquiry.getByRole("region", { name: "Historial" });
     await expect(history.getByText("Respuesta registrada", { exact: true })).toBeVisible();
     await expect(history.getByText("Consulta técnica cerrada", { exact: true })).toBeVisible();
     const exportLink = history.getByRole("link", { name: "Exportar historial" });
