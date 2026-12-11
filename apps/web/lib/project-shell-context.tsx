@@ -5,7 +5,6 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
@@ -28,9 +27,9 @@ const ProjectShellContext = createContext<ProjectShellContextValue>({
   state: { status: "idle" },
 });
 
-/** In-flight fetches keyed by project id — dedupes sidebar + breadcrumb requests. */
+/** Only share pending work. A project may have changed in another tab since the last visit. */
 const inflight = new Map<string, Promise<ProjectShellInfo>>();
-const cache = new Map<string, ProjectShellInfo>();
+const LOAD_ERROR = "No se pudo cargar la obra. Actualizá la página.";
 
 let cacheVersion = 0;
 const cacheVersionListeners = new Set<() => void>();
@@ -49,28 +48,33 @@ function getCacheVersionSnapshot() {
   return cacheVersion;
 }
 
-async function fetchProjectShell(projectId: string): Promise<ProjectShellInfo> {
-  const cached = cache.get(projectId);
-  if (cached) return cached;
-
-  let pending = inflight.get(projectId);
-  if (!pending) {
-    pending = (async () => {
-      const res = await fetch(`/api/projects/${projectId}/shell`, { credentials: "same-origin" });
-      const data = (await res.json()) as ProjectShellInfo | { error?: string };
-      if (!res.ok) {
-        throw new Error(
-          typeof data === "object" && data && "error" in data ? String(data.error) : "Error al cargar",
-        );
-      }
-      if (inflight.get(projectId) === pending) cache.set(projectId, data as ProjectShellInfo);
-      return data as ProjectShellInfo;
-    })().finally(() => {
-      if (inflight.get(projectId) === pending) inflight.delete(projectId);
-    });
-    inflight.set(projectId, pending);
+async function loadProjectShell(projectId: string): Promise<ProjectShellInfo> {
+  const res = await fetch(`/api/projects/${projectId}/shell`, {
+    credentials: "same-origin",
+    cache: "no-store",
+  }).catch(() => null);
+  if (!res) throw new Error(LOAD_ERROR);
+  if (res.status === 401 || (res.redirected && new URL(res.url).pathname === "/login")) {
+    throw new Error("Volvé a iniciar sesión para ver la obra.");
   }
+  if (res.status === 403) throw new Error("No tenés acceso a esta obra.");
+  if (res.status === 404) throw new Error("No se encontró la obra.");
+  if (!res.ok) throw new Error(LOAD_ERROR);
+  const shell = await res.json().catch(() => null) as ProjectShellInfo | null;
+  if (!shell || typeof shell.id !== "string" || shell.id.toLowerCase() !== projectId.toLowerCase() ||
+      typeof shell.name !== "string" || typeof shell.code !== "string" || typeof shell.status !== "string") {
+    throw new Error(LOAD_ERROR);
+  }
+  return shell;
+}
 
+function fetchProjectShell(projectId: string): Promise<ProjectShellInfo> {
+  const current = inflight.get(projectId);
+  if (current) return current;
+  const pending = loadProjectShell(projectId).finally(() => {
+    if (inflight.get(projectId) === pending) inflight.delete(projectId);
+  });
+  inflight.set(projectId, pending);
   return pending;
 }
 
@@ -83,7 +87,6 @@ export function ProjectShellProvider({ children }: { children: ReactNode }) {
     getCacheVersionSnapshot,
   );
   const [state, setState] = useState<ProjectShellState>({ status: "idle" });
-  const requestId = useRef(0);
 
   useEffect(() => {
     if (!projectId) {
@@ -91,27 +94,20 @@ export function ProjectShellProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    const cached = cache.get(projectId);
-    if (cached) {
-      setState({ status: "ok", projectId, shell: cached });
-      return;
-    }
-
-    const id = ++requestId.current;
     let cancelled = false;
     setState({ status: "loading", projectId });
 
     void fetchProjectShell(projectId)
       .then((shell) => {
-        if (cancelled || requestId.current !== id) return;
+        if (cancelled) return;
         setState({ status: "ok", projectId, shell });
       })
       .catch((err: unknown) => {
-        if (cancelled || requestId.current !== id) return;
+        if (cancelled) return;
         setState({
           status: "error",
           projectId,
-          message: err instanceof Error ? err.message : "Error de red",
+          message: err instanceof Error ? err.message : LOAD_ERROR,
         });
       });
     return () => { cancelled = true; };
@@ -135,14 +131,9 @@ export function useProjectShellName(): string | null {
   return null;
 }
 
-/** Clears cached shell data and triggers a refetch in ProjectShellProvider. */
+/** Detach stale requests and refresh the mounted project after a mutation. */
 export function invalidateProjectShellCache(projectId?: string) {
-  if (projectId) {
-    cache.delete(projectId);
-    inflight.delete(projectId);
-  } else {
-    cache.clear();
-    inflight.clear();
-  }
+  if (projectId) inflight.delete(projectId);
+  else inflight.clear();
   notifyCacheVersionChange();
 }

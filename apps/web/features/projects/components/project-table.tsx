@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo } from "react";
+import type { ProjectListItem } from "@bloqer/services";
 import {
   Table,
   TableBody,
@@ -15,14 +15,8 @@ import { ListEmptyState } from "@/components/ui/list-empty-state";
 import { SortableTableHead } from "@/components/ui/sortable-table-head";
 import { TableScroll } from "@/components/ui/table-scroll";
 import { useClientTableSort } from "@/hooks/use-client-table-sort";
+import { PROJECT_LIST_SORT_ACCESSORS, PROJECT_TYPE_LABELS } from "../lib/project-list-labels";
 import { ProjectStatusBadge } from "./project-status-badge";
-import type { ProjectListItem } from "@bloqer/services";
-import type { ProjectType } from "@bloqer/database";
-
-const TYPE_LABELS: Record<ProjectType, string> = {
-  PUBLIC: "Público",
-  PRIVATE: "Privado",
-};
 
 interface ProjectTableProps {
   projects: ProjectListItem[];
@@ -30,18 +24,7 @@ interface ProjectTableProps {
 }
 
 export function ProjectTable({ projects, canCreate }: ProjectTableProps) {
-  const accessors = useMemo(
-    () => ({
-      code: (p: ProjectListItem) => p.code ?? "",
-      name: (p: ProjectListItem) => p.name,
-      client: (p: ProjectListItem) => p.client.fantasyName ?? p.client.legalName,
-      type: (p: ProjectListItem) => TYPE_LABELS[p.type],
-      status: (p: ProjectListItem) => p.status,
-    }),
-    [],
-  );
-
-  const { sorted, sortKey, sortDir, toggleSort } = useClientTableSort(projects, accessors, "name");
+  const { sorted, sortKey, sortDir, toggleSort } = useClientTableSort(projects, PROJECT_LIST_SORT_ACCESSORS, "name");
 
   if (projects.length === 0) {
     return (
@@ -138,7 +121,7 @@ export function ProjectTable({ projects, canCreate }: ProjectTableProps) {
                   {p.client.fantasyName ?? p.client.legalName}
                 </TableCell>
                 <TableCell className="truncate text-sm text-muted-foreground">
-                  {TYPE_LABELS[p.type]}
+                  {PROJECT_TYPE_LABELS[p.type]}
                 </TableCell>
                 <TableCell>
                   <ProjectStatusBadge status={p.status} />

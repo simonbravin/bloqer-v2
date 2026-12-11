@@ -37,7 +37,7 @@ export default async function ProjectChangeOrders({ params, searchParams }: {
         <li key={row.id} className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2 px-4 py-3 sm:px-6">
           <div className="min-w-0 flex-1 basis-56">
             <Link className="inline-flex min-h-11 max-w-full items-center font-medium text-primary underline-offset-4 hover:underline"
-              href={`${base}/${row.id}`}><span className="line-clamp-2 break-words">{row.description}</span></Link>
+              href={`${base}/${row.id}${pending ? "?vista=pendientes" : ""}`}><span className="line-clamp-2 break-words">{row.description}</span></Link>
             <p className="text-sm text-muted-foreground"><time dateTime={row.createdAt}>{formatDateTime(row.createdAt)}</time></p>
           </div>
           <div className="min-w-0 space-y-1 py-1 text-sm sm:text-right"><Badge variant="secondary">{changeOrderStatusLabels[row.status]}</Badge>

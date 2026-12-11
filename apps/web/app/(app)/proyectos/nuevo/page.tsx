@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { can } from "@bloqer/domain";
 import { ProjectForm } from "@/features/projects";
 import { getCurrentUser } from "@/lib/auth";
-import { getTenantModuleGate, listAllContacts } from "@bloqer/services";
+import { getTenantModuleGate, listProjectCreationClients } from "@bloqer/services";
 import { createProjectAction } from "../actions";
 import { PageShell } from "@/components/layout/page-shell";
 import { PageListHeader } from "@/components/ui/page-list-header";
@@ -22,10 +22,7 @@ export default async function NuevoProyectoPage() {
   const gate = await getTenantModuleGate(ctx);
   if (!gate.isEnabled("PROJECTS")) redirect("/dashboard");
 
-  const clients = await listAllContacts(
-    { role: "CLIENT", status: "ACTIVE" },
-    ctx,
-  );
+  const clients = await listProjectCreationClients(ctx);
 
   return (
     <PageShell variant="default" className="space-y-6">
@@ -33,11 +30,8 @@ export default async function NuevoProyectoPage() {
 
       <div className="rounded-xl border bg-card p-6 shadow-sm">
         <ProjectForm
-          clients={clients.map((c) => ({
-            id: c.id,
-            legalName: c.legalName,
-            fantasyName: c.fantasyName ?? null,
-          }))}
+          clients={clients}
+          canEditDirectory={gate.isEnabled("DIRECTORY") && can(ctx.roles, "EDIT", "DIRECTORY")}
           onSubmit={createProjectAction}
         />
       </div>

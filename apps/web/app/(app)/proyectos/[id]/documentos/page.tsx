@@ -1,33 +1,40 @@
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
-import { ListViewToggle } from "@/components/ui/list-view-toggle";
-import { ListSectionSkeleton } from "@/components/ui/list-section-skeleton";
-import { ProjectPageHeader } from "@/components/layout/project-page-header";
-import { getCurrentUser } from "@/lib/auth";
 import { isStorageConfigured } from "@bloqer/config";
 import { can } from "@bloqer/domain";
 import {
   getProjectShellInfo,
+  isTenantModuleEnabled,
   listProjectDocumentFolders,
   listProjectDocuments,
   ServiceError,
 } from "@bloqer/services";
+import { PageShell } from "@/components/layout/page-shell";
+import { ProjectPageHeader } from "@/components/layout/project-page-header";
+import { Button } from "@/components/ui/button";
+import { ListSectionSkeleton } from "@/components/ui/list-section-skeleton";
+import { ListViewToggle } from "@/components/ui/list-view-toggle";
 import {
   DocumentFolderTree,
   DocumentListSection,
   DocumentFilters,
   DocumentUploadDialog,
 } from "@/features/documents";
-import { PageShell } from "@/components/layout/page-shell";
-import { Button } from "@/components/ui/button";
+import { getCurrentUser } from "@/lib/auth";
+
+type QueryValue = string | string[] | undefined;
+
+function first(value: QueryValue) {
+  return Array.isArray(value) ? value[0] : value;
+}
 
 interface PageProps {
   params: Promise<{ id: string }>;
   searchParams: Promise<{
-    category?: string;
-    status?: string;
-    search?: string;
-    folderId?: string;
+    category?: QueryValue;
+    status?: QueryValue;
+    search?: QueryValue;
+    folderId?: QueryValue;
   }>;
 }
 
@@ -61,24 +68,21 @@ export default async function DocumentosPage({ params, searchParams }: PageProps
     roles: current.tenantCtx.roles,
   };
 
+  let project;
   try {
-    await getProjectShellInfo(id, ctx);
+    project = await getProjectShellInfo(id, ctx);
   } catch (err) {
     if (err instanceof ServiceError && (err.code === "NOT_FOUND" || err.code === "FORBIDDEN")) notFound();
-    if (err instanceof ServiceError && err.code === "FORBIDDEN") redirect("/dashboard");
     throw err;
   }
 
-  const status = VALID_STATUSES.includes(sp.status as never)
-    ? (sp.status as "ACTIVE" | "ARCHIVED")
-    : "ACTIVE";
-  const category = VALID_CATEGORIES.includes(sp.category as never)
-    ? (sp.category as never)
-    : undefined;
+  const status = VALID_STATUSES.find((value) => value === first(sp.status)) ?? "ACTIVE";
+  const category = VALID_CATEGORIES.find((value) => value === first(sp.category));
+  const requestedFolder = first(sp.folderId);
   const folderId =
-    typeof sp.folderId === "string" &&
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(sp.folderId)
-      ? sp.folderId
+    requestedFolder &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestedFolder)
+      ? requestedFolder
       : undefined;
 
   let folders;
@@ -96,7 +100,7 @@ export default async function DocumentosPage({ params, searchParams }: PageProps
   try {
     docs = await listProjectDocuments(
       id,
-      { status, category, search: sp.search || undefined, folderId },
+      { status, category, search: first(sp.search) || undefined, folderId },
       ctx,
     );
   } catch (err) {
@@ -105,9 +109,8 @@ export default async function DocumentosPage({ params, searchParams }: PageProps
   }
 
   const storageConfigured = isStorageConfigured();
-  const canEdit = can(ctx.roles, "EDIT", "PROJECTS");
-  const allowsUpload = selectedFolder ? selectedFolder.allowsLibraryWrites : true;
-  const uploadFolderId = selectedFolder?.allowsLibraryWrites ? selectedFolder.id : undefined;
+  const canEdit = can(ctx.roles, "EDIT", "PROJECTS") && await isTenantModuleEnabled(ctx, "PROJECTS");
+  const canUpload = canEdit && storageConfigured && (project.status === "ACTIVE" || project.status === "DRAFT");
   const folderLabel = selectedFolder?.name ?? "Todos";
 
   return (
@@ -126,10 +129,10 @@ export default async function DocumentosPage({ params, searchParams }: PageProps
             <Suspense fallback={null}>
               <ListViewToggle storageKey={`documentos-${id}`} />
             </Suspense>
-            {allowsUpload ? (
+            {canUpload && (!selectedFolder || selectedFolder.allowsLibraryWrites) ? (
               <DocumentUploadDialog
                 projectId={id}
-                folderId={uploadFolderId}
+                folderId={selectedFolder?.id}
                 storageConfigured={storageConfigured}
                 triggerLabel="Agregar documento"
                 title="Agregar documento"
@@ -148,9 +151,7 @@ export default async function DocumentosPage({ params, searchParams }: PageProps
         >
           <p className="font-medium">Almacenamiento de archivos no configurado</p>
           <p className="mt-1">
-            Las nuevas subidas solo guardarán metadata y aparecerán como{" "}
-            <strong>Archivo no almacenado</strong>. No habrá descarga disponible hasta configurar el
-            almacenamiento en el entorno.
+            No se pueden subir archivos. Conservá el original hasta que se restablezca el almacenamiento.
           </p>
         </div>
       ) : null}
@@ -161,9 +162,10 @@ export default async function DocumentosPage({ params, searchParams }: PageProps
           className="rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm text-muted-foreground"
         >
           Esta carpeta se completa sola con adjuntos de{" "}
-          <strong className="text-foreground">{selectedFolder.name}</strong>. Para subir archivos de
-          biblioteca usá <strong className="text-foreground">General</strong> o{" "}
-          <strong className="text-foreground">Planos</strong> (y sus subcarpetas).
+          <strong className="text-foreground">{selectedFolder.name}</strong>.
+          {canUpload && (
+            <> Para subir archivos de biblioteca usá <strong>General</strong> o <strong>Planos</strong> y sus subcarpetas.</>
+          )}
         </div>
       ) : null}
 

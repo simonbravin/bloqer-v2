@@ -9,7 +9,7 @@ import { CollectionListSection } from "@/features/collections";
 import type { CollectionListItem } from "@/features/collections";
 import { getCurrentUser } from "@/lib/auth";
 import { can } from "@bloqer/domain";
-import { getProjectShellInfo, listCollectionsByProject, ServiceError } from "@bloqer/services";
+import { getProjectShellInfo, getTenantModuleGate, listCollectionsByProject, ServiceError } from "@bloqer/services";
 import { PageShell } from "@/components/layout/page-shell";
 import { parsePage } from "@/lib/parse-page";
 
@@ -34,16 +34,10 @@ export default async function CobranzasPage({ params, searchParams }: PageProps)
     roles: current.tenantCtx.roles,
   };
 
-  try {
-    await getProjectShellInfo(id, ctx);
-  } catch (err) {
-    if (err instanceof ServiceError && (err.code === "NOT_FOUND" || err.code === "FORBIDDEN")) notFound();
-    if (err instanceof ServiceError && err.code === "FORBIDDEN") redirect(`/proyectos/${id}`);
-    throw err;
-  }
-
+  let project;
   let collectionsResult;
   try {
+    project = await getProjectShellInfo(id, ctx);
     collectionsResult = await listCollectionsByProject(id, ctx, { page, pageSize: PAGE_SIZE });
   } catch (err) {
     if (err instanceof ServiceError && (err.code === "NOT_FOUND" || err.code === "FORBIDDEN")) notFound();
@@ -64,7 +58,8 @@ export default async function CobranzasPage({ params, searchParams }: PageProps)
     status: c.status,
   }));
 
-  const canEditAr = can(current.tenantCtx.roles, "EDIT", "AR");
+  const canCreateCollection = project.status === "ACTIVE" && can(ctx.roles, "EDIT", "AR") &&
+    (await getTenantModuleGate(ctx)).isEnabled("TREASURY");
 
   return (
     <PageShell variant="default" className="space-y-6">
@@ -83,7 +78,7 @@ export default async function CobranzasPage({ params, searchParams }: PageProps)
             }
             secondary={{ href: `/proyectos/${id}/facturas`, label: "Ver facturas emitidas" }}
             primary={
-              canEditAr
+              canCreateCollection
                 ? { href: `/proyectos/${id}/cobranzas/nueva`, label: "+ Nueva cobranza" }
                 : undefined
             }

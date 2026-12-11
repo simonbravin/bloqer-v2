@@ -1,3 +1,4 @@
+import type { FiscalDocumentKind } from "@bloqer/database";
 import {
   compareObligationFieldRows,
   isObligationFieldOpen,
@@ -72,9 +73,12 @@ function asSortable(row: ReceivablesFieldRow): ObligationFieldSortable {
   };
 }
 
-export function formatSalesInvoiceCode(number: number | null | undefined): string | null {
+export function formatSalesInvoiceCode(number: number, kind?: FiscalDocumentKind): string;
+export function formatSalesInvoiceCode(number: number | null | undefined, kind?: FiscalDocumentKind): string | null;
+export function formatSalesInvoiceCode(number: number | null | undefined, kind?: FiscalDocumentKind): string | null {
   if (number == null) return null;
-  return `FAC-${String(number).padStart(5, "0")}`;
+  const prefix = kind === "CREDIT_NOTE" ? "NC" : kind === "DEBIT_NOTE" ? "ND" : "FAC";
+  return `${prefix}-${String(number).padStart(5, "0")}`;
 }
 
 export function receivableFieldDetailHref(

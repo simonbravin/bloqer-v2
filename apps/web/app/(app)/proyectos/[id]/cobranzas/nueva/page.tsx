@@ -5,6 +5,8 @@ import { getCurrentUser } from "@/lib/auth";
 import { PageShell } from "@/components/layout/page-shell";
 import { can } from "@bloqer/domain";
 import {
+  getProjectShellInfo,
+  getTenantModuleGate,
   listCollectibleReceivablesByProject,
   listSelectableTreasuryAccounts,
   ServiceError,
@@ -14,7 +16,7 @@ import { formatMoneyAmount } from "@/lib/format-money";
 
 interface PageProps {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ receivableId?: string }>;
+  searchParams: Promise<{ receivableId?: string | string[] }>;
 }
 
 export default async function NuevaCobranzaPage({ params, searchParams }: PageProps) {
@@ -38,6 +40,8 @@ export default async function NuevaCobranzaPage({ params, searchParams }: PagePr
   let openReceivables;
   let allAccounts;
   try {
+    const [project, gate] = await Promise.all([getProjectShellInfo(id, ctx), getTenantModuleGate(ctx)]);
+    if (project.status !== "ACTIVE" || !gate.isEnabled("TREASURY")) redirect(`/proyectos/${id}/cobranzas`);
     const [receivablesResult, accountsResult] = await Promise.all([
       listCollectibleReceivablesByProject(id, ctx),
       listSelectableTreasuryAccounts(ctx),
@@ -49,16 +53,12 @@ export default async function NuevaCobranzaPage({ params, searchParams }: PagePr
     throw err;
   }
 
+  const selected = preSelectedId === undefined
+    ? openReceivables[0]
+    : openReceivables.find((item) => item.id === preSelectedId);
   const activeAccounts = allAccounts
-    .filter(
-      (a) =>
-        a.status === "ACTIVE" && (!ctx.companyId || !a.companyId || a.companyId === ctx.companyId),
-    )
+    .filter((a) => a.status === "ACTIVE" && (!a.companyId || a.companyId === selected?.companyId))
     .map((a) => ({ id: a.id, name: a.name, currency: a.currency }));
-
-  const selected = preSelectedId
-    ? (openReceivables.find((r) => r.id === preSelectedId) ?? openReceivables[0])
-    : openReceivables[0];
 
   return (
     <PageShell variant="default" className="space-y-6">
@@ -80,7 +80,13 @@ export default async function NuevaCobranzaPage({ params, searchParams }: PagePr
         </div>
       ) : (
         <>
-          {openReceivables.length > 1 && (
+          {!selected && (
+            <p role="alert" className="text-sm text-destructive">
+              La cuenta indicada no está en la lista de pendientes de esta obra. Elegí una cuenta o{" "}
+              <Link className="underline" href={`/proyectos/${id}/cuentas-por-cobrar`}>revisá Cuentas por cobrar</Link>.
+            </p>
+          )}
+          {(openReceivables.length > 1 || !selected) && (
             <div className="rounded-lg border bg-card px-6 py-4">
               <p className="mb-2 text-sm font-medium">Seleccionar cuenta por cobrar</p>
               <div className="flex flex-wrap gap-2">
@@ -89,10 +95,11 @@ export default async function NuevaCobranzaPage({ params, searchParams }: PagePr
                     key={r.id}
                     variant={selected?.id === r.id ? "default" : "outline"}
                     size="sm"
+                    className="h-auto max-w-full whitespace-normal break-words py-2"
                     asChild
                   >
-                    <Link href={`/proyectos/${id}/cobranzas/nueva?receivableId=${r.id}`}>
-                      {formatMoneyAmount(r.balanceDue, r.currency)} — {r.clientName}
+                    <Link href={`/proyectos/${id}/cobranzas/nueva?receivableId=${r.id}`} aria-current={selected?.id === r.id ? "true" : undefined}>
+                      {r.salesInvoiceCode} · {r.clientName} · {formatMoneyAmount(r.balanceDue, r.currency)}
                     </Link>
                   </Button>
                 ))}
@@ -101,13 +108,17 @@ export default async function NuevaCobranzaPage({ params, searchParams }: PagePr
           )}
 
           {selected && (
-            <CollectionForm
-              projectId={id}
-              receivableId={selected.id}
-              receivableBalance={selected.balanceDue}
-              receivableCurrency={selected.currency}
-              accounts={activeAccounts}
-            />
+            <div className="space-y-3">
+              <p className="break-words text-sm font-medium">{selected.salesInvoiceCode} · {selected.clientName}</p>
+              <CollectionForm
+                key={selected.id}
+                projectId={id}
+                receivableId={selected.id}
+                receivableBalance={selected.balanceDue}
+                receivableCurrency={selected.currency}
+                accounts={activeAccounts}
+              />
+            </div>
           )}
         </>
       )}

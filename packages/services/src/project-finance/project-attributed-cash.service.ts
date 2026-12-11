@@ -1,4 +1,6 @@
 import { Prisma, prisma } from "@bloqer/database";
+import { canViewApProjectArea } from "../ap/ap-access";
+import { canViewArProjectArea } from "../ar/ar-access";
 import { startOfDayUtc } from "../finance/obligation-date";
 import { canViewProjectCashFlowReport } from "../project-cash-flow/project-cash-flow.service";
 import { assertTenantModuleEnabledWithGate, getTenantModuleGate } from "../tenant-modules/tenant-module.service";
@@ -19,6 +21,7 @@ export type ProjectAttributedCashInceptionSource = "startDate" | "createdAt" | "
 
 export type ProjectAttributedCashBalance = {
   visible: boolean;
+  sources: { ar: boolean; ap: boolean };
   inceptionDate: string;
   inceptionSource: ProjectAttributedCashInceptionSource;
   byCurrency: ProjectAttributedCashByCurrency[];
@@ -99,11 +102,12 @@ export async function getProjectAttributedCashBalance(
 
   const gate = await getTenantModuleGate(ctx);
   assertTenantModuleEnabledWithGate(gate, "PROJECTS");
-  const includeAr = gate.isEnabled("AR");
-  const includeAp = gate.isEnabled("AP");
+  const includeAr = gate.isEnabled("AR") && canViewArProjectArea(ctx.roles);
+  const includeAp = gate.isEnabled("AP") && canViewApProjectArea(ctx.roles);
+  const sources = { ar: includeAr, ap: includeAp };
 
   if (!includeAr && !includeAp) {
-    return { visible: false, inceptionDate: "", inceptionSource: "createdAt", byCurrency: [] };
+    return { visible: false, sources, inceptionDate: "", inceptionSource: "createdAt", byCurrency: [] };
   }
 
   const baseInception = resolveInceptionDate(project);
@@ -173,7 +177,8 @@ export async function getProjectAttributedCashBalance(
     });
 
   return {
-    visible: byCurrency.length > 0 || includeAr || includeAp,
+    visible: true,
+    sources,
     inceptionDate: inceptionDate.toISOString().slice(0, 10),
     inceptionSource,
     byCurrency,

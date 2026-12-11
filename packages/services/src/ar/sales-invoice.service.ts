@@ -15,6 +15,7 @@ import type {
   UpdateSalesInvoiceInput,
 } from "@bloqer/validators";
 import { auditAr } from "./ar-audit";
+import { formatSalesInvoiceCode } from "./receivables-field";
 import { arInvoiceParents, arReceivableParents, assertArInvoiceParents, assertArReceivableParents, arCancellationReason, assertArDateRange, parseArInput, stripArParents, assertArTransactionModules } from "./ar-integrity";
 import { _lockCertificationProject } from "../certification/certification-calc.service";
 import { computeDocumentFxAmounts } from "../finance/fx-amount.service";
@@ -1342,13 +1343,11 @@ type RawInvoiceListRow = SalesInvoice & {
 };
 
 function serializeInvoiceListRow(inv: RawInvoiceListRow): ProjectSalesInvoiceListRow {
-  const codePrefix =
-    inv.documentKind === "CREDIT_NOTE" ? "NC" : inv.documentKind === "DEBIT_NOTE" ? "ND" : "FAC";
   return {
     ...stripArParents(inv),
     fxRate: inv.fxRate.toFixed(6),
     amountArs: serializeMoneyDecimal(inv.amountArs),
-    code: `${codePrefix}-${String(inv.number).padStart(5, "0")}`,
+    code: formatSalesInvoiceCode(inv.number, inv.documentKind),
     clientName: inv.clientContact.fantasyName ?? inv.clientContact.legalName,
     subtotal: serializeMoneyDecimal(inv.subtotal),
     taxAmount: serializeMoneyDecimal(inv.taxAmount),
@@ -1381,13 +1380,11 @@ type RawInvoice = SalesInvoice & {
 };
 
 function serializeInvoice(inv: RawInvoice): SalesInvoiceWithLines {
-  const codePrefix =
-    inv.documentKind === "CREDIT_NOTE" ? "NC" : inv.documentKind === "DEBIT_NOTE" ? "ND" : "FAC";
   return {
     ...stripArParents(inv),
     fxRate: inv.fxRate.toFixed(6),
     amountArs: serializeMoneyDecimal(inv.amountArs),
-    code: `${codePrefix}-${String(inv.number).padStart(5, "0")}`,
+    code: formatSalesInvoiceCode(inv.number, inv.documentKind),
     clientName: inv.clientContact.fantasyName ?? inv.clientContact.legalName,
     subtotal: serializeMoneyDecimal(inv.subtotal),
     taxAmount: serializeMoneyDecimal(inv.taxAmount),

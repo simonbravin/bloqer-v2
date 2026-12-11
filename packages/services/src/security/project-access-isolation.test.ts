@@ -4,12 +4,15 @@ import { describe, it, type TestContext } from "node:test";
 import { prisma } from "@bloqer/database";
 import { listSupportedTenantModules, type PermissionModule, type UserRole } from "@bloqer/domain";
 
+import { listSupplierAdvanceOrders } from "../ap/supplier-advance-statement.service";
+import { listAllContacts } from "../contact/contact.service";
 import { getProjectProcurementHub } from "../procurement/project-procurement-hub.service";
+import { listLinkablePurchaseOrders } from "../procurement/purchase-order.service";
 import { getProjectScheduleWorkspace } from "../schedule/schedule-workspace.service";
 import { findScheduleForProject } from "../schedule/schedule.service";
 import {
   activateProject, cancelProject, completeProject, createProject, getProjectById,
-  getProjectClientContactId, getProjectShellInfo, isProjectTypeLocked, listProjects,
+  getProjectClientContactId, getProjectShellInfo, isProjectTypeLocked, listProjectCreationClients, listProjects,
   pauseProject, reactivateProject, resumeProject, updateProject,
 } from "../project/project.service";
 import { ServiceError, type ServiceContext } from "../types";
@@ -74,6 +77,61 @@ function forbidden(error: unknown): boolean {
 }
 
 describe("project access isolation (actual services, no database)", { concurrency: false }, () => {
+  it("a project creator can select only active client names without Directory access", async (t) => {
+    setup(t, "MEMBERSHIP_SCOPED");
+    const client = { id: "client", legalName: "Cliente", fantasyName: null };
+    const query = t.mock.fn(async (args: { where: unknown; select: unknown }) => {
+      assert.deepEqual(args.where, {
+        tenantId, status: "ACTIVE", roles: { some: { tenantId, role: "CLIENT", status: "ACTIVE" } },
+      });
+      assert.deepEqual(args.select, { id: true, legalName: true, fantasyName: true });
+      return [client];
+    });
+    stub(t, prisma.contact, "findMany", query);
+    await assert.rejects(() => listAllContacts({ role: "CLIENT" }, context()), forbidden);
+    assert.deepEqual(await listProjectCreationClients(context()), [client]);
+    await assert.rejects(() => listProjectCreationClients(context({ roles: ["VIEWER"] })), forbidden);
+    stub(t, prisma.tenantModuleSetting, "findMany", async () => [{ moduleKey: "PROJECTS", isEnabled: false }]);
+    await assert.rejects(() => listProjectCreationClients(context({ roles: ["OWNER"] })), forbidden);
+    assert.equal(query.mock.callCount(), 1);
+  });
+
+  it("the supplier advance picker is scoped to authorized payments without granting Procurement", async (t) => {
+    setup(t, "MEMBERSHIP_SCOPED");
+    const ctx = context({ roles: ["TREASURER"] });
+    const query = t.mock.fn(async (args: { where: unknown; select: unknown }) => {
+      assert.deepEqual(args.where, {
+        tenantId, companyId, projectId, company: { tenantId }, supplierContact: { tenantId },
+        status: { in: ["CONFIRMED", "PARTIALLY_RECEIVED", "RECEIVED"] },
+      });
+      assert.deepEqual(args.select, {
+        id: true, number: true, companyId: true, currency: true, supplierContactId: true,
+        supplierContact: { select: { legalName: true } },
+      });
+      return [{ id: "order", companyId, currency: "ARS", number: 7, supplierContactId: "supplier",
+        supplierContact: { legalName: "Proveedor" } }];
+    });
+    stub(t, prisma.purchaseOrder, "findMany", query);
+    await assert.rejects(() => listLinkablePurchaseOrders(projectId, ctx), forbidden);
+    await assert.rejects(() => listSupplierAdvanceOrders(projectId, ctx), forbidden);
+    stub(t, prisma.projectMembership, "findUnique", async () => ({ id: "membership" }));
+    assert.deepEqual(await listSupplierAdvanceOrders(projectId, ctx), [{
+      id: "order", companyId, currency: "ARS", code: "OC-007", supplierContactId: "supplier", supplierName: "Proveedor",
+    }]);
+    for (const role of ["VIEWER", "PROCUREMENT", "PROJECT_MANAGER"] as const) {
+      await assert.rejects(() => listSupplierAdvanceOrders(projectId, context({ roles: [role] })), forbidden);
+    }
+    await assert.rejects(() => listSupplierAdvanceOrders(projectId, { ...ctx, companyId: otherCompanyId }), forbidden);
+    stub(t, prisma.project, "findUnique", async () => project({ status: "ON_HOLD" }));
+    await assert.rejects(() => listSupplierAdvanceOrders(projectId, ctx), { code: "CONFLICT" });
+    stub(t, prisma.project, "findUnique", async () => project());
+    for (const moduleKey of ["TREASURY", "AP", "PROCUREMENT"]) {
+      stub(t, prisma.tenantModuleSetting, "findMany", async () => [{ moduleKey, isEnabled: false }]);
+      await assert.rejects(() => listSupplierAdvanceOrders(projectId, ctx), forbidden);
+    }
+    assert.equal(query.mock.callCount(), 1);
+  });
+
   it("rejects a foreign tenant before looking up membership", async (t) => {
     setup(t, "MEMBERSHIP_SCOPED");
     stub(t, prisma.project, "findUnique", async () => project({ tenantId: "foreign" }));

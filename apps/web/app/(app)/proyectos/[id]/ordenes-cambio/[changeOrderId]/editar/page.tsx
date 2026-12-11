@@ -14,7 +14,7 @@ export default async function EditChangeOrderPage({ params }: { params: Promise<
   const ctx = await projectOperationContext();
   const order = await getProjectChangeOrder(id, changeOrderId, ctx).catch(handleProjectOperationPageError);
   if (!order.canEdit) notFound();
-  const options = await getChangeOrderOptions(id, ctx).catch(handleProjectOperationPageError);
+  const options = await getChangeOrderOptions(id, ctx, { changeOrderId }).catch(handleProjectOperationPageError);
   const title = `Orden de cambio ${changeOrderId.slice(-8).toUpperCase()}`;
   return <PageShell breadcrumbSegmentLabels={{ [changeOrderId]: title }}>
     <ProjectPageHeader title="Editar orden de cambio" subtitle={title} />

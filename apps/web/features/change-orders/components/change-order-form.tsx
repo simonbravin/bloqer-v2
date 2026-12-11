@@ -30,6 +30,8 @@ export function ChangeOrderForm({ projectId, options, initialSource, existing, s
   const [version] = useState(existing?.version);
   const [currency, setCurrency] = useState(existing?.currency ?? (options.currencies.length === 1 ? options.currencies[0]! : ""));
   const [contractual, setContractual] = useState(existing?.requiresAddendum ?? false);
+  const [contractId, setContractId] = useState(existing?.contract?.id ?? "");
+  const [selectedSource, setSelectedSource] = useState("");
   const [lines, setLines] = useState<Line[]>(() => existing?.lines.map(line => ({
     key: line.costItemId, costItemId: line.costItemId, quantityDelta: line.quantityDelta, estimatedUnitCost: line.estimatedUnitCost,
   })) ?? [emptyLine()]);
@@ -38,9 +40,10 @@ export function ChangeOrderForm({ projectId, options, initialSource, existing, s
   const list = `/proyectos/${projectId}/ordenes-cambio`;
   const back = existing ? `${list}/${existing.id}` : initialSource ? `/proyectos/${projectId}/consultas-tecnicas/${initialSource}` : list;
   const fixedSource = existing?.sourceRfi ?? options.rfis.find(source => source.id === initialSource);
+  const sourceId = fixedSource?.id ?? options.rfis.find(source => source.id === selectedSource)?.id;
   const stale = Boolean(existing && existing.version !== version);
   const available = options.items.filter(item => item.currency === currency);
-  const historicalContract = existing?.contract && !options.contracts.some(item => item.id === existing.contract?.id) ? existing.contract : null;
+  const unavailableContract = Boolean(contractId && !options.contracts.some(contract => contract.id === contractId));
 
   function updateLine(key: string, update: Partial<Omit<Line, "key">>) {
     setLines(current => current.map(line => line.key === key ? { ...line, ...update } : line));
@@ -48,7 +51,7 @@ export function ChangeOrderForm({ projectId, options, initialSource, existing, s
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (stale) return;
+    if (stale || unavailableContract) return;
     const data = new FormData(event.currentTarget);
     data.set("id", requestId);
     if (version) data.set("version", version);
@@ -74,9 +77,10 @@ export function ChangeOrderForm({ projectId, options, initialSource, existing, s
       <strong className="block break-words font-medium">{fixedSource.subject}</strong><input type="hidden" name="sourceRfiId" value={fixedSource.id} /></div> :
       <div className="space-y-1.5">
         <Label htmlFor={prefix + "-source"}>Consulta técnica de origen</Label>
-        <select id={prefix + "-source"} name="sourceRfiId" required={!existing} defaultValue="" className={selectClass} aria-describedby={prefix + "-source-help"}>
+        <select id={prefix + "-source"} name="sourceRfiId" required={!existing} value={sourceId ?? ""}
+          onChange={event => setSelectedSource(event.target.value)} className={selectClass} aria-describedby={prefix + "-source-help"}>
           <option value="">Elegí una consulta técnica</option>
-          {options.rfis.map(rfi => <option key={rfi.id} value={rfi.id}>{rfi.subject}</option>)}
+          {options.rfis.map(rfi => <option key={rfi.id} value={rfi.id}>{rfi.subject} · {rfi.id.slice(-8).toUpperCase()}</option>)}
         </select>
         <p id={prefix + "-source-help"} className="text-sm text-muted-foreground">{options.rfis.length
           ? "La consulta debe estar enviada, respondida o cerrada para respaldar el envío a aprobación."
@@ -84,22 +88,36 @@ export function ChangeOrderForm({ projectId, options, initialSource, existing, s
         {!options.rfis.length && options.canViewRfis && <Link href={`/proyectos/${projectId}/consultas-tecnicas`}
           className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline underline-offset-4">Ir a consultas técnicas</Link>}
       </div>}
+    {sourceId && <Link href={`/proyectos/${projectId}/consultas-tecnicas/${sourceId}`} target="_blank" rel="noopener noreferrer"
+      className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline underline-offset-4">
+      Revisar consulta {sourceId.slice(-8).toUpperCase()} (abre otra pestaña)
+    </Link>}
     <div className="space-y-1.5"><Label htmlFor={prefix + "-description"}>Descripción del cambio</Label>
       <Textarea name="description" id={prefix + "-description"} required defaultValue={existing?.description} rows={3} /></div>
     <div className="grid gap-4 sm:grid-cols-2">
       <div className="space-y-1.5"><Label htmlFor={prefix + "-impact"}>Impacto del cambio</Label>
         <select id={prefix + "-impact"} name="impact" className={selectClass} value={contractual ? "contractual" : "internal"}
           onChange={event => setContractual(event.target.value === "contractual")}>
-          <option value="internal">Interno de obra</option><option value="contractual">Contractual · requiere adenda</option>
-        </select></div>
-      {(contractual || options.contracts.length > 0 || historicalContract) && <div className="space-y-1.5">
+          <option value="internal">Interno de obra</option>
+          <option value="contractual" disabled={!options.canViewContracts}>Contractual · requiere adenda</option>
+        </select>
+        {!options.canViewContracts && <p className="text-sm text-muted-foreground">Para un cambio contractual necesitás acceso a Contratos de la obra.</p>}
+      </div>
+      {(contractual || options.contracts.length > 0 || unavailableContract) && <div className="space-y-1.5">
         <Label htmlFor={prefix + "-contract"}>{contractual ? "Contrato de la obra" : "Contrato de la obra (opcional)"}</Label>
-        <select id={prefix + "-contract"} name="contractId" className={selectClass} required={contractual} defaultValue={existing?.contract?.id ?? ""}>
+        <select id={prefix + "-contract"} name="contractId" className={selectClass} required={contractual} value={contractId}
+          onChange={event => setContractId(event.target.value)} aria-invalid={unavailableContract}
+          aria-describedby={unavailableContract ? prefix + "-contract-error" : undefined}>
           <option value="">{contractual ? "Elegí el contrato" : "Sin contrato vinculado"}</option>
-          {[...(historicalContract ? [historicalContract] : []), ...options.contracts].map(contract =>
+          {unavailableContract && <option value={contractId} disabled>
+            Contrato {contractId.slice(-8).toUpperCase()} (no disponible)
+          </option>}
+          {options.contracts.map(contract =>
             <option key={contract.id} value={contract.id}>{contract.clientName} · {contract.currency} · {contract.id.slice(-8).toUpperCase()}</option>)}
         </select>
-        {contractual && !options.contracts.length && !historicalContract && <p role="status" className="text-sm text-muted-foreground">Para un cambio contractual hace falta un contrato activo en la obra.</p>}
+        {unavailableContract ? <p id={prefix + "-contract-error"} role="alert" className="text-sm text-destructive">
+          El contrato elegido ya no está disponible. {contractual ? "Elegí un contrato activo." : "Elegí otro contrato o seleccioná Sin contrato vinculado."}
+        </p> : contractual && !options.contracts.length && <p role="status" className="text-sm text-muted-foreground">Para un cambio contractual hace falta un contrato activo en la obra.</p>}
       </div>}
     </div>
     <fieldset className="min-w-0 space-y-4 border-t pt-3">
@@ -149,7 +167,7 @@ export function ChangeOrderForm({ projectId, options, initialSource, existing, s
       <Link href={back} className="inline-flex min-h-11 items-center font-medium text-primary underline">Revisar la orden</Link>
     </div>}
     <div className="flex flex-wrap gap-2">
-      <Button type="submit" className="min-h-11" disabled={stale || pending}>{pending ? "Guardando…" : existing ? "Guardar cambios" : "Guardar borrador"}</Button>
+      <Button type="submit" className="min-h-11" disabled={stale || unavailableContract || pending}>{pending ? "Guardando…" : existing ? "Guardar cambios" : "Guardar borrador"}</Button>
       <Button variant="outline" asChild className="min-h-11"><Link href={back}>Volver sin guardar</Link></Button>
     </div>
   </fieldset></form>;

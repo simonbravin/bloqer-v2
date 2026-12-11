@@ -475,7 +475,7 @@ export const PLANNING_ARTICLES: HelpArticle[] = [
     steps: [
       "Como jefe, abrí Plazo de respuesta, completá Días corridos y elegí Guardar plazo. Cero días vence el día del envío.",
       "En Nueva consulta completá Asunto, Pregunta y Destinatario. Con Guardar borrador podés seguir más tarde, adjuntar los originales y elegir Enviar consulta.",
-      "Para responder, abrí Seguimiento técnico → Consultas técnicas en la obra y elegí la ficha en Entrada, Salida o Todas. Usá Registrar respuesta. Para un contacto externo, el jefe registra la respuesta recibida. La Agenda de vencimientos permite revisar fechas.",
+      "Para responder, abrí Seguimiento técnico → Consultas técnicas en la obra y elegí la ficha en Entrada, Salida o Todas. Usá Registrar respuesta. Para un contacto externo, el jefe registra la respuesta recibida. La Agenda de vencimientos permite revisar fechas. Volver a consultas conserva la bandeja de origen.",
       "Como jefe, elegí Cerrar consulta y Confirmar cierre. Si sigue sin respuesta, usá Cerrar sin respuesta y escribí el motivo. Revisá los actores y fechas en Historial o descargalos con Exportar historial.",
     ],
     effects: ["El envío fija el vencimiento. Si pasa esa fecha y sigue pendiente, el control diario deja un único aviso interno para el jefe y Administración con acceso."],
@@ -499,7 +499,7 @@ export const PLANNING_ARTICLES: HelpArticle[] = [
       "Documentación y reportes → Documentos.",
       "Elegí una carpeta a la izquierda (o Todos). Las carpetas de sistema (Libro de Obra, OC, facturas…) se llenan solas con adjuntos de cada ficha.",
       "En Planos o General podés crear subcarpetas (p. ej. Arq, Est, Elect) desde el menú de la carpeta.",
-      "Agregar documento solo aparece en Planos, General, sus subcarpetas o en Todos. Al subir, elegí el tipo (Contrato, Plano, Presupuesto, Cotización, etc.).",
+      "Agregar documento requiere edición de Proyectos, una obra activa o en borrador y almacenamiento disponible. Aparece en Planos, General, sus subcarpetas o en Todos. Al subir, elegí el tipo de documento.",
       "En Acciones: el ojo abre el archivo. En fotos jpeg/png/webp, clic en el nombre o en Ver abre un visor a pantalla completa (flechas si hay varias); los PDF se abren en pestaña nueva o desde el detalle. La descarga lo baja.",
       "En adjuntos de parte, OC o factura: mismos iconos de ver/descargar y archivar (mismo visor de fotos); esos no se eliminan.",
       "Lista, detalle y enlaces directos respetan el acceso a la empresa, la obra y el comprobante asociado.",
@@ -525,6 +525,8 @@ export const PLANNING_ARTICLES: HelpArticle[] = [
     keywords: [
       "documentos",
       "ver documento",
+      "agregar documento",
+      "almacenamiento de archivos no configurado",
       "quien subio",
       "fecha y hora",
       "trazabilidad",

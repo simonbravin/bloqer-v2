@@ -1,3 +1,4 @@
+import type { ProjectStatus } from "@bloqer/database";
 import { can, type UserRole } from "@bloqer/domain";
 import { canViewJobsiteLogArea } from "../jobsite-log/jobsite-log-access";
 import { canViewProcurementProjectArea, canViewPurchaseRequests } from "../procurement/procurement-access";
@@ -48,6 +49,7 @@ export function buildProjectWorkspaceNavigation(
   projectId: string,
   gate: TenantModuleGate,
   roles: UserRole[],
+  status?: ProjectStatus,
 ): ProjectNavigationGroup[] {
   const base = `/proyectos/${projectId}`;
   const projectsEnabled = gate.isEnabled("PROJECTS");
@@ -151,7 +153,8 @@ export function buildProjectWorkspaceNavigation(
     direct("reports", "reportes", "Reportes", hasAvailableReports(reports)),
   );
   group("footer", undefined,
-    direct("settings", "editar", "Configuración de obra", projectsEnabled && can(roles, "EDIT", "PROJECTS")),
+    direct("settings", "editar", "Configuración de obra",
+      projectsEnabled && can(roles, "EDIT", "PROJECTS") && status !== "COMPLETED" && status !== "CANCELLED"),
   );
   return groups;
 }

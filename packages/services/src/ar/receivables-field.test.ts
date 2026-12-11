@@ -243,6 +243,8 @@ describe("kpis", () => {
 describe("invoice code and href", () => {
   it("pads FAC-#####", () => {
     assert.equal(formatSalesInvoiceCode(9201), "FAC-09201");
+    assert.equal(formatSalesInvoiceCode(9201, "DEBIT_NOTE"), "ND-09201");
+    assert.equal(formatSalesInvoiceCode(42, "CREDIT_NOTE"), "NC-00042");
     assert.equal(formatSalesInvoiceCode(null), null);
   });
   it("routes project CxC to the project workspace", () => {

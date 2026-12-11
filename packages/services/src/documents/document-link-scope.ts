@@ -15,6 +15,7 @@ import {
   canViewPurchaseRequests,
 } from "../procurement/procurement-access";
 import { canViewBudgetsArea } from "../project/project-nav-guards";
+import { readableRfiProject } from "../rfis/rfi-access";
 import { canViewProjectDocuments, requireProjectAccess } from "../security/access";
 import { canEditSubcontractsArea, canViewSubcontractsArea } from "../subcontracts/subcontract-access";
 import { ServiceError, type ServiceContext } from "../types";
@@ -176,7 +177,8 @@ async function loadDocumentParents(type: LinkedEntityType, ids: string[], tenant
   }
 }
 
-async function contractOriginalCompany(projectId: string, ctx: ServiceContext): Promise<string | null> {
+async function originalCompany(kind: "RFI" | "CONTRACT", projectId: string, ctx: ServiceContext): Promise<string | null> {
+  if (kind === "RFI") return (await readableRfiProject(projectId, ctx)).rfiCompanyId;
   const access = await readableContractProject(projectId, ctx);
   if (!can(ctx.roles, "VIEW", "DOCUMENTS") || !can(access.liveRoles, "VIEW", "DOCUMENTS")) {
     throw new ServiceError("FORBIDDEN", "Sin permiso vigente para ver el PDF contractual.");
@@ -190,10 +192,10 @@ export async function requireDocumentParent(type: LinkedEntityType, id: string, 
   if (isCrossCompany(parent.companyId, ctx)) {
     throw new ServiceError("FORBIDDEN", "La entidad del adjunto no pertenece a la empresa activa");
   }
-  if (isContractDocumentLink(type)) {
-    if (!parent.projectId || !parent.companyId) throw new ServiceError("NOT_FOUND", "Original contractual no encontrado.");
-    const activeCompany = await contractOriginalCompany(parent.projectId, ctx);
-    if (activeCompany && parent.companyId !== activeCompany) throw new ServiceError("FORBIDDEN", "El contrato pertenece a otra empresa.");
+  if (type === "RFI" || isContractDocumentLink(type)) {
+    if (!parent.projectId || !parent.companyId) throw new ServiceError("NOT_FOUND", "Original no encontrado.");
+    const activeCompany = await originalCompany(type === "RFI" ? "RFI" : "CONTRACT", parent.projectId, ctx);
+    if (activeCompany && parent.companyId !== activeCompany) throw new ServiceError("FORBIDDEN", "El original pertenece a otra empresa.");
   }
   return parent;
 }
@@ -293,15 +295,23 @@ export async function resolveReadableProjectDocumentScopes<T extends DocumentLin
     canViewDocumentByLink(doc.linkedEntityType, ctx.roles, doc.projectId));
   const scoped = await resolveDocumentLinkScopes(readable, [project], ctx.tenantId);
   const visible = scoped.filter(({ scope }) => !isCrossCompany(scope.companyId, ctx));
-  if (!visible.some(({ doc }) => isContractDocumentLink(doc.linkedEntityType))) return visible;
-  try {
-    const activeCompany = await contractOriginalCompany(project.id, ctx);
-    return visible.filter(({ doc, scope }) => !isContractDocumentLink(doc.linkedEntityType) ||
-      !activeCompany || scope.companyId === activeCompany);
-  } catch (error) {
-    if (!(error instanceof ServiceError) || (error.code !== "FORBIDDEN" && error.code !== "NOT_FOUND")) throw error;
-    return visible.filter(({ doc }) => !isContractDocumentLink(doc.linkedEntityType));
+  // Resolve each permission once per batch. A denied original must not hide unrelated files.
+  async function allowedCompany(kind: "RFI" | "CONTRACT") {
+    try {
+      return await originalCompany(kind, project.id, ctx);
+    } catch (error) {
+      if (!(error instanceof ServiceError) || (error.code !== "FORBIDDEN" && error.code !== "NOT_FOUND")) throw error;
+      return undefined;
+    }
   }
+  const [rfiCompany, contractCompany] = await Promise.all([
+    visible.some(({ doc }) => doc.linkedEntityType === "RFI") ? allowedCompany("RFI") : null,
+    visible.some(({ doc }) => isContractDocumentLink(doc.linkedEntityType)) ? allowedCompany("CONTRACT") : null,
+  ]);
+  return visible.filter(({ doc, scope }) => {
+    const company = doc.linkedEntityType === "RFI" ? rfiCompany : isContractDocumentLink(doc.linkedEntityType) ? contractCompany : null;
+    return company === null || scope.companyId === company;
+  });
 }
 
 export async function filterProjectDocumentsByLink<T extends DocumentLink>(documents: T[], project: DocumentProject, ctx: ServiceContext): Promise<T[]> {

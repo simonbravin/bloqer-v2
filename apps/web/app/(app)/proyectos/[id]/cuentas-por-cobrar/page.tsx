@@ -63,11 +63,11 @@ export default async function CuentasPorCobrarPage({ params, searchParams }: Pag
     roles: current.tenantCtx.roles,
   };
 
+  let project;
   try {
-    await getProjectShellInfo(id, ctx);
+    project = await getProjectShellInfo(id, ctx);
   } catch (err) {
     if (err instanceof ServiceError && (err.code === "NOT_FOUND" || err.code === "FORBIDDEN")) notFound();
-    if (err instanceof ServiceError && err.code === "FORBIDDEN") redirect("/dashboard");
     throw err;
   }
 
@@ -81,7 +81,6 @@ export default async function CuentasPorCobrarPage({ params, searchParams }: Pag
       board = await listReceivablesFieldBoard(ctx, { projectId: id });
     } catch (err) {
       if (err instanceof ServiceError && (err.code === "NOT_FOUND" || err.code === "FORBIDDEN")) notFound();
-      if (err instanceof ServiceError && err.code === "FORBIDDEN") redirect(`/proyectos/${id}`);
       throw err;
     }
     const queryMs = Date.now() - started;
@@ -105,7 +104,6 @@ export default async function CuentasPorCobrarPage({ params, searchParams }: Pag
     ]);
   } catch (err) {
     if (err instanceof ServiceError && (err.code === "NOT_FOUND" || err.code === "FORBIDDEN")) notFound();
-    if (err instanceof ServiceError && err.code === "FORBIDDEN") redirect(`/proyectos/${id}`);
     throw err;
   }
 
@@ -136,8 +134,8 @@ export default async function CuentasPorCobrarPage({ params, searchParams }: Pag
     classLabel: r.classLabel,
     classFamily: r.classFamily,
   }));
-  const treasuryOn = (await getTenantModuleGate(ctx)).isEnabled("TREASURY");
-  const canEditAr = treasuryOn && can(current.tenantCtx.roles, "EDIT", "AR");
+  const canCollect = project.status === "ACTIVE" && can(ctx.roles, "EDIT", "AR") &&
+    (await getTenantModuleGate(ctx)).isEnabled("TREASURY");
   const invoices: SalesInvoiceListItem[] = invoicesResult.data.map((inv) => ({
     id: inv.id,
     projectId: inv.projectId,
@@ -213,7 +211,7 @@ export default async function CuentasPorCobrarPage({ params, searchParams }: Pag
           receivables={items}
           invoicesHref={`/proyectos/${id}/facturas`}
           showInvoiceColumn
-          canMutate={canEditAr}
+          canMutate={canCollect}
         />
       </Suspense>
 

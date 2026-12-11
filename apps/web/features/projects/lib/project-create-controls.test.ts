@@ -5,6 +5,7 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { can, OVERVIEW_MODULES, type UserRole } from "@bloqer/domain";
 import * as listRouteQuery from "../../../lib/list-route-query";
+import * as listLabels from "./project-list-labels";
 import * as validators from "@bloqer/validators";
 
 type Element = { type: string; props: Record<string, unknown> };
@@ -64,12 +65,10 @@ function projectPage(role: UserRole, enabled = true, total = 25) {
         reads.gates++;
         return { isEnabled: (module: string) => module !== "PROJECTS" || enabled };
       },
-      listAllContacts: async (filter: { role: string; status: string }, ctx: { tenantId: string }) => {
+      listProjectCreationClients: async (ctx: { tenantId: string }) => {
         reads.contacts++;
-        assert.equal(filter.role, "CLIENT");
-        assert.equal(filter.status, "ACTIVE");
         assert.equal(ctx.tenantId, "tenant");
-        return [{ id: "client", legalName: "Cliente", fantasyName: undefined }];
+        return [{ id: "client", legalName: "Cliente", fantasyName: null }];
       },
     },
     "../actions": { createProjectAction },
@@ -188,18 +187,21 @@ test("new project route rejects a viewer or disabled PROJECTS before reading con
   }
 });
 
-test("an authorized owner reaches the creation form with only active client options", async () => {
-  const page = projectPage("OWNER");
-  const tree = await page.create();
-  const form = elements(tree, "project-form")[0]!;
-  assert.ok(form);
-  assert.equal(page.reads.contacts, 1);
-  assert.equal(page.reads.gates, 1);
-  assert.equal(form.props.onSubmit, page.createProjectAction);
-  const clients = form.props.clients as { id: string; fantasyName: string | null }[];
-  assert.equal(clients[0]!.id, "client");
-  assert.equal(clients[0]!.fantasyName, null);
-});
+for (const role of ["PROJECT_MANAGER", "OWNER"] as const) {
+  test(`${role} can select an active client without requiring access to the full Directory`, async () => {
+    const page = projectPage(role);
+    const tree = await page.create();
+    const form = elements(tree, "project-form")[0]!;
+    assert.ok(form);
+    assert.equal(page.reads.contacts, 1);
+    assert.equal(page.reads.gates, 1);
+    assert.equal(form.props.onSubmit, page.createProjectAction);
+    assert.equal(form.props.canEditDirectory, role === "OWNER");
+    const clients = form.props.clients as { id: string; fantasyName: string | null }[];
+    assert.equal(clients[0]!.id, "client");
+    assert.equal(clients[0]!.fantasyName, null);
+  });
+}
 
 test("switching list views preserves the explicit create capability", () => {
   for (const view of ["cards", "table"]) {
@@ -218,6 +220,7 @@ test("switching list views preserves the explicit create capability", () => {
 
 test("empty cards and tables offer creation only when explicitly allowed", () => {
   const dependencies: Record<string, unknown> = {
+    "../lib/project-list-labels": listLabels,
     react: { useMemo: (callback: () => unknown) => callback() },
     "next/link": { default: "link" },
     "@/components/ui/button": { Button: "button" },

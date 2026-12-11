@@ -3,6 +3,9 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
+import type { ProjectListItem } from "@bloqer/services";
+import { sortRowsByAccessor } from "../../../hooks/client-table-sort";
+import * as projectListLabels from "./project-list-labels";
 
 type Element = { type: string; props: Record<string, unknown> };
 const jsx = (type: string, props: Record<string, unknown>) => ({ type, props });
@@ -48,6 +51,7 @@ function filters(kind: "directory" | "projects") {
   };
   const dependencies: Record<string, unknown> = {
     react,
+    "../lib/project-list-labels": projectListLabels,
     "next/navigation": { useRouter: () => ({ replace: (href: string) => urls.push(href), push: (href: string) => urls.push(href) }), usePathname: () => pathname, useSearchParams: () => new URLSearchParams(urlQuery) },
     "@/components/ui/input": { Input: "input" },
     "@/components/ui/button": { Button: "button" },
@@ -121,10 +125,25 @@ function filters(kind: "directory" | "projects") {
     acknowledge(href: string) { urlQuery = new URL(href, "https://example.test").searchParams.toString(); render(); render(); },
     flushSearch() { const pending = [...timers.values()]; timers.clear(); pending.forEach((callback) => callback()); },
     searchValue: () => elements(tree, "input")[0]!.props.value as string,
+    searchLabel: () => elements(tree, "input")[0]!.props["aria-label"],
+    statusOptions: () => elements(tree, "option").map(({ props }) => ({ value: props.value, label: props.children })),
     statusValue: () => elements(tree, "select")[kind === "directory" ? 1 : 0]!.props.value,
     missingValue: (field: "missingEmail" | "missingPhone") => elements(tree, "input").find(node => node.props.name === field)?.props.checked,
   };
 }
+
+test("project filter and table sort use the same visible Spanish labels", () => {
+  const component = filters("projects");
+  assert.equal(component.searchLabel(), "Buscar proyectos por nombre, código o ciudad");
+  const options = component.statusOptions().filter(({ value }) => value !== "all");
+  const projects: ProjectListItem[] = options.map(({ value }, index) => ({
+    id: String(index), code: String(index), name: "Obra", status: value as ProjectListItem["status"], type: "PRIVATE",
+    client: { id: "client", legalName: "Cliente", fantasyName: null },
+  }));
+  const sorted = sortRowsByAccessor(projects, projectListLabels.PROJECT_LIST_SORT_ACCESSORS.status, "asc");
+  const labels = new Map(options.map(({ value, label }) => [value, label]));
+  assert.deepEqual(sorted.map(({ status }) => labels.get(status)), ["Activo", "Borrador", "Cancelado", "Completado", "En pausa"]);
+});
 
 for (const kind of ["directory", "projects"] as const) {
   test(`${kind}: pagination commits pending criteria on the first page, then advances within those results`, () => {

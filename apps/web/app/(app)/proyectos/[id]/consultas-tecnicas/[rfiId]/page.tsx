@@ -12,21 +12,26 @@ import { DetailField, DetailFieldGrid } from "@/components/ui/detail-field-grid"
 import { changeOrderStatusLabels } from "@/features/change-orders/lib/change-order-view";
 import { RfiActions } from "@/features/rfis/components/rfi-actions";
 import { RfiAttachments } from "@/features/rfis/components/rfi-attachments";
-import { handleRfiPageError, rfiContext, rfiStatusLabels } from "@/features/rfis/lib/rfi-view";
+import { handleRfiPageError, rfiContext, rfiStatusLabels, rfiViews } from "@/features/rfis/lib/rfi-view";
 import { formatDateTime, formatDbDate } from "@/lib/format";
 import { changeRfiStateAction } from "../actions";
 
-export default async function ProjectRfiPage({ params }: { params: Promise<{ id: string; rfiId: string }> }) {
+export default async function ProjectRfiPage({ params, searchParams }: {
+  params: Promise<{ id: string; rfiId: string }>; searchParams: Promise<{ vista?: string }>;
+}) {
   const { id: projectId, rfiId } = await params;
   if (!isUuid(projectId) || !isUuid(rfiId)) notFound();
   const ctx = await rfiContext();
   const item = await getProjectRfi(projectId, rfiId, ctx).catch(handleRfiPageError);
   const base = `/proyectos/${projectId}/consultas-tecnicas`;
+  const { vista } = await searchParams;
+  const view = rfiViews.find(item => item.key === vista)?.key ?? "todas";
+  const back = view === "todas" ? base : base + "?vista=" + view;
   return <PageShell breadcrumbLabel={item.subject}>
     <ProjectPageHeader title={item.subject} subtitle={<span className="inline-flex flex-wrap items-center gap-2">
       <Badge role="status" aria-atomic="true" variant="secondary">{rfiStatusLabels[item.status]}</Badge>
       {item.isOverdue && <Badge variant="destructive">Vencida</Badge>}
-    </span>} actions={<Button asChild variant="outline" className="min-h-11"><Link href={base}>Volver a consultas</Link></Button>} />
+    </span>} actions={<Button asChild variant="outline" className="min-h-11"><Link href={back}>Volver a consultas</Link></Button>} />
     <Card><CardContent className="space-y-5 p-4 sm:p-6">
       <DetailFieldGrid columns={3}>
         <DetailField label="Creada por">{item.raisedByName}<time className="block text-sm font-normal text-muted-foreground" dateTime={item.createdAt}>{formatDateTime(item.createdAt)}</time></DetailField>

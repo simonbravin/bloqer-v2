@@ -1,15 +1,15 @@
-import { Badge } from "@/components/ui/badge";
 import type { ProjectStatus } from "@bloqer/database";
+import { Badge, type BadgeProps } from "@/components/ui/badge";
+import { PROJECT_STATUS_LABELS } from "../lib/project-list-labels";
 
-const CONFIG: Record<ProjectStatus, { label: string; variant: "default" | "secondary" | "outline" | "destructive" }> = {
-  DRAFT:     { label: "Borrador",   variant: "secondary" },
-  ACTIVE:    { label: "Activo",     variant: "default" },
-  ON_HOLD:   { label: "En pausa",   variant: "outline" },
-  COMPLETED: { label: "Completado", variant: "secondary" },
-  CANCELLED: { label: "Cancelado",  variant: "destructive" },
+const VARIANTS: Record<ProjectStatus, BadgeProps["variant"]> = {
+  DRAFT: "secondary",
+  ACTIVE: "default",
+  ON_HOLD: "outline",
+  COMPLETED: "secondary",
+  CANCELLED: "destructive",
 };
 
 export function ProjectStatusBadge({ status }: { status: ProjectStatus }) {
-  const { label, variant } = CONFIG[status];
-  return <Badge variant={variant}>{label}</Badge>;
+  return <Badge variant={VARIANTS[status]}>{PROJECT_STATUS_LABELS[status]}</Badge>;
 }

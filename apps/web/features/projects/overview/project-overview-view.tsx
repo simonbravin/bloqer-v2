@@ -2,8 +2,7 @@ import Link from "next/link";
 import { ArrowUpRight, TrendingUp } from "lucide-react";
 import { formatDate } from "@/lib/format";
 import type { ProjectStatus } from "@bloqer/database";
-import type { ProjectOverviewDashboard } from "@bloqer/services";
-import type { ProjectWithClient } from "@bloqer/services";
+import type { ProjectOverviewDashboard, ProjectWithClient } from "@bloqer/services";
 import { ProjectStatusBadge } from "@/features/projects";
 import { DashboardKpiCard } from "@/features/dashboard/dashboard-kpi-card";
 import { ProjectOverviewActivityCard } from "./project-overview-activity-card";
@@ -87,6 +86,8 @@ export function ProjectOverviewView({
   missingPm?: { assignHref: string | null };
 }) {
   const p = dashboard.project;
+  const client = fullProject?.client;
+  const clientName = client?.fantasyName ?? client?.legalName ?? "—";
 
   return (
     <div className="space-y-8">
@@ -133,19 +134,17 @@ export function ProjectOverviewView({
               <MetaItem
                 label="Cliente"
                 iconKey="client"
-                iconAccent={fullProject.client ? undefined : "muted"}
+                iconAccent={client ? undefined : "muted"}
                 className="sm:col-span-1"
               >
-                {fullProject.client ? (
+                {client && p.canViewDirectory ? (
                   <Link
-                    href={`/directorio/${fullProject.client.id}`}
+                    href={`/directorio/${client.id}`}
                     className="underline underline-offset-2"
                   >
-                    {fullProject.client.fantasyName ?? fullProject.client.legalName}
+                    {clientName}
                   </Link>
-                ) : (
-                  "—"
-                )}
+                ) : clientName}
               </MetaItem>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 xl:col-span-2">
                 <MetaItem label="Tipo" iconKey="type">
@@ -241,7 +240,6 @@ export function ProjectOverviewView({
           Evolución
         </h2>
         <ProjectOverviewCharts
-          projectId={projectId}
           billingVsCollections={dashboard.billingVsCollections}
           cashFlowMini={dashboard.cashFlowMini}
           cashFlowHref={dashboard.kpis.cashFlow?.href}

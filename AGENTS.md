@@ -23,6 +23,10 @@ Leer en este orden:
 
 ---
 
+### Informes del plan de automatización
+
+En cada informe de avance del plan de automatización, indicar qué está implementado, qué falta para completar el plan y cuál es el próximo cierre verificable. Para cada entrega, precisar si la evidencia corresponde a CI, a una prueba local, a producción o a la aceptación de los operadores. Usar como referencia el corte más reciente de `docs/bloqer2.0/PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md`.
+
 ## 2. Reglas no negociables
 
 - **No inventar** entidades, estados, campos, enums, eventos, fórmulas ni reglas de negocio.
