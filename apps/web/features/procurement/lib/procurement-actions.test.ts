@@ -115,6 +115,21 @@ test("receipt confirmation refreshes parent orders and affected procurement deta
   assert.ok(env.invalidated.some(([path, kind]) => path === "/proyectos/project/ordenes-compra/[poId]" && kind === "page"));
 });
 
+test("closing and reopening a PO refresh both project reports and multi-project procurement", async () => {
+  for (const action of ["close", "reopen"]) {
+    const env = environment();
+    const result = await env.orders.changePurchaseOrderBalanceAction("project", action, { purchaseOrderId: "order" });
+    assert.equal(result.error, undefined);
+    for (const path of [
+      "/reportes/compras-multi-obra",
+      "/proyectos/project/reportes/proveedores",
+      "/proyectos/project/reportes/compras-proveedores",
+    ]) {
+      assert.ok(env.invalidated.some(([target]) => target === path), `${action}: ${path}`);
+    }
+  }
+});
+
 test("invalid input does not perform writes or refresh unrelated paths", async () => {
   const env = environment({ invalid: true });
   assert.equal((await env.requests.createPurchaseRequestAction("project", {})).error, "Datos inválidos");

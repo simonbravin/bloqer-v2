@@ -9,6 +9,7 @@ import ts from "typescript";
 import type {
   CostControlTotals,
   MaterialVarianceReport,
+  MultiProjectProcurementReport,
   ProjectCashFlowReport,
   ProjectCostControlReport,
   ServiceContext,
@@ -56,18 +57,20 @@ const cashFlow: ProjectCashFlowReport = {
 };
 
 type Exporters = {
+  exportMultiProjectProcurementPdf: (ctx: ServiceContext, filters?: object) => Promise<ReportPdfPayload>;
   exportMaterialVariancePdf: (id: string, filters: object, ctx: ServiceContext) => Promise<ReportPdfPayload>;
   exportProjectCostControlPdf: (id: string, filters: object, ctx: ServiceContext) => Promise<ReportPdfPayload>;
   exportProjectCashFlowPdf: (id: string, filters: object, ctx: ServiceContext) => Promise<ReportPdfPayload>;
 };
 
-function exportsWithRealRenderer() {
+function exportsWithRealRenderer(procurement?: MultiProjectProcurementReport) {
   let document: ReactElement<Record<string, unknown>> | undefined;
   const exports = {};
   const code = ts.transpileModule(readFileSync(new URL("./report-pdf-export.service.tsx", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
   const dependencies: Record<string, unknown> = {
     "react/jsx-runtime": jsxRuntime,
     "@bloqer/services": {
+      getMultiProjectProcurementReport: async () => procurement,
       getMaterialVarianceReport: async () => material,
       getProjectCostControl: async () => report,
       getProjectCashFlowReport: async () => cashFlow,
@@ -137,6 +140,29 @@ test("project cash flow PDF shows both currencies and distinguishes unavailable 
   ]);
   assert.match(strings(props.columns).join(" "), /Saldo visible/);
   assert.match(strings(props.warnings).join(" "), /Pagos omitidos · Sin permiso/);
+});
+
+test("multi-project PDF preserves retained commitments and lists only the replacement OC as open", async () => {
+  const supplier = { currency: "ARS", accruedCost: "0.00", paidCost: "0.00" };
+  const loaded = exportsWithRealRenderer({
+    topSuppliers: [
+      { ...supplier, supplierContactId: "b", supplierName: "Reposición", committedCost: "4000.00" },
+      { ...supplier, supplierContactId: "a", supplierName: "Original", committedCost: "1000.00" },
+    ],
+    openPurchaseOrders: [{
+      projectId: "p", projectCode: "P", projectName: "Obra", poNumber: "OC-2", supplierName: "Reposición",
+      currency: "ARS", status: "CONFIRMED", totalAmount: "4840.00",
+    }],
+    apAvailable: false, warnings: [],
+  });
+  const result = await loaded.exporters.exportMultiProjectProcurementPdf(ctx);
+  assert.equal(result.buffer.subarray(0, 5).toString("ascii"), "%PDF-");
+  const rows = loaded.document().props.rows as Array<Record<string, string>>;
+  assert.deepEqual(Array.from(rows, r => [r.supplier, r.committed, r.po, r.total, r.paid]), [
+    ["Reposición", "4000.00", "", "", "—"],
+    ["Original", "1000.00", "", "", "—"],
+    ["Reposición", "", "OC-2", "4840.00", ""],
+  ]);
 });
 
 test("secondary PDF table renders its own landscape page for line-item detail", async () => {

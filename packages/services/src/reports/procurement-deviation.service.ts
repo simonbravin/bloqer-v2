@@ -1,6 +1,7 @@
-import { loadPurchaseOrderClosureProjection } from "../procurement/purchase-order-closure-read";
 import { Prisma, prisma } from "@bloqer/database";
 import { can } from "@bloqer/domain";
+import { serializeMoneyDecimal } from "../finance/money-decimal";
+import { loadPurchaseOrderClosureProjection } from "../procurement/purchase-order-closure-read";
 import { assertAllocationOrigins, orderAllocationInclude, orderAllocationScopeSelect } from "../ap/invoice-order-allocations";
 import { getInvoiceOrderAccrual, invoiceOrderAccrualSelect } from "./invoice-order-accrual";
 import { canViewProcurementProjectArea } from "../procurement/procurement-access";
@@ -68,6 +69,15 @@ export type ProcurementReportEmpty = { type: "NO_APPROVED_BUDGETS" };
 export type ProcurementReportResult = ProcurementDeviationReport | ProcurementReportEmpty;
 
 const PO_COMMITTED_STATUSES = ["CONFIRMED", "PARTIALLY_RECEIVED", "RECEIVED"] as const;
+
+/** D-155 keeps the original OC intact. Both reports use the net retained on each line. */
+function committedSubtotal(
+  line: { id: string; lineSubtotal: Prisma.Decimal },
+  closures: Awaited<ReturnType<typeof loadPurchaseOrderClosureProjection>>,
+): Prisma.Decimal {
+  const closed = closures.lines.get(line.id);
+  return closed ? new Prisma.Decimal(closed.amounts.retained.subtotal) : line.lineSubtotal;
+}
 
 function purchaseDateRange(filters: MultiProjectProcurementFilters = {}) {
   if (!filters.dateFrom && !filters.dateTo) return undefined;
@@ -189,8 +199,7 @@ export async function getProcurementDeviationReport(
 
   const closures = await loadPurchaseOrderClosureProjection(ctx.tenantId, poLines.map(l => l.purchaseOrderId));
   for (const originalLine of poLines) {
-    const closed = closures.lines.get(originalLine.id);
-    const line = { ...originalLine, lineSubtotal: closed ? new Prisma.Decimal(closed.amounts.retained.subtotal) : originalLine.lineSubtotal };
+    const line = { ...originalLine, lineSubtotal: committedSubtotal(originalLine, closures) };
     if (line.purchaseOrder.supplierContact.tenantId !== ctx.tenantId) continue;
     assertBudgetCurrency(budget.currency, line.purchaseOrder.currency);
     const supId = line.purchaseOrder.supplierContact.id;
@@ -471,12 +480,14 @@ export async function getMultiProjectProcurementReport(
     where: {
       purchaseOrder: {
         ...scope,
-        status: { in: ["CONFIRMED", "PARTIALLY_RECEIVED", "RECEIVED"] },
+        status: { in: [...PO_COMMITTED_STATUSES] },
         issueDate,
         supplierContact: { tenantId: ctx.tenantId },
       },
     },
     select: {
+      id: true,
+      purchaseOrderId: true,
       lineSubtotal: true,
       purchaseOrder: {
         select: {
@@ -501,12 +512,15 @@ export async function getMultiProjectProcurementReport(
     return row;
   }
 
-  for (const line of poLines) {
+  const scopedLines = poLines.filter(({ purchaseOrder: order }) =>
+    order.project.tenantId === ctx.tenantId &&
+    (order.project.companyId === null || order.project.companyId === order.companyId),
+  );
+  const closures = await loadPurchaseOrderClosureProjection(ctx.tenantId, scopedLines.map(line => line.purchaseOrderId));
+  for (const line of scopedLines) {
     const order = line.purchaseOrder;
-    if (order.project.tenantId !== ctx.tenantId ||
-      (order.project.companyId !== null && order.project.companyId !== order.companyId)) continue;
     const supplier = supplierFor(order.supplierContact, order.currency);
-    supplier.committed = supplier.committed.add(line.lineSubtotal);
+    supplier.committed = supplier.committed.add(committedSubtotal(line, closures));
   }
 
   const invoices = apAvailable ? await prisma.supplierInvoice.findMany({
@@ -567,13 +581,14 @@ export async function getMultiProjectProcurementReport(
     .sort((a, b) => a.currency.localeCompare(b.currency) || b.committed.comparedTo(a.committed) || a.supplierName.localeCompare(b.supplierName, "es"))
     .map(({ supplierContactId, supplierName, currency, committed, accrued, paid }) => ({
       supplierContactId, supplierName, currency,
-      committedCost: committed.toFixed(2), accruedCost: accrued.toFixed(2), paidCost: paid.toFixed(2),
+      committedCost: serializeMoneyDecimal(committed), accruedCost: accrued.toFixed(2), paidCost: paid.toFixed(2),
     }));
 
   const openPos = await prisma.purchaseOrder.findMany({
     where: {
       ...scope,
       status: { in: ["CONFIRMED", "PARTIALLY_RECEIVED"] },
+      closures: { none: { reopenedAt: null } },
       issueDate,
       supplierContact: { tenantId: ctx.tenantId },
     },

@@ -6,6 +6,9 @@ export function revalidateProcurementPaths(projectId: string): void {
   revalidateProjectCostAndFinancePaths(projectId);
   revalidatePath("/dashboard");
   revalidatePath("/pendientes");
+  revalidatePath("/reportes/compras-multi-obra");
+  revalidatePath(`/proyectos/${projectId}/reportes/proveedores`);
+  revalidatePath(`/proyectos/${projectId}/reportes/compras-proveedores`);
   for (const area of ["pendientes", "solicitudes-compra", "ordenes-compra", "recepciones", "mano-obra", "equipos", "cronograma", "inventario"]) {
     revalidatePath(`/proyectos/${projectId}/${area}`);
   }

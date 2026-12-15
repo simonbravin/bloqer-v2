@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
+import * as XLSX from "xlsx";
 import { prisma } from "@bloqer/database";
 import { createTreasuryAccountSchema } from "@bloqer/validators";
 import { getPayableBySupplierInvoiceId } from "../ap/payable.service";
@@ -22,6 +23,9 @@ import { createSupplierInvoiceDraftFromPurchaseOrder } from "../ap/supplier-invo
 import { cancelSupplierInvoice, createSupplierInvoice, getSupplierInvoiceById, issueSupplierInvoice, updateSupplierInvoice } from "../ap/supplier-invoice.service";
 import { buildPurchaseOrderDocument } from "./purchase-order-document.service";
 import { loadPurchaseOrderClosureProjection } from "./purchase-order-closure-read";
+import { parseBuiltCsv } from "../report-exports/csv-export.service";
+import { exportMultiProjectProcurementCsv, exportMultiProjectProcurementXlsx } from "../report-exports/report-export.service";
+import { getMultiProjectProcurementReport } from "../reports/procurement-deviation.service";
 import { getProjectSupplierReport } from "../reports/project-supplier-report.service";
 
 describe("D-155 closure on disposable SQL", { skip: process.env.BLOQER_AUDIT_LIVE !== "1", concurrency: false }, () => {
@@ -96,13 +100,22 @@ describe("D-155 closure on disposable SQL", { skip: process.env.BLOQER_AUDIT_LIV
 
   it("closes only the unreceived commitment and preserves receipts, payable and original PDF", async () => {
     const { po, receipt } = await fixture();
+    async function checkCompanyReport(committed: string, open: boolean) {
+      const report = await getMultiProjectProcurementReport(owner, { dateFrom: "2026-11-01", dateTo: "2026-11-30" });
+      assert.deepEqual(report.topSuppliers.map(row => [row.committedCost, row.accruedCost, row.paidCost]), [
+        [committed, "800.00", "0.00"],
+      ]);
+      assert.deepEqual(report.openPurchaseOrders.map(row => row.poNumber), open ? [`OC-${po.number}`] : []);
+    }
     const invoice = await prisma.supplierInvoice.create({ data: { ...scope, number: number++, purchaseOrderId: po.id, issueDate: new Date("2026-11-03"), dueDate: new Date("2026-12-03"), status: "ISSUED", subtotal: "800", totalAmount: "800", amountArs: "800", lines: { create: { description: "Synthetic billed above retained", quantity: "80", unitPrice: "10", lineSubtotal: "800", lineTotal: "800", purchaseOrderLineId: po.lines[0]!.id } }, payable: { create: { ...scope, issueDate: new Date("2026-11-03"), dueDate: new Date("2026-12-03"), currency: "ARS", originalAmount: "800" } } }, include: { lines: true, payable: true } });
     const review = await previewPurchaseOrderClosure(po.id, owner); assert.ok(review.warnings.some(w => w.includes("superan"))); assert.equal(review.invoices[0]!.outstandingAmount, "800.00");
     assert.equal((await getProjectSupplierReport(projectId, { currency: "ARS" }, owner)).totals.expectedExposure, "1000.00");
+    await checkCompanyReport("1000.00", true);
     const closed = await closePurchaseOrderBalance(await closeInput(po.id), owner);
     const report = await getProjectSupplierReport(projectId, { currency: "ARS" }, owner);
     assert.equal(report.totals.committedCost, "600.00"); assert.equal(report.totals.expectedExposure, "800.00"); assert.equal(report.totals.payableBalance, "800.00"); assert.equal(report.rows[0]!.openPoCount, 0);
     assert.equal(closed.operation.amounts.retained.subtotal, "600.00");
+    await checkCompanyReport(report.totals.committedCost, false);
     const view = await getPurchaseOrderById(po.id, owner); assert.equal(view.status, "PARTIALLY_RECEIVED"); assert.equal(view.totalAmount, "1000.00"); assert.equal(view.lines[0]!.remainingQuantity, "0.0000"); assert.equal(view.lines[0]!.closedQuantity, "40.0000");
     assert.deepEqual(await prisma.supplierInvoice.findUnique({ where: { id: invoice.id }, include: { lines: true, payable: true } }), invoice);
     assert.deepEqual(await prisma.purchaseReceipt.findUnique({ where: { id: receipt!.id } }), receipt);
@@ -113,12 +126,89 @@ describe("D-155 closure on disposable SQL", { skip: process.env.BLOQER_AUDIT_LIV
     await assert.rejects(cancelPurchaseReceipt(receipt!.id, owner), { code: "CONFLICT" });
     await assert.rejects(createPurchaseReceipt({ purchaseOrderId: po.id, receiptDate: "2026-11-30", idempotencyKey: randomUUID(), lines: [{ purchaseOrderLineId: po.lines[0]!.id, quantityReceived: "1" }] }, owner), { code: "CONFLICT" });
     await reopen(po.id);
+    await checkCompanyReport("1000.00", true);
     assert.equal((await getProjectSupplierReport(projectId, { currency: "ARS" }, owner)).totals.expectedExposure, "1000.00");
     await assert.rejects(cancelPurchaseReceipt(receipt!.id, owner), /unidades facturadas sin recepción/);
     await cancelSupplierInvoice(invoice.id, finance, projectId, "Apunte de prueba incorrecto por encima de lo recibido");
     await cancelPurchaseReceipt(receipt!.id, owner);
     assert.equal((await getPurchaseOrderById(po.id, owner)).lines[0]!.receivedQuantity, "0.0000");
   });
+  it("GA-AG-12-012: counts 10 retained and 40 replacement bags once in project and company reports and exports", async () => {
+    const filters = { dateFrom: "2026-10-01", dateTo: "2026-10-31" };
+    const order = { ...scope, currency: "ARS", fxRate: "1", originRequestedByUserId: owner.actorUserId, createdBy: owner.actorUserId };
+    const bag = { description: "Cemento", unit: "bolsa", unitPrice: "100", taxRate: "21" };
+    const original = await prisma.purchaseOrder.create({
+      data: {
+        ...order, number: number++, issueDate: new Date("2026-10-05"), status: "PARTIALLY_RECEIVED",
+        subtotal: "5000", taxAmount: "1050", totalAmount: "6050", totalAmountArs: "6050",
+        lines: { create: [
+          { ...bag, quantity: "20", receivedQuantity: "10", lineSubtotal: "2000", lineTax: "420", lineTotal: "2420" },
+          { ...bag, quantity: "30", lineSubtotal: "3000", lineTax: "630", lineTotal: "3630" },
+        ] },
+      }, include: { lines: true },
+    });
+    const received = original.lines.find(line => line.receivedQuantity.gt(0))!;
+    await prisma.purchaseReceipt.create({ data: {
+      ...scope, number: original.number * 10, purchaseOrderId: original.id, receiptDate: new Date("2026-10-06"),
+      status: "CONFIRMED", lines: { create: { purchaseOrderLineId: received.id, quantityReceived: "10" } },
+    } });
+    async function compareReports(net: string, openNumber?: number) {
+      const [company, project] = await Promise.all([
+        getMultiProjectProcurementReport(warehouse, filters),
+        getProjectSupplierReport(projectId, { ...filters, currency: "ARS" }, warehouse),
+      ]);
+      assert.equal(company.apAvailable, false);
+      assert.equal(project.totals.committedCost, net);
+      assert.deepEqual(company.topSuppliers.map(row => [row.supplierContactId, row.committedCost]).sort(),
+        project.rows.map(row => [row.supplierContactId, row.committedCost]).sort());
+      assert.deepEqual(company.openPurchaseOrders.map(row => row.poNumber), openNumber ? [`OC-${openNumber}`] : []);
+    }
+    await compareReports("5000.00", original.number);
+    await closePurchaseOrderBalance(await closeInput(original.id), owner);
+    await compareReports("1000.00");
+
+    const other = await prisma.contact.create({ data: { tenantId, legalName: "Replacement supplier", country: "AR" } });
+    await prisma.contactRole.create({ data: { tenantId, contactId: other.id, role: "SUPPLIER" } });
+    const replacement = await prisma.purchaseOrder.create({ data: {
+      ...order, supplierContactId: other.id, number: number++, issueDate: new Date("2026-10-08"), status: "CONFIRMED",
+      subtotal: "4000", taxAmount: "840", totalAmount: "4840", totalAmountArs: "4840",
+      lines: { create: { ...bag, quantity: "40", lineSubtotal: "4000", lineTax: "840", lineTotal: "4840" } },
+    } });
+    await compareReports("5000.00", replacement.number);
+    const { headers, rows } = parseBuiltCsv((await exportMultiProjectProcurementCsv(warehouse, filters)).content);
+    assert.deepEqual(rows.filter(row => row[0] === "Proveedores").map(row => row.slice(5, 8)),
+      [["4000.00", "", ""], ["1000.00", "", ""]]);
+    assert.deepEqual(rows.filter(row => row[0] === "OC abiertas").map(row => row[3]), [`OC-${replacement.number}`]);
+    const xlsx = await exportMultiProjectProcurementXlsx(warehouse, filters);
+    const workbook = XLSX.read(xlsx.buffer, { type: "buffer" });
+    assert.deepEqual(XLSX.utils.sheet_to_json<string[]>(workbook.Sheets.Compras!, { header: 1, defval: "" }), [headers, ...rows]);
+  });
+
+  it("GA-AG-12-012: a fully closed OC cannot displace the 200th open OC or trigger a false limit warning", async () => {
+    const date = "2026-09-01";
+    const order = {
+      ...scope, status: "CONFIRMED" as const, issueDate: new Date(date),
+      originRequestedByUserId: owner.actorUserId, createdBy: owner.actorUserId,
+    };
+    const line = { description: "Cemento", unit: "bolsa", quantity: "1", unitPrice: "1", lineSubtotal: "1", lineTotal: "1" };
+    // Without the active-closure filter this order ranks first by currency and total.
+    const closed = await prisma.purchaseOrder.create({ data: {
+      ...order, number: number++, currency: "ARS", subtotal: "50", totalAmount: "50", totalAmountArs: "50",
+      lines: { create: { ...line, quantity: "50", lineSubtotal: "50", lineTotal: "50" } },
+    } });
+    await closePurchaseOrderBalance(await closeInput(closed.id), owner);
+    const open = Array.from({ length: 200 }, (_, i) => ({
+      ...order, id: randomUUID(), number: number++, subtotal: "1", totalAmount: "1",
+      ...(i === 199 ? { currency: "USD", fxRate: "1000", totalAmountArs: "1000" } : { currency: "ARS", fxRate: "1", totalAmountArs: "1" }),
+    }));
+    await prisma.purchaseOrder.createMany({ data: open });
+    await prisma.purchaseOrderLine.createMany({ data: open.map(po => ({ ...line, purchaseOrderId: po.id })) });
+    const report = await getMultiProjectProcurementReport(owner, { dateFrom: date, dateTo: date });
+    assert.deepEqual(report.topSuppliers.map(row => [row.currency, row.committedCost]), [["ARS", "199.00"], ["USD", "1.00"]]);
+    assert.deepEqual(report.openPurchaseOrders.map(po => po.poNumber).sort(), open.map(po => `OC-${po.number}`).sort());
+    assert.ok(!report.warnings.some(warning => warning.includes("200")));
+  });
+
   it("blocks draft receipts until explicitly cancelled and rejects PO cancellation while closed", async () => {
     const { po, draftReceipt } = await fixture("0", true);
     assert.match((await previewPurchaseOrderClosure(po.id, owner)).blockedReason!, /borrador/);

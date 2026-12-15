@@ -22,7 +22,7 @@ El hub de obra (`/proyectos/[id]/reportes`) usa las mismas secciones: financiero
 | Flujo de caja | `/tesoreria/flujo-caja` | operativo (link) |
 | Inventario | `/inventario` | operativo (link) |
 | GG por proyecto | `/reportes/gastos-generales-por-proyecto` | `getOverheadByProjectReport` (`ProjectOverheadAllocation`) |
-| Compras multi-obra | `/reportes/compras-multi-obra` | `getMultiProjectProcurementReport` (comprometido = `lineSubtotal`) |
+| Compras multi-obra | `/reportes/compras-multi-obra` | `getMultiProjectProcurementReport` suma el neto vigente de cada línea por proveedor y moneda. Con [cierre activo](./PURCHASE_ORDER_PARTIAL_CLOSE_CONTRACT.md) usa el subtotal retenido y excluye la OC de abiertas antes del límite de 200. Al reabrir vuelve a usar `lineSubtotal`. |
 
 ## Nav
 

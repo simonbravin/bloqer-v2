@@ -1,12 +1,12 @@
 {
   "version": "2",
-  "generatedAt": "2026-12-11T12:30:15.618Z",
-  "sourceHash": "09802c5e3c70b0470fc38cd89b53316cd66210d25a73913e9d646269417dd5db",
+  "generatedAt": "2026-12-15T16:09:30.142Z",
+  "sourceHash": "cef54a7b3d5a1eaff40cb1939c7e8b8ec2f36527bd2c54c5935441b61554e3e3",
   "sources": [
     {
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
-      "sha256": "cc94021fc7c22d2489f17ad90338eb41a25cf8db936a8e1ac84240dc4e1aef1e",
-      "bytes": 303422
+      "sha256": "6b7ecaa388e8a558c338351b8143325a5883c88d2820e607da2c211b2b64d045",
+      "bytes": 304273
     },
     {
       "path": "docs/bloqer2.0/00-product/GLOSSARY.md",
@@ -2630,7 +2630,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "13. EDT y costos, rentabilidad y reportes (nivel proyecto)",
-      "text": "- **Certificaciones y Subcontratos:** en Certificaciones la evolución usa fin del período, emisión de factura y fecha de cobranza según cada serie. Una nota de crédito aplicada reduce el saldo y no cuenta como cobranza. Se muestran Facturado y Cobrado con permiso de Cuentas por cobrar. En Subcontratos las fechas recortan certificaciones y pagos, mientras el contratado refleja los contratos activos. Pagado requiere permiso de Cuentas por pagar.\n- **Portafolio:** muestra las obras accesibles y la moneda de cada importe comparable. Consultá el detalle de obra cuando las fuentes no tengan una moneda común.\n- **Rentabilidad** (`/proyectos/[id]/reportes/rentabilidad`). Elegí el presupuesto, la capa de costo y la base de ingresos. **Facturado neto** usa los subtotales de facturas emitidas de certificaciones de ese presupuesto, más notas de débito y menos notas de crédito emitidas de la factura de origen. El IVA, IIBB y las ventas directas quedan fuera de esta base. Consultá las ventas directas en **Facturas** de la obra según tus permisos. **Certificado** conserva el acumulado aprobado. El margen se calcula cuando ingresos y costos tienen una base comparable. `OWNER` y `ADMIN` pueden cons"
+      "text": "- En **Compras multi-obra**, las fechas seleccionan las OC por emisión. El compromiso muestra el neto vigente, también en CSV, Excel y PDF. Si pediste 50 bolsas, recibiste 10 y cerraste las otras 40, solo quedan comprometidas las 10 recibidas y la orden sale de **OC abiertas**. Si reabrís el saldo, vuelve a figurar por las 50. Las facturas, la deuda y los pagos conservan sus importes.\n- **Certificaciones y Subcontratos:** en Certificaciones la evolución usa fin del período, emisión de factura y fecha de cobranza según cada serie. Una nota de crédito aplicada reduce el saldo y no cuenta como cobranza. Se muestran Facturado y Cobrado con permiso de Cuentas por cobrar. En Subcontratos las fechas recortan certificaciones y pagos, mientras el contratado refleja los contratos activos. Pagado requiere permiso de Cuentas por pagar.\n- **Portafolio:** muestra las obras accesibles y la moneda de cada importe comparable. Consultá el detalle de obra cuando las fuentes no tengan una moneda común.\n- **Rentabilidad** (`/proyectos/[id]/reportes/rentabilidad`). Elegí el presupuesto, la capa de costo y la base de ingresos. **Facturado neto** usa los subtotales de facturas emitidas de certificaciones "
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#316",
@@ -2638,7 +2638,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "13. EDT y costos, rentabilidad y reportes (nivel proyecto)",
-      "text": "ultar el margen neto con los GG imputados.\n- **Ingresos vs gastos** (`/proyectos/[id]/reportes/ingresos-gastos`). Leé certificado por fin del período, facturado por emisión y cobrado por fecha de cobranza. El costo devengado se presenta por fecha de factura o certificado de subcontrato y el pagado por fecha de pago. Con monedas distintas, el reporte separa las cifras y deja el margen sin calcular. Una fuente deshabilitada o sin permiso queda fuera de la lectura."
+      "text": "de ese presupuesto, más notas de débito y menos notas de crédito emitidas de la factura de origen. El IVA, IIBB y las ventas directas quedan fuera de esta base. Consultá las ventas directas en **Facturas** de la obra según tus permisos. **Certificado** conserva el acumulado aprobado. El margen se calcula cuando ingresos y costos tienen una base comparable. `OWNER` y `ADMIN` pueden consultar el margen neto con los GG imputados."
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#317",
@@ -2646,7 +2646,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "13. EDT y costos, rentabilidad y reportes (nivel proyecto)",
-      "text": "- **Proyección de caja** desde **Flujo de caja** de la obra. **Fecha de proyección** combina caja confirmada hasta la fecha elegida con saldos abiertos actuales cuyo vencimiento cae en esa fecha o antes. Para simular una demora, marcá **Comparar atraso de cobranza**, ingresá **Atraso hipotético (días corridos)** y elegí **Aplicar**. Se admiten enteros entre 0 y 3650 días y una fecha de proyección desde hoy, según la zona horaria de la empresa. Para las cobranzas vencidas, el atraso parte de hoy; para las futuras, de su vencimiento. **Capital con atraso** y **Diferencia frente a la base** se muestran por moneda, junto con el saldo que pasa fuera de la fecha elegida. Cero días reproduce la base. **Limpiar** restablece los filtros del panel. La comparación requiere acceso a Cuentas por cobrar; si otra fuente no está disponible, se identifica la información parcial. El escenario solo cambia esta consulta: no modifica vencimientos, saldos, movimientos ni avisos. La exportación de Flujo de caja conserva los movimientos registrados y no incluye este escenario.\n- **Gastos generales de obra:** `/proyectos/[id]/reportes/gastos-generales` — compara **presupuesto GG** (partidas cuyo nombre/gru"
+      "text": "- **Ingresos vs gastos** (`/proyectos/[id]/reportes/ingresos-gastos`). Leé certificado por fin del período, facturado por emisión y cobrado por fecha de cobranza. El costo devengado se presenta por fecha de factura o certificado de subcontrato y el pagado por fecha de pago. Con monedas distintas, el reporte separa las cifras y deja el margen sin calcular. Una fuente deshabilitada o sin permiso queda fuera de la lectura.\n- **Proyección de caja** desde **Flujo de caja** de la obra. **Fecha de proyección** combina caja confirmada hasta la fecha elegida con saldos abiertos actuales cuyo vencimiento cae en esa fecha o antes. Para simular una demora, marcá **Comparar atraso de cobranza**, ingresá **Atraso hipotético (días corridos)** y elegí **Aplicar**. Se admiten enteros entre 0 y 3650 días y una fecha de proyección desde hoy, según la zona horaria de la empresa. Para las cobranzas vencidas, el atraso parte de hoy; para las futuras, de su vencimiento. **Capital con atraso** y **Diferencia frente a la base** se muestran por moneda, junto con el saldo que pasa fuera de la fecha elegida. Cero días reproduce la base. **Limpiar** restablece los filtros del panel. La comparación requiere acc"
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#318",
@@ -2654,7 +2654,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "13. EDT y costos, rentabilidad y reportes (nivel proyecto)",
-      "text": "po sugiere «Gastos generales», «Indirectos» o código `GG…`) vs **gastado** = **devengado** en esas partidas + **devengado** sin partida EDT + **GG de empresa imputados** (OWNER/ADMIN; solo si la moneda coincide). El comprometido abierto se muestra aparte. Si hay varios presupuestos aprobados/cerrados, abre el principal; el filtro permite ver una adenda. Export CSV. Requiere permiso de control de costos. No reemplaza EDT y costos ni la Imputación de gastos generales corporativa."
+      "text": "eso a Cuentas por cobrar; si otra fuente no está disponible, se identifica la información parcial. El escenario solo cambia esta consulta: no modifica vencimientos, saldos, movimientos ni avisos. La exportación de Flujo de caja conserva los movimientos registrados y no incluye este escenario."
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#319",
@@ -2662,7 +2662,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "13. EDT y costos, rentabilidad y reportes (nivel proyecto)",
-      "text": "- **Hub de empresa:** Empresa → **Reportes** → `/reportes` — mismas secciones **Financieros** (rentabilidad multi-obra, aging CxC/CxP, flujo de caja, GG por proyecto) y **Operativos** (portafolio, compras multi-obra, inventario) ([D-098]).\n- Para abrir **Portafolio** necesitás lectura de proyectos y los módulos Proyectos y Presupuestos activos. Para **Compras multi-obra**, necesitás Compras habilitado y lectura de compras u órdenes de compra.\n- En el reporte **Subcontratos** de una obra activa, **Crear contrato** aparece junto a las partidas pendientes cuando tenés permiso para editar subcontratos.\n- **Exportar:** en cada pantalla de reporte, menú **Exportar** → **CSV** / **PDF** (o botón **Exportar PDF** si solo hay PDF). Contabilidad/tesorería/finanzas/inventario/registro siguen el mismo patrón; algunos libros ofrecen también XLSX.\n- **Exportar listados de obra:** **Facturas proveedor**, **Facturas emitidas**, **Órdenes de compra**, **Solicitudes de compra**, **Recepciones**, **Pagos** y **Cobranzas** ofrecen **Exportar → Excel / PDF**, con la misma descarga y aviso **Generando…** que los reportes. Facturas y compras conservan sus filtros de búsqueda y clasificación/estado; Recep"
+      "text": "- **Gastos generales de obra:** `/proyectos/[id]/reportes/gastos-generales` — compara **presupuesto GG** (partidas cuyo nombre/grupo sugiere «Gastos generales», «Indirectos» o código `GG…`) vs **gastado** = **devengado** en esas partidas + **devengado** sin partida EDT + **GG de empresa imputados** (OWNER/ADMIN; solo si la moneda coincide). El comprometido abierto se muestra aparte. Si hay varios presupuestos aprobados/cerrados, abre el principal; el filtro permite ver una adenda. Export CSV. Requiere permiso de control de costos. No reemplaza EDT y costos ni la Imputación de gastos generales corporativa.\n- **Hub de empresa:** Empresa → **Reportes** → `/reportes` — mismas secciones **Financieros** (rentabilidad multi-obra, aging CxC/CxP, flujo de caja, GG por proyecto) y **Operativos** (portafolio, compras multi-obra, inventario) ([D-098]).\n- Para abrir **Portafolio** necesitás lectura de proyectos y los módulos Proyectos y Presupuestos activos. Para **Compras multi-obra**, necesitás Compras habilitado y lectura de compras u órdenes de compra.\n- En el reporte **Subcontratos** de una obra activa, **Crear contrato** aparece junto a las partidas pendientes cuando tenés permiso para ed"
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#320",
@@ -2670,7 +2670,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "13. EDT y costos, rentabilidad y reportes (nivel proyecto)",
-      "text": "ciones, Pagos y Cobranzas incluyen el listado completo autorizado. La paginación de pantalla no recorta el Excel. Las descargas respetan empresa, obra, permisos y módulos de consulta, y mantienen cada moneda sin sumar importes de monedas distintas."
+      "text": "itar subcontratos.\n- **Exportar:** en cada pantalla de reporte, menú **Exportar** → **CSV** / **PDF** (o botón **Exportar PDF** si solo hay PDF). Contabilidad/tesorería/finanzas/inventario/registro siguen el mismo patrón; algunos libros ofrecen también XLSX."
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#321",
@@ -2678,7 +2678,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "13. EDT y costos, rentabilidad y reportes (nivel proyecto)",
-      "text": "- **Límites de esos listados y Facturas y gastos corporativos:** hasta **10.000 registros**. Si se supera ese límite se informa el error; acotá los filtros donde estén disponibles. El **PDF** puede limitar el detalle: el pie identifica las filas omitidas y pide **Excel** para el detalle completo.\n- **Envíos programados por email:** `/proyectos/[id]/reportes/programados` (obra) y Configuración → **Reportes programados** → `/configuracion/reportes`. El listado muestra el catálogo por alcance (**Empresa general** / **Un proyecto**) y por sección (**Financieros** / **Operativos**). En el alta, elegí el alcance con las dos tarjetas. Formato **PDF** o **CSV (Excel)** según el reporte. *Presupuesto vs real* quedó absorbido por **EDT y costos** y no se ofrece en envíos nuevos. **Libro de obra — parte del día** ([D-100]): solo en alcance empresa, solo PDF, multi-obra ACTIVE, un adjunto por parte del día de la corrida (no aparece en el catálogo de una sola obra). En el detalle de un envío **Activo**, **Enviar ahora** (junto a Volver / Pausar / Eliminar) genera y manda el correo de inmediato; pide confirmación y **no** mueve la próxima ejecución programada. El job automático en Vercel Hobby c"
+      "text": "- **Exportar listados de obra:** **Facturas proveedor**, **Facturas emitidas**, **Órdenes de compra**, **Solicitudes de compra**, **Recepciones**, **Pagos** y **Cobranzas** ofrecen **Exportar → Excel / PDF**, con la misma descarga y aviso **Generando…** que los reportes. Facturas y compras conservan sus filtros de búsqueda y clasificación/estado; Recepciones, Pagos y Cobranzas incluyen el listado completo autorizado. La paginación de pantalla no recorta el Excel. Las descargas respetan empresa, obra, permisos y módulos de consulta, y mantienen cada moneda sin sumar importes de monedas distintas.\n- **Límites de esos listados y Facturas y gastos corporativos:** hasta **10.000 registros**. Si se supera ese límite se informa el error; acotá los filtros donde estén disponibles. El **PDF** puede limitar el detalle: el pie identifica las filas omitidas y pide **Excel** para el detalle completo.\n- **Envíos programados por email:** `/proyectos/[id]/reportes/programados` (obra) y Configuración → **Reportes programados** → `/configuracion/reportes`. El listado muestra el catálogo por alcance (**Empresa general** / **Un proyecto**) y por sección (**Financieros** / **Operativos**). En el alta, "
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#322",
@@ -2686,7 +2686,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "13. EDT y costos, rentabilidad y reportes (nivel proyecto)",
-      "text": "orre **una vez al día** (05:05 UTC); si necesitás el adjunto ya, usá **Enviar ahora**.\n\n  **Reportes de esta configuración** muestra la selección guardada, incluidos nombres legados si corresponde. **Reintentar fallidos** usa el día original de los fallos confirmados de los últimos siete días. Una entrega **Sin confirmar** queda en el historial y fuera del reintento. **Enviar ahora** crea una nueva entrega explícita y comprueba los permisos vigentes de cada destinatario. Si no queda un adjunto autorizado, la entrega figura **Omitida**. **Enviar por email** desde un reporte permite elegir una dirección si tenés permiso para exportarlo."
+      "text": "elegí el alcance con las dos tarjetas. Formato **PDF** o **CSV (Excel)** según el reporte. *Presupuesto vs real* quedó absorbido por **EDT y costos** y no se ofrece en envíos nuevos. **Libro de obra — parte del día** ([D-100]): solo en alcance empresa, solo PDF, multi-obra ACTIVE, un adjunto por parte del día de la corrida (no aparece en el catálogo de una sola obra). En el detalle de un envío **Activo**, **Enviar ahora** (junto a Volver / Pausar / Eliminar) genera y manda el correo de inmediato; pide confirmación y **no** mueve la próxima ejecución programada. El job automático en Vercel Hobby corre **una vez al día** (05:05 UTC); si necesitás el adjunto ya, usá **Enviar ahora**."
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#323",
@@ -2694,7 +2694,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "13. EDT y costos, rentabilidad y reportes (nivel proyecto)",
-      "text": "En el historial, **Enviado** significa que el proveedor de correo aceptó el envío; **Correcto** indica que aceptó los nuevos envíos de esa corrida. No confirman entrega al destinatario ni lectura. **Sin confirmar** significa que no se pudo confirmar esa aceptación y no entra en **Reintentar fallidos**; no asumas que el correo no salió ni lo repitas sin revisar el historial.\n\n### 13.3 Avances del proyecto — lectura para dirección\n\n**Cierre semanal R-002.** En **Cronograma → Reporte de avances**, la semana va del lunes a hoy. En el Gantt de escritorio, el reporte abre con el presupuesto base visible y su moneda. Al volver a un reporte que incluía varios presupuestos, recuperás ese alcance. Si el Libro de obra está deshabilitado, la ficha de la tarea muestra el plan y señala que el avance físico está sin fuente. Para cerrar una semana anterior, elegí ambas fechas y pulsá **Aplicar**. En **Detalle por partida**, podés buscar por tarea o marcar **Debajo del plan**. El desvío se expresa en puntos porcentuales y se calcula restando el plan vigente al avance del libro aprobado. Requiere ambas mediciones. **Ver tarea** abre el Gantt en esa tarea y conserva el corte, el presupuesto y la mone"
+      "text": "**Reportes de esta configuración** muestra la selección guardada, incluidos nombres legados si corresponde. **Reintentar fallidos** usa el día original de los fallos confirmados de los últimos siete días. Una entrega **Sin confirmar** queda en el historial y fuera del reintento. **Enviar ahora** crea una nueva entrega explícita y comprueba los permisos vigentes de cada destinatario. Si no queda un adjunto autorizado, la entrega figura **Omitida**. **Enviar por email** desde un reporte permite elegir una dirección si tenés permiso para exportarlo.\n\n  En el historial, **Enviado** significa que el proveedor de correo aceptó el envío; **Correcto** indica que aceptó los nuevos envíos de esa corrida. No confirman entrega al destinatario ni lectura. **Sin confirmar** significa que no se pudo confirmar esa aceptación y no entra en **Reintentar fallidos**; no asumas que el correo no salió ni lo repitas sin revisar el historial.\n\n### 13.3 Avances del proyecto — lectura para dirección\n\n**Cierre semanal R-002.** En **Cronograma → Reporte de avances**, la semana va del lunes a hoy. En el Gantt de escritorio, el reporte abre con el presupuesto base visible y su moneda. Al volver a un reporte que"
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#324",
@@ -2702,7 +2702,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "13. EDT y costos, rentabilidad y reportes (nivel proyecto)",
-      "text": "da. La ficha distingue el avance al corte de las barras actuales. **Volver al reporte del corte** recupera el mismo alcance. **Exportar → Excel** conserva estos valores en **Partidas** y la cobertura en **Resumen**. En la hoja Partidas, el físico y el plan son porcentajes numéricos y el desvío es un número en puntos porcentuales. Podés usarlos en fórmulas. Una celda de desvío vacía indica que faltan datos para comparar."
+      "text": " incluía varios presupuestos, recuperás ese alcance. Si el Libro de obra está deshabilitado, la ficha de la tarea muestra el plan y señala que el avance físico está sin fuente. Para cerrar una semana anterior, elegí ambas fechas y pulsá **Aplicar**. En **Detalle por partida**, podés buscar por tarea o marcar **Debajo del plan**. El desvío se expresa en puntos porcentuales y se calcula restando el plan vigente al avance del libro aprobado. Requiere ambas mediciones. **Ver tarea** abre el Gantt en esa tarea y conserva el corte, el presupuesto y la moneda. La ficha distingue el avance al corte de las barras actuales. **Volver al reporte del corte** recupera el mismo alcance. **Exportar → Excel** conserva estos valores en **Partidas** y la cobertura en **Resumen**. En la hoja Partidas, el físico y el plan son porcentajes numéricos y el desvío es un número en puntos porcentuales. Podés usarlos en fórmulas. Una celda de desvío vacía indica que faltan datos para comparar."
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#325",
@@ -3167,6 +3167,14 @@
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "22. WhatsApp de la empresa",
       "text": "Sin número, cuenta y recepción conectados podés abrir la bandeja y preparar la configuración; no habrá respuestas reales. La activación y el piloto con Meta son una comprobación posterior a la publicación."
+    },
+    {
+      "id": "GUIA_OPERATIVA_BLOQER_V2.md#383",
+      "sourceType": "bloqer_docs",
+      "title": "Guía operativa — Bloqer v2",
+      "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
+      "section": "Hallazgo — Cierre después de una entrega parcial · 15/12/2026",
+      "text": "## Hallazgo — Cierre después de una entrega parcial · 15/12/2026\n\nLa indicación de §9.4 sobre disponibilidad corresponde a una etapa anterior. El procedimiento vigente está en [§9.2.1](#921-cerrar-el-saldo-y-reabrir-una-oc). Si ya no esperás ninguna de las cantidades pendientes, el Propietario o Administrador habilitado puede usar **Revisar cierre de saldo**. El cierre abarca todo el remanente. No permite elegir solo una parte ni elimina deudas."
     },
     {
       "id": "00-product/GLOSSARY.md#1",
