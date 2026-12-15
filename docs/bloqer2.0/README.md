@@ -292,6 +292,7 @@ Leer en este orden:
 
 ### Auditoría global e incremental
 
+- [De la compra al certificado · 15/12/2026](./08-architecture/platform-audit/2026-12-15-ag-06-flujos-obra-lebane.md). Diagnóstico de recorridos a partir de la demo de Lebane, con casos de compra parcial, consulta de saldos y certificación de obra pública.
 - [Revisión competitiva del 28/11/2026](./08-architecture/platform-audit/2026-11-28-competitive-ux-erd.md): correcciones de UX/UI, componentes y coherencia ERD; evidencia local y límites de la comprobación productiva.
 - [Conciliación del programa de automatización](./08-architecture/platform-audit/2026-11-28-automation-scope-reconciliation.md): código publicado frente a diferencias locales, brechas de las diez categorías y evidencia del plan integral de cierre.
 - [Plan de auditoría de plataforma](./08-architecture/PLATFORM_AUDIT_PLAN.md): etapas AG-00–AG-14, cobertura y dependencias para revisar la plataforma o una sola área.
@@ -358,3 +359,7 @@ Glosario completo: [`00-product/GLOSSARY.md`](./00-product/GLOSSARY.md).
 - [Cierre de saldo de OC — contrato propuesto pendiente de aprobación (D-128 / Q-076 / ADR-025)](./08-architecture/PURCHASE_ORDER_PARTIAL_CLOSE_CONTRACT.md).
 
 - [Factura para dos OC — simulación de percepción por orden y propuesta de persistencia (Q-062)](./08-architecture/SUPPLIER_INVOICE_MULTI_PO_PROPOSAL.md).
+
+## Hallazgo — Cierre del saldo de OC · 15/12/2026
+
+La entrada «Cierre de saldo de OC» del índice conserva la situación histórica de D-128. [D-155](./00-product/DECISION_LOG.md#d-155--cierre-completo-de-saldo-de-oc-y-reapertura-auditada) aprobó el cierre de todo el saldo pendiente y la reapertura. La [revisión de recorridos](./08-architecture/platform-audit/2026-12-15-ag-06-flujos-obra-lebane.md#5-hallazgos-para-reproducir-en-bloqer) identifica las referencias desactualizadas y la diferencia en el consolidado.

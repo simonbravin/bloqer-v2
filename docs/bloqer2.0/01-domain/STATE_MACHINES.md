@@ -1139,3 +1139,7 @@ Una aplicación revertida conserva importe, autor, fecha y motivo. Anular un ant
 ## Observación de obra (G4)
 
 El capataz o jefe registra una observación abierta con descripción y responsable. En la obra activa, el responsable aporta una o más fotos o PDF y puede escribir una nota. El jefe revisa los archivos confirmados y cierra la observación. Si hay cambios desde la lectura, debe revisarlos primero. La fecha de cierre distingue abierta de cerrada. La observación cerrada conserva los originales revisados y queda disponible para consulta. [D-161](../00-product/DECISION_LOG.md#d-161--cierre-de-observaciones-de-obra-con-evidencia)
+
+## Hallazgo — Cierre de OC y estado físico · 15/12/2026
+
+Las menciones a D-128 en §7 preceden al [cierre independiente de la OC](#purchaseorderclosure--cierre-independiente-del-estado-físico-d-155). Una orden puede conservar `PARTIALLY_RECEIVED` y tener el saldo cerrado. Consultar únicamente el estado físico no permite decidir si aún se esperan entregas.

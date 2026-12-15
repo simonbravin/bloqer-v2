@@ -597,3 +597,7 @@ Cada regla tiene un ID `BR-<área>-NNN`. Citala así: `[BR-CERT-002]`.
 - En código: comentario `// BR-CERT-002` cerca de la validación.
 - En documentación de módulo: en sección §10 Reglas de Negocio, listar IDs aplicables.
 - En tests: nombre del test debe contener el ID (`should_block_overcertification_in_public_project_BR_CERT_002`).
+
+## Hallazgo — Disponibilidad de BR-PUR-013 · 15/12/2026
+
+La postergación D-128 citada en BR-PUR-013 es anterior a [D-155](../00-product/DECISION_LOG.md#d-155--cierre-completo-de-saldo-de-oc-y-reapertura-auditada). El [módulo de órdenes y recepciones](../02-modules/PURCHASE_ORDERS_AND_RECEIPTS.md#cierre-de-saldo-aprobado-d-155--adr-025) documenta la implementación del cierre de todo el remanente y su reapertura. La adjudicación por línea completa de BR-PUR-024 sigue vigente.

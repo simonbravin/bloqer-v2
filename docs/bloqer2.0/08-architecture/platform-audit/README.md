@@ -6,6 +6,10 @@ Este registro permite retomar la auditoría global de Bloqer o revisar un área 
 
 **AG-00 a AG-13 publicadas.** [Publicación AG-13](./2026-11-05-ag-13-publication.md), PR #11 y Production `f3b76b37`. [AG-14 cerrada localmente](./2026-11-05-ag-14-cross-regression.md). La revisión integral de UX/UI queda pendiente.
 
+## Recorridos de obra y referencia de Lebane · 15/12/2026
+
+[Auditoría de Compras, proveedores, certificación y caja](./2026-12-15-ag-06-flujos-obra-lebane.md) por Codex sobre `main c34a9b71`. El diagnóstico de AG-06 y AG-12 incluyó 65 pruebas locales. [GA-AG-12-012 corregido y verificado localmente](./2026-12-15-ag-06-flujos-obra-lebane.md#8-corrección-local-de-ga-ag-12-012) en una segunda etapa con 75 casos locales y 6 de integración sobre SQL descartable. Sin publicación ni verificación visual. GA-AG-06-037 a 039 y GA-AG-12-013 siguen abiertos.
+
 ## Seguimiento técnico · 11/12/2026
 
 La [segunda revisión de navegación](./2026-12-11-seguimiento-tecnico.md) registra NAV-37 a NAV-46. Se corrigieron tres hallazgos críticos, cinco medios y dos leves en consultas técnicas, órdenes de cambio, adjuntos y preparación de adendas. Los cambios son locales.
@@ -143,12 +147,14 @@ Los identificadores, las etapas y sus estados son convenciones de seguimiento do
 - **AG-04 — Corregida y verificada local/SQL/navegador aislado.** [Cierre](./2026-11-03-ag-04-budgets-wbs-apu.md): 28 grupos resueltos; presupuestos, EDT, APU, versiones, adendas operativas y vínculo con cronograma. Contratos/adendas legales requieren resolver Q-057, que sigue diferida.
 - **AG-05 — Corregida y verificada local/SQL/navegador aislado.** [Cierre](./2026-11-04-ag-05-closure.md): propuestas aprobadas implementadas en D-122/123/124; 2.197 pruebas generales, 97 casos SQL de la continuación y compilación aprobados. RFIs y contratos formales diferidos por alcance explícito. AG-05 continúa sin publicar; la continuación autorizada AG-06 tiene su propio cierre.
 - **AG-06 — Publicada tras corrección y verificación.** [Cierre](./2026-11-04-ag-06-procurement.md) y [publicación PR4](./2026-11-04-ag-05-ag-06-publication.md). D-125/126/127/129 implementadas; cierre parcial formal separado D-128. D-127 productiva comprobada.
+  - [Revisión del 15/12](./2026-12-15-ag-06-flujos-obra-lebane.md#5-hallazgos-para-reproducir-en-bloqer) sobre el acceso a las OC, el aviso de política y las referencias de cierre tras D-155.
 - **AG-07 — Publicada.** [Cierre](./2026-11-04-ag-07-inventory.md), [publicación](./2026-11-05-ag-07-publication.md): PR #5, Production d897aa7f, CI y acceso público comprobados.
 - **AG-08 — Corregida y verificada localmente, sin publicar.** [Cierre](./2026-11-05-ag-08-certifications-subcontracts.md), [JSON](./2026-11-05-ag-08-certifications-subcontracts.json): 30 grupos, D-131/D-132, 2.528 pruebas/90 SQL, tipos/lint/compilación/visual e independencia. AG-09 espera indicación.
 - **AG-09 — Ventas y obligaciones. Corregida y verificada localmente.** [Cierre](./2026-11-05-ag-09-ar-ap-payments.md), [JSON](./2026-11-05-ag-09-ar-ap-payments.json).
 - **AG-10 — Tesorería y contabilidad. Publicada.** [Cierre](./2026-11-05-ag-10-treasury-accounting.md) y [publicación](./2026-11-05-ag-10-publication.md).
 - **AG-11 — Operación de campo. Publicada.** [Informe](./2026-11-05-ag-11-field-jobsite.md), [registro estructurado](./2026-11-05-ag-11-field-jobsite.json) y [publicación](./2026-11-05-ag-11-publication.md).
 - **AG-12 — Información y exportaciones. Publicada.** [Informe](./2026-11-05-ag-12-reporting.md), [registro estructurado](./2026-11-05-ag-12-reporting.json) y [publicación](./2026-11-05-ag-12-publication.md).
+  - [Revisión del 15/12](./2026-12-15-ag-06-flujos-obra-lebane.md#5-hallazgos-para-reproducir-en-bloqer) sobre cierres en Compras multi-obra, descargas y enlaces de Proveedores. [GA-AG-12-012](./2026-12-15-ag-06-flujos-obra-lebane.md#8-corrección-local-de-ga-ag-12-012) tiene corrección local posterior a la publicación de noviembre.
 - **AG-13 — Servicios transversales e interfaces de ayuda. Publicada.** Documentos, Registro, avisos, email, crons, Centro de Ayuda y Bloqer AI. [Informe](./2026-11-05-ag-13-cross-cutting.md), [registro estructurado](./2026-11-05-ag-13-cross-cutting.json) y [publicación](./2026-11-05-ag-13-publication.md).
 - **AG-14 — Regresión y preparación de publicación. Cerrada localmente.** Flujos cruzados, rendimiento, dependencias, observabilidad y despliegue. [Informe](./2026-11-05-ag-14-cross-regression.md) y [registro estructurado](./2026-11-05-ag-14-cross-regression.json).
 
