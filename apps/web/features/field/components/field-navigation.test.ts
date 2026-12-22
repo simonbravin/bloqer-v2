@@ -70,16 +70,14 @@ test("Obra and Más cannot turn a stale saved UUID into project navigation from 
   assert.equal(descendants(tree, "more-sheet")[0]!.props.projectId, null);
 });
 
-test("Más keeps its ordered field links, their project permissions and the distinct global inbox", () => {
+function loadMoreSheet(signOutOfWorkspace: () => void) {
   const { FieldMoreSheet } = loadComponent<{ FieldMoreSheet: (props: unknown) => unknown }>("./field-more-sheet.tsx", {
     react: { useMemo: (fn: () => unknown) => fn() },
     "next/link": { default: "link" },
-    "next-auth/react": {},
     "@bloqer/services/project-workspace-nav": { buildProjectWorkspaceNavSections },
     "@/lib/global-workspace-nav": { buildGlobalNavSections },
     "@/features/projects/tenant-gate-from-snapshot": { tenantGateFromSnapshot },
-    "@/lib/auth-session-actions": {},
-    "@/lib/jobsite-draft-session": {},
+    "@/lib/sign-out-of-workspace": { signOutOfWorkspace },
     "@/lib/pending-count-badge": { pendingCountAriaLabel },
     "@/lib/field-pending-path": { isPendingInboxPath },
     "@/lib/pending-inbox-count-context": { usePendingInboxCount: () => ({ tenantCount: 6, projectCount: 2 }) },
@@ -88,6 +86,25 @@ test("Más keeps its ordered field links, their project permissions and the dist
       Sheet: "sheet", SheetContent: "sheet-content", SheetDescription: "description", SheetHeader: "header", SheetTitle: "title",
     },
   });
+  return FieldMoreSheet;
+}
+
+test("Más closes the sheet and signs out through the shared workspace action", () => {
+  const events: string[] = [];
+  const FieldMoreSheet = loadMoreSheet(() => events.push("sign-out"));
+  const sheet = FieldMoreSheet({
+    open: true, roles: ["OWNER"], moduleGateSnapshot: {}, projectId: currentProject,
+    onOpenChange: (open: boolean) => events.push(open ? "open" : "close"),
+  });
+  const button = descendants(sheet, "button").find((node) => node.props.children === "Cerrar sesión");
+  assert.ok(button && typeof button.props.onClick === "function");
+  assert.deepEqual(events, []);
+  button.props.onClick();
+  assert.deepEqual(events, ["close", "sign-out"]);
+});
+
+test("Más keeps its ordered field links, their project permissions and the distinct global inbox", () => {
+  const FieldMoreSheet = loadMoreSheet(() => assert.fail("Rendering links must not sign out"));
   const props = { open: true, onOpenChange: () => {}, roles: ["OWNER"], moduleGateSnapshot: {}, projectId: currentProject };
   const links = descendants(FieldMoreSheet(props), "link");
   const base = `/proyectos/${currentProject}`;
