@@ -6,6 +6,10 @@ Este registro permite retomar la auditoría global de Bloqer o revisar un área 
 
 **AG-00 a AG-13 publicadas.** [Publicación AG-13](./2026-11-05-ag-13-publication.md), PR #11 y Production `f3b76b37`. [AG-14 cerrada localmente](./2026-11-05-ag-14-cross-regression.md). La revisión integral de UX/UI queda pendiente.
 
+## Identidad · cambio de cuenta del 22/12/2026
+
+[Ingreso con Google, salida y pestañas abiertas](./2026-12-22-ag-01-cambio-de-cuenta.md). GA-AG-01-022 a 027 corregidos en el árbol local sobre `1995294a`. Pasaron 64 pruebas locales. Revisión de vínculos en producción de solo lectura. Pendientes la integración, la publicación y la verificación del cambio de cuenta en el portal.
+
 ## Recorridos de obra y referencia de Lebane · 15/12/2026
 
 [Auditoría de Compras, proveedores, certificación y caja](./2026-12-15-ag-06-flujos-obra-lebane.md) por Codex sobre `main c34a9b71`. El diagnóstico de AG-06 y AG-12 incluyó 65 pruebas locales. [GA-AG-12-012 corregido y verificado localmente](./2026-12-15-ag-06-flujos-obra-lebane.md#8-corrección-local-de-ga-ag-12-012) en una segunda etapa con 75 casos locales y 6 de integración sobre SQL descartable. Sin publicación ni verificación visual. GA-AG-06-037 a 039 y GA-AG-12-013 siguen abiertos.

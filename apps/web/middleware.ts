@@ -1,10 +1,11 @@
 import { auth } from "@bloqer/auth/middleware";
 import { safeCallbackUrl, stripLegacyEsLocalePrefix } from "@/lib/auth-callback-url";
+import { omitSessionCookies } from "@/lib/session-response";
 import {
   INVITE_ACCEPT_TOKEN_COOKIE,
   inviteAcceptTokenCookieOptions,
 } from "@/lib/invitation-accept-token-cookie";
-import { NextResponse } from "next/server";
+import { NextResponse, type NextFetchEvent, type NextMiddleware, type NextRequest } from "next/server";
 
 const REQUEST_ID_HEADER = "x-request-id";
 const UUID_RE =
@@ -37,7 +38,9 @@ function resolveRequestId(incoming: string | null): string {
   return crypto.randomUUID();
 }
 
-export default auth((req) => {
+const authorize: NextMiddleware = auth((req, event: NextFetchEvent) => {
+  // Declaring the event selects the middleware overload of Auth.js.
+  void event;
   const pathname = req.nextUrl.pathname;
 
   // Strip abandoned `/es` locale prefix before auth/public checks (avoids
@@ -119,6 +122,22 @@ export default auth((req) => {
 
   return res;
 });
+
+// Auth.js normally rolls the session on every middleware response. Background
+// requests from the old workspace can finish after logout or a new login. They
+// still require full authorization, but must never change the browser session.
+export default async function middleware(req: NextRequest, event: NextFetchEvent) {
+  const response = await authorize(req, event);
+  // Next can remove the RSC headers before invoking middleware. Only renew on
+  // an identifiable document navigation, never on an ambiguous request.
+  const destination = req.headers.get("sec-fetch-dest");
+  const navigation = req.method === "GET" &&
+    (destination === "document" || (!destination && req.headers.get("sec-fetch-mode") === "navigate")) &&
+    !req.headers.has("next-action") && !req.headers.has("rsc") && !req.headers.has("next-router-prefetch") &&
+    !req.headers.get("purpose")?.includes("prefetch") && !req.headers.get("sec-purpose")?.includes("prefetch");
+  if (!navigation && response) omitSessionCookies(response.headers);
+  return response;
+}
 
 export const config = {
   matcher: [

@@ -70,6 +70,9 @@ export const SETUP_ARTICLES: HelpArticle[] = [
     ],
     steps: [
       "Entrá por /login. Si creás una cuenta en /registro, confirmá el email desde el enlace recibido.",
+      "Para cambiar de cuenta, usá Cerrar sesión y después Continuar con Google. Elegí el correo de tu perfil de Bloqer. Si elegiste el correcto y aparece un aviso de que los correos no coinciden, pedile a soporte que revise la vinculación.",
+      "Si ves La sesión sigue abierta o No se cambió de cuenta, verificá el correo activo y usá Cerrar sesión. Si falla, revisá tu conexión y reintentá antes de compartir el dispositivo.",
+      "Si otra pestaña avisa Cambió la sesión, usá Revisar la sesión. Confirmá tu correo en el menú del usuario y volvé a abrir Mi perfil antes de editar tu nombre.",
       "Mostrar contraseña y Ocultar contraseña se pueden activar con teclado. Usá Tab para llegar al botón y Enter o Espacio para alternar.",
       "La contraseña nueva requiere 10 caracteres, una letra y un número. El máximo es 72 bytes: acortala si incluye acentos o emojis.",
       "Si olvidaste la contraseña, usá Recuperar contraseña; el enlace tiene vencimiento y se usa una sola vez.",
@@ -78,7 +81,7 @@ export const SETUP_ARTICLES: HelpArticle[] = [
     effects: ["Restablecer la contraseña invalida las sesiones anteriores."],
     pitfalls: ["Un enlace de verificación, recuperación o Google no reactiva una cuenta suspendida.", "No crees otra organización para resolver un acceso bloqueado."],
     relatedSlugs: ["invitar-un-usuario", "acceso-a-obras"],
-    keywords: ["login", "ingresar", "contraseña", "recuperar acceso", "verificar email", "cuenta suspendida", "espacio no disponible"],
+    keywords: ["login", "ingresar", "Google", "cambiar de cuenta", "correo no coincide", "cerrar sesión", "otra pestaña", "mi perfil", "contraseña", "recuperar acceso", "verificar email", "cuenta suspendida", "espacio no disponible"],
     guideRef: "§1.1",
   },
   {

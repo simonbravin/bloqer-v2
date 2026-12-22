@@ -16,8 +16,8 @@ export type OnboardingFormState = {
 };
 
 export async function signOutOnboardingAction(): Promise<void> {
-  await clearActiveTenantCookieAction();
-  await signOut({ redirectTo: "/login" });
+  await clearActiveTenantCookieAction().catch(() => undefined);
+  await signOut({ redirectTo: "/login?signOut=1" });
 }
 
 function firstValidationMessage(err: ZodError): string {

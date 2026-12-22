@@ -26,7 +26,7 @@ export default async function ConfiguracionPerfilPage() {
           <CardTitle className="text-base">Contacto</CardTitle>
         </CardHeader>
         <CardContent>
-          <UserProfileForm defaultName={user.name} email={user.email} />
+          <UserProfileForm key={user.id} userId={user.id} defaultName={user.name} email={user.email} />
         </CardContent>
       </Card>
     </PageShell>

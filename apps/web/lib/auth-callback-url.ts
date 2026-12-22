@@ -60,6 +60,10 @@ export function resolveClientPostLoginUrl(
 export function authErrorMessage(code: string | null | undefined): string | null {
   if (!code) return null;
   switch (code) {
+    case "PreviousSession":
+      return "Había otra sesión abierta. Volvé a elegir tu cuenta de Google.";
+    case "GoogleAccountMismatch":
+      return "El correo de Google no coincide con el perfil de Bloqer vinculado. Elegí otra cuenta o contactá a soporte para revisar la vinculación.";
     case "OAuthAccountNotLinked":
       return "Ese email ya tiene una cuenta. Iniciá con el mismo método que usaste antes, o recuperá tu contraseña.";
     case "AccessDenied":

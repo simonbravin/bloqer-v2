@@ -7,6 +7,8 @@ Usar **Auth.js / NextAuth** como **primera opción** para autenticación en Next
 ### Proveedores (ADR-Auth-Credentials-01)
 
 - **Google OAuth** (primario histórico).
+- El correo verificado por Google debe coincidir con el del perfil de Bloqer al autorizar el ingreso, vincular la cuenta y emitir la sesión. Se normalizan espacios exteriores y mayúsculas. Una discrepancia bloquea el ingreso y requiere revisar la vinculación existente, sin reasignarla automáticamente.
+- Si hay otra cuenta abierta, el ingreso se detiene antes de activar el perfil elegido. La página de acceso ofrece cerrar la sesión anterior ante un error o una salida incompleta. La reautenticación de la misma cuenta sigue disponible.
 - **Credentials** email + password con verificación de cuenta vía Resend; `passwordHash` en `User` (bcryptjs); sin username-login.
 - Magic link como método de login: **diferido**.
 - Credentials/`authorize` solo en runtime Node (`packages/auth/src/auth.ts`); middleware edge sin Prisma.
@@ -15,6 +17,8 @@ Usar **Auth.js / NextAuth** como **primera opción** para autenticación en Next
 ### Duración de sesión
 
 - Estrategia: **JWT** (`session.strategy = "jwt"` en `packages/auth`).
+- La navegación de documento renueva la sesión. El middleware omite la renovación para solicitudes en segundo plano y Server Actions. También se omite en `GET /api/auth/session`. Así, una respuesta tardía no restaura la cuenta anterior tras salir o cambiar de cuenta. Se conservan la validación y los cambios de sesión explícitos de Auth.js.
+- La interfaz privada se desmonta al recibir el aviso de salida o detectar otro usuario. Mi perfil compara el usuario de la pantalla con el actor actual antes de guardar. El nombre y el correo se leen al validar la sesión en el servidor.
 - **Idle `maxAge`:** **7 días** (`SESSION_IDLE_MAX_AGE_SEC`). Mientras el usuario navega, el middleware re-emite la cookie y extiende el `exp`; sin uso durante 7 días, expira. No es un tope duro desde el login.
 - **Tope absoluto:** **30 días** desde `authTime` en el JWT (`SESSION_ABSOLUTE_MAX_AGE_SEC`), aunque el idle se renueve. El callback `jwt` devuelve `null` al vencer.
 - Invalidación post-reset / suspend: claim `pwdAt` vs `User.passwordUpdatedAt` y status en Node (`getSession` → usado por `getCurrentUser`); el middleware Edge no valida contra DB (ADR-Auth-Credentials-01). Si `signOut` no puede borrar cookies en RSC, la request igual se niega (`null`).

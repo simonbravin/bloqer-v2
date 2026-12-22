@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { activeJobsiteDraft } from "@/lib/jobsite-draft-session";
+import { signOutOfWorkspace } from "@/lib/sign-out-of-workspace";
 import {
   buildGoogleInvitationAuthParams,
   isInvitationAcceptCallbackUrl,
@@ -23,6 +24,27 @@ import { PasswordField } from "@/features/auth/components/password-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+
+export function PreviousSession({ email, error }: { email?: string | null; error?: string }) {
+  const [pending, setPending] = useState(false);
+  return (
+    <>
+      {email && <p className="text-sm [overflow-wrap:anywhere]">Sesión activa de <strong>{email}</strong></p>}
+      {error === "GoogleAccountMismatch" && <AuthAlert variant="error">{authErrorMessage(error)}</AuthAlert>}
+      <Button
+        type="button"
+        className="w-full"
+        disabled={pending}
+        onClick={() => {
+          setPending(true);
+          void signOutOfWorkspace().finally(() => setPending(false));
+        }}
+      >
+        {pending ? "Cerrando sesión…" : "Cerrar sesión"}
+      </Button>
+    </>
+  );
+}
 
 export function LoginForm() {
   useEffect(() => {

@@ -615,13 +615,14 @@ export type UserAuthGate = {
   passwordUpdatedAt: Date | null;
   status: UserStatus;
   email: string;
+  name: string | null;
 };
 
 /** Session gate: password epoch + account status in one round-trip. */
 export async function getUserAuthGate(userId: string): Promise<UserAuthGate | null> {
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { passwordUpdatedAt: true, status: true, email: true },
+    select: { passwordUpdatedAt: true, status: true, email: true, name: true },
   });
   return user ?? null;
 }

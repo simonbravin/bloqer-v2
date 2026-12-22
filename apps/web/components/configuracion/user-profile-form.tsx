@@ -1,7 +1,6 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useSession } from "next-auth/react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
@@ -12,13 +11,13 @@ import { Label } from "@/components/ui/label";
 import { updateMyUserProfileAction } from "@/app/(app)/configuracion/profile-actions";
 
 type Props = {
+  userId: string;
   defaultName: string | null;
   email: string;
 };
 
-export function UserProfileForm({ defaultName, email }: Props) {
+export function UserProfileForm({ userId, defaultName, email }: Props) {
   const router = useRouter();
-  const { update } = useSession();
 
   const form = useForm<UpdateMyUserProfileInput>({
     resolver: zodResolver(updateMyUserProfileSchema),
@@ -27,13 +26,13 @@ export function UserProfileForm({ defaultName, email }: Props) {
 
   async function onSubmit(data: UpdateMyUserProfileInput) {
     const fd = new FormData();
+    fd.set("expectedUserId", userId);
     fd.set("name", data.name);
     const res = await updateMyUserProfileAction(fd);
     if ("error" in res) {
       toast.error(res.error);
       return;
     }
-    await update({ name: data.name });
     toast.success("Perfil guardado.");
     router.refresh();
   }

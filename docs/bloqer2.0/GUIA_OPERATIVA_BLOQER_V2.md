@@ -220,6 +220,9 @@ Caminitos y láminas de compras, subcontrato, certificar, EDT/APU y cronograma e
 ### 1.1 Ingreso y navegación
 
 - Acceso en `/login` con **email y contraseña** (registro en `/registro` + verificación de email; recuperación en `/recuperar-contrasena`) o **Google**. No hay segundo factor (2FA) al momento de este relevamiento.
+- Para cambiar de cuenta, usá **Cerrar sesión** y después **Continuar con Google**. Elegí el correo de tu perfil de Bloqer. Si aparece un aviso de que los correos no coinciden y elegiste el correcto, pedile a soporte que revise la vinculación.
+- Si ves **La sesión sigue abierta** o **No se cambió de cuenta**, comprobá qué correo figura como activo. Usá **Cerrar sesión** y volvé a elegir la cuenta. Si falla el cierre, revisá tu conexión y reintentá antes de compartir el dispositivo.
+- Si otra pestaña avisa **Cambió la sesión**, usá **Revisar la sesión**. Confirmá el correo en el menú del usuario antes de trabajar. Para editar el nombre, volvé a abrir **Mi perfil** con la cuenta correcta. Un formulario abierto para otra cuenta no guarda el cambio.
 - Al ingresar o cambiar la contraseña, podés usar **Mostrar contraseña** y **Ocultar contraseña**. Con teclado, llegá al botón con Tab y activalo con Enter o Espacio.
 - Al registrar o restablecer una contraseña: mínimo **10 caracteres**, con una letra y un número. El máximo es **72 bytes UTF-8**: hasta 72 caracteres simples, menos si usás acentos o emojis. Restablecerla invalida las sesiones con la contraseña anterior; confirmar un email o entrar con Google no reactiva una cuenta suspendida.
 - Si aparece **Acceso al espacio no disponible**, tu organización, empresa asignada o roles requieren revisión por un administrador. No crees otro espacio para resolverlo. Las invitaciones válidas a otras organizaciones siguen disponibles; **Cerrar sesión** permite entrar con otra cuenta.
