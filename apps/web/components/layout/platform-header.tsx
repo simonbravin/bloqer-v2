@@ -1,12 +1,10 @@
 "use client";
 
-import { signOut } from "next-auth/react";
 import type { Session } from "next-auth";
 import Link from "next/link";
 import { PlatformShellBreadcrumb } from "@/components/layout/shell-breadcrumb";
 import { ShellHeaderLeading } from "@/components/layout/sidebar-shell-context";
-import { clearActiveTenantCookieAction } from "@/lib/auth-session-actions";
-import { endJobsiteDraftSession } from "@/lib/jobsite-draft-session";
+import { signOutOfWorkspace } from "@/lib/sign-out-of-workspace";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -61,7 +59,7 @@ export function PlatformHeader({ user }: { user: Session["user"] }) {
             <DropdownMenuLabel className="font-normal">
               <div className="flex flex-col space-y-1">
                 <p className="text-sm font-medium leading-none">{user?.name ?? "Superadmin"}</p>
-                <p className="truncate text-xs text-muted-foreground">{user?.email}</p>
+                <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{user?.email}</p>
               </div>
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
@@ -72,10 +70,7 @@ export function PlatformHeader({ user }: { user: Session["user"] }) {
             <DropdownMenuItem
               className="text-destructive focus:text-destructive"
               onSelect={() => {
-                endJobsiteDraftSession();
-                void clearActiveTenantCookieAction().finally(() => {
-                  void signOut({ callbackUrl: "/login" });
-                });
+                void signOutOfWorkspace();
               }}
             >
               Cerrar sesión

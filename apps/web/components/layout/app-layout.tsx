@@ -37,6 +37,7 @@ export function AppLayout({
 
   return (
     <ShellLayout
+      userId={user.id}
       sidebar={
         <AppNavColumn
           roles={roles}

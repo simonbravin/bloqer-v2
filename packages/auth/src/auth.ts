@@ -4,11 +4,11 @@ import {
   getUserPasswordUpdatedAt,
   takeoverUnverifiedCredentialsStub,
 } from "@bloqer/services";
-import NextAuth from "next-auth";
+import NextAuth, { type NextAuthConfig } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import { authConfig } from "./auth.config";
 import { BloqerPrismaAdapter } from "./bloqer-prisma-adapter";
-import { hasVerifiedGoogleEmail } from "./google-email-verification";
+import { withGoogleEmailVerification } from "./google-email-verification";
 import { resolveSignInPasswordEpoch } from "./session-password-epoch";
 import type { BloqerJwtToken } from "./types";
 
@@ -16,7 +16,7 @@ function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
-export const { handlers, auth, signIn, signOut } = NextAuth({
+const nodeConfig = {
   ...authConfig,
   adapter: BloqerPrismaAdapter(),
   providers: [
@@ -46,11 +46,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   ],
   callbacks: {
     ...authConfig.callbacks,
-    async signIn({ user, account, profile }) {
+    async signIn({ user, account }) {
       if (account?.provider === "google") {
         const email = user.email?.trim();
         if (!email) return false;
-        if (!hasVerifiedGoogleEmail(profile)) return false;
 
         await takeoverUnverifiedCredentialsStub({
           email,
@@ -131,4 +130,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       });
     },
   },
-});
+} satisfies NextAuthConfig;
+
+async function currentLogin(): Promise<{ email?: string | null } | null> {
+  return (await auth())?.user ?? null;
+}
+
+export const { handlers, auth, signIn, signOut } = NextAuth(() =>
+  withGoogleEmailVerification(nodeConfig, currentLogin),
+);

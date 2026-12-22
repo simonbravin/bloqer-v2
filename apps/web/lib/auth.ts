@@ -42,7 +42,9 @@ export async function getSession(): Promise<Session | null> {
     return null;
   }
 
-  return session;
+  // The profile may have changed since the JWT was issued. Use the same
+  // authoritative read as the gate instead of rewriting a later browser session.
+  return { ...session, user: { ...session.user, name: gate.name, email: gate.email } };
 }
 
 /** Session guaranteed to have `user.id` after `getCurrentUser` / `getSession` gates. */

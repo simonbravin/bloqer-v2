@@ -25,8 +25,10 @@ import { FieldBottomNav } from "@/features/field/components/field-bottom-nav";
 import { can, type PermissionModule, type UserRole } from "@bloqer/domain";
 import { usePathname } from "next/navigation";
 import { PendingInboxCountProvider } from "@/lib/pending-inbox-count-context";
+import { WorkspaceSession } from "./workspace-session";
 
 interface ShellLayoutProps {
+  userId: string;
   sidebar: ReactNode;
   header: ReactNode;
   children: ReactNode;
@@ -79,7 +81,15 @@ function MobileNavSheet({ children }: { children: ReactNode }) {
   );
 }
 
-export function ShellLayout({
+export function ShellLayout({ userId, ...props }: ShellLayoutProps) {
+  return (
+    <WorkspaceSession userId={userId}>
+      <WorkspaceLayout {...props} />
+    </WorkspaceSession>
+  );
+}
+
+function WorkspaceLayout({
   sidebar,
   header,
   children,
@@ -88,7 +98,7 @@ export function ShellLayout({
   moduleGateSnapshot = {},
   storageConfigured = false,
   showFieldNavigation = true,
-}: ShellLayoutProps) {
+}: Omit<ShellLayoutProps, "userId">) {
   const [motionReady, setMotionReady] = useState(false);
   const pathname = usePathname();
   const immersive = isFieldImmersivePath(pathname);

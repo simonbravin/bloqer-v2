@@ -16,6 +16,7 @@ export const authConfig = {
     Google({
       clientId: process.env["AUTH_GOOGLE_ID"] ?? "",
       clientSecret: process.env["AUTH_GOOGLE_SECRET"] ?? "",
+      authorization: { params: { prompt: "select_account" } },
       // Needed so Google can attach to an existing User row (e.g. unverified credentials stub).
       allowDangerousEmailAccountLinking: true,
     }),

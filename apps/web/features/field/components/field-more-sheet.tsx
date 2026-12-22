@@ -1,14 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { signOut } from "next-auth/react";
 import { useMemo } from "react";
 import type { PermissionModule, UserRole } from "@bloqer/domain";
 import { buildProjectWorkspaceNavSections } from "@bloqer/services/project-workspace-nav";
 import { buildGlobalNavSections } from "@/lib/global-workspace-nav";
 import { tenantGateFromSnapshot } from "@/features/projects/tenant-gate-from-snapshot";
-import { clearActiveTenantCookieAction } from "@/lib/auth-session-actions";
-import { endJobsiteDraftSession } from "@/lib/jobsite-draft-session";
+import { signOutOfWorkspace } from "@/lib/sign-out-of-workspace";
 import { pendingCountAriaLabel } from "@/lib/pending-count-badge";
 import { isPendingInboxPath } from "@/lib/field-pending-path";
 import { usePendingInboxCount } from "@/lib/pending-inbox-count-context";
@@ -152,10 +150,7 @@ export function FieldMoreSheet({ open, onOpenChange, roles, moduleGateSnapshot, 
                   className="flex min-h-11 w-full items-center rounded-md px-3 text-left text-sm text-destructive hover:bg-muted"
                   onClick={() => {
                     onOpenChange(false);
-                    endJobsiteDraftSession();
-                    void clearActiveTenantCookieAction().finally(() => {
-                      void signOut({ callbackUrl: "/login" });
-                    });
+                    void signOutOfWorkspace();
                   }}
                 >
                   Cerrar sesión
