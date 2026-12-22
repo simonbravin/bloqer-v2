@@ -1,7 +1,10 @@
 "use client";
 
+import { ArrowRight } from "lucide-react";
 import { useSession } from "next-auth/react";
 import { useEffect, useState, type ReactNode } from "react";
+import { Button } from "@/components/ui/button";
+import { AuthCard } from "@/features/auth/components/auth-card";
 import { jobsiteLogoutChannel } from "@/lib/jobsite-draft-session";
 
 /** A persistent Next layout can outlive the account that rendered its forms. */
@@ -32,9 +35,20 @@ export function WorkspaceSession({ userId, children }: { userId: string; childre
   if (!closed && !changed) return children;
 
   return (
-    <main className="mx-auto max-w-md space-y-3 p-6">
-      <p role="alert">Cambió la sesión. Volvé a ingresar para continuar con la cuenta correcta.</p>
-      <a className="underline" href="/login?signOut=1">Revisar la sesión</a>
+    <main className="flex min-h-svh items-center justify-center bg-gradient-to-b from-muted/70 to-background p-4 sm:p-6 dark:from-muted/30">
+      <AuthCard
+        title="Cambió la sesión"
+        description="Volvé a ingresar para continuar con la cuenta correcta."
+        announce
+        logoHref={null}
+      >
+        <Button asChild className="h-11 w-full">
+          <a href="/login?signOut=1">
+            Revisar la sesión
+            <ArrowRight aria-hidden />
+          </a>
+        </Button>
+      </AuthCard>
     </main>
   );
 }

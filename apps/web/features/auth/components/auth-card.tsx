@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 type AuthCardProps = {
   title: string;
   description: string;
+  announce?: boolean;
   children: React.ReactNode;
   /** When false, logo is not a link (e.g. login). Default true → /login */
   logoHref?: string | null;
@@ -15,6 +16,7 @@ type AuthCardProps = {
 export function AuthCard({
   title,
   description,
+  announce = false,
   children,
   logoHref = "/login",
   className,
@@ -43,7 +45,7 @@ export function AuthCard({
             logo
           )}
         </div>
-        <div className="space-y-1.5">
+        <div className="space-y-1.5" role={announce ? "alert" : undefined}>
           <CardTitle className="text-2xl font-bold tracking-tight">{title}</CardTitle>
           <CardDescription className="text-pretty">{description}</CardDescription>
         </div>

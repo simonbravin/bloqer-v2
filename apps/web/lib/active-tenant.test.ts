@@ -2,10 +2,19 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { runInNewContext } from "node:vm";
+import { ArrowRight } from "lucide-react";
+import Image from "next/image";
+import Link from "next/link";
+import type { ReactNode } from "react";
+import * as jsxRuntime from "react/jsx-runtime";
+import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 import { isUuid } from "@bloqer/utils";
+import { Button } from "@/components/ui/button";
+import * as card from "@/components/ui/card";
 import * as callbackUrls from "./auth-callback-url";
 import { LAST_PROJECT_COOKIE } from "./last-project-cookie";
+import { cn } from "./utils";
 
 type TenantCookieModule = {
   ACTIVE_TENANT_COOKIE: string;
@@ -153,10 +162,25 @@ test("the private shell closes for a different actor or explicit logout, not a t
     set onmessage(handler: typeof notify) { notify = handler; }
     close() { released = true; }
   }
+  const brand = loadModule("../components/brand/bloqer-logo.tsx", {
+    "react/jsx-runtime": jsxRuntime,
+    "next/image": { default: Image },
+    "@/lib/utils": { cn },
+  });
+  const authCard = loadModule("../features/auth/components/auth-card.tsx", {
+    "react/jsx-runtime": jsxRuntime,
+    "next/link": { default: Link },
+    "@/components/brand/bloqer-logo": brand,
+    "@/components/ui/card": card,
+    "@/lib/utils": { cn },
+  });
   const { WorkspaceSession } = loadModule<{
-    WorkspaceSession: (props: { userId: string; children: string }) => unknown;
+    WorkspaceSession: (props: { userId: string; children: string }) => ReactNode;
   }>("../components/layout/workspace-session.tsx", {
-    "react/jsx-runtime": { jsx, jsxs: jsx },
+    "react/jsx-runtime": jsxRuntime,
+    "lucide-react": { ArrowRight },
+    "@/components/ui/button": { Button },
+    "@/features/auth/components/auth-card": authCard,
     react: {
       useState: () => [closed, (value: boolean) => { closed = value; }],
       useEffect: (setup: () => () => void) => { cleanup = setup(); },
@@ -165,18 +189,26 @@ test("the private shell closes for a different actor or explicit logout, not a t
     "@/lib/jobsite-draft-session": { jobsiteLogoutChannel: "test" },
   }, { BroadcastChannel: Channel });
   const render = () => WorkspaceSession({ userId: "a", children: "private" });
+  function assertSessionNotice() {
+    const notice = renderToStaticMarkup(render());
+    assert.doesNotMatch(notice, /private/);
+    assert.match(notice, /alt="Bloqer"/);
+    assert.match(notice, /role="alert".*Cambió la sesión/);
+    assert.equal(notice.match(/<a\b/g)?.length, 1);
+    assert.match(notice, /<a [^>]*href="\/login\?signOut=1"[^>]*>Revisar la sesión/);
+  }
   assert.equal(render(), "private");
   actor = null;
   assert.equal(render(), "private");
   actor = "b";
-  assert.doesNotMatch(JSON.stringify(render()), /private/);
+  assertSessionNotice();
   actor = null;
-  assert.doesNotMatch(JSON.stringify(render()), /private/);
+  assertSessionNotice();
   closed = false;
   actor = "a";
   assert.equal(render(), "private");
   notify({ data: "logout" });
-  assert.doesNotMatch(JSON.stringify(render()), /private/);
+  assertSessionNotice();
   cleanup();
   assert.equal(released, true);
 });
