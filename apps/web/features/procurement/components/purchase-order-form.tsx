@@ -264,8 +264,8 @@ export function PurchaseOrderForm({
               {canCreateRequest && !hasItems && <Link href={requestHref} className="font-medium underline underline-offset-2">Nueva solicitud</Link>}
             </div>
           )}
-          <div className="grid grid-cols-6 gap-x-2 gap-y-3 sm:grid-cols-[minmax(0,1fr)_9.5rem_9.5rem_6rem] sm:gap-3 [&>div]:min-w-0 [&>div]:space-y-1 [&_label]:text-xs">
-            <div className="col-span-4 sm:col-span-1">
+          <div className="grid grid-cols-6 gap-x-2 gap-y-3 sm:gap-3 lg:grid-cols-[minmax(0,1fr)_9.5rem_9.5rem_6rem] [&>div]:min-w-0 [&>div]:space-y-1 [&_label]:text-xs">
+            <div className="col-span-4 lg:col-span-1">
               <Label htmlFor="po-supplier">Proveedor</Label>
               {suppliers.length === 0 ? (
                 <p className="text-sm text-muted-foreground">
@@ -285,15 +285,15 @@ export function PurchaseOrderForm({
                 />
               )}
             </div>
-            <div className="col-span-3 sm:col-span-1">
+            <div className="col-span-3 lg:col-span-1">
               <Label htmlFor="issueDate">Emisión</Label>
               <Input id="issueDate" name="issueDate" type="date" defaultValue={issueDate} required className="px-2" />
             </div>
-            <div className="col-span-3 sm:col-span-1">
+            <div className="col-span-3 lg:col-span-1">
               <Label htmlFor="expectedDeliveryDate">Entrega prevista</Label>
               <Input id="expectedDeliveryDate" name="expectedDeliveryDate" type="date" className="px-2" />
             </div>
-            <div className="col-span-2 col-start-5 row-start-1 sm:col-span-1 sm:col-start-auto sm:row-start-auto">
+            <div className="col-span-2 col-start-5 row-start-1 lg:col-span-1 lg:col-start-auto lg:row-start-auto">
               <Label htmlFor="po-currency">Moneda</Label>
               <CurrencySelect
                 id="po-currency"

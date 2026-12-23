@@ -20,18 +20,23 @@ test.beforeEach(async ({ page }, info) => {
 
 async function reviewOrders(page: Page, orderCodes: readonly string[]) {
   await page.getByRole("button", { name: "Nueva factura", exact: true }).click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("A quién se le paga", { exact: true }).click();
-  await page.getByRole("option", { name: /Proveedor Demo/i }).first().click();
-  await dialog.locator("#invoiceLetter").click();
+  const dialog = page.getByRole("dialog", { name: "Nueva factura de proveedor", exact: true });
+  await dialog.getByRole("button", { name: "Con OC", exact: true }).click();
+  await dialog.getByLabel("Proveedor", { exact: true }).click();
+  await page.getByRole("option", { name: /Proveedor Demo/i }).click();
+  await dialog.getByLabel("Letra *", { exact: true }).click();
   await page.getByRole("option", { name: "Factura A", exact: true }).click();
-  await dialog.getByLabel("Fecha de emisión").fill("2026-12-02");
-  await dialog.getByLabel("Fecha de vencimiento").fill("2027-01-02");
-  await dialog.getByRole("button", { name: "Contra varias OC", exact: true }).click();
+  await dialog.getByLabel("Emisión", { exact: true }).fill("2026-12-02");
+  await dialog.getByLabel("Vencimiento", { exact: true }).fill("2027-01-02");
+  const orders = dialog.getByRole("group", { name: "Órdenes de compra del proveedor", exact: true });
   for (const code of orderCodes) {
-    await dialog.getByLabel("Buscar orden de compra", { exact: true }).click();
-    await page.getByRole("option", { name: code, exact: true }).click();
-    await dialog.getByRole("checkbox", { name: new RegExp(code) }).check();
+    await orders.getByRole("searchbox", { name: "Buscar orden de compra", exact: true }).fill(code);
+    await orders.getByRole("checkbox", { name: new RegExp(`^${code}\\b`) }).check();
+  }
+  await expect(orders.getByText("2 seleccionadas", { exact: true })).toBeVisible();
+  const received = dialog.getByRole("group", { name: "Renglones recibidos", exact: true });
+  for (const code of orderCodes) {
+    await expect(received.getByRole("checkbox", { name: new RegExp(`^Incluir ${code} ·`) })).toBeChecked();
   }
   await dialog.getByRole("button", { name: "Aplicar sugerencia" }).click();
   await expect(dialog.getByLabel(`Percepción de ${orderCodes[0]}`)).toHaveValue("3,01");

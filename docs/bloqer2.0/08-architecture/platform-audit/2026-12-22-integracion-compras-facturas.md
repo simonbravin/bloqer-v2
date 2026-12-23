@@ -24,3 +24,9 @@ La revisión de contratos cubrió Compras, materiales y reportes. La revisión d
 Se reprodujeron las 90 migraciones en un PostgreSQL descartable, incluidas las dos de vinculación personal y recepción de facturas. La primera comparación detectó cinco nombres físicos distintos de los inferidos por Prisma, un índice existente de conciliaciones y el valor por defecto de la fecha de modificación de membresías de obra. Se alineó el modelo con el SQL ya existente sin reescribir migraciones. La segunda comparación quedó sin diferencias. Un segundo `migrate deploy` no encontró trabajo pendiente. Pasaron los 16 controles de esquema sobre esa base.
 
 El índice de ayuda contiene 861 fragmentos. Las 206 evaluaciones estructurales de IA pasaron con proveedor simulado y herramientas externas apagadas. Los resultados de CI corresponden a la ejecución del commit publicado. El control SQL de Vercel consulta el historial de migraciones, las columnas, las restricciones y los índices de WhatsApp en el destino. Las pruebas locales no acreditan entrega real por Meta, calidad del modelo externo ni aceptación en un teléfono físico.
+
+## Integración previa a producción
+
+En la [primera ejecución de GitHub Actions](https://github.com/simonbravin/bloqer-v2/actions/runs/51212423296) pasaron las regresiones SQL, la restauración, las pruebas unitarias y la compilación. La vista previa de Vercel aplicó las dos migraciones y validó el esquema de WhatsApp. En las pruebas autenticadas hubo ocho fallos antes del límite de tiempo.
+
+En tablet, el selector de proveedor de una nueva orden quedaba reducido a 26 píxeles. La cabecera y la descripción de cada renglón ahora aprovechan dos filas hasta el ancho de escritorio. La prueba exige más de 140 píxeles para el proveedor. Se actualizaron también las interacciones de las pruebas con la paginación, la carga de facturas manuales y de varias órdenes, la cotización y los enlaces a proveedores.

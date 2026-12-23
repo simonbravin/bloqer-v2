@@ -96,7 +96,7 @@ test("purchase follow-up exposes quantities and opens the original order at ever
     const next = pages.getByRole("link", { name: "Siguiente", exact: true });
     await expect(next, "La OC original debe encontrarse en las páginas de seguimiento").toHaveAttribute("href", `${project}/compras?ocPage=${nextPage}#seguimiento-oc`);
     await next.click();
-    await expect(pages.getByText(`Página ${nextPage}`, { exact: true })).toBeVisible();
+    await expect(pages.getByText(new RegExp(`^Página ${nextPage} de [0-9]+$`))).toBeVisible();
   }
   await expect(row).toHaveCount(1);
   await row.locator("summary").click();
@@ -183,7 +183,7 @@ test("purchase forms align controls and preserve long values in light and dark t
     expect(controls.length).toBeGreaterThan(3);
     for (const control of controls) {
       expect(control.height, control.id).toBeGreaterThanOrEqual(testInfo.project.name === "phone" ? 44 : 40);
-      expect(control.width, control.id).toBeGreaterThan(60);
+      expect(control.width, control.id).toBeGreaterThan(control.id === "po-supplier" ? 140 : 60);
     }
     await captureLayout(page, testInfo, `${kind}-form-light`);
     await page.getByRole("button", { name: "Cambiar tema", exact: true }).click();

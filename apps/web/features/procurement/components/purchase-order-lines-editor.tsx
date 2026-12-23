@@ -917,8 +917,8 @@ export function PurchaseOrderLinesEditor({
                   </Button>
                 )}
               </div>
-              <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.35fr)] gap-2 sm:grid-cols-[minmax(0,1fr)_6rem_6rem_8rem] sm:gap-3">
-                <div className="col-span-3 min-w-0 sm:col-span-1">{descriptionField}</div>
+              <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.35fr)] gap-2 sm:gap-3 lg:grid-cols-[minmax(0,1fr)_6rem_6rem_8rem]">
+                <div className="col-span-3 min-w-0 lg:col-span-1">{descriptionField}</div>
                 {quantityFields}
               </div>
               {productWarning}

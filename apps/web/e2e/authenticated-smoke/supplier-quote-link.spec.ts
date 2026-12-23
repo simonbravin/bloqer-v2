@@ -1,8 +1,18 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 // Capability URLs/cookies must not enter automatic network traces or screenshots.
 // Keep only the explicit, token-free review screenshots and pilot summary below.
 test.use({ trace: "off", screenshot: "off", video: "off" });
+
+async function openSupplierLinks(page: Page) {
+  // Streamed navigation can retain a hidden copy of the request detail.
+  const summary = page.locator("summary").filter({ hasText: "Enlaces a proveedores", visible: true });
+  await expect(summary).toHaveCount(1);
+  await summary.click();
+  const panel = page.getByRole("region", { name: "Respuestas por enlace", exact: true });
+  await expect(panel).toBeVisible();
+  return panel;
+}
 
 test("supplier responds without a session, Compras reviews and imports once", async ({ page, browser }, testInfo) => {
   test.setTimeout(180_000);
@@ -17,8 +27,7 @@ test("supplier responds without a session, Compras reviews and imports once", as
   await page.getByRole("button", { name: "Iniciar sesión", exact: true }).click();
   await expect(page).toHaveURL(/\/dashboard(?:\?|$)/, { timeout: 30_000 });
   await page.goto(path);
-  await page.locator("summary").filter({ hasText: "Enlaces a proveedores" }).click();
-  const panel = page.getByRole("region", { name: "Respuestas por enlace" });
+  const panel = await openSupplierLinks(page);
   await panel.getByLabel("Proveedor", { exact: true }).click();
   await page.getByRole("option").first().click();
   await panel.getByRole("button", { name: "Crear enlace", exact: true }).click();
@@ -27,6 +36,7 @@ test("supplier responds without a session, Compras reviews and imports once", as
   const link = await share.inputValue();
   expect(link).toMatch(/\/cotizar\/[a-f0-9-]+#token=[a-f0-9]{64}$/);
   await page.reload();
+  await expect(panel).toBeVisible();
   await expect(share).toHaveCount(0);
   const supplierContext = await browser.newContext({ viewport: page.viewportSize()! });
   try {
@@ -90,7 +100,7 @@ test("supplier responds without a session, Compras reviews and imports once", as
     await panel.getByRole("button", { name: "Revisar respuesta", exact: true }).click();
     await expect(panel.getByLabel("Precio unitario", { exact: true })).toHaveValue("1.200,50");
     await panel.getByLabel("Observaciones (opcional)").fill("Revisada por Compras en CI");
-    await panel.getByRole("button", { name: "Revisar respuesta", exact: true }).last().click();
+    await panel.locator("form").getByRole("button", { name: "Revisar respuesta", exact: true }).click();
     await panel.getByRole("button", { name: "Incorporar cotización", exact: true }).click();
     await expect(panel.getByRole("status")).toHaveText("Cotización incorporada. Ya podés compararla con las demás ofertas.");
     try {
@@ -124,13 +134,14 @@ test("supplier responds without a session, Compras reviews and imports once", as
       await buyerB.getByRole("button", { name: "Iniciar sesión", exact: true }).click();
       await expect(buyerB).toHaveURL(/\/dashboard(?:\?|$)/, { timeout: 30_000 });
       await buyerB.goto(`${new URL(link).origin}/proyectos/a0000e32-0000-4000-8000-000000000032/solicitudes-compra/a0000e21-0000-4000-8000-00000000000${index + 1}`);
-      await buyerB.locator("summary").filter({ hasText: "Enlaces a proveedores" }).click();
-      const panelB = buyerB.getByRole("region", { name: "Respuestas por enlace" });
+      const panelB = await openSupplierLinks(buyerB);
       await panelB.getByLabel("Proveedor", { exact: true }).click(); await buyerB.getByRole("option").first().click();
       await panelB.getByRole("button", { name: "Crear enlace", exact: true }).click();
       const shareB = panelB.getByLabel("Enlace para el proveedor"); await expect(shareB).toBeVisible();
       const linkB = await shareB.inputValue();
-      await buyerB.reload(); await expect(shareB).toHaveCount(0);
+      await buyerB.reload();
+      await expect(panelB).toBeVisible();
+      await expect(shareB).toHaveCount(0);
       const tabB = await supplierContext.newPage();
       await tabB.goto(linkB);
       await expect(tabB.getByText(/Empresa B de prueba de enlaces · Obra B/)).toBeVisible();

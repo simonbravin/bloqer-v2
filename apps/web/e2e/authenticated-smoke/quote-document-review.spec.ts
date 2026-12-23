@@ -66,7 +66,8 @@ test("quote file review maps request items and registers an offer without awardi
   await discount.focus(); await expect(discount).toHaveValue(""); await discount.fill("0"); await discount.blur();
   const review = page.getByRole("checkbox", { name: /Revisé proveedor, moneda, cantidades/ });
   await review.check(); await expect(save).toBeEnabled();
-  const price = page.getByLabel("Precio unitario neto (sin IVA)", { exact: true });
+  // The label also renders an aria-hidden abbreviation for compact layouts.
+  const price = page.getByRole("textbox", { name: "Precio unitario neto (sin IVA)", exact: true });
   await price.focus(); await expect(price).toHaveValue("100,0000");
   await price.fill("101"); await price.blur(); await expect(review).not.toBeChecked();
   await expect(save).toBeDisabled();
@@ -75,9 +76,9 @@ test("quote file review maps request items and registers an offer without awardi
   await review.check(); await save.click();
   await expect(page.getByText("Cotización registrada.", { exact: true })).toBeVisible();
   await page.reload();
-  await expect(page.getByText("Recibida", { exact: true }).and(page.locator(":visible"))).toBeVisible();
-  await expect(page.getByText(description, { exact: true }).and(page.locator(":visible")).first()).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Adjudicar por ítem", exact: true })).toBeVisible();
+  const quotes = page.getByRole("region", { name: "Cotizaciones de la solicitud", exact: true });
+  await expect(quotes.getByRole("article").getByText("Recibida", { exact: true })).toBeVisible();
+  await expect(quotes.getByRole("heading", { name: "Adjudicar por ítem", exact: true })).toBeVisible();
   await expect(save).toHaveCount(0); // Offers stay in focus until the user requests another form.
   expect(reads).toBe(2);
   const layout = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth }));
@@ -86,14 +87,17 @@ test("quote file review maps request items and registers an offer without awardi
   if (testInfo.project.name === "phone") {
     // Streamed updates can briefly retain a hidden copy of the previous tree.
     // Require the one accessible control for this item, never an arbitrary DOM copy.
-    const award = page.getByRole("combobox", { name: `${description} · 2,00 un`, exact: true });
+    const itemLabel = `${description} · 2,00 un`;
+    await expect(quotes.getByText(itemLabel, { exact: true })).toBeVisible();
+    const award = quotes.getByRole("combobox", { name: itemLabel, exact: true });
     const generate = page.getByRole("button", { name: "Generar órdenes seleccionadas", exact: true });
     await expect(award).toHaveCount(1);
     await expect(award).toBeDisabled();
     await expect(page.getByText("Falta 1 oferta", { exact: true }).and(page.locator(":visible"))).toBeVisible();
     await expect(generate).toBeDisabled();
   } else {
-    const matrix = page.getByRole("table", { name: "Comparativa para adjudicar por ítem" });
+    const matrix = quotes.getByRole("table", { name: "Comparativa para adjudicar por ítem" });
+    await expect(matrix.getByText(description, { exact: true })).toBeVisible();
     await expect(matrix.locator("tbody tr td").first()).toHaveCSS("position", "sticky");
   }
   await testInfo.attach("quote-and-award-layout", { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
