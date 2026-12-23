@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import Link from "next/link";
+import { supplierAccountHref } from "@/features/ap/lib/supplier-account-links";
 import type { ProjectSupplierReportRow } from "@bloqer/services";
 import { SortableTableHead } from "@/components/ui/sortable-table-head";
 import {
@@ -20,6 +21,8 @@ type Props = {
   rows: ProjectSupplierReportRow[];
   currency: string;
   apAvailable: boolean;
+  projectId: string;
+  canViewContact: boolean;
 };
 
 function formatIsoDate(iso: string | null) {
@@ -29,7 +32,7 @@ function formatIsoDate(iso: string | null) {
   return `${d}/${m}/${y}`;
 }
 
-export function ProjectSupplierTable({ rows, currency, apAvailable }: Props) {
+export function ProjectSupplierTable({ rows, currency, apAvailable, projectId, canViewContact }: Props) {
   const accessors = useMemo(
     () => ({
       name: (r: ProjectSupplierReportRow) => r.supplierName,
@@ -164,10 +167,13 @@ export function ProjectSupplierTable({ rows, currency, apAvailable }: Props) {
           {sorted.map((row, i) => (
             <TableRow key={row.supplierContactId}>
               <TableCell className="font-mono text-muted-foreground">{i + 1}</TableCell>
-              <TableCell className="max-w-[min(16rem,36vw)] truncate font-medium" title={row.supplierName}>
-                <Link href={`/directorio/${row.supplierContactId}`} className="hover:underline">
-                  {row.supplierName}
-                </Link>
+              <TableCell className="min-w-40 max-w-64 whitespace-normal font-medium [overflow-wrap:anywhere]" title={row.supplierName}>
+                {row.supplierName}
+                <div className="flex flex-wrap gap-x-3 text-xs font-normal text-muted-foreground">
+                  {apAvailable && <Link className="inline-flex min-h-9 items-center underline" prefetch={false}
+                    href={supplierAccountHref(projectId, { supplierContactId: row.supplierContactId, currency })}>Ver cuenta</Link>}
+                  {canViewContact && <Link href={`/directorio/${row.supplierContactId}`} prefetch={false} className="inline-flex min-h-9 items-center underline">Ver contacto</Link>}
+                </div>
               </TableCell>
               <TableCell className="text-right font-mono tabular-nums">
                 {row.poCount}

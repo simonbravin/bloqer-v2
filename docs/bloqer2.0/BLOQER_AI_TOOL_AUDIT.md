@@ -1,7 +1,7 @@
 # Bloqer AI — Tool Audit (MVP READ-only)
 
 > **Fecha de auditoría:** 2026-09-04 (código en `packages/services/src/ai/`).  
-> **Alcance:** 17 tools del registry MVP (`createDefaultBloqerAiToolRegistry`).  
+> **Alcance:** 17 herramientas iniciales y 3 consultas adicionales de Compras en el registro de lectura (`createDefaultBloqerAiToolRegistry`).
 > **Criterio:** factual — services reales, tenant vía `ServiceContext`, project vía `resolveAiProjectId` + `requireProjectInTenant`, sin `tenantId` del LLM.  
 > **Resultado:** `PASS` = cumple invariantes MVP; `WARN` = cumple pero con riesgo operativo (volumen, sensibilidad, o gate incompleto a nivel tool).
 
@@ -50,6 +50,10 @@ Regresión: `chat-context-route.test.ts` prueba el handler con sesión/ACL/prove
 
 ---
 
+## Consultas de Compras · 16/12/2026
+
+El acceso a Compras exige los módulos de Proyectos y Compras, rol vigente, empresa efectiva, pertenencia a la obra y coincidencia con la obra abierta. Una cuenta global sin empresa activa sólo puede utilizar obras privadas con empresa inequívoca. El detalle de una SC omite cotizaciones para quien sólo ve solicitudes. La búsqueda de OC por proveedor aplica el filtro en SQL. Las recepciones devuelven hasta 20 documentos, con indicador de resultados adicionales, y hasta 10 líneas por documento. El detalle de OC distingue saldo cerrado y cantidades reservadas en borradores. Las acciones web de borrador están fuera del registro del modelo.
+
 ## Tabla de auditoría
 
 | Tool | Service usado | Tenant | Project | Permission | Module Gate | Limit | Datos sensibles | Resultado |
@@ -60,10 +64,13 @@ Regresión: `chat-context-route.test.ts` prueba el handler con sesión/ACL/prove
 | `get_project_schedule_summary` | `getProjectScheduleWorkspace` | Sesión | `resolveAiProjectId` obligatorio | Dentro schedule service / `canViewScheduleArea` | `PROJECTS`, `SCHEDULE` | Summary agregado | Progreso / totales cronograma | **PASS** |
 | `get_delayed_schedule_items` | `getProjectScheduleWorkspace` (`delayedOnly`) | Sesión | `resolveAiProjectId` obligatorio | Igual schedule | `PROJECTS`, `SCHEDULE` | default 15, max 20 + `truncation` | Nombres de tareas, días de atraso | **PASS** |
 | `get_project_material_shortages` | `getProjectMaterialsBoard` | Sesión | `resolveAiProjectId` obligatorio | Dentro materials board | `PROJECTS`, `BUDGETS` | default 20, max 30 + `truncation` | Cantidades need/ordered/shortfall | **PASS** |
-| `search_purchase_requests` | `listPurchaseRequestsByProject` | Sesión | `resolveAiProjectId` obligatorio | Dentro procurement access | `PROCUREMENT` | default 20, max 30 + `truncation` (lista completa en memoria antes de slice) | Números SC, fechas | **PASS** / **WARN** escala en obras grandes |
-| `search_purchase_orders` | `listPurchaseOrdersByProject` | Sesión | `resolveAiProjectId` obligatorio | Dentro procurement | `PROCUREMENT` | default 20, max 30 + `truncation` | Proveedor, montos, status | **PASS** / **WARN** escala |
-| `get_purchase_order` | `getPurchaseOrderById` | Sesión (tenant check en service) | Derivado del PO (`po.projectId`); id por UUID | Dentro `getPurchaseOrderById` | `PROCUREMENT` | 1 entidad; `lineCount` sin volcar todas las líneas | Proveedor, monto, **notes** | **PASS** (WARN: notes pueden ser texto libre) |
-| `get_pending_purchase_orders` | `getProjectProcurementHub` + `listPurchaseOrdersByProject` | Sesión | `resolveAiProjectId` obligatorio | Dentro hub/list | `PROCUREMENT` | top 10 approval + top 10 receipt | Proveedor, montos pendientes | **PASS** |
+| `search_purchase_requests` | `searchPurchaseRequestsByProject` | Sesión | Empresa efectiva y obra autorizada | Dentro procurement access | `PROJECTS`, `PROCUREMENT` | default 20, max 30 + `truncation` (lista completa en memoria antes de slice) | Números SC, fechas | **PASS** / **WARN** escala en obras grandes |
+| `search_purchase_orders` | `searchPurchaseOrdersByProject` | Sesión | Obra y empresa efectiva | Dentro procurement | `PROJECTS`, `PROCUREMENT` | default 20, max 30 + `truncation` | Proveedor, montos, status | **PASS** / **WARN** escala |
+| `get_purchase_order` | `getPurchaseOrderById` | Sesión (tenant check en service) | Por UUID o número en obra y empresa efectiva | Dentro `getPurchaseOrderById` | `PROJECTS`, `PROCUREMENT` | 1 entidad con hasta 30 líneas | Proveedor, monto, **notes** | **PASS** (WARN: notes pueden ser texto libre) |
+| `get_purchase_request` | `searchPurchaseRequestsByProject` y `listProcurementQuotesForRequest` | Sesión | Empresa y obra | Según rol | PROJECTS y PROCUREMENT | 30 líneas y 30 cotizaciones | Proveedor, plazos e importes sólo con permiso | Local |
+| `search_purchase_receipts` | `listReceiptsByProject` | Sesión | Empresa, obra y OC opcional | Compras | PROJECTS y PROCUREMENT | 20 documentos | Proveedor y cantidades | Local |
+| `get_purchase_order_billing` | `getPurchaseOrderBillingSummary` | Sesión | Empresa y obra | Compras y facturas | PROJECTS, PROCUREMENT y AP | 1 orden | Importes propios sin ID de cuentas ni facturas | Local |
+| `get_pending_purchase_orders` | `getProjectProcurementHub` + `searchPurchaseOrdersByProject` | Sesión | Empresa efectiva y obra autorizada | Dentro hub/list | `PROJECTS`, `PROCUREMENT` | top 10 approval + top 10 receipt | Proveedor, montos pendientes | **PASS** |
 | `get_recent_jobsite_logs` | `listJobsiteLogsByProject` | Sesión | `resolveAiProjectId` obligatorio | Dentro jobsite access | `JOBSITE_LOG` | default 10, max 20 + `truncation` | Fechas, weather, status | **PASS** / **WARN** lista completa antes de slice |
 | `get_project_field_summary` | `getMyFieldPendingCounts` + `getFieldHome` | Sesión | `resolveAiProjectId` opcional | Dentro field services | **Ninguno** en `requiredModules` | `todayItems` slice 10 | Pendientes del actor, acciones | **WARN** (sin module gate explícito a nivel tool; confía en services) |
 | `get_payables` | `summarizePayablesByProject` / `getPayableAgingReport` + `canViewCompanyAp` | Sesión | Opcional vía `resolveAiProjectId`; sin proyecto → company si permiso | Project AP o `canViewCompanyAp` | `AP` | default 15, max 30 + `truncation` | Contactos, saldos, días vencidos | **PASS** |
@@ -74,7 +81,7 @@ Regresión: `chat-context-route.test.ts` prueba el handler con sesión/ACL/prove
 
 ---
 
-## Resumen
+## Resumen de la auditoría original de 17 herramientas
 
 | Resultado | Cantidad | Notas |
 |---|---|---|

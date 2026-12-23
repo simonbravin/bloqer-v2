@@ -1,14 +1,20 @@
 import { notFound, redirect } from "next/navigation";
+import { can } from "@bloqer/domain";
+import { procurementDocumentReview } from "@bloqer/validators";
 import { PurchaseOrderEditForm } from "@/features/procurement";
-import type { SupplierOption, WbsOption, ProductOption } from "@/features/procurement";
+import type { SupplierOption, ProductOption } from "@/features/procurement";
 import { getCurrentUser } from "@/lib/auth";
+import { purchaseEntryBlock } from "@/features/procurement/lib/purchase-entry-access";
 import { PageShell } from "@/components/layout/page-shell";
 import { toContactPickerOption } from "@/lib/searchable-options";
 import {
+  canEditPurchaseOrders,
+  getProjectShellInfo,
   getPurchaseOrderById,
   getCompanyProcurementSettingsForProject,
+  getTenantModuleGate,
   listProcurementWbsOptions,
-  listAllContacts,
+  listProcurementSuppliers,
   listProducts,
   ServiceError,
 } from "@bloqer/services";
@@ -29,45 +35,36 @@ export default async function EditarOrdenCompraPage({ params }: PageProps) {
     roles: current.tenantCtx.roles,
   };
 
-  let order;
+  let order, project;
   try {
-    order = await getPurchaseOrderById(poId, ctx);
+    [order, project] = await Promise.all([getPurchaseOrderById(poId, ctx), getProjectShellInfo(id, ctx)]);
   } catch (err) {
     if (err instanceof ServiceError && (err.code === "NOT_FOUND" || err.code === "FORBIDDEN")) notFound();
     throw err;
   }
 
-  if (order.projectId !== id) notFound();
+  if (order.projectId !== id ||
+    (ctx.companyId != null && ctx.companyId !== order.companyId) ||
+    (project.companyId != null && project.companyId !== order.companyId)) notFound();
 
-  if (order.status !== "DRAFT") {
+  if (project.status !== "ACTIVE" || order.status !== "DRAFT" || !canEditPurchaseOrders(ctx.roles)) {
     redirect(`/proyectos/${id}/ordenes-compra/${poId}`);
   }
 
   const orderCtx = { ...ctx, companyId: order.companyId };
-  const [suppliersResult, wbsNodes, productsResult, settings] = await Promise.all([
-    listAllContacts({ role: "SUPPLIER", status: "ACTIVE" }, orderCtx),
+  const gate = await getTenantModuleGate(orderCtx);
+  if (purchaseEntryBlock(gate)) redirect(`/proyectos/${id}/ordenes-compra/${poId}`);
+  const [suppliersResult, wbsOptions, productsResult, settings] = await Promise.all([
+    listProcurementSuppliers(id, orderCtx),
     listProcurementWbsOptions(id, orderCtx),
-    listProducts({ status: "ACTIVE" }, orderCtx),
+    gate.isEnabled("INVENTORY") && can(ctx.roles, "VIEW", "INVENTORY")
+      ? listProducts({ status: "ACTIVE" }, orderCtx)
+      : { data: [] },
     getCompanyProcurementSettingsForProject(id, orderCtx),
   ]);
   const products = productsResult.data.filter((product) => product.companyId == null || product.companyId === order.companyId);
 
   const suppliers: SupplierOption[] = suppliersResult.map(toContactPickerOption);
-
-  const wbsOptions: WbsOption[] = wbsNodes.map((n) => ({
-    id: n.id,
-    code: n.code,
-    name: n.name,
-    budgetName: n.budgetName,
-    budgetUnitCost: n.budgetUnitCost,
-    budgetCurrency: n.budgetCurrency,
-    budgetWarning: n.budgetWarning,
-    budgetUnit: n.budgetUnit,
-    availableSaldo: n.availableSaldo,
-    wouldExceedBudget: n.wouldExceedBudget,
-    apuLines: n.apuLines,
-    dominantCostType: n.dominantCostType,
-  }));
 
   const productOptions: ProductOption[] = products.map((p) => ({
     id: p.id,
@@ -90,6 +87,8 @@ export default async function EditarOrdenCompraPage({ params }: PageProps) {
       </div>
 
       <PurchaseOrderEditForm
+        key={`${order.id}:${order.updatedAt.toISOString()}`}
+        review={procurementDocumentReview(order)}
         projectId={id}
         order={order}
         suppliers={suppliers}

@@ -13,10 +13,12 @@ import { purchaseRequestWbsLabel } from "../lib/purchase-request-wbs-label";
 export function PurchaseRequestMobileCards({
   requests,
   projectId,
+  canViewPrices,
   emptyAction,
 }: {
   requests: PurchaseRequestView[];
   projectId: string;
+  canViewPrices: boolean;
   emptyAction?: ReactNode;
 }) {
   if (requests.length === 0) {
@@ -45,9 +47,8 @@ export function PurchaseRequestMobileCards({
               <p className="font-mono text-sm font-semibold">{pr.code}</p>
               <PurchaseRequestStatusBadge status={pr.status} />
             </div>
-            {line ? (
-              <p className="mt-2 line-clamp-2 text-sm">{line.description}</p>
-            ) : null}
+            {pr.companyName && <p className="mt-1 break-words text-xs text-muted-foreground">{pr.companyName}</p>}
+            {line ? <p className="mt-2 line-clamp-2 text-sm">{line.description}</p> : null}
             {line && pr.lines.length === 1 ? (
               <p className="mt-1 text-sm tabular-nums text-muted-foreground">
                 {formatQtyFromString(line.quantity)} {line.unit}
@@ -55,26 +56,33 @@ export function PurchaseRequestMobileCards({
             ) : pr.lines.length > 1 ? (
               <p className="mt-1 text-sm text-muted-foreground">{pr.lines.length} líneas</p>
             ) : null}
-            {wbs ? <p className="mt-1 text-sm text-muted-foreground">{wbs}</p> : null}
-            <p className="mt-1 text-sm text-muted-foreground">
-              {pr.requestedByName ?? "—"}
-            </p>
-            {pr.neededByDate ? (
-              (() => {
-                const overdue = purchaseRequestNeededByOverdueDays(pr.status, pr.neededByDate);
-                return (
-                  <p className="mt-1 flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
-                    <span>Necesaria {formatDbDate(pr.neededByDate)}</span>
-                    {overdue > 0 ? (
-                      <Badge variant="destructive" className="whitespace-nowrap">
-                        Vencida {overdue} d
-                      </Badge>
-                    ) : null}
-                  </p>
-                );
-              })()
+            {pr.hasMultipleWbs || wbs ? (
+              <p className="mt-1 text-sm text-muted-foreground">{pr.hasMultipleWbs ? "Varias partidas" : wbs}</p>
             ) : null}
-            {pr.selectedSupplierName ? (
+            <p className="mt-1 text-sm text-muted-foreground">{pr.requestedByName ?? "—"}</p>
+            {pr.neededByDate
+              ? (() => {
+                  const overdue = purchaseRequestNeededByOverdueDays(pr.status, pr.neededByDate);
+                  return (
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
+                      <span>Necesaria {formatDbDate(pr.neededByDate)}</span>
+                      {overdue > 0 ? (
+                        <Badge variant="destructive" className="whitespace-nowrap">
+                          Vencida {overdue} d
+                        </Badge>
+                      ) : null}
+                    </div>
+                  );
+                })()
+              : null}
+            {pr.status === "SUBMITTED" && (
+              <p className="mt-1 text-sm text-muted-foreground">
+                {pr.receivedQuoteCount
+                  ? `${pr.receivedQuoteCount} ${pr.receivedQuoteCount === 1 ? "oferta" : "ofertas"}`
+                  : "Sin cotización"}
+              </p>
+            )}
+            {canViewPrices && pr.selectedSupplierName ? (
               <p className="mt-1 text-sm text-muted-foreground">{pr.selectedSupplierName}</p>
             ) : null}
             <p className="mt-1 text-xs text-muted-foreground">{formatDate(pr.createdAt)}</p>

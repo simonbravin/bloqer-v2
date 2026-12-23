@@ -177,6 +177,25 @@ describe("AG09 AR sales, notes and collection SQL integrity", { skip: process.en
     await assert.rejects(() => cancelSalesInvoice(invoice.id, pm), denied);
     assert.equal((await cancelSalesInvoice(invoice.id, ctx, p.id)).status, "CANCELLED");
   });
+  it("D-056: read-only corporate access cannot extend a project collection permission", async () => {
+    const result = await registerArIncome(income(), ctx);
+    const receivableId = result.traceChain.find(row => row.entityType === "Receivable")!.entityId;
+    const bank = await account();
+    const attempt = (id: string, session: ServiceContext) => createCollection({
+      receivableId: id, accountId: bank.id, collectionDate: date, reference: null,
+      collectFullBalance: false, amount: "10", idempotencyKey: key(),
+    }, session);
+    const mixed: ServiceContext = { ...pm, roles: ["PROJECT_MANAGER", "VIEWER"] };
+    await assert.rejects(registerArIncome(income(), mixed), denied);
+    await assert.rejects(attempt(receivableId, mixed), denied);
+    assert.equal(await prisma.collection.count({ where: { tenantId, receivableId } }), 0);
+    const p = await project();
+    await prisma.projectMembership.create({ data: { tenantId, projectId: p.id, userId: pmId } });
+    const { receivable } = await issued(p.id);
+    const collection = await attempt(receivable.id, mixed);
+    assert.equal(collection.projectId, p.id);
+  });
+
   it("denies corporate AR and collection IDs to project-only finance", async () => {
     const result = await registerArIncome(income(), ctx);
     const r = await prisma.receivable.findUniqueOrThrow({ where: { id: result.traceChain.find((r) => r.entityType === "Receivable")!.entityId } });

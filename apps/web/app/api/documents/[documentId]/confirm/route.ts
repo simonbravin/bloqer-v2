@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth";
 import { documentRevalidatePaths } from "@/features/documents/lib/document-revalidate-paths";
-import { confirmDocumentUpload, ServiceError } from "@bloqer/services";
+import { readInvoiceCaptureScope, supplierInvoiceCaptureContext, confirmDocumentUpload, ServiceError } from "@bloqer/services";
 
 interface RouteParams {
   params: Promise<{ documentId: string }>;
@@ -11,7 +11,7 @@ interface RouteParams {
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-export async function POST(_req: NextRequest, { params }: RouteParams): Promise<NextResponse> {
+export async function POST(req: NextRequest, { params }: RouteParams): Promise<NextResponse> {
   const current = await getCurrentUser();
   if (!current?.tenantCtx) {
     return NextResponse.json({ error: "No autenticado" }, { status: 401 });
@@ -30,7 +30,11 @@ export async function POST(_req: NextRequest, { params }: RouteParams): Promise<
   };
 
   try {
-    const doc = await confirmDocumentUpload(documentId, ctx);
+    const scope = req.headers.get("x-bloqer-invoice-scope");
+    const expected = readInvoiceCaptureScope(scope);
+    const uploadCtx = scope === null ? ctx :
+      await supplierInvoiceCaptureContext(ctx, expected, expected?.projectId ?? null);
+    const doc = await confirmDocumentUpload(documentId, uploadCtx);
     for (const path of documentRevalidatePaths({ ...doc, documentId: doc.id })) {
       revalidatePath(path);
     }

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { prisma } from "@bloqer/database";
+import { procurementDocumentReview } from "@bloqer/validators";
 import { clearProjectAccessModeCache } from "../security/access";
 import { ServiceError, type ServiceContext } from "../types";
 import {
@@ -30,10 +31,11 @@ describe("quote and award service scope", { concurrency: false }, () => {
   };
   const request = {
     id: "request", tenantId: "tenant", companyId: "company", projectId: "project",
-    status: "SUBMITTED", lines: [{ id: "line", awardedPurchaseOrderId: null }],
+    status: "SUBMITTED", updatedAt: new Date(), lines: [{ id: "line", awardedPurchaseOrderId: null }],
   };
   let projectStatus = "ACTIVE";
   let membership: { id: string } | null = null;
+  const award = { procurementQuoteId: "quote", awardRevision: "a".repeat(64), purchaseRequestLineIds: ["line"] };
   const operations = {
     create: (context: ServiceContext) => createProcurementQuote({
       purchaseRequestId: request.id, supplierContactId: "supplier", currency: "ARS", iibbPerceptionRate: "0",
@@ -43,18 +45,16 @@ describe("quote and award service scope", { concurrency: false }, () => {
     delete: (context: ServiceContext) => deleteProcurementQuote("quote", request.id, context),
     list: (context: ServiceContext) => listProcurementQuotesForRequest(request.id, context),
     detail: (context: ServiceContext) => listProcurementQuotesDetailedForRequest(request.id, context),
-    award: (context: ServiceContext) => createPurchaseOrderFromQuoteLines("quote", ["line"], context),
-    batch: (context: ServiceContext) => createPurchaseOrdersFromAwards(request.id, [
-      { procurementQuoteId: "quote", purchaseRequestLineIds: ["line"] },
-    ], context),
-    shortcut: (context: ServiceContext) => selectProcurementQuoteAndCreatePo("quote", context),
+    award: (context: ServiceContext) => createPurchaseOrderFromQuoteLines(award, context),
+    batch: (context: ServiceContext) => createPurchaseOrdersFromAwards(request.id, [award], context),
+    shortcut: (context: ServiceContext) => selectProcurementQuoteAndCreatePo(award, context),
     requestRead: (context: ServiceContext) => getPurchaseRequestById(request.id, context),
     requestList: (context: ServiceContext) => listPurchaseRequestsByProject(request.projectId, context),
     requestLinks: (context: ServiceContext) => getPurchaseRequestPoLinks(request.id, context),
-    requestUpdate: (context: ServiceContext) => updatePurchaseRequest(request.id, { notes: "Header" }, context),
-    requestSubmit: (context: ServiceContext) => submitPurchaseRequest(request.id, context),
-    requestReturn: (context: ServiceContext) => returnPurchaseRequest(request.id, "Corregir", context),
-    requestCancel: (context: ServiceContext) => cancelPurchaseRequest(request.id, context),
+    requestUpdate: (context: ServiceContext) => updatePurchaseRequest(request.id, { notes: "Header" }, context, procurementDocumentReview(request)),
+    requestSubmit: (context: ServiceContext) => submitPurchaseRequest(request.id, context, procurementDocumentReview(request)),
+    requestReturn: (context: ServiceContext) => returnPurchaseRequest(request.id, "Corregir", context, procurementDocumentReview(request)),
+    requestCancel: (context: ServiceContext) => cancelPurchaseRequest(request.id, context, procurementDocumentReview(request)),
   };
 
   beforeEach(() => {
@@ -109,6 +109,13 @@ describe("quote and award service scope", { concurrency: false }, () => {
       }
     }
   }
+  it("requires a reviewed offer in every award operation before starting a transaction", async () => {
+    const missingReview = { ...award, awardRevision: "" };
+    await assert.rejects(createPurchaseOrderFromQuoteLines(missingReview, ctx), { code: "CONFLICT", message: /Revisá los ítems/ });
+    await assert.rejects(createPurchaseOrdersFromAwards(request.id, [missingReview], ctx), { code: "CONFLICT", message: /Revisá los ítems/ });
+    await assert.rejects(selectProcurementQuoteAndCreatePo(missingReview, ctx), { code: "CONFLICT", message: /Revisá los ítems/ });
+  });
+
   it("allows members to read quotes on a completed project", async () => {
     projectStatus = "COMPLETED";
     membership = { id: "membership" };

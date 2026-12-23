@@ -25,6 +25,12 @@ describe("supplier invoice extraction protocol (fake only)", () => {
     }
   });
 
+  it("keeps issuer and buyer evidence separate and refuses instructions disguised as data fields", () => {
+    const data = { ...unknownDocument, supplierTaxId: "30-12345678-9", buyerTaxId: "30-34567890-1" };
+    assert.deepEqual(parseSupplierInvoiceDocumentExtraction(JSON.stringify(data)), data);
+    assert.throws(() => parseSupplierInvoiceDocumentExtraction(JSON.stringify({ ...data, buyerTaxId: { companyId: "other" } })));
+  });
+
   it("keeps unknown values null without tax/currency defaults", () => {
     assert.deepEqual(parseSupplierInvoiceDocumentExtraction(JSON.stringify(unknownDocument)), unknownDocument);
   });

@@ -45,7 +45,7 @@ test("Finanzas anticipa a una OC, emite su factura y recupera el saldo en la cue
   }
   await expect(advance).toContainText("Disponible ARS 0,00");
   await expect(advance).toContainText("Aplicado 121,21 · Devuelto 28,80");
-  await page.getByRole("link", { name: "Estado de cuenta por proveedor", exact: true }).click();
+  await page.getByRole("link", { name: "Anticipos de todas las obras", exact: true }).click();
   await expect(advance).toContainText("Disponible ARS 0,00");
   await expect(advance.getByRole("link", { name: /^FP-/ })).toHaveCount(1);
 });

@@ -1,6 +1,7 @@
 import type { LinkedEntityType, NotificationType, Prisma } from "@bloqer/database";
 import { prisma } from "@bloqer/database";
 import { productCalendarDateUtc } from "@bloqer/utils";
+import { coverageOrderSelect, purchaseOrderBillingStates } from "../ap/purchase-order-invoice-coverage";
 import { createOperationalNotificationOnce } from "../notifications/notification.service";
 import { sendOperationalAlertEmailAsSystem } from "../notifications/notification-email.service";
 import {
@@ -365,7 +366,8 @@ export async function runPurchaseOrderReceivedWithoutInvoiceAlert(
       todayUtcDate().getTime() - settings.receiptToInvoiceSlaDays * DAY_MS,
     );
 
-    // Load POs with at least one CONFIRMED receipt older than the SLA cutoff and no ISSUED invoice.
+    // D-097 uses the first confirmed receipt and stops at the first issued
+    // invoice, even when some received quantities are still in Pendientes.
     const pos = await prisma.purchaseOrder.findMany({
       where: {
         tenantId: ctx.tenantId,
@@ -383,20 +385,14 @@ export async function runPurchaseOrderReceivedWithoutInvoiceAlert(
         },
       },
       select: {
-        id: true,
+        ...coverageOrderSelect,
         number: true,
-        projectId: true,
-        companyId: true,
         status: true,
         supplierContact: { select: { fantasyName: true, legalName: true } },
         receipts: {
           where: { tenantId: ctx.tenantId, companyId: company.id, status: "CONFIRMED", receiptDate: { lte: cutoff } },
           orderBy: { receiptDate: "asc" },
-          select: { receiptDate: true, projectId: true },
-        },
-        supplierInvoices: {
-          where: { tenantId: ctx.tenantId, companyId: company.id, status: "ISSUED" },
-          select: { projectId: true },
+          select: { receiptDate: true, projectId: true, supplierContactId: true },
         },
       },
     });
@@ -411,9 +407,11 @@ export async function runPurchaseOrderReceivedWithoutInvoiceAlert(
     const candidates = [...new Set([...audience, ...owners])];
     if (candidates.length === 0) continue;
 
+    const billing = await purchaseOrderBillingStates(ctx.tenantId, pos);
     for (const po of pos) {
-      const firstReceipt = po.receipts.find((receipt) => receipt.projectId === po.projectId)?.receiptDate;
-      if (!firstReceipt || po.supplierInvoices.some((invoice) => invoice.projectId === po.projectId)) continue;
+      const firstReceipt = po.receipts.find(receipt =>
+        receipt.projectId === po.projectId && receipt.supplierContactId === po.supplierContactId)?.receiptDate;
+      if (!firstReceipt || billing.get(po.id)?.hasIssuedInvoice !== false) continue;
       summary.checkedCount += 1;
       const code = `OC-${String(po.number).padStart(3, "0")}`;
       const overdue = daysOverdue(firstReceipt);

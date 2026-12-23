@@ -3,7 +3,7 @@ import { z } from "zod";
 import { Prisma, prisma, type CostCategory } from "@bloqer/database";
 import { can } from "@bloqer/domain";
 import { roundToDecimals } from "@bloqer/utils";
-import { companyScopeFilter, isCrossCompany } from "../company-scope";
+import { companyScopeFilter } from "../company-scope";
 import { ServiceContext, ServiceError } from "../types";
 import { assertTenantModuleEnabledWithGate, getTenantModuleGate } from "../tenant-modules/tenant-module.service";
 import type { TenantModuleSectionExcludedWarning } from "../tenant-modules/tenant-module-report-warnings";
@@ -23,6 +23,12 @@ import {
 } from "../inventory/stock-consumption-warnings";
 import { assertBudgetCurrency } from "./comparison-currency";
 import { computeCostExposureByCommitment } from "./cost-exposure";
+import {
+  allocateInvoiceAccrual, assertApuRelation, assertFinancialRelation, assertInvoiceRelations,
+  assertWbsRelation, costAccrualInvoiceSelect, financialScopeSelect, inconsistentCostRelation,
+  invoiceLineScopeSelect, invoiceWithParentScopeSelect, orderLineScopeSelect, orderScopeSelect,
+  wbsScopeSelect, apuScopeSelect, type BaseInvoiceScope, type FinancialScope, type WbsScope,
+} from "./cost-invoice-accrual";
 import { pctOfBudget, pctPhysicalProgressFromLibro, shouldWarnUnlinkedInvoiceAgainstPo } from "./cost-control-pct";
 import { serializeMoneyDecimal, serializeQtyDecimal, serializeUnitPriceDecimal } from "../finance/money-decimal";
 import {
@@ -37,8 +43,8 @@ export type ResourceApuCommitmentView = {
   unit: string;
   needQty: string;
   orderedQty: string;
-  invoicedQty: string;
-  shortfallQty: string;
+  invoicedQty: string | null;
+  shortfallQty: string | null;
   overCommitted: boolean;
 };
 import {
@@ -141,124 +147,6 @@ type CostCommitment = {
 };
 
 const ZERO = new Prisma.Decimal(0);
-
-const financialScopeSelect = { tenantId: true, companyId: true, projectId: true } as const;
-const wbsScopeSelect = {
-  id: true, budgetId: true,
-  budget: { select: { id: true, ...financialScopeSelect } },
-} as const;
-const apuScopeSelect = {
-  budgetId: true, category: true,
-  costItem: { select: { budgetId: true, wbsNodeId: true, wbsNode: { select: wbsScopeSelect } } },
-} as const;
-const orderLineScopeSelect = {
-  id: true, purchaseOrderId: true, wbsNodeId: true, costType: true,
-  wbsNode: { select: wbsScopeSelect },
-  costAnalysisLine: { select: apuScopeSelect },
-} as const;
-const orderScopeSelect = {
-  id: true, ...financialScopeSelect,
-  lines: { select: orderLineScopeSelect },
-} as const;
-const invoiceLineScopeSelect = {
-  id: true, wbsNodeId: true, costType: true, purchaseOrderLineId: true,
-  wbsNode: { select: wbsScopeSelect },
-  costAnalysisLine: { select: apuScopeSelect },
-  purchaseOrderLine: { select: {
-    ...orderLineScopeSelect,
-    purchaseOrder: { select: { id: true, ...financialScopeSelect } },
-  } },
-} as const;
-const invoiceScopeSelect = {
-  id: true, ...financialScopeSelect, currency: true, issueDate: true, status: true,
-  documentKind: true, referencedSupplierInvoiceId: true,
-  purchaseOrderId: true, subcontractCertificationId: true,
-  lines: { select: invoiceLineScopeSelect },
-  purchaseOrder: { select: orderScopeSelect },
-  subcontractCertification: { select: {
-    id: true, ...financialScopeSelect, subcontractId: true,
-    subcontract: { select: { id: true, ...financialScopeSelect } },
-    lines: { select: { lineTotal: true, subcontractLine: { select: {
-      id: true, subcontractId: true, wbsNodeId: true, wbsNode: { select: wbsScopeSelect },
-    } } } },
-  } },
-} as const;
-const invoiceWithParentScopeSelect = {
-  ...invoiceScopeSelect,
-  referencedSupplierInvoice: { select: invoiceScopeSelect },
-} as const;
-
-type FinancialScope = { tenantId: string; companyId: string | null; projectId: string | null };
-type WbsScope = Prisma.WbsNodeGetPayload<{ select: typeof wbsScopeSelect }>;
-type ApuScope = Prisma.CostAnalysisLineGetPayload<{ select: typeof apuScopeSelect }>;
-type InvoiceScope = Prisma.SupplierInvoiceGetPayload<{ select: typeof invoiceWithParentScopeSelect }>;
-type BaseInvoiceScope = Prisma.SupplierInvoiceGetPayload<{ select: typeof invoiceScopeSelect }>;
-
-function inconsistentCostRelation(): never {
-  throw new ServiceError("CONFLICT", "Hay documentos con vínculos de empresa, obra o presupuesto inconsistentes. Revisá su trazabilidad antes de consultar los costos.");
-}
-
-function assertFinancialRelation(parent: FinancialScope | null, document: FinancialScope): void {
-  if (!parent || parent.tenantId !== document.tenantId || parent.companyId !== document.companyId || parent.projectId !== document.projectId) inconsistentCostRelation();
-}
-
-function assertWbsRelation(node: WbsScope | null, document: FinancialScope, ctx: ServiceContext): void {
-  if (node && (node.budget.id !== node.budgetId || node.budget.tenantId !== document.tenantId ||
-      node.budget.projectId !== document.projectId || isCrossCompany(node.budget.companyId, ctx))) inconsistentCostRelation();
-}
-
-function assertApuRelation(line: ApuScope | null, wbsNodeId: string | null, document: FinancialScope, ctx: ServiceContext): void {
-  if (!line) return;
-  if (line.budgetId !== line.costItem.budgetId || line.budgetId !== line.costItem.wbsNode.budgetId ||
-      (wbsNodeId != null && line.costItem.wbsNodeId !== wbsNodeId)) inconsistentCostRelation();
-  assertWbsRelation(line.costItem.wbsNode, document, ctx);
-}
-
-function assertBaseInvoiceRelations(invoice: BaseInvoiceScope, ctx: ServiceContext): void {
-  if (invoice.tenantId !== ctx.tenantId || isCrossCompany(invoice.companyId, ctx)) inconsistentCostRelation();
-  if (invoice.purchaseOrderId) {
-    assertFinancialRelation(invoice.purchaseOrder, invoice);
-    if (invoice.purchaseOrder?.id !== invoice.purchaseOrderId) inconsistentCostRelation();
-    for (const line of invoice.purchaseOrder.lines) {
-      assertWbsRelation(line.wbsNode, invoice, ctx);
-      assertApuRelation(line.costAnalysisLine, line.wbsNodeId, invoice, ctx);
-    }
-  }
-  if (invoice.subcontractCertificationId) {
-    const cert = invoice.subcontractCertification;
-    assertFinancialRelation(cert, invoice);
-    if (!cert || cert.id !== invoice.subcontractCertificationId) inconsistentCostRelation();
-    assertFinancialRelation(cert.subcontract, cert);
-    if (cert.subcontract.id !== cert.subcontractId) inconsistentCostRelation();
-    for (const line of cert.lines) {
-      if (line.subcontractLine.subcontractId !== cert.subcontractId) inconsistentCostRelation();
-      assertWbsRelation(line.subcontractLine.wbsNode, cert, ctx);
-    }
-  }
-  for (const line of invoice.lines) {
-    assertWbsRelation(line.wbsNode, invoice, ctx);
-    const poLine = line.purchaseOrderLine;
-    if (line.purchaseOrderLineId) {
-      if (!poLine || poLine.id !== line.purchaseOrderLineId) inconsistentCostRelation();
-      assertFinancialRelation(poLine.purchaseOrder, invoice);
-      if (invoice.purchaseOrderId && poLine.purchaseOrderId !== invoice.purchaseOrderId) inconsistentCostRelation();
-      assertWbsRelation(poLine.wbsNode, invoice, ctx);
-      assertApuRelation(poLine.costAnalysisLine, poLine.wbsNodeId, invoice, ctx);
-    }
-    assertApuRelation(line.costAnalysisLine, line.wbsNodeId ?? poLine?.wbsNodeId ?? null, invoice, ctx);
-  }
-}
-
-function assertInvoiceRelations(invoice: InvoiceScope, ctx: ServiceContext): void {
-  assertBaseInvoiceRelations(invoice, ctx);
-  if (invoice.documentKind !== "INVOICE") {
-    const parent = invoice.referencedSupplierInvoice;
-    assertFinancialRelation(parent, invoice);
-    if (!parent || parent.id !== invoice.referencedSupplierInvoiceId || parent.documentKind !== "INVOICE" ||
-        parent.status !== "ISSUED" || parent.currency !== invoice.currency || parent.issueDate > invoice.issueDate) inconsistentCostRelation();
-    assertBaseInvoiceRelations(parent, ctx);
-  }
-}
 
 function assertPaymentRelations(payment: FinancialScope & {
   payableId: string; supplierInvoiceId: string;
@@ -576,12 +464,6 @@ async function buildProjectCostControl(
     add(accMap, commitment.wbsNodeId, "accruedLinkedCost", amount);
     addTyped(typeAccMap, commitment.wbsNodeId, commitment.costType, "accruedLinkedCost", amount);
   };
-  const consumeOrderWbs = (lines: Array<{ id: string; wbsNodeId: string | null; lineSubtotal: Prisma.Decimal }>, wbsNodeId: string, amount: Prisma.Decimal) => {
-    const matches = lines.filter((line) => line.wbsNodeId === wbsNodeId);
-    const base = matches.reduce((sum, line) => sum.add(line.lineSubtotal), ZERO);
-    if (base.isZero()) return;
-    for (const line of matches) consumeCommitment(`po-line:${line.id}`, amount.mul(line.lineSubtotal).div(base));
-  };
 
   // Pre-populate accumulator map for all budget WBS ITEM nodes
   const accMap = new Map<string, WbsAcc>(wbsNodes.map((n) => [n.id, newAcc()]));
@@ -680,32 +562,7 @@ async function buildProjectCostControl(
             subcontractCertificationId: null,
             ...(dateWhere(dateFrom, dateTo) ? { issueDate: dateWhere(dateFrom, dateTo) } : {}),
           },
-          select: {
-            ...invoiceWithParentScopeSelect,
-            id: true, subtotal: true, totalAmount: true, purchaseOrderId: true, documentKind: true,
-            lines: {
-              select: {
-                ...invoiceLineScopeSelect,
-                lineSubtotal: true,
-                lineTotal: true,
-                wbsNodeId: true,
-                costType: true,
-                purchaseOrderLineId: true,
-                purchaseOrderLine: { select: {
-                  ...invoiceLineScopeSelect.purchaseOrderLine.select,
-                  lineSubtotal: true, lineTotal: true,
-                } },
-              },
-            },
-            purchaseOrder: {
-              select: {
-                ...orderScopeSelect,
-                id: true,
-                totalAmount: true,
-                lines: { select: { ...orderLineScopeSelect, lineSubtotal: true, lineTotal: true } },
-              },
-            },
-          },
+          select: costAccrualInvoiceSelect,
         })
       : Promise.resolve([]),
     incAp
@@ -716,16 +573,7 @@ async function buildProjectCostControl(
             purchaseOrderId: null, subcontractCertificationId: null,
             ...(dateWhere(dateFrom, dateTo) ? { issueDate: dateWhere(dateFrom, dateTo) } : {}),
           },
-          select: {
-            ...invoiceWithParentScopeSelect,
-            tenantId: true, companyId: true, projectId: true, currency: true, issueDate: true,
-            subtotal: true, totalAmount: true, documentKind: true,
-            lines: { select: {
-              ...invoiceLineScopeSelect,
-              wbsNodeId: true, lineSubtotal: true, lineTotal: true, costType: true,
-              purchaseOrderLineId: true,
-            } },
-          },
+          select: costAccrualInvoiceSelect,
         })
       : Promise.resolve([]),
     incAp
@@ -906,155 +754,23 @@ async function buildProjectCostControl(
     }
   }
 
-  // E. Accrued from ISSUED SupplierInvoices (PO-linked) — prefer line FK ([D-066]), else PO weights.
-  // Net basis (lineSubtotal) so accruedLinked consumes open_committed consistently with D-095.
-  // [D-115] CREDIT_NOTE reduces accrued (signed negative).
-  for (const inv of poLinkedInvoices) {
-    if (!inv.purchaseOrder) continue;
-    const signed = (amount: Prisma.Decimal) =>
-      inv.documentKind === "CREDIT_NOTE" ? amount.negated() : amount;
-    const linkedLines = inv.lines.filter((l) => l.purchaseOrderLineId);
-    if (linkedLines.length > 0) {
-      for (const line of linkedLines) {
-        const wbsId = line.purchaseOrderLine?.wbsNodeId ?? line.wbsNodeId;
-        assertContributingCurrency(wbsId, inv.currency);
-        const amount = signed(new Prisma.Decimal(line.lineSubtotal));
-        const typeInput = invoiceCostTypeInput(line);
-        const spentType = lineCostType(wbsId, typeInput.costType, typeInput.apuCategory);
-        if (wbsId && wbsNodeIds.has(wbsId)) {
-          add(accMap, wbsId, "accruedCost", amount);
-          // Only FK-mapped lines consume open_committed on that partida ([D-065]).
-          consumeCommitment(`po-line:${line.purchaseOrderLineId!}`, amount);
-          addTyped(typeAccMap, wbsId, spentType, "accruedCost", amount);
-        } else if (!wbsId) {
+  // E–F. Same net allocation and consumption by source used by purchasing (BR-PUR-011).
+  for (const inv of [...poLinkedInvoices, ...unallocatedInvoices]) {
+    allocateInvoiceAccrual(inv, {
+      includes: (id) => id ? wbsNodeIds.has(id) : !itemScope,
+      accrue: (id, amount, line) => {
+        if (!id || !line) {
           addUnallocated("accruedCost", amount, inv.currency);
+          return;
         }
-      }
-      // Orphan lines on a PO invoice: accrue by line WBS. If that WBS is on the
-      // same OC commitment, also count as linked so open_committed shrinks ([D-065]).
-      const orphanLines = inv.lines.filter((l) => !l.purchaseOrderLineId);
-      for (const line of orphanLines) {
-        const amount = signed(new Prisma.Decimal(line.lineSubtotal));
-        const wbsId = line.wbsNodeId;
-        assertContributingCurrency(wbsId, inv.currency);
+        assertContributingCurrency(id, inv.currency);
         const typeInput = invoiceCostTypeInput(line);
-        const spentType = lineCostType(wbsId, typeInput.costType, typeInput.apuCategory);
-        if (wbsId && wbsNodeIds.has(wbsId)) {
-          add(accMap, wbsId, "accruedCost", amount);
-          addTyped(typeAccMap, wbsId, spentType, "accruedCost", amount);
-          consumeOrderWbs(inv.purchaseOrder.lines, wbsId, amount);
-        } else if (!wbsId) {
-          addUnallocated("accruedCost", amount, inv.currency);
-        }
-      }
-      continue;
-    }
-
-    const poLines2 = inv.purchaseOrder.lines;
-    if (poLines2.length > 0 && poLines2.every((line) => line.wbsNodeId && !wbsNodeIds.has(line.wbsNodeId))) continue;
-    const poTotal = poLines2.reduce((s, l) => s.add(l.lineSubtotal), ZERO);
-    const invNet = signed(
-      inv.lines.length > 0
-        ? inv.lines.reduce((s, l) => s.add(l.lineSubtotal), ZERO)
-        : new Prisma.Decimal(inv.subtotal),
-    );
-    if (poTotal.isZero()) {
-      addUnallocated("accruedCost", invNet, inv.currency);
-      continue;
-    }
-    for (const pol of poLines2) {
-      const share = new Prisma.Decimal(pol.lineSubtotal).div(poTotal).mul(invNet);
-      const wbsId = pol.wbsNodeId;
-      assertContributingCurrency(wbsId, inv.currency);
-      const costType = lineCostType(wbsId, pol.costType, pol.costAnalysisLine?.category ?? null);
-      if (wbsId && wbsNodeIds.has(wbsId)) {
-        add(accMap, wbsId, "accruedCost", share);
-        consumeCommitment(`po-line:${pol.id}`, share);
-        addTyped(typeAccMap, wbsId, costType, "accruedCost", share);
-      } else if (!wbsId) {
-        addUnallocated("accruedCost", share, inv.currency);
-      }
-    }
-  }
-
-  // F. Direct project invoices (no PO, no sub cert) — prefer line WBS ([D-055]); NOT linked to commitment
-  // [D-115] CREDIT_NOTE reduces accrued.
-  for (const inv of unallocatedInvoices) {
-    if (itemScope && !inv.lines.some((line) => line.wbsNodeId === itemScope)) continue;
-    if (inv.lines.length === 0 || inv.lines.some((line) => !line.wbsNodeId || wbsNodeIds.has(line.wbsNodeId))) {
-      assertBudgetCurrency(budget.currency, inv.currency);
-    }
-    const signed = (amount: Prisma.Decimal) =>
-      inv.documentKind === "CREDIT_NOTE" ? amount.negated() : amount;
-    const noteCommitments = new Map<string, Set<string>>();
-    const parentWbs = new Set<string>();
-    if (inv.documentKind !== "INVOICE" && inv.lines.some((line) => !line.wbsNodeId || wbsNodeIds.has(line.wbsNodeId))) {
-      const parent = inv.referencedSupplierInvoice;
-      if (!parent || parent.tenantId !== inv.tenantId || parent.companyId !== inv.companyId ||
-          parent.projectId !== inv.projectId || parent.currency !== inv.currency ||
-          parent.status !== "ISSUED" || parent.issueDate > inv.issueDate) {
-        throw new ServiceError("CONFLICT", "Una nota de crédito/débito carece de una factura de origen comparable; no se puede calcular la exposición.");
-      }
-      const addParent = (id: string | null, key: string | null) => {
-        if (!id) return;
-        parentWbs.add(id);
-        if (!key) return;
-        const keys = noteCommitments.get(id) ?? new Set<string>();
-        keys.add(key);
-        noteCommitments.set(id, keys);
-      };
-      if (parent.lines.some((line) => line.purchaseOrderLineId)) {
-        for (const line of parent.lines) {
-          const wbs = line.purchaseOrderLine?.wbsNodeId ?? line.wbsNodeId;
-          if (line.purchaseOrderLineId) addParent(wbs, `po-line:${line.purchaseOrderLineId}`);
-          else {
-            const matches = parent.purchaseOrder?.lines.filter((row) => row.wbsNodeId === wbs) ?? [];
-            if (matches.length) for (const row of matches) addParent(wbs, `po-line:${row.id}`);
-            else addParent(wbs, null);
-          }
-        }
-      } else if (parent.purchaseOrder) {
-        for (const line of parent.purchaseOrder.lines) addParent(line.wbsNodeId, `po-line:${line.id}`);
-      } else if (parent.subcontractCertification) {
-        for (const line of parent.subcontractCertification.lines) addParent(line.subcontractLine.wbsNodeId, `sub-line:${line.subcontractLine.id}`);
-      } else {
-        for (const line of parent.lines) addParent(line.wbsNodeId, null);
-      }
-    }
-    const linesWithWbs = inv.lines.filter((l) => l.wbsNodeId);
-    if (linesWithWbs.length > 0) {
-      for (const line of linesWithWbs) {
-        const wbsId = line.wbsNodeId!;
-        const amount = signed(new Prisma.Decimal(line.lineSubtotal));
-        if (wbsNodeIds.has(wbsId)) {
-          if (inv.documentKind !== "INVOICE") {
-            const keys = noteCommitments.get(wbsId);
-            if (!parentWbs.has(wbsId) || (keys && keys.size > 1)) {
-              throw new ServiceError("CONFLICT", "Una nota de crédito/débito no identifica un único compromiso para su partida; revisá su trazabilidad.");
-            }
-            if (keys?.size === 1) consumeCommitment([...keys][0]!, amount);
-          } else if (line.purchaseOrderLineId) {
-            consumeCommitment(`po-line:${line.purchaseOrderLineId}`, amount);
-          }
-          add(accMap, wbsId, "accruedCost", amount);
-          const typeInput = invoiceCostTypeInput(line);
-          addTyped(
-            typeAccMap,
-            wbsId,
-            lineCostType(wbsId, typeInput.costType, typeInput.apuCategory),
-            "accruedCost",
-            amount,
-          );
-        }
-      }
-      const linesWithoutWbs = inv.lines.filter((l) => !l.wbsNodeId);
-      for (const line of linesWithoutWbs) {
-        addUnallocated("accruedCost", signed(new Prisma.Decimal(line.lineSubtotal)), inv.currency);
-      }
-    } else {
-      // D-095: unassigned invoices retain their net base too, never gross IVA.
-      addUnallocated("accruedCost", signed(new Prisma.Decimal(inv.subtotal)), inv.currency);
-    }
+        const costType = lineCostType(id, typeInput.costType, typeInput.apuCategory);
+        add(accMap, id, "accruedCost", amount);
+        addTyped(typeAccMap, id, costType, "accruedCost", amount);
+      },
+      consume: consumeCommitment,
+    });
   }
   const unallocWithoutLineWbs = itemScope ? [] : unallocatedInvoices.filter(
     (inv) => inv.lines.every((l) => !l.wbsNodeId),

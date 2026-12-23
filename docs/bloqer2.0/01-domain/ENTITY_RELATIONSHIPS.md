@@ -506,3 +506,11 @@ DocumentIntakeItem es una raíz tenant/empresa con proyecto opcional y referenci
 `PurchaseOrderClosure` y `PurchaseOrderClosureLine` tienen tenant propio y snapshot original/retenido/liberado inmutable. La raíz pertenece a tenant/empresa/obra/OC por FK compuesta; cada línea al mismo cierre y renglón de OC. Un solo cierre activo; reapertura completa con actor/motivo/clave recuperable y nuevo antecedente en cada cierre posterior. Campos, precisiones, relaciones y restricciones: [contrato aprobado](../08-architecture/PURCHASE_ORDER_PARTIAL_CLOSE_CONTRACT.md) §8.
 
 Eventos auditados `purchase_order.balance_closed` y `purchase_order.balance_reopened`; afectan únicamente compromiso y pendiente físico. Sin nuevo estado físico de OC, movimiento contable, stock, ajuste AP ni comunicación automática. Fórmulas: [cierre](../04-formulas/PURCHASE_ORDER_CLOSURE_FORMULAS.md); lifecycle: [estados](./STATE_MACHINES.md).
+
+## WhatsApp personal · D-165
+
+Una UserMembership y una WhatsAppConnection delimitan cada WhatsAppLinkRequest. Otra membresía de la misma organización y con autoridad en la empresa la resuelve. Una solicitud aprobada origina una única WhatsAppUserLink. Un pedido de cambio identifica el vínculo anterior del mismo titular y conexión. Se conserva el historial revocado. [Diagrama](../08-architecture/WHATSAPP_USER_LINK_PROPOSAL.md#4-ampliación-propuesta-del-erd).
+
+## WhatsAppInvoiceReceipt · D-166
+
+Un vínculo verificado puede recibir varios originales privados. Cada original admite como máximo un ingreso documental y éste a lo sumo una recepción. La empresa se obtiene del canal y la obra se fija en la web. La factura se obtiene por el resultado del ingreso. No hay relación con la bandeja de respuestas de proveedores.

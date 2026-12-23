@@ -3,5 +3,6 @@ import { canViewProcurementProjectArea, type TenantModuleGate } from "@bloqer/se
 
 export function canChooseProjectInvoiceSources(roles: UserRole[], gate: TenantModuleGate): boolean {
   return gate.isEnabled("DIRECTORY") && can(roles, "VIEW", "DIRECTORY")
-    && gate.isEnabled("PROCUREMENT") && canViewProcurementProjectArea(roles);
+    && gate.isEnabled("PROCUREMENT") && canViewProcurementProjectArea(roles)
+    && gate.isEnabled("PROJECTS") && gate.isEnabled("BUDGETS");
 }

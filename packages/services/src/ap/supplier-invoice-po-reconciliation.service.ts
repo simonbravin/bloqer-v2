@@ -9,6 +9,7 @@ import {
 import { lockCompanyForFinancialWrite } from "../treasury/treasury-write-locks";
 import { ServiceError } from "../types";
 import { log } from "../audit/audit.service";
+import { assertApPayableMatchesInvoice } from "./ap-integrity";
 
 type Pair = {
   invoiceId: string;
@@ -28,6 +29,7 @@ type Invoice = Scope & {
   currency: string;
   totalAmount: Prisma.Decimal;
   purchaseOrderId: string | null;
+  orderAllocations: Array<{ purchaseOrderId: string }>;
   subcontractCertificationId: string | null;
   lines: Array<{
     id: string;
@@ -50,6 +52,7 @@ type Order = Scope & {
     wbsNodeId: string | null;
   }>;
   supplierInvoices: Array<{ id: string }>;
+  invoiceAllocations: Array<{ invoiceId: string }>;
 };
 
 /** Narrow historical repair: explicit, fully received, fully paid, single-line pairs only. */
@@ -72,6 +75,7 @@ export function assertPaidInvoicePoReconciliation(
     invoice.status !== "ISSUED" ||
     invoice.documentKind !== "INVOICE" ||
     invoice.purchaseOrderId ||
+    invoice.orderAllocations.length > 0 ||
     invoice.subcontractCertificationId
   ) {
     throw new ServiceError(
@@ -79,7 +83,7 @@ export function assertPaidInvoicePoReconciliation(
       "La regularización requiere una factura emitida sin OC ni subcontrato.",
     );
   }
-  if (order.status !== "RECEIVED" || order.supplierInvoices.length > 0) {
+  if (order.status !== "RECEIVED" || order.supplierInvoices.length > 0 || order.invoiceAllocations.length > 0) {
     throw new ServiceError("CONFLICT", "La OC debe estar recibida y sin otras facturas activas.");
   }
   if (
@@ -171,13 +175,18 @@ export async function reconcilePaidSupplierInvoicesWithPurchaseOrders(
           include: {
             lines: true,
             payable: true,
+            orderAllocations: { select: { purchaseOrderId: true } },
             apPayments: { where: { status: "CONFIRMED" } },
             creditDebitNotes: { where: { status: { not: "CANCELLED" } } },
           },
         });
         const order = await tx.purchaseOrder.findFirst({
           where: { id: pair.purchaseOrderId, tenantId: input.tenantId },
-          include: { lines: true, supplierInvoices: { where: { status: { not: "CANCELLED" } } } },
+          include: {
+            lines: true,
+            supplierInvoices: { where: { status: { not: "CANCELLED" } }, select: { id: true } },
+            invoiceAllocations: { where: { invoice: { status: { not: "CANCELLED" } } }, select: { invoiceId: true } },
+          },
         });
         if (!invoice || !order) throw new ServiceError("NOT_FOUND", "Factura u OC no encontrada.");
         assertPaidInvoicePoReconciliation(
@@ -186,12 +195,16 @@ export async function reconcilePaidSupplierInvoicesWithPurchaseOrders(
           pair,
           input,
         );
-        for (const record of [invoice.payable!, ...invoice.apPayments]) {
+        assertApPayableMatchesInvoice(invoice.payable!, invoice);
+        for (const record of invoice.apPayments) {
           if (
             record.tenantId !== input.tenantId ||
             record.companyId !== input.companyId ||
             record.projectId !== input.projectId ||
-            record.supplierContactId !== invoice.supplierContactId
+            record.supplierContactId !== invoice.supplierContactId ||
+            record.currency !== invoice.currency ||
+            record.payableId !== invoice.payable!.id ||
+            record.supplierInvoiceId !== invoice.id
           ) {
             throw new ServiceError("CONFLICT", "La CxP o un pago tiene un alcance inconsistente.");
           }
@@ -214,6 +227,7 @@ export async function reconcilePaidSupplierInvoicesWithPurchaseOrders(
             budget: {
               tenantId: input.tenantId,
               projectId: input.projectId,
+              OR: [{ companyId: input.companyId }, { companyId: null }],
               status: { in: ["APPROVED", "CLOSED"] },
             },
           },

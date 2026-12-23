@@ -37,6 +37,8 @@ function revalidateContactSurfaces(contactId?: string) {
   if (contactId) revalidatePath(`/directorio/${contactId}`, "layout");
   revalidatePath("/finanzas/transacciones");
   revalidatePath("/finanzas/facturas-proveedor");
+  revalidatePath("/finanzas/cuentas-por-pagar/proveedores");
+  revalidatePath("/finanzas/anticipos-proveedor");
   revalidatePath("/proyectos", "layout");
 }
 

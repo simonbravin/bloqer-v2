@@ -1,15 +1,18 @@
 import { notFound, redirect } from "next/navigation";
+import { procurementDocumentReview } from "@bloqer/validators";
 import { getCurrentUser } from "@/lib/auth";
 import {
   canEditPurchaseRequests,
   getPurchaseRequestById,
   getProjectShellInfo,
+  getTenantModuleGate,
   listPurchaseRequestWbsOptions,
   ServiceError,
 } from "@bloqer/services";
 import { PageShell } from "@/components/layout/page-shell";
 import { ProjectPageHeader } from "@/components/layout/project-page-header";
 import { PurchaseRequestForm } from "@/features/procurement/components/purchase-request-form";
+import { purchaseEntryBlock } from "@/features/procurement/lib/purchase-entry-access";
 import { PROCUREMENT_FORM_PAGE_CLASS } from "@/features/procurement/lib/procurement-form-layout";
 import { procurementAmberBannerClass } from "@/features/procurement/lib/procurement-ui";
 import { toDateInput } from "@/lib/date-input";
@@ -33,7 +36,8 @@ export default async function EditarSolicitudCompraPage({ params }: PageProps) {
   };
 
   try {
-    await getProjectShellInfo(id, ctx);
+    const project = await getProjectShellInfo(id, ctx);
+    if (project.status !== "ACTIVE") redirect(`/proyectos/${id}/solicitudes-compra/${prId}`);
   } catch (err) {
     if (err instanceof ServiceError && err.code === "NOT_FOUND") notFound();
     if (err instanceof ServiceError && err.code === "FORBIDDEN") redirect("/dashboard");
@@ -57,11 +61,13 @@ export default async function EditarSolicitudCompraPage({ params }: PageProps) {
   const distinctWbsIds = [
     ...new Set(pr.lines.map((line) => line.wbsNodeId).filter((wbsId): wbsId is string => Boolean(wbsId))),
   ];
-  const readOnlyLines = pr.hasQuoteHistory || distinctWbsIds.length > 1;
+  const headerOnly = pr.hasQuoteHistory || distinctWbsIds.length > 1;
+  const blocked = headerOnly ? null : purchaseEntryBlock(await getTenantModuleGate(ctx));
+  const readOnlyLines = headerOnly || Boolean(blocked);
 
   let wbsOptions: WbsOption[] = [];
   try {
-    const wbsNodes = readOnlyLines ? [] : await listPurchaseRequestWbsOptions(id, ctx);
+    const wbsNodes = readOnlyLines ? [] : await listPurchaseRequestWbsOptions(id, { ...ctx, companyId: pr.companyId });
     wbsOptions = wbsNodes.map((n) => ({
       id: n.id,
       code: n.code,
@@ -88,17 +94,20 @@ export default async function EditarSolicitudCompraPage({ params }: PageProps) {
     <PageShell variant="default" className="space-y-6" breadcrumbLabel={`Editar ${pr.code}`}>
       <ProjectPageHeader
         title={`Editar ${pr.code}`}
-        subtitle={readOnlyLines
-          ? "Actualizá la fecha requerida o las notas. Los ítems originales se conservan."
-          : "Corregí cantidades, ítems o la fecha requerida. Después volvé a enviar la solicitud."}
+        subtitle={
+          readOnlyLines
+            ? "Actualizá la fecha requerida o las notas. Los ítems originales se conservan."
+            : "Corregí cantidades, ítems o la fecha requerida. Después volvé a enviar la solicitud."
+        }
       />
-      {pr.returnReason ? (
-        <p className={procurementAmberBannerClass}>
-          Devuelta a borrador: {pr.returnReason}
-        </p>
-      ) : null}
+      {blocked && <p role="status" className="text-sm text-muted-foreground">{blocked}</p>}
+      {pr.returnReason ? <p className={procurementAmberBannerClass}>Devuelta a borrador: {pr.returnReason}</p> : null}
       <div className={PROCUREMENT_FORM_PAGE_CLASS}>
         <PurchaseRequestForm
+          key={`${pr.companyId}:${pr.id}:${pr.updatedAt.toISOString()}`}
+          review={procurementDocumentReview(pr)}
+          draftActor={{ tenantId: ctx.tenantId, actorUserId: ctx.actorUserId }}
+          companyId={pr.companyId}
           mode="edit"
           purchaseRequestId={pr.id}
           readOnlyLines={readOnlyLines}
@@ -110,6 +119,8 @@ export default async function EditarSolicitudCompraPage({ params }: PageProps) {
             notes: pr.notes,
             wbsNodeId: primaryWbsId,
             lines: pr.lines.map((line) => ({
+              wbsNodeCode: line.wbsNodeCode,
+              wbsNodeName: line.wbsNodeName,
               description: line.description,
               quantity: line.quantity,
               unit: line.unit,

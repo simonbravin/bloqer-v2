@@ -19,7 +19,8 @@ export function canViewCompanyAp(roles: ServiceContext["roles"]): boolean {
 
 /** Company-level Finanzas AP mutations (corporate SupplierInvoice / Payable / Payment) — D-056. */
 export function canEditCompanyAp(roles: ServiceContext["roles"]): boolean {
-  return hasCompanyFinanceRole(roles) && can(roles, "EDIT", "AP");
+  // D-056: the same role must grant both the corporate scope and AP editing.
+  return roles.some(role => hasCompanyFinanceRole([role]) && can([role], "EDIT", "AP"));
 }
 
 /**
@@ -38,6 +39,5 @@ export function canMutateApForScope(
  * Company-finance + EDIT AP, o EDIT TREASURY. PROCUREMENT/PM no eligen cuenta bancaria.
  */
 export function canRegisterApPayment(roles: ServiceContext["roles"]): boolean {
-  if (can(roles, "EDIT", "TREASURY")) return true;
-  return hasCompanyFinanceRole(roles) && can(roles, "EDIT", "AP");
+  return can(roles, "EDIT", "TREASURY") || canEditCompanyAp(roles);
 }

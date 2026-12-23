@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { supplierAccountHref } from "@/features/ap/lib/supplier-account-links";
 import { parsePage } from "@/lib/parse-page";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -32,6 +33,8 @@ const STATUSES = ["OPEN", "PARTIAL", "PAID", "OVERDUE", "CANCELLED"] as const;
 
 interface PageProps {
   searchParams: Promise<{
+    field?: string;
+    fieldPage?: string;
     search?: string;
     currency?: string;
     bucket?: string;
@@ -75,7 +78,9 @@ export default async function FinanzasCuentasPorPagarPage({ searchParams }: Page
     const started = Date.now();
     let board;
     try {
-      board = await listPayablesFieldBoard(ctx, { companyOnly: true });
+      board = await listPayablesFieldBoard(ctx, { companyOnly: true }, {
+        field: sp.field, search: sp.search, page: parsePage(sp.fieldPage),
+      });
     } catch (err) {
       if (err instanceof ServiceError && err.code === "FORBIDDEN") redirect("/dashboard");
       throw err;
@@ -87,8 +92,9 @@ export default async function FinanzasCuentasPorPagarPage({ searchParams }: Page
           <h1 className="text-2xl font-bold tracking-tight">Cuentas por pagar</h1>
           <p className="text-sm text-muted-foreground">Empresa · sin proyecto</p>
         </div>
+        <Button asChild variant="outline" size="sm" className="min-h-11 md:min-h-9"><Link href={supplierAccountHref()}>Cuenta corriente</Link></Button>
         <PayablesFieldExperience
-          rows={board.rows}
+          board={board}
           hrefPrefix="/finanzas/cuentas-por-pagar"
           queryMs={queryMs}
         />
@@ -123,6 +129,7 @@ export default async function FinanzasCuentasPorPagarPage({ searchParams }: Page
   const items: PayableListItem[] = listResult.data.map((p) => ({
     id: p.id,
     supplierName: p.supplierName,
+    companyName: ctx.companyId ? undefined : p.companyName,
     dueDate: p.dueDate,
     status: p.status,
     originalAmount: p.originalAmount,
@@ -137,6 +144,8 @@ export default async function FinanzasCuentasPorPagarPage({ searchParams }: Page
 
   const exportParams = { ...sp, scope: "corporate" as const };
   const listExportParams: Record<string, string | undefined> = {
+    search: sp.search,
+    dir: sp.dir,
     status: showAllStates ? "ALL" : status,
     from: sp.from,
     to: sp.to,
@@ -195,10 +204,12 @@ export default async function FinanzasCuentasPorPagarPage({ searchParams }: Page
         </div>
       </div>
 
-      <Button variant="outline" size="sm" asChild><Link href="/finanzas/anticipos-proveedor">Estado de anticipos por proveedor</Link></Button>
-      <AgingFilters preserveParams={["status", "from", "to", "page", "view"]} />
+      <div className="flex flex-wrap gap-2"><Button asChild variant="outline" size="sm" className="min-h-11 md:min-h-9"><Link href={supplierAccountHref()}>Cuenta corriente</Link></Button>
+        <Button variant="outline" size="sm" asChild><Link href="/finanzas/anticipos-proveedor">Estado de anticipos por proveedor</Link></Button>
+      </div>
+      <AgingFilters supplierMode preserveParams={["status", "from", "to", "page", "view"]} />
       <AgingSummaryCards report={agingReport} currency={sp.currency} />
-      <AgingTable report={agingReport} />
+      <AgingTable report={agingReport} payableBase="/finanzas" />
 
       <Card>
         <CardHeader className="pb-2">

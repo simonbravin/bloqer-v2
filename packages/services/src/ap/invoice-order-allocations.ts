@@ -1,7 +1,8 @@
 import { createTenantModuleGate } from "../tenant-modules/tenant-module-gate";
 import { assertTenantModuleEnabledWithGate } from "../tenant-modules/tenant-module.service";
 import { Prisma } from "@bloqer/database";
-import { ServiceError } from "../types";
+import { ServiceError, type ServiceContext } from "../types";
+import { canViewProcurementProjectArea } from "../procurement/procurement-access";
 import { assertPurchaseOrderRelations, procurementOrderParentScopeInclude, procurementOrderLineScopeInclude } from "../procurement/procurement-wbs";
 import { PO_INVOICE_LINKABLE_STATUSES } from "../procurement/procurement-constants";
 
@@ -66,6 +67,19 @@ export async function assertConsolidatedCoverage(tx: Prisma.TransactionClient, s
   }
   await assertOrderAllocationModules(tx, scope.tenantId);
   return assertReceiptCoverage(tx, scope, ids, lines, excludeInvoiceId);
+}
+
+/** Importing prices and quantities requires the same access as the OC picker.
+ * This does not gate the billing summary or editing an existing invoice header. */
+export function assertInvoiceOrderSelectionRole(ctx: ServiceContext) {
+  if (!canViewProcurementProjectArea(ctx.roles)) {
+    throw new ServiceError("FORBIDDEN", "Necesitás acceso a Compras para seleccionar una orden de compra.");
+  }
+}
+
+export async function assertInvoiceOrderSelection(tx: Prisma.TransactionClient, ctx: ServiceContext) {
+  assertInvoiceOrderSelectionRole(ctx);
+  await assertOrderAllocationModules(tx, ctx.tenantId);
 }
 
 export async function assertOrderAllocationModules(tx: Prisma.TransactionClient, tenantId: string) {

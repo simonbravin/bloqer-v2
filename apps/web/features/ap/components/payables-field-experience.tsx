@@ -1,63 +1,51 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { usePathname, useSearchParams } from "next/navigation";
-import type { PayablesFieldRow } from "@bloqer/services/payables-field";
-import {
-  parsePayablesFieldFilter,
-  type PayablesFieldFilterId,
-} from "@bloqer/services/payables-field";
+import { useEffect, useState, useTransition } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import type { PayablesFieldBoardResult, PayablesFieldFilterId } from "@bloqer/services/payables-field";
 import { PayablesFieldView } from "./payables-field-view";
 
 export function PayablesFieldExperience({
-  rows,
+  board,
   hrefPrefix,
   queryMs,
 }: {
-  rows: PayablesFieldRow[];
+  board: PayablesFieldBoardResult;
   hrefPrefix: string;
   queryMs?: number;
 }) {
   const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const fieldParam = searchParams.get("field");
-  const [searchQuery, setSearchQuery] = useState("");
-  const [fieldFilter, setFieldFilterState] = useState<PayablesFieldFilterId>(
-    () => parsePayablesFieldFilter(searchParams.get("field")) ?? "pending",
-  );
+  const router = useRouter();
+  const params = useSearchParams();
+  const [search, setSearch] = useState(board.search);
+  const [pending, startTransition] = useTransition();
+  const editing = search.trim() !== board.search;
 
-  function replaceParamsShallow(mutate: (params: URLSearchParams) => void) {
-    const params = new URLSearchParams(window.location.search);
-    mutate(params);
-    const q = params.toString();
-    const url = q ? `${pathname}?${q}` : pathname;
-    window.history.replaceState(window.history.state, "", url);
-  }
-
-  function setFieldFilter(next: PayablesFieldFilterId) {
-    setFieldFilterState(next);
-    replaceParamsShallow((params) => {
-      params.set("field", next);
-    });
+  function navigate(filter: PayablesFieldFilterId, page = 1) {
+    const next = new URLSearchParams(params);
+    next.set("field", filter);
+    if (search.trim()) next.set("search", search.trim());
+    else next.delete("search");
+    if (page > 1) next.set("fieldPage", String(page));
+    else next.delete("fieldPage");
+    startTransition(() => router.replace(`${pathname}?${next}`, { scroll: page !== board.page }));
   }
 
   useEffect(() => {
-    if (parsePayablesFieldFilter(fieldParam)) return;
-    setFieldFilterState("pending");
-    replaceParamsShallow((params) => {
-      params.set("field", "pending");
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fieldParam]);
+    if (!editing || pending) return;
+    const timeout = window.setTimeout(() => navigate(board.filter), 300);
+    return () => window.clearTimeout(timeout);
+  });
 
   return (
     <PayablesFieldView
-      rows={rows}
+      board={board}
       hrefPrefix={hrefPrefix}
-      fieldParam={fieldFilter}
-      searchQuery={searchQuery}
-      onSearchQueryChange={setSearchQuery}
-      onFilterChange={setFieldFilter}
+      searchQuery={search}
+      busy={pending || editing}
+      onSearchQueryChange={setSearch}
+      onFilterChange={navigate}
+      onPageChange={page => navigate(board.filter, page)}
       queryMs={queryMs}
     />
   );

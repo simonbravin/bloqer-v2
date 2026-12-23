@@ -28,6 +28,7 @@ function row(
     currency: "ARS",
     originalAmount: "100000.00",
     paidAmount: "0.00",
+    creditedAmount: "0.00",
     balanceDue: "100000.00",
     status: "OPEN",
     ...partial,

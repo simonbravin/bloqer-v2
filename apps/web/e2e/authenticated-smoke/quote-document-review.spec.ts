@@ -10,7 +10,7 @@ test("quote file review maps request items and registers an offer without awardi
     reads++;
     expect(route.request().postData()).toContain(projectId);
     const preview: ProcurementQuoteDocumentPreview = {
-      documentKind: "QUOTE", supplierName: "Proveedor leído de prueba", currency: "ARS", validUntil: "2026-12-30", leadTimeDays: 7,
+      documentKind: "QUOTE", supplierName: "Proveedor leído de prueba", currency: "ARS", validUntil: "2099-12-30", leadTimeDays: 7,
       pricesIncludeTax: false, iibbPerceptionRate: "0", total: "242.00", hasUnsupportedCharges: false,
       lines: [{ description, quantity: "2", unit: reads === 1 ? "caja" : "un", offerKind: "QUOTED", unitPrice: "100", taxRate: "21", discountPct: null }], blockingReasons: [], warnings: ["Completá el descuento desconocido."] };
     return route.fulfill({ json: { preview } });
@@ -29,7 +29,7 @@ test("quote file review maps request items and registers an offer without awardi
   await quantity.fill("2"); await quantity.blur(); await expect(quantity).toHaveValue("2,00");
   await page.getByLabel("Unidad", { exact: true }).click(); await page.getByRole("option", { name: "Unidad", exact: true }).click();
   await page.getByLabel(/^Fecha requerida/).fill("2026-12-20");
-  await page.getByRole("button", { name: "Crear solicitud", exact: true }).click();
+  await page.getByRole("button", { name: "Guardar borrador", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/proyectos/${projectId}/solicitudes-compra/[0-9a-f-]{36}$`), { timeout: 30_000 });
   const requestUrl = page.url();
   const submitted = page.waitForResponse(response => response.request().method() === "POST" && response.url() === requestUrl, { timeout: 30_000 });
@@ -77,7 +77,8 @@ test("quote file review maps request items and registers an offer without awardi
   await page.reload();
   await expect(page.getByText("Recibida", { exact: true }).and(page.locator(":visible"))).toBeVisible();
   await expect(page.getByText(description, { exact: true }).and(page.locator(":visible")).first()).toBeVisible();
-  await expect(save).toBeVisible(); // Still SUBMITTED; registration did not adjudicate or create an OC.
+  await expect(page.getByRole("heading", { name: "Adjudicar por ítem", exact: true })).toBeVisible();
+  await expect(save).toHaveCount(0); // Offers stay in focus until the user requests another form.
   expect(reads).toBe(2);
   const layout = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth }));
   expect(layout.scroll).toBeLessThanOrEqual(layout.width + 1);
@@ -88,10 +89,8 @@ test("quote file review maps request items and registers an offer without awardi
     const award = page.getByRole("combobox", { name: `${description} · 2,00 un`, exact: true });
     const generate = page.getByRole("button", { name: "Generar órdenes seleccionadas", exact: true });
     await expect(award).toHaveCount(1);
-    await award.selectOption({ index: 1 });
-    await expect(award).not.toHaveValue("");
-    await expect(generate).toBeEnabled();
-    await award.selectOption("");
+    await expect(award).toBeDisabled();
+    await expect(page.getByText("Falta 1 oferta", { exact: true }).and(page.locator(":visible"))).toBeVisible();
     await expect(generate).toBeDisabled();
   } else {
     const matrix = page.getByRole("table", { name: "Comparativa para adjudicar por ítem" });

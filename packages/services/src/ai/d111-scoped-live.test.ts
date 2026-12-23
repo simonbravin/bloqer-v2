@@ -197,12 +197,30 @@ describe("D-111 MEMBERSHIP_SCOPED live matrix (Neon DEV)", { skip: !live }, () =
     mark("aggregate_po_count", true);
   });
 
-  it("aggregate: PM-A1 CxP project list = 10M only", async () => {
+  it("aggregate: PM-A1 sees exactly the A1 ledger including the 10M fixture and no A2 balance", async () => {
     const ctx = svc(fx.tenantAId, fx.pmAUserId, ["PROJECT_MANAGER"]);
-    const { data } = await listPayablesByProject(fx.projectA1Id, ctx);
-    const total = data.reduce((s, p) => s + Number(p.originalAmount), 0);
-    assert.ok(Math.abs(total - fx.payableA1Amount) < 1, `got ${total}`);
-    assert.ok(total < fx.payableA2Amount);
+    // A reused test database may also contain partial purchases on A1. Check
+    // every ID and amount against an independent, explicitly scoped SQL read.
+    const where = { tenantId: fx.tenantAId, companyId: AI_ADV.tenantA.companyId, projectId: fx.projectA1Id };
+    const expected = await prisma.payable.findMany({
+      where, select: { id: true, originalAmount: true }, orderBy: [{ dueDate: "asc" }, { id: "asc" }],
+    });
+    const seen: [string, string][] = [];
+    for (let page = 1; seen.length < expected.length; page++) {
+      const { data, total } = await listPayablesByProject(fx.projectA1Id, ctx, { page });
+      assert.equal(total, expected.length);
+      assert.ok(data.length);
+      for (const p of data) {
+        assert.equal(p.tenantId, where.tenantId);
+        assert.equal(p.companyId, where.companyId);
+        assert.equal(p.projectId, where.projectId);
+        seen.push([p.id, p.originalAmount]);
+      }
+    }
+    assert.deepEqual(seen, expected.map(p => [p.id, p.originalAmount.toFixed(2)]));
+    assert.deepEqual(seen.filter(([id]) => id === AI_ADV.tenantA.payableId),
+      [[AI_ADV.tenantA.payableId, fx.payableA1Amount.toFixed(2)]]);
+    assert.ok(!seen.some(([id]) => id === fx.payableA2Id));
     mark("aggregate_cxp", true);
   });
 

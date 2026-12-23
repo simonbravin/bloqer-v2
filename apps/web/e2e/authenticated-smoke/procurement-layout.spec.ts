@@ -162,7 +162,7 @@ test("a purchase line keeps the catalog unit and offers it when correcting an ex
 test("purchase forms align controls and preserve long values in light and dark themes", async ({ page }, testInfo) => {
   for (const kind of ["solicitudes-compra", "ordenes-compra"] as const) {
     await page.goto(`${project}/${kind}/nueva`);
-    const submit = page.getByRole("button", { name: kind === "solicitudes-compra" ? "Crear solicitud" : "Crear orden de compra", exact: true });
+    const submit = page.getByRole("button", { name: kind === "solicitudes-compra" ? "Guardar borrador" : "Crear orden de compra", exact: true });
     await expect(submit).toBeVisible();
     if (kind === "solicitudes-compra") {
       // Streaming can briefly retain the server copy alongside the hydrated form.

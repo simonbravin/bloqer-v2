@@ -17,6 +17,7 @@ test("supplier responds without a session, Compras reviews and imports once", as
   await page.getByRole("button", { name: "Iniciar sesión", exact: true }).click();
   await expect(page).toHaveURL(/\/dashboard(?:\?|$)/, { timeout: 30_000 });
   await page.goto(path);
+  await page.locator("summary").filter({ hasText: "Enlaces a proveedores" }).click();
   const panel = page.getByRole("region", { name: "Respuestas por enlace" });
   await panel.getByLabel("Proveedor", { exact: true }).click();
   await page.getByRole("option").first().click();
@@ -123,6 +124,7 @@ test("supplier responds without a session, Compras reviews and imports once", as
       await buyerB.getByRole("button", { name: "Iniciar sesión", exact: true }).click();
       await expect(buyerB).toHaveURL(/\/dashboard(?:\?|$)/, { timeout: 30_000 });
       await buyerB.goto(`${new URL(link).origin}/proyectos/a0000e32-0000-4000-8000-000000000032/solicitudes-compra/a0000e21-0000-4000-8000-00000000000${index + 1}`);
+      await buyerB.locator("summary").filter({ hasText: "Enlaces a proveedores" }).click();
       const panelB = buyerB.getByRole("region", { name: "Respuestas por enlace" });
       await panelB.getByLabel("Proveedor", { exact: true }).click(); await buyerB.getByRole("option").first().click();
       await panelB.getByRole("button", { name: "Crear enlace", exact: true }).click();

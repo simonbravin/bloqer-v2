@@ -4,6 +4,7 @@
  */
 
 export type AiAgingTopItem = {
+  companyName?: string;
   contactName: string;
   projectName: string;
   invoiceNumber: number;
@@ -15,6 +16,7 @@ export type AiAgingTopItem = {
 };
 
 export function minimizeAgingTopItem(raw: {
+  companyName?: string;
   contactName: string;
   projectName?: string;
   invoiceNumber?: number;
@@ -25,6 +27,7 @@ export function minimizeAgingTopItem(raw: {
   status?: string;
 }): AiAgingTopItem {
   return {
+    ...(raw.companyName ? { companyName: raw.companyName } : {}),
     contactName: raw.contactName,
     projectName: raw.projectName ?? "",
     invoiceNumber: raw.invoiceNumber ?? 0,

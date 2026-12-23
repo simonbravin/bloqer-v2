@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   applyApuToPurchaseRequestLine,
+  apuCommitmentHintText,
+  changeRequestWbs,
   buildLinesFromApuShortfalls,
   computeApuCoverage,
   computeApuLineEstimatedAmount,
@@ -92,8 +94,24 @@ test("formatApuCoverageHint messages", () => {
   );
   assert.equal(
     formatApuCoverageHint(computeApuCoverage([], [])),
-    "Esta partida no tiene insumos APU comprables (materiales, mano de obra o equipos). Cargá descripción a mano.",
+    "Sin insumos APU en esta partida. Escribí lo que necesitás.",
   );
+});
+
+test("an explicit missing shortfall wins over any old quantity and is excluded from Agregar faltantes", () => {
+  const hidden: PurchaseRequestApuLine = { ...apuA, id: "apu-hidden", quantity: "10", shortfallQty: null, unitCost: "" };
+  const selected = applyApuToPurchaseRequestLine(createEmptyPurchaseRequestLine(), hidden);
+  assert.equal(selected.quantity, "");
+  assert.equal(computeApuCoverage([hidden], []).remainingWithShortfallCount, 0);
+  const added = mergeApuShortfallLines([hidden, apuA], []);
+  assert.deepEqual(added.map(l => l.costAnalysisLineId), [apuA.id]);
+  assert.match(apuCommitmentHintText(hidden, String, String), /Cantidad a definir/);
+  assert.doesNotMatch(apuCommitmentHintText(hidden, String, String), /Pedido|Faltante 10/);
+  assert.equal(preparePurchaseRequestLinesForSubmit([selected], WBS, "bolsa", [hidden]).ok, false);
+  const manual = preparePurchaseRequestLinesForSubmit([{ ...selected, quantity: "2.5" }], WBS, "bolsa", [hidden]);
+  assert.ok(manual.ok);
+  assert.equal(manual.lines[0]?.quantity, "2.5");
+  assert.equal(manual.lines[0]?.costAnalysisLineId, hidden.id);
 });
 
 test("applyApu prefills shortfall quantity", () => {
@@ -109,16 +127,28 @@ test("computeApuLineEstimatedAmount multiplies qty by APU unit cost", () => {
   assert.equal(computeApuLineEstimatedAmount("1", ""), null);
 });
 
-test("sumPurchaseRequestApuEstimates sums only APU-bound lines", () => {
-  const total = sumPurchaseRequestApuEstimates(
-    [
-      line({ costAnalysisLineId: "apu-a", quantity: "5" }),
-      line({ rowKey: "manual", description: "Varios", quantity: "99" }),
-      line({ rowKey: "row-2", costAnalysisLineId: "apu-c", quantity: "2" }),
-    ],
-    [apuA, apuC],
-  );
-  assert.equal(total, "603000.00");
+test("only shows complete estimates with matching resource units", () => {
+  const a = line({ costAnalysisLineId: "apu-a", quantity: "5", unit: " TN " });
+  const b = line({ rowKey: "row-2", costAnalysisLineId: "apu-c", quantity: "2", unit: "kg" });
+  assert.equal(sumPurchaseRequestApuEstimates([a, b], [apuA, apuC]), "603000.00");
+  assert.equal(sumPurchaseRequestApuEstimates([a, { ...b, unit: "m3" }], [apuA, apuC]), null);
+  assert.equal(sumPurchaseRequestApuEstimates([a, line({ description: "Varios" })], [apuA]), null);
+  assert.equal(sumPurchaseRequestApuEstimates([a, b], [apuA]), null);
+  assert.equal(applyApuToPurchaseRequestLine(createEmptyPurchaseRequestLine(), apuB).quantity, "");
+  assert.equal(sumPurchaseRequestApuEstimates([{ ...a, quantity: "1" }, { ...b, quantity: "1" }],
+    [{ ...apuA, unitCost: "0.0050" }, { ...apuC, unitCost: "0.0050" }]), "0.01");
+});
+
+test("changing the budget item preserves typed work and detaches both old links", () => {
+  const a = line({ description: "Cemento", costAnalysisLineId: "apu-a", productId: "old", quantity: "5", unit: "tn" });
+  const b = line({ rowKey: "manual", description: "Varios", quantity: "2", unit: "kg" });
+  const next = changeRequestWbs([a, b], "m3", false);
+  assert.deepEqual(next, [{ ...a, costAnalysisLineId: null, productId: null }, b]);
+  assert.equal(changeRequestWbs([line({ unit: "" })], "m3", true)[0]?.unit, "");
+  assert.equal(changeRequestWbs([line({ unit: "" })], "m3", false)[0]?.unit, "m3");
+  assert.equal(changeRequestWbs([line({ description: "Otro", unit: "" })], "m3", false)[0]?.unit, "un");
+  const labor = applyApuToPurchaseRequestLine(line({}), { ...apuA, category: "LABOR" });
+  assert.equal(changeRequestWbs([labor], "m3", false)[0]?.costType, "LABOR");
 });
 
 test("buildLinesFromApuShortfalls skips selected and zero shortfall", () => {
@@ -143,6 +173,23 @@ test("mergeApuShortfallLines replaces blank-only draft and drops stray blank row
   );
   assert.equal(mixed.length, 2);
   assert.equal(mixed[1]?.costAnalysisLineId, "apu-c");
+});
+
+test("a partially entered request line survives adding shortfalls and cannot disappear on submit", () => {
+  const complete = applyApuToPurchaseRequestLine(line(), apuA);
+  for (const incomplete of [
+    line({ rowKey: "manual", quantity: "2.5000", description: " " }),
+    line({ rowKey: "catalog", productId: "product" }),
+  ]) {
+    const draft = [complete, incomplete];
+    assert.equal(sumPurchaseRequestApuEstimates(draft, [apuA]), null);
+    const merged = mergeApuShortfallLines([apuA, apuC], draft);
+    assert.equal(merged[1], incomplete);
+    assert.equal(merged[2]?.costAnalysisLineId, apuC.id);
+    assert.deepEqual(preparePurchaseRequestLinesForSubmit(merged, WBS, "un"), {
+      ok: false, error: "Completá la descripción en cada línea",
+    });
+  }
 });
 
 test("validate rejects duplicate APU and empty submit", () => {

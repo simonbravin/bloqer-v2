@@ -17,6 +17,12 @@ test("supplier invoice export ACTIVE matches Activas list (hides cancelled)", ()
   assert.deepEqual(parseCompanySupplierInvoiceExportFilters({ status: "ACTIVE" }), {});
 });
 
+test("corporate AP export combines the active search with class and issue-date sorting", () => {
+  assert.deepEqual(parseCompanySupplierInvoiceExportFilters({
+    status: "ACTIVE", class: "OVERHEAD", search: "  FP-00003 ", dir: "asc", kind: "INVOICE",
+  }), { class: "OVERHEAD", search: "FP-00003", sortDir: "asc", documentKind: "INVOICE" });
+});
+
 test("supplier invoice export accepts ALL for UI parity", () => {
   assert.deepEqual(
     parseCompanySupplierInvoiceExportFilters({
@@ -36,6 +42,16 @@ test("payable export accepts ALL without pending-only fallback", () => {
   assert.deepEqual(parseCompanyPayableExportFilters({ status: "ALL" }), {
     status: undefined,
     pendingOnly: false,
+  });
+});
+
+test("T25 corporate payables retain list filters and ignore URL scope and pagination", () => {
+  assert.deepEqual(parseCompanyPayableExportFilters({
+    search: "  Hierros ", dir: "desc", from: "2026-12-01", to: "2026-12-15",
+    companyId: "other", projectId: "other", page: "2", pageSize: "20",
+  }), {
+    status: undefined, pendingOnly: true, search: "Hierros", sortDir: "desc",
+    dueDateFrom: "2026-12-01", dueDateTo: "2026-12-15",
   });
 });
 

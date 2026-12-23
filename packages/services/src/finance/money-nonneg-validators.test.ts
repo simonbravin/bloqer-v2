@@ -36,6 +36,7 @@ describe("money validators non-negative (BUG-040/049)", () => {
       payableId: "11111111-1111-4111-8111-111111111111",
       accountId: "11111111-1111-4111-8111-111111111112",
       paymentDate: "2026-08-20",
+      reviewedBalance: "100",
       amount: "-1.00",
       idempotencyKey: "11111111-1111-4111-8111-111111111113",
     });

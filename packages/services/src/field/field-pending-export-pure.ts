@@ -11,7 +11,8 @@ export const PENDING_EXPORT_COLUMNS = [
 
 export function pendingExportRows(items: FieldPendingItem[]): Record<string, string>[] {
   return items.map((item) => ({
-    document: item.title, projectCode: item.projectCode, projectName: item.projectName,
+    document: item.documentCode ?? item.title, company: item.companyName ?? "",
+    projectCode: item.projectCode, projectName: item.projectName,
     type: item.typeLabel, stage: fieldPendingComprasStageLabel(item.entityType) ?? item.typeLabel,
     description: item.description ?? "", status: item.statusLabel, action: item.actionLabel,
     requestedBy: item.requestedByName ?? "", date: item.occurredAt.toISOString(),

@@ -44,7 +44,8 @@ export function ResourceFieldExperience({
 }: Props) {
   const [openItem, setOpenItem] = useState<OpenWbs | null>(null);
   const shortfallRows = rows.filter((r) => isResourceFieldShortage(r));
-  const display = shortfallRows.length > 0 ? shortfallRows : rows;
+  const complete = rows.every(row => row.shortfallQty != null);
+  const display = complete && shortfallRows.length > 0 ? shortfallRows : rows;
 
   if (rows.length === 0) {
     return (
@@ -60,9 +61,10 @@ export function ResourceFieldExperience({
   return (
     <div className="space-y-3" data-testid="resource-field-view">
       <p className="text-xs text-muted-foreground">
-        {shortfallRows.length > 0
-          ? `${shortfallRows.length} con faltante · ${rows.length} en total`
-          : `${rows.length} líneas · sin faltantes`}
+        {!complete ? "Faltante sin verificar. Consultá con Compras cuánto falta pedir."
+          : shortfallRows.length > 0
+            ? `${shortfallRows.length} con faltante · ${rows.length} en total`
+            : `${rows.length} líneas · sin faltantes`}
       </p>
       <ul className="space-y-2">
         {display.map((row) => {
@@ -111,12 +113,12 @@ export function ResourceFieldExperience({
                       <p className="font-mono tabular-nums">{formatQtyFromString(row.needQty)}</p>
                     </div>
                     <div>
-                      <p className="text-muted-foreground">Pedido</p>
+                      <p className="text-muted-foreground">{row.ordersAvailable ? "Pedido" : "Pedido visible"}</p>
                       <p className="font-mono tabular-nums">{formatQtyFromString(row.orderedQty)}</p>
                     </div>
                     <div>
                       <p className="text-muted-foreground">Facturado neto</p>
-                      <p className="font-mono tabular-nums">{formatQtyFromString(row.invoicedQty)}</p>
+                      <p className="font-mono tabular-nums">{row.invoicesAvailable ? formatQtyFromString(row.invoicedQty) : "—"}</p>
                     </div>
                   </div>
                   {(showPedir || showInvoice) && (

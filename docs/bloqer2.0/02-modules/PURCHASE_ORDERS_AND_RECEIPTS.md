@@ -46,6 +46,8 @@ DRAFT → SUBMITTED → APPROVED → CONFIRMED → PARTIALLY_RECEIVED / RECEIVED
 | `PARTIALLY_RECEIVED` / `RECEIVED` | Avance físico. |
 
 ## 8. Acciones disponibles
+
+**Alta manual interrumpida.** El intento conserva el mismo UUID por cuenta, empresa y obra. La revisión del resultado se basa en la solicitud original de guardado registrada en auditoría. **Verificar guardado** ofrece la OC ya creada sin alterar ediciones posteriores. **Empezar otra orden** habilita una compra nueva. Ver [Guía §9.4](../GUIA_OPERATIVA_BLOQER_V2.md).
 - Crear/editar OC borrador (desde SC o directa) → **enviar** → **aprobar** o **rechazar/devolver** → **confirmar al proveedor**.
 - **Autorizar y comprometer ([D-105], ampliado por [D-106]):** con `CompanyProcurementSettings.allowAuthorizeAndCommit` (default off), desde `DRAFT`/`SUBMITTED` se puede autorizar y confirmar en un acto (persiste APPROVED+CONFIRMED). Alto nivel admite el atajo solo para OWNER/ADMIN habilitado, manteniendo segregación: el originador no puede auto-comprometer alto nivel. Compras/PM conservan el alcance bajo umbral.
 - Al enviar: calcular tiers de varianza ([BR-PUR-009]); si no hay alto nivel y el actor está autorizado respetando segregación [BR-APR-004], puede auto-aprobarse en el mismo acto. Con `autoConfirmOnApprove` OFF queda `APPROVED`; con ON también confirma y queda `CONFIRMED` ([D-107]). Si no cumple las condiciones de auto-aprobación, queda pendiente.
@@ -58,9 +60,11 @@ DRAFT → SUBMITTED → APPROVED → CONFIRMED → PARTIALLY_RECEIVED / RECEIVED
 ## 9. Pantallas y vistas necesarias
 - Listado y detalle OC con estado de aprobación, recepción y facturación por línea.
 - Detalle con orientación de próximo paso y área interviniente según el estado existente, compartida con las OC vinculadas de la SC. Es lectura informativa: no determina permisos/transiciones ni afirma que recibido equivale a pagado.
-- Editor de líneas con WBS, precio, ref. presupuesto, justificación de desvío.
+- Alta y edición comparten la referencia de presupuesto y el producto autorizado del insumo vigente. El saldo para una línea excluye ese renglón. El saldo proyectado incluye todas las líneas de la misma partida, netas de descuento y sin IVA ni percepciones. El aviso de exceso es informativo (BR-PUR-011).
 - Registro de recepción; panel “siguiente paso: facturar desde OC”.
 - En el Tablero de compras, **Recepción y facturación por OC** reúne órdenes confirmadas/parciales/recibidas de la empresa y obra autorizadas, diez por página ordenadas por número descendente. Reutiliza el resumen de facturación y sus avisos D-067/D-108/D-112/D-115/D-145; distingue recepción, cobertura emitida, reservas de borrador e imposibilidad de verificar. Detalle desplegable por línea/unidad, importes en moneda original y enlaces al documento/borrador. No es un contador global de pendientes ni una certificación de pago; no modifica documentos, tolerancias ni estados. Las lecturas se acotan y el tablero principal carga independientemente del seguimiento.
+- Pendientes y Campo cuentan las OC con cantidades recibidas por emitir según el mismo cálculo de líneas y asignaciones de la ficha. La alerta D-097 cesa ante la primera emisión. Un borrador compartido reserva cada cantidad en su orden y la emisión genera una sola obligación. Las diferencias de importe sin unidades disponibles se muestran para revisión. La revisión de cierre identifica la parte de cada OC sin percepciones y el saldo compartido, conservando el bloqueo de cierre y reapertura por consolidada activa.
+- Cuando una OC tiene más de un borrador, Pendientes ofrece revisar la OC. Los códigos de factura y enlaces individuales requieren acceso AP. Al volver la señal en una recepción, el formulario de la misma pestaña conserva los datos para revisión y guardado explícito. No se ofrece restaurar el remito al cerrar el navegador.
 
 ## 10. Reglas de negocio
 - **Lectura asistida de remitos (A3):** en el alta de recepción de una OC `CONFIRMED` o `PARTIALLY_RECEIVED`, una capacidad opcional y apagada por defecto puede leer un PDF/JPG/PNG/WebP de hasta 3 MiB. Comprueba sesión, permiso de recepción, módulo, empresa, obra, estado de OC, obra operativa y contenido real antes del proveedor. Sólo devuelve evidencia transitoria; nunca escribe una recepción ni ejecuta herramientas.
@@ -77,6 +81,7 @@ DRAFT → SUBMITTED → APPROVED → CONFIRMED → PARTIALLY_RECEIVED / RECEIVED
 ## 11. Validaciones
 - Cantidades recepción ≤ pendiente OC ± tolerancia.
 - Depósito obligatorio si línea inventariable.
+- Si el ingreso de stock tiene renglón de recepción, su cantidad y producto deben coincidir con el origen. El movimiento debe respetar el depósito indicado. Un vínculo inconsistente bloquea el saldo y la reversión de ese ingreso.
 - **Unidad del producto (D-130):** crear/editar una compra con producto exige que la unidad explícita coincida con la del catálogo, sin conversión. Confirmar una recepción vuelve a comprobarla antes de generar stock. Una OC histórica incompatible se conserva consultable; un nuevo ingreso incompatible se rechaza sin efectos parciales y requiere revisar el documento origen, sin editar una OC confirmada para eludir el control. Los replays ya confirmados no repiten efectos.
 - Período cerrado: controles D-078 sobre tesorería y asientos; el control transversal de OC/recepción/factura operativa sigue diferido ([BR-PUR-014]).
 - Sumar líneas repetidas de una recepción por ítem de OC antes de comprobar tolerancia. Para productos se requiere depósito destino; servicios sin producto no generan stock.

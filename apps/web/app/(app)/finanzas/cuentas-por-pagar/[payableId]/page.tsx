@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { formatDate } from "@/lib/format";
 import { formatMoneyAmount, isPositiveMoneyAmount } from "@/lib/format-money";
 import Link from "next/link";
+import { supplierAccountHref } from "@/features/ap/lib/supplier-account-links";
 import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import { DataTableSection } from "@/components/ui/data-table-section";
@@ -82,6 +83,7 @@ export default async function FinanzasPayableDetailPage({ params, searchParams }
       <PageShell variant="detail" className="space-y-6" breadcrumbLabel={payable.supplierName}>
         <PayableFieldDetailView
           supplierName={payable.supplierName}
+          companyName={payable.companyName}
           invoiceCode={invoiceCode}
           invoiceHref={`/finanzas/facturas-proveedor/${payable.supplierInvoiceId}`}
           projectName={null}
@@ -108,6 +110,7 @@ export default async function FinanzasPayableDetailPage({ params, searchParams }
           payHref={canPay ? `/finanzas/cuentas-por-pagar/${payableId}/pagar` : null}
           paidBanner={paid === "1"}
         />
+        <Button asChild variant="outline" size="sm" className="min-h-11 md:min-h-9"><Link href={supplierAccountHref(null, payable)}>Cuenta corriente</Link></Button>
       </PageShell>
     );
   }
@@ -121,7 +124,7 @@ export default async function FinanzasPayableDetailPage({ params, searchParams }
         .filter(
           (a) =>
             a.status === "ACTIVE" &&
-            (!ctx.companyId || !a.companyId || a.companyId === ctx.companyId),
+            a.currency === payable.currency && (!a.companyId || a.companyId === payable.companyId),
         )
         .map((a) => ({
           id: a.id,
@@ -165,6 +168,8 @@ export default async function FinanzasPayableDetailPage({ params, searchParams }
           <div>
             <p className="text-muted-foreground">Proveedor</p>
             <p className="font-medium">{payable.supplierName}</p>
+            <p className="text-sm text-muted-foreground">{payable.companyName}</p>
+            <Link className="inline-flex min-h-9 items-center text-sm text-primary underline" href={supplierAccountHref(null, payable)}>Ver cuenta corriente</Link>
           </div>
           <div>
             <p className="text-muted-foreground">Moneda</p>
@@ -230,7 +235,10 @@ export default async function FinanzasPayableDetailPage({ params, searchParams }
         <div className="flex justify-end">
           <Suspense fallback={<Button disabled>Registrar pago</Button>}>
             <RegisterCompanyPaymentDialog
+              key={JSON.stringify([ctx.tenantId, ctx.actorUserId, ctx.companyId, payable.companyId, payableId])}
+              paymentContext={{ tenantId: ctx.tenantId, actorUserId: ctx.actorUserId, activeCompanyId: ctx.companyId, companyId: payable.companyId }}
               payableId={payableId}
+              supplierName={payable.supplierName}
               payableBalance={payable.balanceDue}
               payableCurrency={payable.currency}
               accounts={activeAccounts}

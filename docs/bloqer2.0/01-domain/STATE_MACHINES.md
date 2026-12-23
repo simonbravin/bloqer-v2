@@ -263,7 +263,7 @@ stateDiagram-v2
   CONFIRMED --> RECEIVED : recepcion completa
   CONFIRMED --> CANCELLED : cancelar (sin recepciones/facturas)
   PARTIALLY_RECEIVED --> RECEIVED : recepcion completa
-  %% Con recepción confirmada no hay transición a CANCELLED; cierre parcial pendiente D-128.
+  %% Con recepción confirmada no hay transición a CANCELLED; cierre del saldo independiente según D-155.
   RECEIVED --> [*]
   CANCELLED --> [*]
 ```
@@ -284,7 +284,7 @@ stateDiagram-v2
 | `APPROVED` | `CONFIRMED` | Confirmar al proveedor → compromiso ([BR-PUR-001]); con cambio de FX, renovar aprobación en la misma TX (D-129) | EDIT OC; si cambia FX, también aprobación habilitada para nuevo importe/varianza + segregación |
 | `CONFIRMED`+ | `PARTIALLY_RECEIVED` / `RECEIVED` | Por recepciones | WAREHOUSE / PROCUREMENT |
 | `*` (sin recepciones/facturas activas) | `CANCELLED` | Anular | Según permisos EDIT |
-| `PARTIALLY_RECEIVED` | (objetivo futuro, sin estado persistido) | Cierre parcial de saldo ([BR-PUR-013]) **no disponible**, desarrollo separado D-128 | Permisos a especificar en ese desarrollo |
+| `CONFIRMED` o `PARTIALLY_RECEIVED` | Mismo estado físico | Cierre de todo el remanente o reapertura completa en `PurchaseOrderClosure` ([BR-PUR-013], D-155) | OWNER/ADMIN según permisos, módulos y política aplicables |
 
 ### Reglas
 
@@ -294,7 +294,7 @@ stateDiagram-v2
 - Atajo [D-105]/[D-106]: bajo umbral = EDIT OC; alto nivel (umbral o `EXTRA_APPROVAL`) = OWNER/ADMIN. Persistencia: un write a `CONFIRMED` (con `approvedAt`/`confirmedAt`), no queda en `APPROVED`. Auto-approve al Enviar respeta `autoConfirmOnApprove` ([D-107]).
 - [D-107] `autoConfirmOnApprove`: aprobar (o auto-aprobar al Enviar) OC no alto nivel → `CONFIRMED` + notificación de confirmado (nunca “pendiente confirmar”).
 - Recepciones avanzan el estado; factura y pago son documentos separados ([D-020]). [D-108] puede crear borrador CxP post-recepción (no emite / no crea deuda hasta ISSUED).
-- Cancelación con recepción confirmada o factura activa: bloqueada. El cierre parcial ([BR-PUR-013]) permanece como desarrollo separado D-128; no hay acción ni estado disponible para simularlo.
+- Cancelación con recepción confirmada o factura activa: bloqueada. El [cierre del saldo](#purchaseorderclosure--cierre-independiente-del-estado-físico-d-155) conserva el estado físico. Con saldo cerrado se exige reapertura antes de otra recepción o de anular una confirmada.
 - El cierre financiero vigente bloquea los efectos de tesorería/GL por fecha (D-078); el bloqueo cruzado de documentos operativos sigue diferido ([BR-PUR-014]).
 
 ---
@@ -1142,4 +1142,14 @@ El capataz o jefe registra una observación abierta con descripción y responsab
 
 ## Hallazgo — Cierre de OC y estado físico · 15/12/2026
 
-Las menciones a D-128 en §7 preceden al [cierre independiente de la OC](#purchaseorderclosure--cierre-independiente-del-estado-físico-d-155). Una orden puede conservar `PARTIALLY_RECEIVED` y tener el saldo cerrado. Consultar únicamente el estado físico no permite decidir si aún se esperan entregas.
+Las referencias históricas de §7 a D-128 se actualizaron el 16/12/2026 según el [cierre independiente de la OC](#purchaseorderclosure--cierre-independiente-del-estado-físico-d-155). Una orden puede conservar `PARTIALLY_RECEIVED` y tener el saldo cerrado. Consultar únicamente el estado físico no permite decidir si aún se esperan entregas.
+
+## WhatsAppLinkRequest y WhatsAppUserLink · D-165
+
+El titular inicia `VERIFYING` tras reautenticarse. La verificación web de un código consumible y la entrega firmada del mismo envío, en cualquier orden, permiten pasar a `PENDING_APPROVAL` sólo tras corroborar el ID externo. El código vence en cinco minutos, con cinco intentos. `LOCKED` agota los intentos y `FAILED` denota rechazo del envío o evidencia contradictoria. El resultado de red desconocido no dispara otro envío. La aprobación vence en 24 horas. Ambos estados abiertos admiten `CANCELLED` o `EXPIRED`. Un ADMIN u OWNER distinto del titular resuelve `PENDING_APPROVAL` en `APPROVED` o `REJECTED`. Los resultados terminales no se reabren.
+
+Una aprobación crea una sola WhatsAppUserLink activa (`revokedAt` nulo). El reemplazo revoca la anterior y activa la nueva en la misma transacción. Bloqueo, cambio comprobado de identidad, desconexión o pérdida de membresía invalidan el acceso y pedidos afectados. La revocación es definitiva. Auditoría de inicio, prueba, decisión y revocación por identificador interno, sin teléfono completo, código ni secretos.
+
+## WhatsAppInvoiceReceipt · D-166
+
+Una reserva identificada por conexión y mensaje permite descargar de nuevo tras un corte. La verificación en almacenamiento privado establece storedAt y tamaño. Antes de elegir destino el titular puede descartar el original. Archivo rechazado o descartado conserva la identidad del mensaje con discardedAt para no volver a procesarlo. La elección web establece intakeId y projectId inmutables, con projectId nulo sólo para la selección explícita sin obra. El ingreso admite reintentos, revisión, descarte y recuperación conforme D-154. finalizedAt se registra en la misma transacción del borrador. Sólo se permite una confirmación por empresa, destino y huella exacta. Auditoría de recepción, asociación, descarte y cierre sin texto, identificadores de proveedor, códigos, URL ni originales.

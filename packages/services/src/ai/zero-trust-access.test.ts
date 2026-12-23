@@ -49,6 +49,7 @@ describe("Bloqer AI zero-trust advertise filter", () => {
     assert.ok(!names.includes("get_cash_position"));
     assert.ok(names.includes("get_project_summary"));
     assert.ok(names.includes("search_purchase_orders"));
+    assert.ok(names.includes("search_purchase_receipts"));
     assert.ok(names.includes("get_payables"));
   });
 
@@ -94,12 +95,24 @@ describe("Bloqer AI zero-trust advertise filter", () => {
     assert.ok(!/balance|accountCount|ARS|USD|banco/i.test(res.content));
   });
 
+  it("billing requires procurement, AP and project access together", () => {
+    const names = (modules: AiExecutionContext["enabledModules"]) =>
+      registry.definitions({ ctx: ctx(["OWNER"], { enabledModules: modules }), logAdvertise: false }).map(t => t.name);
+    assert.ok(names(["PROJECTS", "PROCUREMENT", "AP"]).includes("get_purchase_order_billing"));
+    for (const modules of [["PROJECTS", "PROCUREMENT"], ["PROJECTS", "AP"], ["AP", "PROCUREMENT"]] as const) {
+      assert.ok(!names([...modules]).includes("get_purchase_order_billing"));
+    }
+  });
+
   it("SITE_FOREMAN can see purchase requests without cash or order tools", () => {
     const names = registry
       .definitions({ risks: ["READ"], ctx: ctx(["SITE_FOREMAN"]), logAdvertise: false })
       .map((t) => t.name);
     assert.ok(!names.includes("get_cash_position"));
     assert.ok(names.includes("search_purchase_requests"));
+    assert.ok(names.includes("get_purchase_request"));
+    assert.ok(!names.includes("search_purchase_receipts"));
+    assert.ok(!names.includes("get_purchase_order_billing"));
     assert.ok(!names.includes("search_purchase_orders"));
     assert.ok(!names.includes("get_purchase_order"));
     assert.ok(!names.includes("get_pending_purchase_orders"));

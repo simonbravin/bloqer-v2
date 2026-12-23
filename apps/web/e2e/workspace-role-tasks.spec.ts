@@ -9,7 +9,7 @@ const operatorEmail = AI_ADV.emails.viewerA;
 const projectNav = (page: Page) => page.getByRole("navigation", { name: "Navegación del proyecto" });
 const companyNav = (page: Page) => page.getByRole("navigation", { name: "Navegación de empresa" });
 
-type TaskRole = "SITE_FOREMAN" | "WAREHOUSE" | "PROJECT_FINANCE" | "TREASURER" | "VIEWER";
+type TaskRole = "SITE_FOREMAN" | "WAREHOUSE" | "PROJECT_FINANCE" | "TREASURER" | "VIEWER" | "PROCUREMENT";
 type RoleSession = (role: TaskRole, scope: "project" | "company") => Promise<Page>;
 
 async function login(page: Page, email: string) {
@@ -108,6 +108,40 @@ test.use({
 test.skip(process.env.BLOQER_NAV_E2E !== "1" || !process.env.E2E_BASE_URL || base.hostname !== "127.0.0.1",
   "Requires the explicitly selected disposable D-111 app on loopback");
 test.setTimeout(240_000);
+
+test.describe("P4 · Avisos de pago para Compras", () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+
+  test("la campana abre el detalle sin obra y conserva el enlace permitido a la factura de obra", async ({ openRoleSession }, info) => {
+    const { prepareWorkspaceNavigationPaymentNotices } = await import("../../../packages/services/src/testing/workspace-navigation-fixture");
+    const page = await openRoleSession("PROCUREMENT", "company");
+    const notices = await prepareWorkspaceNavigationPaymentNotices();
+    try {
+      await page.locator('header button[aria-label^="Notificaciones"]').tap();
+      const preview = page.getByRole("menuitem").filter({ hasText: notices.office.title });
+      await expect(preview).toContainText("Ver aviso completo");
+      await preview.tap();
+      const anchor = `#aviso-${notices.office.id}`;
+      await expect(page).toHaveURL(url => url.pathname === "/notificaciones" && url.hash === anchor);
+      const office = page.locator(anchor);
+      await expect(office).toBeInViewport();
+      await expect(office).toContainText("Pago de 1.200,00 ARS a Ferretería de prueba");
+      await expect(office).toContainText("Total del comprobante 4.300,00 ARS · Sin obra");
+      await expect(office).toContainText("Martillo · Cant. 2 un · 3.000,00 ARS");
+      await expect(office).toContainText("Clavos · Cant. 5 kg · 1.300,00 ARS");
+      await expect(office.getByRole("link")).toHaveCount(0);
+      await expect(office.getByRole("button", { name: "Marcar como no leída" })).toBeVisible();
+      await expect(page.locator(`#aviso-${notices.worksite.id}`).getByRole("link")).toHaveAttribute("href", notices.actionUrl);
+      expect(await office.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+      await page.screenshot({ path: info.outputPath("aviso-de-pago-compras-390.png") });
+      await page.goto("/finanzas/cuentas-por-pagar");
+      await expect(page).toHaveURL(url => url.pathname === "/dashboard");
+      await expect(page.getByTestId("payables-field-view")).toHaveCount(0);
+    } finally {
+      await notices.remove();
+    }
+  });
+});
 
 test("el capataz guarda un parte en borrador y abre las consultas de su obra", async ({ openRoleSession }, info) => {
   const page = await openRoleSession("SITE_FOREMAN", "project");

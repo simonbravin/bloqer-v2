@@ -1,14 +1,10 @@
-import { Prisma, prisma } from "@bloqer/database";
+import { prisma, type Prisma } from "@bloqer/database";
 import { productCalendarDateUtc } from "@bloqer/utils";
-import {
-  computePendingToInvoiceAmount,
-  poLineReceivedAmount,
-  poLinesWithUncoveredInvoiceQuantity,
-} from "../ap/supplier-invoice-from-po-pure";
+import { COVERAGE_BATCH_SIZE, coverageOrderSelect, purchaseOrderBillingStates } from "../ap/purchase-order-invoice-coverage";
 import { serializeMoneyDecimal } from "../finance/money-decimal";
 import { getTenantModuleGate } from "../tenant-modules/tenant-module.service";
 import { resolveUserDisplayNames } from "../user/resolve-user-display-names";
-import type { ServiceContext } from "../types";
+import { ServiceError, type ServiceContext } from "../types";
 import { MAX_EXPORT_ROWS } from "../finance/pagination";
 import { assertOperationalExportLimit, OperationalExportLimitError } from "../report-exports/operational-list-export-pure";
 import { companyScopeFilter } from "../company-scope";
@@ -21,6 +17,7 @@ import {
   type FieldPendingSource,
 } from "./field-pending-access";
 import { getCompanyProcurementSettings } from "../procurement/company-procurement-settings.service";
+import { procurementCompany, procurementCompanyName } from "../procurement/procurement-company";
 import { willApproveAutoConfirmPo } from "../procurement/purchase-order-workflow.service";
 import {
   projectIdWhereForScope,
@@ -29,7 +26,6 @@ import {
 } from "../security/access";
 
 const INBOX_LIMIT = 80;
-const INVOICE_COVERAGE_BATCH_SIZE = 200;
 const STALE_MS = 3 * 24 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -52,6 +48,9 @@ export type FieldPendingItem = {
   group: FieldPendingGroup;
   typeLabel: string;
   title: string;
+  /** Keep the sortable code separate from the company-qualified inbox title. */
+  documentCode?: string;
+  companyName?: string | null;
   description: string | null;
   statusLabel: string;
   /** Primary CTA on the card (Cotizar / Aprobar / Confirmar al proveedor / Recibir / Registrar factura). */
@@ -109,102 +108,88 @@ function emptyCounts(): FieldPendingCounts {
   };
 }
 
-const invoiceCoverageSelect = {
-  id: true, tenantId: true, companyId: true, projectId: true, supplierContactId: true, currency: true,
-  lines: { select: { id: true, quantity: true, receivedQuantity: true, lineTotal: true } },
-  supplierInvoices: {
-    where: { status: "ISSUED", documentKind: "INVOICE" },
-    select: {
-      tenantId: true, companyId: true, projectId: true, supplierContactId: true, currency: true,
-      subtotal: true, taxAmount: true,
-      lines: { select: { purchaseOrderLineId: true, quantity: true } },
-    },
+const purchaseIdentitySelect = {
+  companyId: true,
+  project: { select: { tenantId: true, companyId: true, code: true, name: true } },
+} as const;
+
+type PendingPurchase = {
+  number: number;
+  companyId: string;
+  project: { tenantId: string; companyId: string | null };
+};
+
+/** Only load labels for authorized purchase rows that will be displayed.
+ * Counters and scoped inboxes do not need a company lookup. */
+async function pendingCompanyNames(ctx: ServiceContext, documents: PendingPurchase[]) {
+  const names = new Map<string, string>();
+  if (ctx.companyId || !documents.length) return names;
+  const ids = new Set<string>();
+  for (const row of documents) {
+    if (row.project.tenantId !== ctx.tenantId || (row.project.companyId && row.project.companyId !== row.companyId)) {
+      throw new ServiceError("CONFLICT", "La empresa del pendiente de compras no coincide con la obra.");
+    }
+    ids.add(row.companyId);
+  }
+  const companies = await prisma.company.findMany({
+    where: { tenantId: ctx.tenantId, id: { in: [...ids] } },
+    select: { id: true, ...procurementCompany.select },
+  });
+  for (const company of companies) {
+    const label = procurementCompanyName(company, ctx);
+    if (label) names.set(company.id, label);
+  }
+  if ([...ids].some(id => !names.has(id))) {
+    throw new ServiceError("CONFLICT", "No se pudo verificar la empresa del pendiente de compras.");
+  }
+  return names;
+}
+
+const pendingOrderSelect = {
+  ...coverageOrderSelect,
+  number: true, totalAmount: true, createdAt: true, status: true, createdBy: true, originRequestedByUserId: true,
+  ...purchaseIdentitySelect,
+  supplierContact: { select: { fantasyName: true, legalName: true } },
+  receipts: {
+    where: { status: "CONFIRMED" }, orderBy: { receiptDate: "asc" },
+    select: { receiptDate: true, tenantId: true, companyId: true, projectId: true, supplierContactId: true },
   },
 } as const satisfies Prisma.PurchaseOrderSelect;
 
-type InvoiceCoverageOrder = Prisma.PurchaseOrderGetPayload<{ select: typeof invoiceCoverageSelect }>;
-type InvoiceOrderScope = Pick<InvoiceCoverageOrder, "tenantId" | "companyId" | "projectId" | "supplierContactId" | "currency">;
+type PendingOrder = Prisma.PurchaseOrderGetPayload<{ select: typeof pendingOrderSelect }>;
 
-function invoiceMatchesOrder(order: InvoiceOrderScope, invoice: Omit<InvoiceOrderScope, "projectId"> & { projectId: string | null }) {
-  return invoice.tenantId === order.tenantId && invoice.companyId === order.companyId &&
-    invoice.projectId === order.projectId && invoice.supplierContactId === order.supplierContactId &&
-    invoice.currency === order.currency;
-}
-
-function hasUninvoicedReceipts(order: InvoiceCoverageOrder): boolean {
-  const coveredQtyByLine = new Map<string, Prisma.Decimal>();
-  const lineIds = new Set(order.lines.map((line) => line.id));
-  let coveredAmount = new Prisma.Decimal(0);
-  let hasUnlinkedLines = false;
-  for (const invoice of order.supplierInvoices) {
-    if (!invoiceMatchesOrder(order, invoice)) return false;
-    coveredAmount = coveredAmount.plus(invoice.subtotal).plus(invoice.taxAmount);
-    for (const { purchaseOrderLineId, quantity } of invoice.lines) {
-      if (!purchaseOrderLineId) {
-        hasUnlinkedLines = true;
-        continue;
-      }
-      if (!lineIds.has(purchaseOrderLineId)) return false;
-      coveredQtyByLine.set(purchaseOrderLineId, quantity.plus(coveredQtyByLine.get(purchaseOrderLineId) ?? 0));
-    }
-  }
-  const hasUncoveredQuantity = poLinesWithUncoveredInvoiceQuantity(order.lines, coveredQtyByLine).length > 0;
-  if (!hasUncoveredQuantity || !hasUnlinkedLines) return hasUncoveredQuantity;
-
-  const receivedAmount = order.lines.reduce((sum, line) => sum.plus(poLineReceivedAmount({
-    orderQuantity: line.quantity, receivedQuantity: line.receivedQuantity, lineTotal: serializeMoneyDecimal(line.lineTotal),
-  })), new Prisma.Decimal(0));
-  return serializeMoneyDecimal(computePendingToInvoiceAmount(receivedAmount, coveredAmount)) !== "0.00";
-}
-
-/** Apply the same coverage to the badge and the first page of eligible orders. */
-async function readPendingPurchaseOrderInvoices(where: Prisma.PurchaseOrderWhereInput, list: boolean, limit = INBOX_LIMIT) {
-  const orderBy = [{ createdAt: "asc" }, { id: "asc" }] as const;
+/** Count by order, including its share of consolidated invoices. A reserved
+ * but unissued draft links back to the same invoice from every origin. */
+async function readPendingPurchaseOrderInvoices(
+  tenantId: string, where: Prisma.PurchaseOrderWhereInput, list: boolean, limit = INBOX_LIMIT,
+) {
+  const items: Array<PendingOrder & {
+    draftCount: number; draftId: string | null; hasIssuedInvoice: boolean; firstReceiptDate: Date;
+  }> = [];
   let after: string | undefined;
   let count = 0;
-  const eligible = new Map<string, boolean>();
   for (;;) {
-    const orders: InvoiceCoverageOrder[] = await prisma.purchaseOrder.findMany({
-      where,
-      orderBy: [...orderBy],
-      take: INVOICE_COVERAGE_BATCH_SIZE,
+    const orders: PendingOrder[] = await prisma.purchaseOrder.findMany({
+      where, orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: COVERAGE_BATCH_SIZE,
       ...(after ? { cursor: { id: after }, skip: 1 } : {}),
-      select: invoiceCoverageSelect,
+      select: pendingOrderSelect,
     });
-    for (const order of orders) {
-      if (!hasUninvoicedReceipts(order)) continue;
+    const valid = orders.filter(row => row.tenantId === tenantId &&
+      (!row.project.companyId || row.companyId === row.project.companyId) && row.receipts.length &&
+      row.receipts.every(receipt => receipt.tenantId === tenantId && receipt.companyId === row.companyId &&
+        receipt.projectId === row.projectId && receipt.supplierContactId === row.supplierContactId));
+    const billing = await purchaseOrderBillingStates(tenantId, valid);
+    for (const row of valid) {
+      const state = billing.get(row.id);
+      if (!state?.pending) continue;
       count++;
-      if (list && eligible.size < limit) eligible.set(order.id, order.supplierInvoices.length > 0);
+      if (list && items.length < limit) items.push({
+        ...row, firstReceiptDate: row.receipts[0]!.receiptDate, draftCount: state.draftCount, draftId: state.draftId, hasIssuedInvoice: state.hasIssuedInvoice,
+      });
     }
-    if (orders.length < INVOICE_COVERAGE_BATCH_SIZE) break;
+    if (orders.length < COVERAGE_BATCH_SIZE) break;
     after = orders.at(-1)!.id;
   }
-  const orders = eligible.size ? await prisma.purchaseOrder.findMany({
-    where: { ...where, id: { in: [...eligible.keys()] } },
-    orderBy: [...orderBy],
-    select: {
-      id: true, number: true, totalAmount: true, currency: true, createdAt: true, status: true,
-      createdBy: true, originRequestedByUserId: true, projectId: true, companyId: true,
-      tenantId: true, supplierContactId: true,
-      project: { select: { code: true, name: true } },
-      supplierContact: { select: { fantasyName: true, legalName: true } },
-      receipts: {
-        where: { status: "CONFIRMED" }, orderBy: { receiptDate: "asc" },
-        select: { receiptDate: true, tenantId: true, companyId: true, projectId: true },
-      },
-      supplierInvoices: {
-        where: { status: "DRAFT", documentKind: "INVOICE" }, orderBy: { createdAt: "asc" },
-        select: { id: true, tenantId: true, companyId: true, projectId: true, supplierContactId: true, currency: true },
-      },
-    },
-  }) : [];
-  const items = orders.map((order) => ({
-    ...order,
-    firstReceiptDate: order.receipts.find((receipt) => receipt.tenantId === order.tenantId &&
-      receipt.companyId === order.companyId && receipt.projectId === order.projectId)?.receiptDate ?? null,
-    draftId: order.supplierInvoices.find((invoice) => invoiceMatchesOrder(order, invoice))?.id ?? null,
-    hasIssuedInvoice: eligible.get(order.id) === true,
-  }));
   return { count, items };
 }
 
@@ -301,7 +286,7 @@ export async function getMyFieldPendingItems(
             requestedByUserId: true,
             createdBy: true,
             projectId: true,
-            project: { select: { code: true, name: true } },
+            ...purchaseIdentitySelect,
             quotes: {
               where: { status: { in: ["RECEIVED", "SELECTED"] } },
               select: { id: true },
@@ -328,9 +313,8 @@ export async function getMyFieldPendingItems(
             createdAt: true,
             createdBy: true,
             originRequestedByUserId: true,
-            companyId: true,
             projectId: true,
-            project: { select: { code: true, name: true } },
+            ...purchaseIdentitySelect,
             supplierContact: { select: { fantasyName: true, legalName: true } },
             lines: { select: { varianceTier: true } },
           },
@@ -354,7 +338,7 @@ export async function getMyFieldPendingItems(
             createdBy: true,
             originRequestedByUserId: true,
             projectId: true,
-            project: { select: { code: true, name: true } },
+            ...purchaseIdentitySelect,
             supplierContact: { select: { fantasyName: true, legalName: true } },
           },
         })
@@ -378,7 +362,7 @@ export async function getMyFieldPendingItems(
             createdBy: true,
             originRequestedByUserId: true,
             projectId: true,
-            project: { select: { code: true, name: true } },
+            ...purchaseIdentitySelect,
             supplierContact: { select: { fantasyName: true, legalName: true } },
           },
         })
@@ -444,6 +428,7 @@ export async function getMyFieldPendingItems(
   const poInvoiceWhere: Prisma.PurchaseOrderWhereInput = {
     tenantId: ctx.tenantId,
     status: { in: ["PARTIALLY_RECEIVED", "RECEIVED"] },
+    project: { tenantId: ctx.tenantId }, company: { tenantId: ctx.tenantId }, supplierContact: { tenantId: ctx.tenantId },
     receipts: { some: { tenantId: ctx.tenantId, status: "CONFIRMED", ...projectWhere } },
     lines: { some: { receivedQuantity: { gt: 0 }, lineTotal: { gt: 0 } } },
     ...projectWhere,
@@ -471,7 +456,7 @@ export async function getMyFieldPendingItems(
     poConfirmListPromise,
     poReceiptListPromise,
     countPoInvoice
-      ? readPendingPurchaseOrderInvoices(poInvoiceWhere, runPoInvoice && !countsOnly, limit)
+      ? readPendingPurchaseOrderInvoices(ctx.tenantId, poInvoiceWhere, runPoInvoice && !countsOnly, limit)
       : Promise.resolve({ count: 0, items: [] }),
     logListPromise,
     certListPromise,
@@ -570,7 +555,17 @@ export async function getMyFieldPendingItems(
   if (Array.isArray(subCerts)) {
     for (const row of subCerts) actorIds.push(row.createdBy);
   }
-  const names = await resolveUserDisplayNames(actorIds);
+  const [names, companyNames] = await Promise.all([
+    resolveUserDisplayNames(actorIds),
+    pendingCompanyNames(ctx, [
+      ...(prs ?? []), ...(pos ?? []), ...(posConfirm ?? []), ...(posReceipt ?? []), ...posInvoice,
+    ]),
+  ]);
+  function purchaseIdentity(prefix: "SC" | "OC", row: PendingPurchase) {
+    const documentCode = `${prefix}-${String(row.number).padStart(3, "0")}`;
+    const companyName = companyNames.get(row.companyId) ?? null;
+    return { documentCode, companyName, title: companyName ? `${documentCode} · ${companyName}` : documentCode };
+  }
 
   if (Array.isArray(prs)) {
     const openPrs = prs
@@ -596,7 +591,7 @@ export async function getMyFieldPendingItems(
         projectName: row.project.name,
         group: "compras",
         typeLabel: "Solicitud de compra",
-        title: `SC-${String(row.number).padStart(3, "0")}`,
+        ...purchaseIdentity("SC", row),
         description: null,
         statusLabel: partial
           ? "Adjudicar resto"
@@ -654,7 +649,7 @@ export async function getMyFieldPendingItems(
         projectName: row.project.name,
         group: "compras",
         typeLabel: "Orden de compra",
-        title: `OC-${String(row.number).padStart(3, "0")}`,
+        ...purchaseIdentity("OC", row),
         description: row.supplierContact.fantasyName ?? row.supplierContact.legalName,
         statusLabel: willAutoConfirm
           ? "Pendiente de aprobación (compromete al aprobar)"
@@ -686,7 +681,7 @@ export async function getMyFieldPendingItems(
         projectName: row.project.name,
         group: "compras",
         typeLabel: "Orden de compra",
-        title: `OC-${String(row.number).padStart(3, "0")}`,
+        ...purchaseIdentity("OC", row),
         description: `${row.supplierContact.fantasyName ?? row.supplierContact.legalName} · Confirmar reserva $ (Comprometido)`,
         statusLabel: "Pendiente de confirmar",
         actionLabel: "Confirmar al proveedor",
@@ -717,7 +712,7 @@ export async function getMyFieldPendingItems(
         projectName: row.project.name,
         group: "compras",
         typeLabel: "Orden de compra",
-        title: `OC-${String(row.number).padStart(3, "0")}`,
+        ...purchaseIdentity("OC", row),
         description: row.supplierContact.fantasyName ?? row.supplierContact.legalName,
         statusLabel:
           row.status === "PARTIALLY_RECEIVED"
@@ -753,16 +748,16 @@ export async function getMyFieldPendingItems(
       projectName: row.project.name,
       group: "compras",
       typeLabel: "Orden de compra",
-      title: `OC-${String(row.number).padStart(3, "0")}`,
+      ...purchaseIdentity("OC", row),
       description: row.supplierContact.fantasyName ?? row.supplierContact.legalName,
-      statusLabel: draftId
+      statusLabel: row.draftCount > 1 ? `${row.draftCount} borradores de factura` : draftId
         ? "Borrador de factura pendiente de emitir"
         : row.hasIssuedInvoice
           ? "Recepción con facturación pendiente"
           : row.status === "PARTIALLY_RECEIVED"
             ? "Recibida parcialmente sin factura"
             : "Recibida sin factura",
-      actionLabel: draftId ? "Completar factura" : "Registrar factura",
+      actionLabel: row.draftCount > 1 ? "Revisar borradores" : draftId ? "Completar factura" : "Registrar factura",
       amount: serializeMoneyDecimal(row.totalAmount),
       currency: row.currency,
       requestedByName: requestedBy,

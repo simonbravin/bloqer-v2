@@ -6,6 +6,16 @@ import { resolveAppShellBreadcrumbs, resolvePlatformShellBreadcrumbs } from "./s
 
 const uuid = "11111111-1111-4111-8111-111111111111";
 
+test("supplier accounts preserve the payables parent in either workspace", () => {
+  for (const base of ["/finanzas", `/proyectos/${uuid}`]) {
+    const parent = base + "/cuentas-por-pagar";
+    const crumbs = resolveAppShellBreadcrumbs(parent + "/proveedores", { tenantName: "Empresa" });
+    assert.equal(crumbs.at(-1)?.label, "Cuenta corriente");
+    assert.equal(crumbs.at(-2)?.href, parent);
+  }
+  assert.equal(resolveAppShellBreadcrumbs(`/proyectos/${uuid}/reportes/proveedores`, { tenantName: "Empresa" }).at(-1)?.label, "Proveedores");
+});
+
 test("corporate note details link back to the sales document list", () => {
   const crumbs = resolveAppShellBreadcrumbs(`/finanzas/facturas/${uuid}`, {
     tenantName: "Empresa",

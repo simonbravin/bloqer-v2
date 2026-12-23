@@ -12,7 +12,8 @@ import { assertConsolidatedNoteParent, matchesStoredNoteLine, consolidatedParent
   prepareConsolidatedPriceDebit, validateStoredPriceDebit } from "./consolidated-note-line";
 import { parseApInput, requireApCancellationReason } from "./ap-input";
 import { assertReviewedIssueVersion } from "./invoice-order-allocations";
-import { apInvoiceParents, assertApReadRoot, assertApInvoiceParents, assertApPayableMatchesInvoice, assertApTransactionModules, stripApParents } from "./ap-integrity";
+import { apInvoiceParents, apInvoiceLineParents, assertApInvoiceLineParents, assertApReadRoot, assertApInvoiceParents, assertApPayableMatchesInvoice, assertApDocumentAuthority, stripApParents } from "./ap-integrity";
+import { assertManualDraftReplay, lockInvoiceAttempt, manualDraftIntent } from "../idempotency/manual-draft";
 import { resolveInvoiceLineMoney } from "../finance/invoice-line-money";
 import {
   computeObligationBalanceDue,
@@ -143,6 +144,7 @@ async function loadIssuedParentInvoice(parentId: string, ctx: ServiceContext, db
 
 type CreateNoteFromInvoiceInput = {
   parentSupplierInvoiceId: string;
+  idempotencyKey?: string;
   issueDate?: string;
   dueDate?: string;
   notes?: string | null;
@@ -173,8 +175,16 @@ export async function createNoteDraft(
   }
   await assertProjectGuardIfPresent(parent.projectId, ctx);
   input = parseApInput(createSupplierFiscalNoteSchema, input);
+  // A reviewed intake owns its own attempt. Ordinary form submissions use
+  // the same ID + immutable creation fingerprint as manual AP invoices.
+  const { idempotencyKey, ...request } = input;
+  const intent = !reviewed && idempotencyKey ? manualDraftIntent(idempotencyKey, {
+    tenantId: parent.tenantId, companyId: parent.companyId, projectId: parent.projectId,
+    actorUserId: ctx.actorUserId, kind, request,
+  }) : null;
+  const action = kind === "CREDIT_NOTE" ? "supplier_credit_note.created" : "supplier_debit_note.created";
 
-  if (kind === "CREDIT_NOTE") {
+  if (!intent && kind === "CREDIT_NOTE") {
     if (!parent.payable || parent.payable.status === "CANCELLED") {
       throw new ServiceError("CONFLICT", "La factura no tiene cuenta por pagar activa.");
     }
@@ -204,13 +214,33 @@ export async function createNoteDraft(
   const writeDraft = async (tx: Prisma.TransactionClient) => {
     if (parentProjectId) await lockProjectForOperationalMutation(tx, parentProjectId, ctx);
     await tx.$queryRaw`SELECT id FROM companies WHERE id = ${parentCompanyId} AND "tenantId" = ${ctx.tenantId} FOR NO KEY UPDATE`;
-    await assertApTransactionModules(tx, ctx);
+    if (intent) await lockInvoiceAttempt(tx, ctx.tenantId, intent.id);
+    await assertApDocumentAuthority(tx, ctx, { tenantId: ctx.tenantId, companyId: parentCompanyId, projectId: parentProjectId });
     const parent = await tx.supplierInvoice.findUnique({ where: { id: parentId }, include: { payable: true, lines: { orderBy: { sortOrder: "asc" } } } });
     if (!parent || parent.tenantId !== ctx.tenantId || parent.companyId !== parentCompanyId || parent.projectId !== parentProjectId ||
         parent.documentKind !== "INVOICE" || parent.status !== "ISSUED") {
       throw new ServiceError("CONFLICT", "La factura de referencia cambió o ya no está emitida");
     }
     await assertApInvoiceParents(parent, tx);
+    if (intent) {
+      const otherFlow = await tx.supplierInvoice.findFirst({
+        where: { tenantId: ctx.tenantId, idempotencyKey: intent.id }, select: { id: true },
+      });
+      if (otherFlow) throw new ServiceError("CONFLICT", "Este intento ya corresponde a otra operación. Revisá el listado.");
+      const prior = await tx.supplierInvoice.findFirst({
+        where: { id: intent.id, tenantId: ctx.tenantId, companyId: parentCompanyId, projectId: parentProjectId,
+          documentKind: kind, referencedSupplierInvoiceId: parent.id, createdBy: ctx.actorUserId },
+        include: { ...apInvoiceParents, lines: { orderBy: { sortOrder: "asc" }, include: apInvoiceLineParents } },
+      });
+      if (prior) {
+        await assertManualDraftReplay(tx, ctx, { ...intent, companyId: parentCompanyId, projectId: parentProjectId,
+          entityType: "SupplierInvoice", action });
+        assertApReadRoot(prior, ctx);
+        assertApInvoiceLineParents(prior, prior.lines);
+        await assertApDocumentAuthority(tx, ctx, prior);
+        return prior;
+      }
+    }
     if (kind === "CREDIT_NOTE") {
       if (!parent.payable || parent.payable.status === "CANCELLED") throw new ServiceError("CONFLICT", "La factura no tiene cuenta por pagar activa");
       assertApPayableMatchesInvoice(parent.payable, parent);
@@ -229,6 +259,7 @@ export async function createNoteDraft(
 
     const note = await tx.supplierInvoice.create({
       data: {
+        ...(intent ? { id: intent.id } : {}),
         tenantId: ctx.tenantId,
         companyId: parent.companyId,
         projectId: parent.projectId,
@@ -312,7 +343,7 @@ export async function createNoteDraft(
       }));
     }
 
-    await assertSupplierInvoiceLinesWbs(parent.projectId, sourceLines, ctx.tenantId, tx);
+    await assertSupplierInvoiceLinesWbs(parent.projectId, sourceLines, { ...ctx, companyId: parent.companyId }, tx);
     await assertSupplierInvoiceLinesApu(parent.projectId, sourceLines, ctx.tenantId, tx);
     assertNonnegativeInvoiceTaxes({ taxAmount: new Prisma.Decimal(0), iibbPerceptionRate: note.iibbPerceptionRate,
       iibbPerceptionAmount: new Prisma.Decimal(0), lines: sourceLines });
@@ -371,7 +402,7 @@ export async function createNoteDraft(
 
     await auditAp(
       ctx,
-      kind === "CREDIT_NOTE" ? "supplier_credit_note.created" : "supplier_debit_note.created",
+      action,
       "SupplierInvoice",
       note.id,
       { projectId: note.projectId, companyId: note.companyId },
@@ -380,14 +411,22 @@ export async function createNoteDraft(
           documentKind: kind,
           referencedSupplierInvoiceId: parent.id,
           number: note.number,
+          ...(intent ? { requestHash: intent.requestHash } : {}),
         },
         tx,
       },
     );
 
+    await assertApDocumentAuthority(tx, ctx, full);
     return full;
   };
-  const created = reviewed ? await writeDraft(reviewed.tx) : await prisma.$transaction(writeDraft, { maxWait: 10_000, timeout: 30_000 });
+  const created = reviewed ? await writeDraft(reviewed.tx) : await prisma.$transaction(writeDraft, { maxWait: 10_000, timeout: 30_000 })
+    .catch(error => {
+      if (intent && error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        throw new ServiceError("CONFLICT", "El intento no coincide con esta nota. Revisá el listado antes de continuar.");
+      }
+      throw error;
+    });
 
   return mapNoteView(created);
 }
@@ -499,7 +538,7 @@ async function saveConsolidatedCorrection(parentId: string, projectId: string, i
       ...(ctx.companyId ? { companyId: ctx.companyId } : {}) }, include: consolidatedParentInclude });
     if (!parent) throw new ServiceError("NOT_FOUND", "Factura de origen no encontrada.");
     await tx.$queryRaw`SELECT id FROM companies WHERE id = ${parent.companyId} AND "tenantId" = ${ctx.tenantId} FOR NO KEY UPDATE`;
-    await assertApTransactionModules(tx, ctx);
+    await assertApDocumentAuthority(tx, ctx, parent);
     assertConsolidatedNoteParent(parent, ctx);
     const existing = await tx.supplierInvoice.findFirst({ where: { tenantId: ctx.tenantId, idempotencyKey: input.idempotencyKey }, include: { lines: true } });
     if (reviewed && existing) throw new ServiceError("CONFLICT", "La referencia de este ingreso ya pertenece a otro comprobante.");
@@ -559,6 +598,7 @@ async function saveConsolidatedCorrection(parentId: string, projectId: string, i
       { projectId, companyId: parent.companyId }, { after: { referencedSupplierInvoiceId: parent.id, sourceInvoiceLineId: input.sourceInvoiceLineId,
         purchaseOrderId: prepared.orderId, quantity: prepared.line.quantity.toString(), unitPrice: prepared.line.unitPrice.toString(),
         perception: serializeMoneyDecimal(prepared.perception), total: serializeMoneyDecimal(prepared.total) }, tx });
+    await assertApDocumentAuthority(tx, ctx, parent);
     return id;
   };
   return reviewed ? writeCorrection(reviewed.tx) : prisma.$transaction(writeCorrection, { maxWait: 10000, timeout: 30000 });
@@ -591,9 +631,9 @@ export async function issueSupplierCreditNote(
   const result = await prisma.$transaction(async (tx) => {
     if (projectId) await lockProjectForOperationalMutation(tx, projectId, ctx);
     await tx.$queryRaw`SELECT id FROM companies WHERE id = ${companyId} AND "tenantId" = ${ctx.tenantId} FOR NO KEY UPDATE`;
-    await assertApTransactionModules(tx, ctx);
+    await assertApDocumentAuthority(tx, ctx, { tenantId: ctx.tenantId, companyId, projectId });
     const inv = await tx.supplierInvoice.findUnique({
-      where: { id },
+      where: { id, tenantId: ctx.tenantId, projectId, companyId },
       include: {
         lines: true,
         supplierContact: { select: { legalName: true, fantasyName: true, country: true } },
@@ -623,7 +663,7 @@ export async function issueSupplierCreditNote(
       throw new ServiceError("CONFLICT", "No se puede emitir una NC sin líneas");
     }
     await assertApInvoiceParents(inv, tx);
-    await assertSupplierInvoiceLinesWbs(inv.projectId, inv.lines, ctx.tenantId, tx);
+    await assertSupplierInvoiceLinesWbs(inv.projectId, inv.lines, { ...ctx, companyId: inv.companyId }, tx);
     await assertSupplierInvoiceLinesApu(inv.projectId, inv.lines, ctx.tenantId, tx);
 
     assertInvoiceLetterOnIssue({
@@ -776,6 +816,7 @@ export async function issueSupplierCreditNote(
       },
     );
 
+    await assertApDocumentAuthority(tx, ctx, issued);
     return issued;
   }, { maxWait: 10_000, timeout: 30_000 });
 
@@ -796,9 +837,9 @@ export async function issueSupplierDebitNote(
   const result = await prisma.$transaction(async (tx) => {
     if (projectId) await lockProjectForOperationalMutation(tx, projectId, ctx);
     await tx.$queryRaw`SELECT id FROM companies WHERE id = ${companyId} AND "tenantId" = ${ctx.tenantId} FOR NO KEY UPDATE`;
-    await assertApTransactionModules(tx, ctx);
+    await assertApDocumentAuthority(tx, ctx, { tenantId: ctx.tenantId, companyId, projectId });
     const inv = await tx.supplierInvoice.findUnique({
-      where: { id },
+      where: { id, tenantId: ctx.tenantId, projectId, companyId },
       include: {
         lines: true,
         supplierContact: { select: { legalName: true, fantasyName: true, country: true } },
@@ -828,7 +869,7 @@ export async function issueSupplierDebitNote(
       throw new ServiceError("CONFLICT", "No se puede emitir una ND sin líneas");
     }
     await assertApInvoiceParents(inv, tx);
-    await assertSupplierInvoiceLinesWbs(inv.projectId, inv.lines, ctx.tenantId, tx);
+    await assertSupplierInvoiceLinesWbs(inv.projectId, inv.lines, { ...ctx, companyId: inv.companyId }, tx);
     await assertSupplierInvoiceLinesApu(inv.projectId, inv.lines, ctx.tenantId, tx);
 
     assertInvoiceLetterOnIssue({
@@ -924,6 +965,7 @@ export async function issueSupplierDebitNote(
       { before: { status: "DRAFT" }, after: { status: "ISSUED", number: issued.number }, tx },
     );
 
+    await assertApDocumentAuthority(tx, ctx, issued);
     return issued;
   }, { maxWait: 10_000, timeout: 30_000 });
 
@@ -944,9 +986,9 @@ export async function cancelSupplierCreditNote(
   const result = await prisma.$transaction(async (tx) => {
     if (projectId) await lockProjectForOperationalMutation(tx, projectId, ctx);
     await tx.$queryRaw`SELECT id FROM companies WHERE id = ${companyId} AND "tenantId" = ${ctx.tenantId} FOR NO KEY UPDATE`;
-    await assertApTransactionModules(tx, ctx);
+    await assertApDocumentAuthority(tx, ctx, { tenantId: ctx.tenantId, companyId, projectId });
     const inv = await tx.supplierInvoice.findUnique({
-      where: { id },
+      where: { id, tenantId: ctx.tenantId, projectId, companyId },
       include: {
         lines: { orderBy: { sortOrder: "asc" } },
         supplierContact: { select: { legalName: true, fantasyName: true } },
@@ -995,6 +1037,7 @@ export async function cancelSupplierCreditNote(
       );
       await cancelDraftJournalOnOperationalCancel(ctx, { companyId: inv.companyId,
         sourceType: "SUPPLIER_CREDIT_NOTE", sourceId: id, sourceLabel: "la nota de crédito" }, tx);
+      await assertApDocumentAuthority(tx, ctx, cancelled);
       return cancelled;
     }
 
@@ -1087,6 +1130,7 @@ export async function cancelSupplierCreditNote(
 
     await cancelDraftJournalOnOperationalCancel(ctx, { companyId: inv.companyId,
       sourceType: "SUPPLIER_CREDIT_NOTE", sourceId: id, sourceLabel: "la nota de crédito" }, tx);
+    await assertApDocumentAuthority(tx, ctx, cancelled);
     return cancelled;
   }, { maxWait: 10_000, timeout: 30_000 });
 

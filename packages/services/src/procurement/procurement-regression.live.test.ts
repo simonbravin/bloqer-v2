@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 
 import { prisma } from "@bloqer/database";
+import { procurementDocumentReview } from "@bloqer/validators";
 
 import {
   createSupplierInvoiceDraftFromPurchaseOrder,
@@ -13,6 +14,7 @@ import { updateProcurementQuote } from "./procurement-quote.service";
 import { cancelPurchaseOrder } from "./purchase-order.service";
 import { ServiceError } from "../types";
 import { createProcurementRegressionFixtures } from "./fixtures/procurement-regression";
+import { reviewQuoteAward } from "./fixtures/review-quote-award";
 import { createPurchaseOrdersFromAwards } from "./purchase-request-to-po.service";
 
 // Explicit database selection is enforced by the fixture before any seed/mutation.
@@ -54,7 +56,7 @@ describe(
             fx.requestId,
             [
               {
-                procurementQuoteId: fx.quoteId,
+                procurementQuoteId: fx.quoteId, awardRevision: "a".repeat(64),
                 purchaseRequestLineIds: [fx.lineIds[0]!],
               },
             ],
@@ -169,7 +171,7 @@ describe(
         () =>
           createPurchaseOrdersFromAwards(
             fx.requestId,
-            [{ procurementQuoteId: fx.quoteId, purchaseRequestLineIds: [fx.lineIds[0]!] }],
+            [{ procurementQuoteId: fx.quoteId, awardRevision: "a".repeat(64), purchaseRequestLineIds: [fx.lineIds[0]!] }],
             fx.otherTenantCtx,
           ),
         (error: unknown) =>
@@ -179,12 +181,12 @@ describe(
 
     it("rolls back the first order if a later supplier group is invalid", async () => {
       await assert.rejects(
-        () =>
+        async () =>
           createPurchaseOrdersFromAwards(
             fx.requestId,
             [
-              { procurementQuoteId: fx.quoteId, purchaseRequestLineIds: [fx.lineIds[0]!] },
-              { procurementQuoteId: randomUUID(), purchaseRequestLineIds: [fx.lineIds[1]!] },
+              await reviewQuoteAward(fx.quoteId, [fx.lineIds[0]!]),
+              { procurementQuoteId: randomUUID(), awardRevision: "a".repeat(64), purchaseRequestLineIds: [fx.lineIds[1]!] },
             ],
             fx.ctx,
           ),
@@ -206,10 +208,7 @@ describe(
       const result = await createPurchaseOrdersFromAwards(
         fx.requestId,
         [
-          {
-            procurementQuoteId: fx.quoteId,
-            purchaseRequestLineIds: [fx.lineIds[0]!],
-          },
+          await reviewQuoteAward(fx.quoteId, [fx.lineIds[0]!]),
         ],
         fx.ctx,
       );
@@ -229,10 +228,11 @@ describe(
       assert.equal(lines[0]!.quantity.toFixed(4), "10.0000");
     });
     it("serializes concurrent attempts so a line is awarded only once", async () => {
+      const reviewed = await reviewQuoteAward(fx.quoteId, [fx.lineIds[1]!]);
       const award = () =>
         createPurchaseOrdersFromAwards(
           fx.requestId,
-          [{ procurementQuoteId: fx.quoteId, purchaseRequestLineIds: [fx.lineIds[1]!] }],
+          [reviewed],
           fx.ctx,
         );
       const outcomes = await Promise.allSettled([award(), award()]);
@@ -256,7 +256,8 @@ describe(
         where: { id: fx.lineIds[0] },
       });
       const oldPoId = line.awardedPurchaseOrderId!;
-      await cancelPurchaseOrder(oldPoId, fx.ctx);
+      const oldPo = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: oldPoId } });
+      await cancelPurchaseOrder(oldPoId, fx.ctx, procurementDocumentReview(oldPo));
       const oldLines = await prisma.purchaseOrderLine.findMany({
         where: { purchaseOrderId: oldPoId },
       });
@@ -272,7 +273,7 @@ describe(
       );
       const awarded = await createPurchaseOrdersFromAwards(
         fx.requestId,
-        [{ procurementQuoteId: fx.secondQuoteId, purchaseRequestLineIds: [line.id] }],
+        [await reviewQuoteAward(fx.secondQuoteId, [line.id])],
         fx.ctx,
       );
       const newPo = await prisma.purchaseOrder.findUniqueOrThrow({
@@ -291,12 +292,12 @@ describe(
       const orders = await prisma.purchaseOrder.findMany({
         where: { purchaseRequestId: fx.requestId, status: { not: "CANCELLED" } },
       });
-      for (const order of orders) await cancelPurchaseOrder(order.id, fx.ctx);
+      for (const order of orders) await cancelPurchaseOrder(order.id, fx.ctx, procurementDocumentReview(order));
       const result = await createPurchaseOrdersFromAwards(
         fx.requestId,
         [
-          { procurementQuoteId: fx.quoteId, purchaseRequestLineIds: [fx.lineIds[0]!] },
-          { procurementQuoteId: fx.secondQuoteId, purchaseRequestLineIds: [fx.lineIds[1]!] },
+          await reviewQuoteAward(fx.quoteId, [fx.lineIds[0]!]),
+          await reviewQuoteAward(fx.secondQuoteId, [fx.lineIds[1]!]),
         ],
         fx.ctx,
       );

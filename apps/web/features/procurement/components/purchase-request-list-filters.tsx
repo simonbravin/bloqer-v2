@@ -11,7 +11,6 @@ import { ReportExportActions } from "@/features/reports/report-export-actions";
 import { cn } from "@/lib/utils";
 import type { PurchaseRequestView } from "@bloqer/services";
 import { matchesListStatusFilter } from "../lib/matches-list-status-filter";
-import { procurementFilterBtnClass } from "../lib/procurement-ui";
 import { PurchaseRequestMobileCards } from "./purchase-request-mobile-cards";
 import { PurchaseRequestTable } from "./purchase-request-table";
 
@@ -51,14 +50,11 @@ interface Props {
   projectId: string;
   initialStatus?: PrStatusFilter;
   canCreate: boolean;
+  canViewPrices: boolean;
+  showResources: boolean;
 }
 
-export function PurchaseRequestListFilters({
-  requests,
-  projectId,
-  initialStatus,
-  canCreate,
-}: Props) {
+export function PurchaseRequestListFilters({ requests, projectId, initialStatus, showResources, canCreate, canViewPrices }: Props) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -103,11 +99,7 @@ export function PurchaseRequestListFilters({
   const hasActiveFilters = trimmedSearch.length > 0 || status !== null;
   const filteredToZero = filtered.length === 0 && requests.length > 0;
   const onlyCancelledRemain =
-    status === null &&
-    !trimmedSearch &&
-    filteredToZero &&
-    cancelledCount > 0 &&
-    activeCount === 0;
+    status === null && !trimmedSearch && filteredToZero && cancelledCount > 0 && activeCount === 0;
 
   const listHref = `/proyectos/${projectId}/solicitudes-compra`;
 
@@ -131,12 +123,16 @@ export function PurchaseRequestListFilters({
     <ListEmptyState
       className="rounded-none border-0"
       title="Sin solicitudes de compra"
-      description="Revisá la cobertura en Materiales o creá una solicitud para generar una OC."
+      description={
+        canCreate ? "Creá un borrador para pedir insumos a Compras." : "Las solicitudes de esta obra aparecerán acá."
+      }
       action={
         <div className="flex flex-wrap justify-center gap-2">
-          <Button asChild size="sm" variant="outline">
-            <Link href={`/proyectos/${projectId}/materiales`}>Ver materiales</Link>
-          </Button>
+          {showResources && (
+            <Button asChild size="sm" variant="outline">
+              <Link href={`/proyectos/${projectId}/materiales`}>Ver materiales</Link>
+            </Button>
+          )}
           {canCreate ? (
             <Button asChild size="sm">
               <Link href={`${listHref}?create=1`}>Nueva solicitud</Link>
@@ -156,6 +152,7 @@ export function PurchaseRequestListFilters({
           <PurchaseRequestMobileCards
             requests={requests}
             projectId={projectId}
+            canViewPrices={canViewPrices}
             emptyAction={
               canCreate ? (
                 <Button asChild size="sm">
@@ -166,11 +163,7 @@ export function PurchaseRequestListFilters({
           />
         </div>
         <div className="hidden md:block">
-          <PurchaseRequestTable
-            requests={requests}
-            projectId={projectId}
-            emptyState={emptyStateForTable}
-          />
+          <PurchaseRequestTable requests={requests} projectId={projectId} emptyState={emptyStateForTable} canViewPrices={canViewPrices} />
         </div>
       </div>
     );
@@ -178,7 +171,33 @@ export function PurchaseRequestListFilters({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-3 rounded-lg border bg-card p-3">
+      <div className="grid grid-cols-3 gap-2 md:grid-cols-6" role="group" aria-label="Filtrar solicitudes por estado">
+        {[{ value: null, label: "Activas" }, ...STATUS_FILTERS].map(({ value, label }) => {
+          const active = status === value;
+          const count = value ? (countsByStatus.get(value) ?? 0) : activeCount;
+          return (
+            <Button
+              key={value ?? "active"}
+              type="button"
+              variant="outline"
+              onClick={() => setStatusFilter(active ? null : value)}
+              aria-pressed={active}
+              className={cn(
+                "h-auto min-w-0 flex-col items-start gap-1 px-2 py-2 text-xs sm:px-3 sm:py-3",
+                active
+                  ? "border-primary/60 bg-primary/5 text-foreground ring-1 ring-primary/10"
+                  : "bg-card text-muted-foreground",
+              )}
+            >
+              <span className="max-w-full truncate" title={label}>
+                {label}
+              </span>
+              <span className={cn("text-xl font-semibold tabular-nums", count > 0 && "text-foreground")}>{count}</span>
+            </Button>
+          );
+        })}
+      </div>
+      <div className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative min-w-0 flex-1 basis-64">
             <Search
@@ -187,7 +206,9 @@ export function PurchaseRequestListFilters({
             />
             <Input
               aria-label="Buscar solicitudes de compra"
-              placeholder="Buscar por código, descripción, EDT, proveedor o solicitante…"
+              placeholder={canViewPrices
+                ? "Buscar solicitud, ítem, partida, proveedor o solicitante…"
+                : "Buscar solicitud, ítem, partida o solicitante…"}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="h-11 pl-9 pr-12 md:h-10"
@@ -207,45 +228,9 @@ export function PurchaseRequestListFilters({
           {exportActions}
         </div>
 
-        <div
-          className="flex flex-wrap gap-1.5"
-          role="group"
-          aria-label="Filtrar solicitudes por estado"
-        >
-          <Button
-            type="button"
-            size="sm"
-            variant={status === null ? "secondary" : "outline"}
-            onClick={() => setStatusFilter(null)}
-            className={procurementFilterBtnClass}
-            aria-pressed={status === null}
-          >
-            Activas
-            <span className="ml-1.5 text-muted-foreground">{activeCount}</span>
-          </Button>
-          {STATUS_FILTERS.map((f) => {
-            const count = countsByStatus.get(f.value) ?? 0;
-            const active = status === f.value;
-            return (
-              <Button
-                key={f.value}
-                type="button"
-                size="sm"
-                variant={active ? "secondary" : "outline"}
-                onClick={() => setStatusFilter(active ? null : f.value)}
-                className={cn(procurementFilterBtnClass, count === 0 && !active && "opacity-60")}
-                aria-pressed={active}
-              >
-                {f.label}
-                <span className="ml-1.5 text-muted-foreground">{count}</span>
-              </Button>
-            );
-          })}
-        </div>
-
         {hasActiveFilters || filtered.length !== activeCount ? (
           <p className="text-xs text-muted-foreground" aria-live="polite">
-            {`${filtered.length} ${filtered.length === 1 ? "solicitud" : "solicitudes"} mostradas`}
+            {filtered.length === 1 ? "1 solicitud mostrada" : `${filtered.length} solicitudes mostradas`}
           </p>
         ) : null}
       </div>
@@ -273,15 +258,11 @@ export function PurchaseRequestListFilters({
       ) : (
         <>
           <div className="md:hidden">
-            <PurchaseRequestMobileCards requests={filtered} projectId={projectId} />
+            <PurchaseRequestMobileCards requests={filtered} projectId={projectId} canViewPrices={canViewPrices} />
           </div>
 
           <div className="hidden md:block">
-            <PurchaseRequestTable
-              requests={filtered}
-              projectId={projectId}
-              emptyState={emptyStateForTable}
-            />
+            <PurchaseRequestTable requests={filtered} projectId={projectId} emptyState={emptyStateForTable} canViewPrices={canViewPrices} />
           </div>
         </>
       )}

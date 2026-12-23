@@ -11,6 +11,7 @@ export type WhatsAppTemplateInput = {
   document?: { mediaId: string; filename: string };
   urlButton?: { index: number; value: string };
   callbackToken: string;
+  authentication?: true;
 };
 
 export type WhatsAppCloudConnection = {
@@ -60,7 +61,7 @@ export function buildWhatsAppTemplatePayload(input: WhatsAppTemplateInput): Reco
   const payload = {
     messaging_product: "whatsapp", recipient_type: "individual", to: input.to, type: "template",
     template: { name: input.templateName, language: { code: input.language }, ...(components.length ? { components } : {}) },
-    biz_opaque_callback_data: input.callbackToken,
+    biz_opaque_callback_data: input.authentication ? "link:" + input.callbackToken : input.callbackToken,
   };
   return Buffer.byteLength(JSON.stringify(payload), "utf8") <= MAX_REQUEST_BYTES ? payload : null;
 }

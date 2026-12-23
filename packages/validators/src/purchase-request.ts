@@ -2,6 +2,7 @@ import { z } from "zod";
 import { DEFAULT_IIBB_PERCEPTION_RATE_PCT, QUOTE_LINE_OFFER_KINDS } from "@bloqer/domain";
 import { positiveQtyString, discountPctString, unitPriceString, ratePctString, optionalFxRateString } from "./money";
 import { costCategorySchema } from "./budget";
+import { idempotencyKeySchema } from "./idempotency";
 
 const purchaseRequestLineSchema = z.object({
   wbsNodeId: z.string().guid({ message: "Cada línea debe imputar a un ítem EDT" }),
@@ -18,6 +19,8 @@ const purchaseRequestLineSchema = z.object({
 });
 
 export const createPurchaseRequestSchema = z.object({
+  /** Manual action only. Chat has a separate signed, server-generated intent. */
+  idempotencyKey: idempotencyKeySchema.optional(),
   projectId: z.string().guid(),
   neededByDate: z
     .string({ error: (issue) => issue.input === undefined ? "La fecha requerida es obligatoria" : undefined })
@@ -82,6 +85,7 @@ export const confirmPurchaseOrderSchema = z.object({
 /** Award whole PR lines from one quote onto a new DRAFT PO ([BR-PUR-024]). */
 export const createPurchaseOrderFromQuoteLinesSchema = z.object({
   procurementQuoteId: z.string().guid(),
+  awardRevision: z.string().regex(/^[a-f0-9]{64}$/, "Revisá la oferta antes de adjudicar"),
   purchaseRequestLineIds: z
     .array(z.string().guid())
     .min(1, "Seleccioná al menos un ítem")
@@ -95,17 +99,7 @@ export const createPurchaseOrdersFromAwardsSchema = z
   .object({
     purchaseRequestId: z.string().guid(),
     groups: z
-      .array(
-        z.object({
-          procurementQuoteId: z.string().guid(),
-          purchaseRequestLineIds: z
-            .array(z.string().guid())
-            .min(1, "Cada grupo debe tener al menos un ítem")
-            .refine((ids) => new Set(ids).size === ids.length, {
-              message: "Cada ítem solo puede adjudicarse una vez en el grupo",
-            }),
-        }),
-      )
+      .array(createPurchaseOrderFromQuoteLinesSchema)
       .min(1, "Seleccioná al menos un proveedor con ítems"),
   })
   .superRefine((val, ctx) => {

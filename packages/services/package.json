@@ -24,6 +24,7 @@
     "./materials-field": "./src/materials/materials-field.ts",
     "./resource-field": "./src/resources/resource-field.ts",
     "./resource-board-pure": "./src/resources/resource-board-pure.ts",
+    "./direct-po-policy-pure": "./src/procurement/direct-po-policy-pure.ts",
     "./purchase-variance-pure": "./src/procurement/purchase-variance-pure.ts",
     "./payables-field": "./src/ap/payables-field.ts",
     "./multi-order-invoice-pilot": "./src/ap/multi-order-invoice-pilot.service.ts",

@@ -1,7 +1,7 @@
 import { prisma, Payable, Prisma } from "@bloqer/database";
 import { auditAp } from "./ap-audit";
 import { requireApCancellationReason } from "./ap-input";
-import { apInvoiceParents, apPayableParents, assertApPayableReadParents, assertApTransactionModules, stripApParents } from "./ap-integrity";
+import { apInvoiceParents, apPayableParents, assertApDocumentAuthority, assertApPayableReadParents, requireApProjectReadScope, stripApParents } from "./ap-integrity";
 import { lockProjectForMutation } from "../project/project-write-lock";
 import { assertApTenantModule } from "../tenant-modules/tenant-module-enforcement";
 import { isCrossCompany } from "../company-scope";
@@ -15,7 +15,7 @@ import {
   outstandingPayableBalance,
 } from "../finance/obligation-balance";
 import { serializeMoneyDecimal } from "../finance/money-decimal";
-import { requireProjectAccess, requireProjectAccessIfPresent } from "../security/access";
+import { requireProjectAccessIfPresent } from "../security/access";
 import {
   aggregateCorporatePayableBalances,
   fetchCorporatePayableSnapshotRows,
@@ -23,9 +23,14 @@ import {
 import { assertCanCancelPayableDirect } from "./payable-cancel-guards";
 import { canMutateApForScope, canViewApProjectArea, canViewCompanyAp } from "./ap-access";
 import {
-  formatSupplierInvoiceCode,
+  filterAndSortPayablesFieldRows,
+  parsePayablesFieldFilter,
+  payablesFieldTodayIso,
   PAYABLES_FIELD_FETCH_LIMIT,
+  PAYABLES_FIELD_LIST_LIMIT,
+  summarizePayablesFieldKpis,
   utcIsoDate,
+  type PayablesFieldBoardResult,
   type PayablesFieldRow,
 } from "./payables-field";
 import {
@@ -42,11 +47,13 @@ export type PayableView = Omit<Payable, "originalAmount" | "paidAmount" | "credi
   advanceAppliedAmount: string;
   balanceDue: string;
   supplierName: string;
+  companyName?: string;
   supplierInvoiceCode: string | null;
 } & FinancialClassFields;
 
 const payableReadInclude = {
   ...apPayableParents,
+  company: { select: { ...apPayableParents.company.select, name: true, legalName: true } },
   supplierInvoice: { include: { ...apInvoiceParents,
     lines: { where: { purchaseOrderLineId: { not: null } }, select: { id: true }, take: 1 },
   } },
@@ -143,14 +150,12 @@ export async function listPayablesByProject(
   if (!canViewApProjectArea(ctx.roles)) {
     throw new ServiceError("FORBIDDEN", "Sin permisos para ver cuentas por pagar");
   }
-  await requireProjectAccess(projectId, ctx);
+  const where = await requireApProjectReadScope(projectId, ctx);
 
   const { skip, take } = resolvePagination({
     page: filters?.page,
     pageSize: filters?.pageSize,
   });
-
-  const where = { projectId, tenantId: ctx.tenantId };
 
   const [rows, total] = await Promise.all([
     prisma.payable.findMany({
@@ -188,10 +193,10 @@ export async function summarizePayablesByProject(
   if (!canViewApProjectArea(ctx.roles)) {
     throw new ServiceError("FORBIDDEN", "Sin permisos para ver cuentas por pagar");
   }
-  await requireProjectAccess(projectId, ctx);
+  const where = await requireApProjectReadScope(projectId, ctx);
 
   const rows = await prisma.payable.findMany({
-    where: { projectId, tenantId: ctx.tenantId },
+    where,
     include: apPayableParents,
   });
 
@@ -344,11 +349,7 @@ export async function listCompanyPayables(
   return { data, total };
 }
 
-export type PayablesFieldBoardResult = {
-  rows: PayablesFieldRow[];
-  total: number;
-  truncatedFetch: boolean;
-};
+export type { PayablesFieldBoardResult } from "./payables-field";
 
 /**
  * Lightweight Field list: payables only (invoice number + optional project name).
@@ -357,74 +358,79 @@ export type PayablesFieldBoardResult = {
 export async function listPayablesFieldBoard(
   ctx: ServiceContext,
   scope: { projectId: string } | { companyOnly: true },
+  query: { field?: string; search?: string; page?: number } = {},
 ): Promise<PayablesFieldBoardResult> {
   await assertApTenantModule(ctx);
 
-  const where: Prisma.PayableWhereInput = { tenantId: ctx.tenantId };
+  let where: Prisma.PayableWhereInput;
 
   if ("projectId" in scope) {
     if (!canViewApProjectArea(ctx.roles)) {
       throw new ServiceError("FORBIDDEN", "Sin permisos para ver cuentas por pagar");
     }
-    await requireProjectAccess(scope.projectId, ctx);
-    where.projectId = scope.projectId;
+    where = await requireApProjectReadScope(scope.projectId, ctx);
   } else {
     if (!canViewCompanyAp(ctx.roles)) {
       throw new ServiceError("FORBIDDEN", "Sin permisos para ver cuentas por pagar a nivel empresa");
     }
-    where.projectId = null;
-    if (ctx.companyId) where.companyId = ctx.companyId;
+    where = { tenantId: ctx.tenantId, projectId: null, ...(ctx.companyId ? { companyId: ctx.companyId } : {}) };
   }
 
-  const [rows, total] = await Promise.all([
-    prisma.payable.findMany({
-      where,
-      include: payableReadInclude,
-      orderBy: [{ dueDate: "asc" }, { id: "asc" }],
-      take: PAYABLES_FIELD_FETCH_LIMIT,
-    }),
-    prisma.payable.count({ where }),
-  ]);
+  const today = payablesFieldTodayIso();
+  const filter = parsePayablesFieldFilter(typeof query.field === "string" ? query.field : null) ?? "pending";
+  const search = typeof query.search === "string" ? query.search.trim() : "";
 
-  rows.forEach(row => assertApPayableReadParents(row, ctx));
-  const reconciled = rows;
-  const mapped: PayablesFieldRow[] = reconciled.map((p, i) => {
-    const row = rows[i]!;
-    const { supplierInvoice, project, ...payableWithContact } = row;
-    const { number, ...invoiceClass } = supplierInvoice ?? {
-      number: null,
-      projectId: null,
-      purchaseOrderId: null,
-      subcontractCertificationId: null,
-      lines: [],
-    };
-    const base = serializePayable({
-      ...payableWithContact,
-      ...p,
-      supplierInvoice: invoiceClass,
-    });
-    return {
-      id: base.id,
-      supplierName: base.supplierName,
-      supplierInvoiceId: base.supplierInvoiceId,
-      supplierInvoiceCode: number != null ? `${supplierInvoice?.documentKind === "DEBIT_NOTE" ? "ND" : "FP"}-${String(number).padStart(5, "0")}` : formatSupplierInvoiceCode(number),
-      projectId: base.projectId,
-      projectName: project?.name ?? null,
-      issueDateIso: utcIsoDate(base.issueDate),
-      dueDateIso: utcIsoDate(base.dueDate),
-      currency: base.currency,
-      originalAmount: base.originalAmount,
-      paidAmount: base.paidAmount,
-      advanceAppliedAmount: base.advanceAppliedAmount,
-      balanceDue: base.balanceDue,
-      status: base.status,
-    };
-  });
+  // Read one snapshot, in bounded batches. Never send the whole history to the phone.
+  const mapped = await prisma.$transaction(async tx => {
+    const result: PayablesFieldRow[] = [];
+    let after: string | undefined;
+    for (;;) {
+      const batch = await tx.payable.findMany({
+        where: { ...where, ...(after ? { id: { gt: after } } : {}) },
+        include: { ...apPayableParents, company: payableReadInclude.company },
+        orderBy: { id: "asc" },
+        take: PAYABLES_FIELD_FETCH_LIMIT,
+      });
+      for (const row of batch) {
+        assertApPayableReadParents(row, ctx);
+        const { supplierInvoice, project, ...payable } = row;
+        const base = serializePayable(payable);
+        const prefix = supplierInvoice.documentKind === "DEBIT_NOTE" ? "ND" : "FP";
+        result.push({
+          id: base.id,
+          companyName: ctx.companyId ? undefined : base.companyName,
+          supplierName: base.supplierName,
+          supplierInvoiceId: base.supplierInvoiceId,
+          supplierInvoiceCode: `${prefix}-${String(supplierInvoice.number).padStart(5, "0")}`,
+          projectId: base.projectId,
+          projectName: project?.name ?? null,
+          issueDateIso: utcIsoDate(base.issueDate),
+          dueDateIso: utcIsoDate(base.dueDate),
+          currency: base.currency,
+          originalAmount: base.originalAmount,
+          paidAmount: base.paidAmount,
+          creditedAmount: base.creditedAmount,
+          advanceAppliedAmount: base.advanceAppliedAmount,
+          balanceDue: base.balanceDue,
+          status: base.status,
+        });
+      }
+      if (batch.length < PAYABLES_FIELD_FETCH_LIMIT) return result;
+      after = batch[batch.length - 1]!.id;
+    }
+  }, { isolationLevel: "RepeatableRead", timeout: 30_000 });
 
+  const matches = filterAndSortPayablesFieldRows(mapped, filter, today, search);
+  const pageCount = Math.max(1, Math.ceil(matches.length / PAYABLES_FIELD_LIST_LIMIT));
+  const page = Math.min(pageCount, resolvePagination({ page: query.page }).page);
+  const start = (page - 1) * PAYABLES_FIELD_LIST_LIMIT;
   return {
-    rows: mapped,
-    total,
-    truncatedFetch: total > PAYABLES_FIELD_FETCH_LIMIT,
+    rows: matches.slice(start, start + PAYABLES_FIELD_LIST_LIMIT),
+    consolidated: !ctx.companyId,
+    total: mapped.length,
+    matchedCount: matches.length,
+    kpis: summarizePayablesFieldKpis(mapped, today),
+    page, pageCount, filter, search,
   };
 }
 
@@ -477,8 +483,8 @@ export async function cancelPayable(id: string, ctx: ServiceContext, projectScop
   const updated = await prisma.$transaction(async (tx) => {
     if (preview.projectId) await lockProjectForMutation(tx, preview.projectId, ctx.tenantId);
     await tx.$queryRaw`SELECT id FROM companies WHERE id = ${preview.companyId} AND "tenantId" = ${ctx.tenantId} FOR NO KEY UPDATE`;
-    await assertApTransactionModules(tx, ctx);
-    const row = await tx.payable.findUnique({ where: { id } });
+    await assertApDocumentAuthority(tx, ctx, preview);
+    const row = await tx.payable.findUnique({ where: { id, ...preview } });
     if (!row) throw new ServiceError("NOT_FOUND", "Cuenta por pagar no encontrada");
     if (row.tenantId !== ctx.tenantId) throw new ServiceError("FORBIDDEN", "Cross-tenant access denied");
     if (row.status === "CANCELLED") return row;
@@ -529,6 +535,7 @@ export async function cancelPayable(id: string, ctx: ServiceContext, projectScop
 
 
 type RawPayable = Payable & {
+  company?: { id: string; tenantId: string; name?: string; legalName?: string | null };
   supplierContact: { legalName: string; fantasyName: string | null };
   supplierInvoice?: PayableInvoiceClassSelect | null;
 };
@@ -546,6 +553,7 @@ export function serializePayable(p: RawPayable): PayableView {
   });
   return {
     ...stripApParents(p),
+    ...(p.company?.name ? { companyName: p.company.legalName?.trim() || p.company.name } : {}),
     status,
     originalAmount: serializeMoneyDecimal(p.originalAmount),
     paidAmount:     serializeMoneyDecimal(p.paidAmount),

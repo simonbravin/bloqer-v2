@@ -32,7 +32,8 @@ export function SupplierInvoiceTable({
   canRegisterPayment = false,
 }: {
   invoices: SupplierInvoiceListItem[];
-  hrefPrefix: string;
+  /** Procurement-only readers can see the reference without entering AP. */
+  hrefPrefix: string | null;
   /** Base path for CxP detail/pay, e.g. `/finanzas/cuentas-por-pagar` or `/proyectos/:id/cuentas-por-pagar`. */
   payableHrefPrefix?: string;
   /** [D-069] Only show /pagar deep-link when the viewer may register AP payments. */
@@ -89,12 +90,14 @@ export function SupplierInvoiceTable({
             return (
               <TableRow key={inv.id}>
                 <TableCell className="font-mono text-sm">
-                  <Link
-                    href={`${hrefPrefix}/${inv.id}`}
-                    className="text-primary hover:underline"
-                  >
-                    {inv.code}
-                  </Link>
+                  {hrefPrefix ? (
+                    <Link href={`${hrefPrefix}/${inv.id}`} className="text-primary hover:underline">
+                      {inv.code}
+                    </Link>
+                  ) : inv.code}
+                  {inv.companyName && (
+                    <span className="mt-1 block max-w-56 whitespace-normal break-words font-sans text-xs font-medium text-muted-foreground">{inv.companyName}</span>
+                  )}
                 </TableCell>
                 <TableCell>
                   <FiscalDocumentKindBadge documentKind={inv.documentKind} />

@@ -1,24 +1,25 @@
 import { Prisma, prisma } from "@bloqer/database";
 import { createProjectOrderInvoiceSchema, updateInvoiceOrderSharesSchema, type CreateProjectOrderInvoiceInput, type UpdateInvoiceOrderSharesInput } from "@bloqer/validators";
 import { ensureDraftJournalFromPayment, ensureDraftJournalFromSupplierInvoice } from "../accounting/accounting-auto-draft.service";
-import { ensureDraftJournalsFromInvoiceAdvances } from "../accounting/supplier-advance-journal.service";
-import { assertProjectAllowsOperationalMutation, lockProjectForOperationalMutation } from "../project/project-operational-guard";
+import { ensureAdvanceDraftsAfterCommit } from "../accounting/supplier-advance-journal.service";
+import { lockInvoiceAttempt } from "../idempotency/manual-draft";
+import { lockProjectForOperationalMutation } from "../project/project-operational-guard";
 import { assertTreasuryTenantModule } from "../tenant-modules/tenant-module-enforcement";
 import { ServiceError, type ServiceContext } from "../types";
 import { canMutateApForScope, canRegisterApPayment } from "./ap-access";
 import { auditAp } from "./ap-audit";
+import { invoiceOriginalSha256 } from "./invoice-original";
 import { parseApInput } from "./ap-input";
-import { assertApTransactionModules } from "./ap-integrity";
+import { assertApDocumentAuthority } from "./ap-integrity";
 import { notifySavedApPayment } from "./ap-notifications.service";
-import { assertConsolidatedCoverage, assertOrderAllocationModules, assertPerceptionTotal, lockBillingOrders } from "./invoice-order-allocations";
-import { createSupplierInvoice, resolveCompanyIdForAp } from "./supplier-invoice.service";
+import { assertConsolidatedCoverage, assertInvoiceOrderSelectionRole, assertPerceptionTotal, lockBillingOrders } from "./invoice-order-allocations";
+import { createSupplierInvoice, lockNewInvoiceCompany, resolveCompanyIdForAp } from "./supplier-invoice.service";
 import { issueAndPayProjectOrderInvoice, replayProjectOrderPayment } from "./project-order-payment";
 
 const transactionOptions = { maxWait: 10_000, timeout: 30_000 };
 
 async function authorizeProjectInvoice(projectId: string, ctx: ServiceContext) {
   if (!canMutateApForScope(ctx.roles, projectId)) throw new ServiceError("FORBIDDEN", "Sin permiso para modificar facturas de esta obra.");
-  await assertProjectAllowsOperationalMutation(projectId, ctx);
   return { tenantId: ctx.tenantId, projectId, companyId: await resolveCompanyIdForAp(projectId, ctx) };
 }
 
@@ -56,17 +57,22 @@ function sameCreation(invoice: SavedInvoice, input: CreateProjectOrderInvoiceInp
 }
 
 /** Commit the reviewed receipt lines and their tax allocation in the same transaction. */
-export async function createProjectOrderInvoice(projectId: string, input: CreateProjectOrderInvoiceInput, ctx: ServiceContext) {
+export async function createProjectOrderInvoice(projectId: string, input: CreateProjectOrderInvoiceInput, ctx: ServiceContext,
+  originalDigest?: string | null) {
   const data = parseApInput(createProjectOrderInvoiceSchema, input);
+  data.idempotencyKey = data.idempotencyKey.toLowerCase();
+  if (data.payNow) data.payNow.idempotencyKey = data.payNow.idempotencyKey.toLowerCase();
+  const sourceSha256 = invoiceOriginalSha256(originalDigest);
   const scope = await authorizeProjectInvoice(projectId, ctx);
   if (data.payNow) {
     if (!canRegisterApPayment(ctx.roles)) throw new ServiceError("FORBIDDEN", "Sin permiso para registrar el pago.");
     await assertTreasuryTenantModule(ctx);
   }
   const result = await prisma.$transaction(async tx => {
-    await lockProjectForOperationalMutation(tx, projectId, ctx);
-    await assertOrderAllocationModules(tx, ctx.tenantId);
-    if (data.payNow) await assertApTransactionModules(tx, ctx, true);
+    await lockNewInvoiceCompany(tx, projectId, scope.companyId, ctx);
+    await lockInvoiceAttempt(tx, ctx.tenantId, data.idempotencyKey);
+    assertInvoiceOrderSelectionRole(ctx);
+    await assertApDocumentAuthority(tx, ctx, scope, { procurement: true, treasury: Boolean(data.payNow) });
     const previous = await tx.supplierInvoice.findFirst({
       where: { tenantId: ctx.tenantId, idempotencyKey: data.idempotencyKey }, include: savedOrigins,
     });
@@ -74,8 +80,17 @@ export async function createProjectOrderInvoice(projectId: string, input: Create
       if (previous.projectId !== projectId || previous.companyId !== scope.companyId || previous.createdBy !== ctx.actorUserId || !sameCreation(previous, data)) {
         throw new ServiceError("CONFLICT", "Este guardado ya corresponde a otro comprobante o revisión. Revisá el listado de facturas.");
       }
+      const registration = await tx.auditLog.findFirst({ where: { ...scope, actorUserId: ctx.actorUserId,
+        action: "supplier_invoice.created", entityType: "SupplierInvoice", entityId: previous.id }, select: { after: true } });
+      const after = registration?.after;
+      if (!after || typeof after !== "object" || Array.isArray(after) || (after.sourceSha256 ?? null) !== sourceSha256) {
+        throw new ServiceError("CONFLICT", "El original cambió. Revisá la factura ya guardada antes de continuar.");
+      }
       const paymentId = await replayProjectOrderPayment(tx, previous, data.payNow, ctx);
       return { id: previous.id, paymentId, created: false };
+    }
+    if (await tx.supplierInvoice.findFirst({ where: { tenantId: ctx.tenantId, id: data.idempotencyKey }, select: { id: true } })) {
+      throw new ServiceError("CONFLICT", "Este intento corresponde a otro guardado. Revisá las facturas y sus pagos.");
     }
     const orderIds = data.allocations.map(row => row.purchaseOrderId);
     await lockBillingOrders(tx, ctx.tenantId, orderIds);
@@ -95,11 +110,13 @@ export async function createProjectOrderInvoice(projectId: string, input: Create
     });
     const invoice = await createSupplierInvoice({ projectId, supplierContactId: data.supplierContactId, currency: "ARS",
       issueDate: data.issueDate, dueDate: data.dueDate, invoiceLetter: data.invoiceLetter, notes: data.notes,
-      iibbPerceptionRate: data.iibbPerceptionRate, pricesIncludeTax: false, lines }, ctx, { tx, orderAllocations: data.allocations });
+      iibbPerceptionRate: data.iibbPerceptionRate, pricesIncludeTax: false, lines }, ctx, { tx, orderAllocations: data.allocations, sourceSha256 });
     if (invoice.totalAmount !== data.reviewedTotal) throw new ServiceError("CONFLICT", "Cambió el total de los renglones. Volvé a cargar las órdenes y confirmá el reparto.");
     const saved = await tx.supplierInvoice.update({ where: { id: invoice.id }, data: { idempotencyKey: data.idempotencyKey },
       select: { id: true, updatedAt: true } });
     const paymentId = data.payNow ? await issueAndPayProjectOrderInvoice(tx, scope, saved, data.payNow, ctx) : null;
+    // Even a fully prepaid invoice may have waited for the selected account.
+    await assertApDocumentAuthority(tx, ctx, scope, { procurement: true, treasury: Boolean(data.payNow) });
     return { id: invoice.id, paymentId, created: true };
   }, transactionOptions);
   if (data.payNow) {
@@ -107,7 +124,7 @@ export async function createProjectOrderInvoice(projectId: string, input: Create
       console.warn("[AP] No se pudo notificar el pago de la factura.");
     });
     await ensureDraftJournalFromSupplierInvoice(result.id, ctx);
-    await ensureDraftJournalsFromInvoiceAdvances(result.id, ctx);
+    await ensureAdvanceDraftsAfterCommit(result.id, ctx);
     if (result.paymentId) await ensureDraftJournalFromPayment(result.paymentId, ctx);
   }
   return { id: result.id };
@@ -139,6 +156,7 @@ export async function saveLockedInvoiceOrderShares(
     throw new ServiceError("CONFLICT", "El reparto debe corresponder a las órdenes guardadas.");
   }
   await assertConsolidatedCoverage(tx, invoice, allocations, invoice.lines, invoice.id);
+  await assertApDocumentAuthority(tx, ctx, invoice);
   assertPerceptionTotal(allocations, invoice.iibbPerceptionAmount);
   if (sameShares(invoice, allocations)) return;
   if (invoice.updatedAt.toISOString() !== expectedVersion) {
@@ -157,4 +175,5 @@ export async function saveLockedInvoiceOrderShares(
     })) },
     after: { allocations }, tx,
   });
+  await assertApDocumentAuthority(tx, ctx, invoice, { procurement: true });
 }

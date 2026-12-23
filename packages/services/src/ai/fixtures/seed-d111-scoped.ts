@@ -452,6 +452,22 @@ export async function seedD111ScopedFixtures(
     },
   });
 
+  // Certified items must reference a cost item from the same budget, including on fixture replay.
+  await prisma.costItem.upsert({
+    where: { wbsNodeId: a.wbsA2Id, budgetId: a.budgetA2Id },
+    update: {},
+    create: {
+      wbsNodeId: a.wbsA2Id,
+      budgetId: a.budgetA2Id,
+      unit: "kg",
+      quantity: "1",
+      unitCostDirect: money(5_000_000),
+      totalCostDirect: money(5_000_000),
+      unitSalePrice: money(7_000_000),
+      totalSalePrice: money(7_000_000),
+    },
+  });
+
   await prisma.certification.upsert({
     where: { id: a.certificationA2Id },
     update: {

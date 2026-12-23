@@ -54,8 +54,8 @@ export type MaterialsFieldRow = {
   orderedQty: string;
   receivedQty: string;
   consumedQty: string;
-  shortfallQty: string;
-  pendingReceiptQty: string;
+  shortfallQty: string | null;
+  pendingReceiptQty: string | null;
   requiredStart: string | null;
   requiredEnd: string | null;
   unscheduled: boolean;
@@ -98,6 +98,16 @@ export function parseMaterialsFieldFilter(
   return null;
 }
 
+/** A restricted board cannot promise an empty shortage or delivery list. */
+export function resolveMaterialsFieldFilter(
+  raw: string | null | undefined,
+  complete: boolean,
+): MaterialsFieldFilterId {
+  const filter = parseMaterialsFieldFilter(raw) ?? "shortfall";
+  if (!complete && (filter === "shortfall" || filter === "pending_receipt")) return "all";
+  return filter;
+}
+
 export function materialsFieldQtyGtZero(raw: string | null | undefined): boolean {
   if (raw == null || raw.trim() === "") return false;
   try {
@@ -118,7 +128,7 @@ export function isMaterialsFieldShortage(
 export function isMaterialsFieldCovered(
   row: Pick<MaterialsFieldRow, "needQty" | "shortfallQty">,
 ): boolean {
-  return materialsFieldQtyGtZero(row.needQty) && !isMaterialsFieldShortage(row);
+  return row.shortfallQty != null && materialsFieldQtyGtZero(row.needQty) && !isMaterialsFieldShortage(row);
 }
 
 /** Pending inbound: ordered − received > 0 (board receivedQty from PO lines). */
@@ -244,7 +254,8 @@ export function materialsFieldUrgencyRank(
   return 3;
 }
 
-function compareQtyDesc(a: string, b: string): number {
+function compareQtyDesc(a: string | null, b: string | null): number {
+  if (a == null || b == null) return 0;
   try {
     return compareDecimal(b, a);
   } catch {
@@ -340,7 +351,7 @@ export function materialsPedirQuery(row: MaterialsPedirPrefillRow): URLSearchPar
   const q = new URLSearchParams();
   q.set("wbsNodeId", row.wbsNodeId);
   q.set("description", row.description);
-  q.set("quantity", materialsFieldPrefillQuantity(row.shortfallQty));
+  if (row.shortfallQty != null) q.set("quantity", materialsFieldPrefillQuantity(row.shortfallQty));
   if (row.productId) q.set("productId", row.productId);
   if (row.costAnalysisLineId) q.set("costAnalysisLineId", row.costAnalysisLineId);
   if (row.unit) q.set("unit", row.unit);
@@ -359,18 +370,22 @@ export function materialsBoardPedirHref(projectId: string, row: MaterialsPedirPr
 
 /** When a unique SC/OC already exists, Pedir is for the remaining shortfall. */
 export function materialsPedirCtaLabel(
-  row: Pick<MaterialsFieldRow, "relatedPurchaseRequestId" | "relatedPurchaseOrderId">,
+  row: Pick<MaterialsFieldRow, "relatedPurchaseRequestId" | "relatedPurchaseOrderId" | "shortfallQty">,
 ): string {
+  if (row.shortfallQty === null) return "Pedir manualmente";
   return row.relatedPurchaseRequestId || row.relatedPurchaseOrderId ? "Pedir resto" : "Pedir";
 }
 
 /**
- * Pedir when there is remaining shortfall.
+ * Pedir when there is a shortage, or enter quantity by hand for unverified needs.
  * A unique related SC does not hide Pedir: that SC may only cover part of the need.
  */
 export function canShowMaterialsFieldPedir(
   canRequest: boolean,
-  row: Pick<MaterialsFieldRow, "shortfallQty">,
+  row: Pick<MaterialsFieldRow, "shortfallQty" | "needQty" | "orderedQty">,
 ): boolean {
-  return canRequest && isMaterialsFieldShortage(row);
+  if (!canRequest) return false;
+  return row.shortfallQty === null
+    ? materialsFieldQtyGtZero(row.needQty) && compareDecimal(row.needQty, row.orderedQty) > 0
+    : isMaterialsFieldShortage(row);
 }

@@ -519,7 +519,7 @@ export async function runStaleUploadingDocumentsAlert(
     let companyId: string | null;
     try {
       const parent = d.linkedEntityType && d.linkedEntityType !== "PROJECT" && d.linkedEntityId
-        ? await requireDocumentParent(d.linkedEntityType, d.linkedEntityId, ctx)
+        ? await requireDocumentParent(d.linkedEntityType, d.linkedEntityId, ctx, "notification")
         : d.project && (
             (d.linkedEntityType === null && d.linkedEntityId === null) ||
             (d.linkedEntityType === "PROJECT" && d.linkedEntityId === d.project.id)

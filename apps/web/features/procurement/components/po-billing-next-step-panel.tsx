@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Button } from "@/components/ui/button";
 import { can } from "@bloqer/domain";
+import { Button } from "@/components/ui/button";
 import { createSupplierInvoiceFromPurchaseOrderAction } from "@/app/(app)/proyectos/[id]/facturas-proveedor/actions";
 import type { PurchaseOrderBillingSummary } from "@bloqer/services";
 import { formatMoneyAmount, isPositiveMoneyAmount } from "@/lib/format-money";
+import { OrderPaymentSummary } from "./order-payment-summary";
 import { ProcurementAmberCallout } from "./procurement-amber-callout";
 import { procurementActionBtnClass } from "../lib/procurement-ui";
 
@@ -14,6 +15,7 @@ type Props = {
   purchaseReceiptId?: string;
   billing: PurchaseOrderBillingSummary;
   hasPendingLines: boolean;
+  projectActive: boolean;
   canEditAp: boolean;
   /** Ruta a la que volver si falla la creación del borrador (sin reintentar en cada refresh). */
   errorReturnPath: string;
@@ -27,14 +29,20 @@ export function PoBillingNextStepPanel({
   purchaseReceiptId,
   billing,
   hasPendingLines,
+  projectActive,
   canEditAp,
   errorReturnPath,
   highlighted = false,
 }: Props) {
   const pending = isPositiveMoneyAmount(billing.pendingToInvoice);
-  const draftHref = billing.openDraftInvoiceId
-    ? `/proyectos/${projectId}/facturas-proveedor/${billing.openDraftInvoiceId}`
+  const hasAmountDifference = pending && billing.pendingInvoiceLineIds?.length === 0;
+  const automaticDraft = billing.automaticDraft;
+  const multiple = billing.draftInvoiceCount > 1;
+  const draftId = multiple ? null : automaticDraft?.id ?? billing.openDraftInvoiceId;
+  const draftHref = draftId
+    ? `/proyectos/${projectId}/facturas-proveedor/${draftId}`
     : null;
+  const expectedAutoDraftId = automaticDraft?.id ?? null;
 
   return (
     <div
@@ -51,22 +59,24 @@ export function PoBillingNextStepPanel({
         {billing.hasReceivedQuantity ? (
           <p className="text-muted-foreground text-xs">
             Recibido neto + IVA: {formatMoneyAmount(billing.receivedAmount, billing.currency)} · Facturado neto + IVA (emitido):{" "}
-            {formatMoneyAmount(billing.invoicedAmount, billing.currency)} · Pagado total: {formatMoneyAmount(billing.paidAmount, billing.currency)}
+            {formatMoneyAmount(billing.invoicedAmount, billing.currency)}
             {billing.draftInvoiceCount > 0
               ? ` · ${billing.draftInvoiceCount} borrador(es) neto + IVA (${formatMoneyAmount(billing.draftReservedAmount, billing.currency)})`
               : null}
             {pending
-              ? ` · Pendiente de facturar neto + IVA: ${formatMoneyAmount(billing.pendingToInvoice, billing.currency)}`
+              ? hasAmountDifference
+                ? ` · Diferencia de importe neto + IVA ${formatMoneyAmount(billing.pendingToInvoice, billing.currency)} · Revisá precios y descuentos. Las cantidades ya están en facturas o borradores.`
+                : ` · Pendiente de facturar neto + IVA: ${formatMoneyAmount(billing.pendingToInvoice, billing.currency)}`
               : null}
+            {" · "}<OrderPaymentSummary projectId={projectId} billing={billing} />
           </p>
         ) : (
           <p className="text-muted-foreground text-xs">
-            Sin cantidades recibidas. Confirmá una recepción antes de registrar la factura del
-            proveedor.
+            Sin cantidades recibidas.{projectActive && " Confirmá una recepción antes de registrar la factura del proveedor."}
           </p>
         )}
         {billing.hasReceivedQuantity ? <p className="text-xs text-muted-foreground">
-          Recibido, facturado y pendiente se muestran sin percepciones. Pagado total se aplica al total del comprobante, que puede incluirlas; esas bases no se comparan para determinar si queda deuda.
+          Recibido, facturado y pendiente se muestran sin percepciones. Los pagos pueden incluirlas. Revisá la cuenta por pagar para conocer el saldo.
         </p> : null}
         {billing.unlinkedInvoiceCount > 0 ? (
           <ProcurementAmberCallout inset>
@@ -92,7 +102,20 @@ export function PoBillingNextStepPanel({
             </ul>
           </ProcurementAmberCallout>
         ) : null}
-        {hasPendingLines ? (
+        {projectActive && purchaseReceiptId && hasPendingLines && automaticDraft && !automaticDraft.hasSavedEdits && canEditAp && (
+          <p className="text-xs text-muted-foreground">Actualizar borrador toma lo recibido pendiente de toda la OC, incluidas las entregas anteriores.</p>
+        )}
+        {!projectActive || !canEditAp ? null : hasPendingLines && automaticDraft?.hasSavedEdits ? (
+          <p className="text-xs text-muted-foreground">
+            El borrador automático tiene cambios guardados. {multiple
+              ? "Elegí el comprobante marcado como Automático para revisar las cantidades pendientes."
+              : "Abrí Completar factura para revisar las cantidades pendientes."}
+          </p>
+        ) : hasPendingLines && billing.draftInvoiceCount > 0 && !automaticDraft && canEditAp ? (
+          <p className="text-xs text-muted-foreground">
+            Registrar el saldo pendiente crea otro borrador y conserva las cantidades ya reservadas.
+          </p>
+        ) : hasPendingLines ? (
           <p className="text-xs text-muted-foreground">
             La recepción no genera deuda automáticamente. Registrá la factura del proveedor y
             emitila para crear la cuenta por pagar
@@ -100,21 +123,26 @@ export function PoBillingNextStepPanel({
           </p>
         ) : billing.draftInvoiceCount > 0 ? (
           <p className="text-xs text-muted-foreground">
-            Hay factura(s) en borrador vinculada(s) a esta OC
-            {billing.draftInvoiceCount === 1 ? "" : ` (${billing.draftInvoiceCount})`}. Completala y
-            emitila para crear la CxP.
+            {multiple ? "Elegí qué borrador revisar antes de emitir." : "Completá y emití el borrador para crear la cuenta por pagar."}
           </p>
         ) : null}
       </div>
 
-      {canEditAp ? (
+      {!projectActive ? null : canEditAp ? (
         <div className="flex flex-wrap items-center gap-2">
+          {multiple && billing.draftInvoices?.map(item => (
+            <Button key={item.id} asChild variant="outline" className={procurementActionBtnClass}>
+              <Link href={`/proyectos/${projectId}/facturas-proveedor/${item.id}`}>
+                Abrir {item.code}{item.consolidated ? " · Varias órdenes" : item.id === automaticDraft?.id ? " · Automático" : ""}
+              </Link>
+            </Button>
+          ))}
           {draftHref ? (
             <Button asChild className={procurementActionBtnClass}>
               <Link href={draftHref}>Completar factura</Link>
             </Button>
           ) : null}
-          {hasPendingLines ? (
+          {hasPendingLines && !automaticDraft?.hasSavedEdits ? (
             <form
               action={async () => {
                 "use server";
@@ -122,6 +150,7 @@ export function PoBillingNextStepPanel({
                   purchaseOrderId,
                   purchaseReceiptId: purchaseReceiptId ?? null,
                   basis: "received",
+                  expectedAutoDraftId,
                 });
                 if ("error" in res) {
                   const errQuery = new URLSearchParams({ invoiceError: res.error });
@@ -132,10 +161,10 @@ export function PoBillingNextStepPanel({
             >
               <Button
                 type="submit"
-                variant={draftHref ? "outline" : "default"}
-                className={draftHref ? undefined : procurementActionBtnClass}
+                variant={billing.draftInvoiceCount ? "outline" : "default"}
+                className={billing.draftInvoiceCount ? undefined : procurementActionBtnClass}
               >
-                {draftHref ? "Actualizar borrador" : "Registrar factura"}
+                {automaticDraft ? "Actualizar borrador" : billing.draftInvoiceCount > 0 ? "Registrar saldo pendiente" : "Registrar factura"}
               </Button>
             </form>
           ) : null}
@@ -144,9 +173,9 @@ export function PoBillingNextStepPanel({
         <p className="text-xs text-muted-foreground">
           Pedile a Finanzas que registre la factura del proveedor vinculada a esta OC.
         </p>
-      ) : draftHref ? (
+      ) : billing.draftInvoiceCount > 0 ? (
         <p className="text-xs text-muted-foreground">
-          Pedile a Finanzas que complete y emita el borrador de factura.
+          {multiple ? "Pedile a Finanzas que revise los borradores vinculados." : "Pedile a Finanzas que complete y emita el borrador de factura."}
         </p>
       ) : null}
     </div>

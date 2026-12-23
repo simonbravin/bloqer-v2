@@ -1,5 +1,6 @@
 import { Prisma } from "@bloqer/database";
 import { can } from "@bloqer/domain";
+import { directOrderPolicy } from "./direct-po-policy-pure";
 import type { CompanyProcurementSettingsView } from "./company-procurement-settings.service";
 import { ServiceError } from "../types";
 import type { ServiceContext } from "../types";
@@ -16,15 +17,9 @@ export function assertDirectPoAllowed(
   ctx: ServiceContext,
   options?: { emergencyReason?: string | null },
 ): void {
-  const requiredAbove = settings.purchaseRequestRequiredAboveArs
-    ? new Prisma.Decimal(settings.purchaseRequestRequiredAboveArs)
-    : null;
-
-  const overThreshold =
-    requiredAbove != null && totalAmountArs.greaterThanOrEqualTo(requiredAbove);
-
-  if (overThreshold) {
-    if (settings.allowEmergencyDirectPo && options?.emergencyReason?.trim()) {
+  const policy = directOrderPolicy(settings, totalAmountArs.toFixed());
+  if (policy.reachesThreshold) {
+    if (policy.emergencyAvailable && options?.emergencyReason?.trim()) {
       if (!ctx.roles.some((r) => r === "OWNER" || r === "ADMIN")) {
         throw new ServiceError(
           "FORBIDDEN",
@@ -39,7 +34,7 @@ export function assertDirectPoAllowed(
     );
   }
 
-  if (!settings.allowDirectPo) {
+  if (policy.requiresRequest) {
     throw new ServiceError(
       "CONFLICT",
       "La política de la empresa exige solicitud de compra previa. No se permite OC directa.",

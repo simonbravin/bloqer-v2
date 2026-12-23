@@ -1,4 +1,5 @@
 import { isZeroIvaRate } from "@bloqer/domain";
+import { resolveAllowedMimeType } from "@bloqer/validators";
 
 /** UI completion only. Financial validity and recalculation remain in the AP service. */
 export function getSupplierInvoiceDocumentReview(input: {
@@ -42,6 +43,14 @@ export function getSupplierInvoiceDocumentReview(input: {
       !line.quantity.trim() || !line.unitPrice.trim() || !line.taxRate.trim() || !line.discountPct.trim(),
     ),
   };
+}
+
+/** Mobile pickers can omit the MIME type. Keep the bytes, name and timestamp unchanged. */
+export function invoiceOriginal(file: File): File {
+  if (file.type && file.type !== "application/octet-stream") return file;
+  const mime = resolveAllowedMimeType(file.name, file.type);
+  return mime && ["application/pdf", "image/jpeg", "image/png", "image/webp"].includes(mime)
+    ? new File([file], file.name, { type: mime, lastModified: file.lastModified }) : file;
 }
 
 export function supplierInvoiceDocumentFileError(file: Pick<File, "type" | "size"> | null): string | null {

@@ -1,5 +1,6 @@
 import { effectiveUnitPriceNet, productCalendarDateUtc } from "@bloqer/utils";
 import { isQuoteLineAwardable } from "@bloqer/domain";
+import type { CreatePurchaseOrderFromQuoteLinesInput } from "@bloqer/validators";
 import { loadWbsDominantCostTypes, coerceFreeTextGoodsCostType, resolveLineCostType } from "../cost-control/cost-type";
 import { parseDiscountPct } from "../finance/invoice-line-money";
 import { Prisma, prisma, PurchaseOrderStatus } from "@bloqer/database";
@@ -7,16 +8,17 @@ import { auditProcurement } from "./procurement-audit";
 import { assertProcurementTenantModule } from "../tenant-modules/tenant-module-enforcement";
 import { ServiceContext, ServiceError } from "../types";
 import { canEditPurchaseOrders } from "./procurement-access";
-import { getCompanyProcurementSettings } from "./company-procurement-settings.service";
+import { assertCurrentProcurementAccess, lockProcurementDocumentSettings } from "./company-procurement-settings.service";
 import { headerTotalsWithIibbPerception } from "../finance/document-header-tax";
 import { assertPurchaseRequestScope } from "./purchase-request-scope";
-import { lockProjectForOperationalMutation } from "../project/project-operational-guard";
 import { isProcurementQuoteExpired } from "./quote-validity";
 import { assertContactRoleInTenant } from "../contact/assert-contact-role";
 import { computeDocumentFxAmounts } from "../finance/fx-amount.service";
-import { assertCostAnalysisLineForWbs, assertWbsLineForProject, lockProcurementCompanyForNumbering } from "./procurement-wbs";
-import { isCrossCompany } from "../company-scope";
-import { assertProductUnitCompatible, lockProductsForUnitReferences } from "../inventory/product-unit";
+import { assertOrderIibbRate } from "./purchase-order-calc.service";
+import { assertCostAnalysisLineForWbs, assertWbsLineForProject } from "./procurement-wbs";
+import { lockProductsForUnitReferences } from "../inventory/product-unit";
+import { assertProcurementProducts } from "./procurement-products";
+import { quoteAwardRevision } from "./quote-award-revision";
 
 // Multi-supplier awards include locks, line writes and audit in one atomic transaction.
 // Bound their duration explicitly; the Prisma 5s default expired on the isolated Neon regression.
@@ -29,6 +31,7 @@ const CONFIRMED_PLUS: PurchaseOrderStatus[] = [
 ];
 
 type Tx = Prisma.TransactionClient;
+type AwardRequest = { id: string; tenantId: string; companyId: string; projectId: string };
 
 export type PurchaseRequestCoverage = {
   totalLineCount: number;
@@ -103,10 +106,11 @@ export async function computePurchaseRequestCoverage(
 }
 
 async function syncPurchaseRequestStatusAfterCoverage(
-  purchaseRequestId: string,
+  request: AwardRequest,
   ctx: ServiceContext,
   tx: Tx,
 ): Promise<PurchaseRequestCoverage> {
+  const purchaseRequestId = request.id;
   const coverage = await computePurchaseRequestCoverage(purchaseRequestId, tx);
   let nextStatus: "SUBMITTED" | "QUOTE_SELECTED" | "COMPLETED";
   if (coverage.fullyAwarded && coverage.allAwardedPosConfirmed) {
@@ -121,13 +125,15 @@ async function syncPurchaseRequestStatusAfterCoverage(
     where: {
       id: purchaseRequestId,
       tenantId: ctx.tenantId,
+      companyId: request.companyId,
+      projectId: request.projectId,
       status: { in: ["SUBMITTED", "QUOTE_SELECTED", "COMPLETED"] },
     },
     data: { status: nextStatus, updatedBy: ctx.actorUserId },
   });
 
   if (coverage.fullyAwarded) {
-    await finalizeQuoteStatusesOnFullCoverage(purchaseRequestId, tx);
+    await finalizeQuoteStatusesOnFullCoverage(request, tx);
   }
 
   return coverage;
@@ -135,12 +141,15 @@ async function syncPurchaseRequestStatusAfterCoverage(
 
 /** Mark contributing quotes SELECTED and unused RECEIVED → REJECTED when coverage is 100%. */
 async function finalizeQuoteStatusesOnFullCoverage(
-  purchaseRequestId: string,
+  { id: purchaseRequestId, tenantId, companyId, projectId }: AwardRequest,
   tx: Tx,
 ): Promise<void> {
   const contributing = await tx.purchaseOrder.findMany({
     where: {
       purchaseRequestId,
+      tenantId,
+      companyId,
+      projectId,
       status: { not: "CANCELLED" },
       selectedProcurementQuoteId: { not: null },
     },
@@ -156,7 +165,7 @@ async function finalizeQuoteStatusesOnFullCoverage(
 
   if (contributingIds.length > 0) {
     await tx.procurementQuote.updateMany({
-      where: { id: { in: contributingIds }, purchaseRequestId },
+      where: { id: { in: contributingIds }, purchaseRequestId, tenantId },
       data: { status: "SELECTED" },
     });
   }
@@ -164,6 +173,7 @@ async function finalizeQuoteStatusesOnFullCoverage(
   await tx.procurementQuote.updateMany({
     where: {
       purchaseRequestId,
+      tenantId,
       status: { in: ["RECEIVED", "DRAFT"] },
       ...(contributingIds.length > 0 ? { id: { notIn: contributingIds } } : {}),
     },
@@ -172,11 +182,11 @@ async function finalizeQuoteStatusesOnFullCoverage(
 }
 
 async function rewindQuotesIfNoActiveAwards(
-  purchaseRequestId: string,
+  { id: purchaseRequestId, tenantId, companyId, projectId }: AwardRequest,
   tx: Tx,
 ): Promise<void> {
   const activePos = await tx.purchaseOrder.findMany({
-    where: { purchaseRequestId, status: { not: "CANCELLED" } },
+    where: { purchaseRequestId, tenantId, companyId, projectId, status: { not: "CANCELLED" } },
     select: { selectedProcurementQuoteId: true },
   });
   const stillUsedQuoteIds = new Set(
@@ -187,7 +197,7 @@ async function rewindQuotesIfNoActiveAwards(
 
   if (activePos.length === 0) {
     await tx.procurementQuote.updateMany({
-      where: { purchaseRequestId, status: { in: ["SELECTED", "REJECTED"] } },
+      where: { purchaseRequestId, tenantId, status: { in: ["SELECTED", "REJECTED"] } },
       data: { status: "RECEIVED" },
     });
     return;
@@ -197,6 +207,7 @@ async function rewindQuotesIfNoActiveAwards(
   await tx.procurementQuote.updateMany({
     where: {
       purchaseRequestId,
+      tenantId,
       status: { in: ["SELECTED", "REJECTED"] },
       ...(stillUsedQuoteIds.size > 0 ? { id: { notIn: [...stillUsedQuoteIds] } } : {}),
     },
@@ -207,16 +218,17 @@ async function rewindQuotesIfNoActiveAwards(
 async function createOnePoFromQuoteLinesInTx(
   tx: Tx,
   ctx: ServiceContext,
-  procurementQuoteId: string,
-  purchaseRequestLineIds: string[],
+  group: CreatePurchaseOrderFromQuoteLinesInput,
   options: {
     positiveQuotedOnly?: boolean;
-    expectedPurchaseRequestId?: string;
+    request: AwardRequest;
+    minQuotesRequired: number;
     /** Pre-allocated OC number (batch awards in one TX). */
     documentNumber?: number;
-  } = {},
-): Promise<string> {
+  },
+): Promise<{ id: string; inventory: boolean }> {
   // Both callers hold the SC lock before loading the quote and its classification.
+  const { procurementQuoteId, purchaseRequestLineIds, awardRevision } = group;
   const quote = await tx.procurementQuote.findUnique({
     where: { id: procurementQuoteId },
     include: {
@@ -232,11 +244,17 @@ async function createOnePoFromQuoteLinesInTx(
   if (quote.status !== "RECEIVED" && quote.status !== "SELECTED") {
     throw new ServiceError("CONFLICT", "Solo se pueden adjudicar cotizaciones recibidas");
   }
-  if (options.expectedPurchaseRequestId && pr.id !== options.expectedPurchaseRequestId) {
+  if (pr.id !== options.request.id || pr.companyId !== options.request.companyId ||
+      pr.projectId !== options.request.projectId || pr.tenantId !== options.request.tenantId) {
     throw new ServiceError("CONFLICT", "La cotización no pertenece a esta solicitud");
   }
   if (!["SUBMITTED", "QUOTE_SELECTED"].includes(pr.status)) {
     throw new ServiceError("CONFLICT", "Estado de solicitud incompatible");
+  }
+
+  if (quote.lines.some(line => line.purchaseRequestLine.purchaseRequestId !== pr.id) ||
+      quoteAwardRevision(quote, pr) !== awardRevision) {
+    throw new ServiceError("CONFLICT", "La oferta cambió. Revisá los ítems y los importes antes de volver a adjudicar.");
   }
 
   if (isProcurementQuoteExpired(quote.validUntil)) {
@@ -244,6 +262,9 @@ async function createOnePoFromQuoteLinesInTx(
   }
 
   const uniqueLineIds = [...new Set(purchaseRequestLineIds)];
+  if (uniqueLineIds.length !== purchaseRequestLineIds.length) {
+    throw new ServiceError("CONFLICT", "Cada ítem solo puede adjudicarse una vez");
+  }
   if (uniqueLineIds.length === 0) {
     throw new ServiceError("VALIDATION", "Seleccioná al menos un ítem");
   }
@@ -277,19 +298,9 @@ async function createOnePoFromQuoteLinesInTx(
       checkedApuLinks.add(apuKey);
     }
   }
-  const productIds = [...new Set(prLines.map((line) => line.productId).filter((id): id is string => Boolean(id)))];
-  if (productIds.length) {
-    await lockProductsForUnitReferences(tx, productIds, ctx.tenantId);
-    const products = await tx.product.findMany({ where: { id: { in: productIds }, tenantId: ctx.tenantId }, select: { id: true, companyId: true, unit: true } });
-    if (products.length !== productIds.length || products.some((product) => isCrossCompany(product.companyId, lineCtx))) {
-      throw new ServiceError("CONFLICT", "Uno o más productos no pertenecen al alcance de la solicitud");
-    }
-    for (const line of prLines) {
-      if (line.productId) assertProductUnitCompatible(products.find((product) => product.id === line.productId)!.unit, line.unit);
-    }
-  }
+  const inventory = await assertProcurementProducts(tx, lineCtx, prLines);
 
-  const settings = await getCompanyProcurementSettings(pr.companyId, ctx, tx);
+  const { minQuotesRequired } = options;
   const competingLines = await tx.procurementQuoteLine.findMany({
     where: {
       purchaseRequestLineId: { in: uniqueLineIds },
@@ -329,9 +340,27 @@ async function createOnePoFromQuoteLinesInTx(
       line.purchaseRequestLineId === prl.id &&
       isQuoteLineAwardable(line.offerKind, line.lineTotal.greaterThan(0)),
     ).length;
-    if (receivedCount < settings.minQuotesRequired) {
+    if (receivedCount < minQuotesRequired) {
       throw new ServiceError("CONFLICT",
-        `Se requieren al menos ${settings.minQuotesRequired} ofertas para el ítem "${prl.description}"; hay ${receivedCount}. Los no cotizados y ceros sin clasificar no cuentan.`);
+        `Se requieren al menos ${minQuotesRequired} ofertas para el ítem "${prl.description}"; hay ${receivedCount}. Los no cotizados y ceros sin clasificar no cuentan.`);
+    }
+  }
+
+  if (options.positiveQuotedOnly) {
+    // Coverage recovery above may have released a previously cancelled order.
+    // Require exactly the positive, still-free lines the user reviewed, including
+    // when another operation changed availability without editing the quote.
+    const freeLines = await tx.purchaseRequestLine.findMany({
+      where: { purchaseRequestId: pr.id, awardedPurchaseOrderId: null },
+      select: { id: true },
+    });
+    const expected = new Set(uniqueLineIds);
+    const current = freeLines.filter(({ id }) => {
+      const line = quoteLineByPrLine.get(id);
+      return line && line.offerKind !== "NOT_QUOTED" && line.offerKind !== "BONIFIED" && line.lineTotal.greaterThan(0);
+    });
+    if (current.length !== expected.size || current.some(({ id }) => !expected.has(id))) {
+      throw new ServiceError("CONFLICT", "Cambiaron los ítems pendientes. Revisá la oferta antes de volver a adjudicar.");
     }
   }
 
@@ -363,6 +392,7 @@ async function createOnePoFromQuoteLinesInTx(
     number = (maxNum._max.number ?? 0) + 1;
   }
 
+  assertOrderIibbRate(quote.iibbPerceptionRate);
   const selectedQuoteLines = prLines.map((line) => quoteLineByPrLine.get(line.id)!);
   const totals = headerTotalsWithIibbPerception({
     lineSubtotals: selectedQuoteLines.map((line) => line.lineSubtotal),
@@ -456,15 +486,18 @@ async function createOnePoFromQuoteLinesInTx(
     { after: { purchaseOrderId: po.id, lineIds: uniqueLineIds }, tx },
   );
 
-  return po.id;
+  return { id: po.id, inventory };
 }
 
-/**
- * Award a subset of free PR lines from one RECEIVED quote → one DRAFT PO.
- */
+function assertAwardReview(group: CreatePurchaseOrderFromQuoteLinesInput) {
+  if (!group?.awardRevision || !group.procurementQuoteId || !Array.isArray(group.purchaseRequestLineIds)) {
+    throw new ServiceError("CONFLICT", "Revisá los ítems y los importes de la oferta antes de adjudicar.");
+  }
+}
+
+/** Award a subset of free PR lines from one RECEIVED quote → one DRAFT PO. */
 export async function createPurchaseOrderFromQuoteLines(
-  procurementQuoteId: string,
-  purchaseRequestLineIds: string[],
+  group: CreatePurchaseOrderFromQuoteLinesInput,
   ctx: ServiceContext,
   options: { positiveQuotedOnly?: boolean } = {},
 ): Promise<{ purchaseOrderId: string }> {
@@ -473,32 +506,31 @@ export async function createPurchaseOrderFromQuoteLines(
     throw new ServiceError("FORBIDDEN", "Sin permisos para generar órdenes de compra");
   }
 
+  assertAwardReview(group);
   const purchaseOrderId = await prisma.$transaction(async (tx) => {
     const quote = await tx.procurementQuote.findUnique({
-      where: { id: procurementQuoteId },
+      where: { id: group.procurementQuoteId },
       select: {
         purchaseRequestId: true,
         tenantId: true,
-        purchaseRequest: { select: { projectId: true, tenantId: true, companyId: true } },
+        purchaseRequest: { select: { id: true, projectId: true, tenantId: true, companyId: true } },
       },
     });
     if (!quote || quote.tenantId !== ctx.tenantId) {
       throw new ServiceError("NOT_FOUND", "Cotización no encontrada");
     }
     await assertPurchaseRequestScope(quote.purchaseRequest, ctx, "mutate");
-    await lockProjectForOperationalMutation(tx, quote.purchaseRequest.projectId, ctx);
-    await lockProcurementCompanyForNumbering(tx, quote.purchaseRequest.companyId, ctx.tenantId);
+    const { minQuotesRequired } = await lockProcurementDocumentSettings(tx, quote.purchaseRequest, ctx);
     await tx.$queryRaw`SELECT id FROM purchase_requests WHERE id = ${quote.purchaseRequestId} FOR UPDATE`;
 
-    const poId = await createOnePoFromQuoteLinesInTx(
+    const po = await createOnePoFromQuoteLinesInTx(
       tx,
       ctx,
-      procurementQuoteId,
-      purchaseRequestLineIds,
-      { positiveQuotedOnly: options.positiveQuotedOnly },
+      group,
+      { positiveQuotedOnly: options.positiveQuotedOnly, request: quote.purchaseRequest, minQuotesRequired },
     );
     const coverage = await syncPurchaseRequestStatusAfterCoverage(
-      quote.purchaseRequestId,
+      quote.purchaseRequest,
       ctx,
       tx,
     );
@@ -516,7 +548,8 @@ export async function createPurchaseOrderFromQuoteLines(
         { after: coverage, tx },
       );
     }
-    return poId;
+    await assertCurrentProcurementAccess(tx, quote.purchaseRequest, ctx, { inventory: po.inventory });
+    return po.id;
   }, AWARD_TRANSACTION_OPTIONS);
 
   return { purchaseOrderId };
@@ -527,7 +560,7 @@ export async function createPurchaseOrderFromQuoteLines(
  */
 export async function createPurchaseOrdersFromAwards(
   purchaseRequestId: string,
-  groups: Array<{ procurementQuoteId: string; purchaseRequestLineIds: string[] }>,
+  groups: CreatePurchaseOrderFromQuoteLinesInput[],
   ctx: ServiceContext,
 ): Promise<{ purchaseOrderIds: string[] }> {
   await assertProcurementTenantModule(ctx);
@@ -538,6 +571,7 @@ export async function createPurchaseOrdersFromAwards(
     throw new ServiceError("VALIDATION", "Seleccioná al menos un proveedor con ítems");
   }
 
+  groups.forEach(assertAwardReview);
   const allLineIds = groups.flatMap((g) => g.purchaseRequestLineIds);
   if (new Set(allLineIds).size !== allLineIds.length) {
     throw new ServiceError("CONFLICT", "Un mismo ítem no puede adjudicarse a dos proveedores");
@@ -549,8 +583,7 @@ export async function createPurchaseOrdersFromAwards(
       throw new ServiceError("NOT_FOUND", "Solicitud no encontrada");
     }
     await assertPurchaseRequestScope(pr, ctx, "mutate");
-    await lockProjectForOperationalMutation(tx, pr.projectId, ctx);
-    await lockProcurementCompanyForNumbering(tx, pr.companyId, ctx.tenantId);
+    const { minQuotesRequired } = await lockProcurementDocumentSettings(tx, pr, ctx);
     await tx.$queryRaw`SELECT id FROM purchase_requests WHERE id = ${purchaseRequestId} FOR UPDATE`;
 
     // A batch can span multiple quote groups; acquire the complete product set once.
@@ -567,21 +600,21 @@ export async function createPurchaseOrdersFromAwards(
 
     const ids: string[] = [];
     for (const group of groups) {
-      const poId = await createOnePoFromQuoteLinesInTx(
+      const po = await createOnePoFromQuoteLinesInTx(
         tx,
         ctx,
-        group.procurementQuoteId,
-        group.purchaseRequestLineIds,
+        group,
         {
           documentNumber: nextNumber,
-          expectedPurchaseRequestId: purchaseRequestId,
+          request: pr,
+          minQuotesRequired,
         },
       );
       nextNumber += 1;
-      ids.push(poId);
+      ids.push(po.id);
     }
 
-    const coverage = await syncPurchaseRequestStatusAfterCoverage(purchaseRequestId, ctx, tx);
+    const coverage = await syncPurchaseRequestStatusAfterCoverage(pr, ctx, tx);
     if (coverage.fullyAwarded) {
       await auditProcurement(
         ctx,
@@ -592,6 +625,7 @@ export async function createPurchaseOrdersFromAwards(
         { after: coverage, tx },
       );
     }
+    await assertCurrentProcurementAccess(tx, pr, ctx, { inventory: productLines.some(line => !!line.productId) });
     return ids;
   }, AWARD_TRANSACTION_OPTIONS);
 
@@ -602,40 +636,10 @@ export async function createPurchaseOrdersFromAwards(
  * Shortcut: award positive quoted free lines. Gifts require explicit matrix selection.
  */
 export async function selectProcurementQuoteAndCreatePo(
-  procurementQuoteId: string,
+  group: CreatePurchaseOrderFromQuoteLinesInput,
   ctx: ServiceContext,
 ): Promise<{ purchaseOrderId: string }> {
-  await assertProcurementTenantModule(ctx);
-  if (!canEditPurchaseOrders(ctx.roles)) {
-    throw new ServiceError("FORBIDDEN", "Sin permisos para generar órdenes de compra");
-  }
-
-  const quote = await prisma.procurementQuote.findUnique({
-    where: { id: procurementQuoteId },
-    include: {
-      lines: true,
-      purchaseRequest: { include: { lines: { include: { awardedPurchaseOrder: { select: { status: true } } } } } },
-    },
-  });
-  if (!quote || quote.tenantId !== ctx.tenantId) {
-    throw new ServiceError("NOT_FOUND", "Cotización no encontrada");
-  }
-
-  await assertPurchaseRequestScope(quote.purchaseRequest, ctx, "mutate");
-  const freeLineIds = quote.purchaseRequest.lines
-    .filter((l) => !l.awardedPurchaseOrderId || l.awardedPurchaseOrder?.status === "CANCELLED")
-    .map((l) => l.id)
-    .filter((id) => quote.lines.some((ql) => ql.purchaseRequestLineId === id &&
-      ql.offerKind !== "NOT_QUOTED" && ql.offerKind !== "BONIFIED" && ql.lineTotal.greaterThan(0)));
-
-  if (freeLineIds.length === 0) {
-    throw new ServiceError(
-      "CONFLICT",
-      "No quedan ítems cotizados con importe positivo para este atajo. Los bonificados se seleccionan en Adjudicar por ítem.",
-    );
-  }
-
-  return createPurchaseOrderFromQuoteLines(procurementQuoteId, freeLineIds, ctx, { positiveQuotedOnly: true });
+  return createPurchaseOrderFromQuoteLines(group, ctx, { positiveQuotedOnly: true });
 }
 
 export async function onPurchaseOrderConfirmed(
@@ -655,7 +659,7 @@ export async function onPurchaseOrderConfirmed(
   if (request.companyId !== po.companyId || request.projectId !== po.projectId || request.status === "CANCELLED" || request.status === "DRAFT") {
     throw new ServiceError("CONFLICT", "La orden y su solicitud de origen tienen relaciones o estados inconsistentes");
   }
-  await syncPurchaseRequestStatusAfterCoverage(po.purchaseRequestId, ctx, tx);
+  await syncPurchaseRequestStatusAfterCoverage(request, ctx, tx);
 }
 
 /**
@@ -693,8 +697,8 @@ export async function onPurchaseOrderCancelledLinkedToRequest(
   });
 
   if (request.status !== "CANCELLED" && request.status !== "DRAFT") {
-    await rewindQuotesIfNoActiveAwards(po.purchaseRequestId, tx);
-    await syncPurchaseRequestStatusAfterCoverage(po.purchaseRequestId, ctx, tx);
+    await rewindQuotesIfNoActiveAwards(request, tx);
+    await syncPurchaseRequestStatusAfterCoverage(request, ctx, tx);
   }
 }
 

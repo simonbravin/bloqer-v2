@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { SupplierInvoiceDocumentPreview } from "@bloqer/ai";
-import { mapSupplierInvoiceDocumentPrefill } from "./supplier-invoice-document-prefill";
+import { invoiceSupplierChoice, mapSupplierInvoiceDocumentPrefill } from "./supplier-invoice-document-prefill";
 
 const preview: SupplierInvoiceDocumentPreview = {
   documentKind: "INVOICE", currency: "ARS", supplierName: "Proveedor leído", supplierTaxId: "20123456789",
@@ -43,4 +43,21 @@ test("partial prefill keeps every missing financial input blank and preserves kn
     description: "", quantity: "", unitPrice: "10.0000", taxRate: "", discountPct: "",
     wbsNodeId: null, purchaseOrderLineId: null, costAnalysisLineId: null, costType: null,
   });
+});
+
+test("a preselected supplier must still be eligible and cannot replace an explicit different choice", () => {
+  const supplier = { id: "s", label: "Depósito Norte", supplierNames: { legalName: "Materiales Norte SA", fantasyName: "Depósito Norte" } };
+  const employee = { id: "e", label: "Otro contacto" };
+  const explicit = { ...preview, supplierMatch: { decision: "select" as const, candidates: [{ id: "s", basis: "tax" as const }] } };
+  assert.equal(invoiceSupplierChoice(explicit, [supplier, employee]).automatic?.id, "s");
+  assert.equal(invoiceSupplierChoice(explicit, [supplier, employee], "e").automatic, undefined);
+  assert.equal(invoiceSupplierChoice(explicit, [employee]).automatic, undefined);
+  assert.equal(invoiceSupplierChoice(explicit, [{ ...employee, id: "s" }]).automatic, undefined);
+  assert.equal(invoiceSupplierChoice({ ...explicit, canApply: false }, [supplier]).automatic, undefined);
+  assert.equal(invoiceSupplierChoice({ ...explicit, documentKind: "CREDIT_NOTE" }, [supplier]).automatic, undefined);
+  for (const decision of ["confirm", "conflict"] as const) {
+    const result = invoiceSupplierChoice({ ...explicit, supplierMatch: { ...explicit.supplierMatch, decision } }, [supplier]);
+    assert.equal(result.automatic, undefined);
+    assert.equal(result.candidates[0]?.label, supplier.label);
+  }
 });

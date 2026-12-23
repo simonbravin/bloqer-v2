@@ -27,6 +27,8 @@ import {
   resolvePagination,
   ServiceError,
   type MovementReportRow,
+  canEditCompanyAp,
+  canEditCompanyAr,
 } from "@bloqer/services";
 
 interface PageProps {
@@ -127,7 +129,7 @@ export default async function FinanzasTransaccionesPage({ searchParams }: PagePr
   const canTreasury = treasuryModuleOn && can(ctx.roles, "VIEW", "TREASURY");
   const canAp = gate.isEnabled("AP") && canViewCompanyAp(ctx.roles);
   const canViewProjects = gate.isEnabled("PROJECTS") && can(ctx.roles, "VIEW", "PROJECTS");
-  const canEditAr = gate.isEnabled("AR") && can(ctx.roles, "EDIT", "AR");
+  const canEditAr = gate.isEnabled("AR") && canEditCompanyAr(ctx.roles);
   const canViewAr = gate.isEnabled("AR") && can(ctx.roles, "VIEW", "AR");
 
   if (!canTreasury && !canAp && !canViewAr) redirect("/dashboard");
@@ -142,7 +144,7 @@ export default async function FinanzasTransaccionesPage({ searchParams }: PagePr
     redirect(`/finanzas/transacciones?${canonical.toString()}`);
   }
 
-  const canEditAp = gate.isEnabled("AP") && can(ctx.roles, "EDIT", "AP");
+  const canEditAp = gate.isEnabled("AP") && canEditCompanyAp(ctx.roles);
   const canEditTreasury = treasuryModuleOn && can(ctx.roles, "EDIT", "TREASURY");
 
   let suppliersForDialog: {

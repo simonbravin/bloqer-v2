@@ -38,7 +38,7 @@ test("AI quota preserves an invoice original, waits and offers manual entry afte
   await expect(read).toBeEnabled();
   await expect(dialog.getByText("cuota-original.pdf", { exact: true })).toBeVisible();
   await dialog.getByRole("button", { name: "Continuar con carga manual", exact: true }).first().click();
-  await expect(dialog.getByLabel("A quién se le paga", { exact: true })).toBeVisible();
+  await expect(dialog.getByLabel("Proveedor o empleado", { exact: true })).toBeVisible();
   expect(reads).toBe(2);
   for (const body of uploadedBodies) {
     expect(body).toContain('filename="cuota-original.pdf"');

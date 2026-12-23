@@ -167,14 +167,15 @@ export default async function NotificacionesPage({ searchParams }: PageProps) {
             {items.map((n) => {
               const actionHref = safeActionHref(n.actionUrl);
               return (
-                <li key={n.id}>
+                <li key={n.id} id={`aviso-${n.id}`} tabIndex={-1}
+                  className="scroll-mt-20 rounded-lg target:ring-2 target:ring-primary target:ring-offset-2">
                   <div
                     className={`rounded-lg border bg-card p-4 ${
                       n.status === "UNREAD" ? "border-primary/30 bg-primary/5 dark:bg-primary/10" : ""
                     }`}
                   >
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-col items-stretch gap-3 lg:flex-row lg:items-start lg:justify-between">
+                      <div className="min-w-0 flex-1 space-y-1 [overflow-wrap:anywhere]">
                         <div className="flex flex-wrap items-center gap-2">
                           <h2 className="font-semibold leading-tight">
                             {n.approvalAction ? `Estado actual: ${n.approvalAction.summary}` : n.title}
@@ -195,7 +196,7 @@ export default async function NotificacionesPage({ searchParams }: PageProps) {
                         <p className="text-xs text-muted-foreground">{fmtWhen(n.createdAt)}</p>
                         {actionHref && (
                           <p className="pt-1">
-                            <Button variant="link" className="h-auto p-0 text-sm" asChild>
+                            <Button variant="link" className="h-auto min-h-11 max-w-full whitespace-normal p-0 text-left text-sm lg:min-h-9" asChild>
                               <Link href={actionHref}>
                                 {notificationActionLinkLabel(n.type, n.actionUrl, n.linkedEntityType, n.approvalAction)}
                               </Link>
@@ -203,7 +204,7 @@ export default async function NotificacionesPage({ searchParams }: PageProps) {
                           </p>
                         )}
                       </div>
-                      <div className="flex shrink-0 flex-wrap gap-2">
+                      <div className="flex shrink-0 flex-wrap gap-2 [&_button]:min-h-11 lg:[&_button]:min-h-9">
                         {n.status === "UNREAD" && (
                           <form action={markNotificationReadFormAction}>
                             <input type="hidden" name="notificationId" value={n.id} />

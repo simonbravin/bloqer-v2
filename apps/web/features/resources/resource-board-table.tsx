@@ -81,7 +81,7 @@ export function ResourceBoardTable({
               >
                 Presup.{currency ? ` (${currency})` : ""}
               </TableHead>
-              <TableHead className="text-right">Pedido</TableHead>
+              <TableHead className="text-right">{rows.some(row => !row.ordersAvailable) ? "Pedido visible" : "Pedido"}</TableHead>
               <TableHead className="text-right" title="Cantidad facturada neta: factura + nota de débito − nota de crédito. No representa avance físico.">Facturado neto</TableHead>
               <TableHead className="text-right">Faltante</TableHead>
               {showActions ? (
@@ -177,12 +177,12 @@ export function ResourceBoardTable({
                     {formatQtyFromString(row.orderedQty)}
                   </TableCell>
                   <TableCell className="text-right font-mono tabular-nums">
-                    {formatQtyFromString(row.invoicedQty)}
+                    {row.invoicesAvailable ? formatQtyFromString(row.invoicedQty) : "—"}
                   </TableCell>
                   <TableCell
                     className={`text-right font-mono tabular-nums ${hasShortfall ? "font-medium text-amber-700 dark:text-amber-400" : ""}`}
                   >
-                    {formatQtyFromString(row.shortfallQty)}
+                    {row.shortfallQty == null ? "Sin verificar" : formatQtyFromString(row.shortfallQty)}
                   </TableCell>
                   {showActions ? (
                     <TableCell>

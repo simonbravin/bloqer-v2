@@ -1,5 +1,13 @@
 import type { SupplierInvoiceDraftCreationResult } from "./supplier-invoice-draft-creation";
 
+/** Declare the exact file selected for creation. Upload confirmation checks
+ * the bytes independently on the server before trusting this digest. */
+export async function invoiceSourceSha256(file: File | null) {
+  if (!file) return null;
+  const hash = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+  return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
 /** UI recovery only: all creation and upload permissions remain in their services. */
 export type SupplierInvoiceDraftSubmissionResult =
   | { kind: "saved"; invoiceId: string }

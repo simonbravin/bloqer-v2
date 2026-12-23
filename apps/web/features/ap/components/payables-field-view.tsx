@@ -1,15 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
-import type { PayablesFieldRow } from "@bloqer/services/payables-field";
-import {
-  filterAndSortPayablesFieldRows,
-  limitPayablesFieldRows,
-  parsePayablesFieldFilter,
-  payablesFieldTodayIso,
-  summarizePayablesFieldKpis,
-  type PayablesFieldFilterId,
-} from "@bloqer/services/payables-field";
+import type { PayablesFieldBoardResult, PayablesFieldFilterId } from "@bloqer/services/payables-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -30,31 +21,26 @@ const EMPTY: Record<PayablesFieldFilterId, string> = {
 };
 
 export function PayablesFieldView({
-  rows,
+  board,
   hrefPrefix,
-  fieldParam,
+  busy,
+  onPageChange,
   searchQuery,
   onSearchQueryChange,
   onFilterChange,
   queryMs,
 }: {
-  rows: PayablesFieldRow[];
+  board: PayablesFieldBoardResult;
   hrefPrefix: string;
-  fieldParam: string | null;
+  busy: boolean;
+  onPageChange: (page: number) => void;
   searchQuery: string;
   onSearchQueryChange: (value: string) => void;
   onFilterChange: (filter: PayablesFieldFilterId) => void;
   queryMs?: number;
 }) {
-  const filter = parsePayablesFieldFilter(fieldParam) ?? "pending";
-  const todayIso = useMemo(() => payablesFieldTodayIso(), []);
-  const kpis = useMemo(() => summarizePayablesFieldKpis(rows, todayIso), [rows, todayIso]);
-  const matched = useMemo(
-    () => filterAndSortPayablesFieldRows(rows, filter, todayIso, searchQuery),
-    [rows, filter, todayIso, searchQuery],
-  );
-  const { visible, truncated, matchedCount } = limitPayablesFieldRows(matched);
-  const emptyAll = rows.length === 0;
+  const { filter, kpis, rows: visible, matchedCount, page, pageCount } = board;
+  const emptyAll = board.total === 0;
 
   return (
     <div
@@ -63,65 +49,39 @@ export function PayablesFieldView({
       data-query-ms={queryMs}
       data-payables-source="field"
     >
-      <p className="text-sm text-muted-foreground">Qué hay que pagar</p>
-      <div className="grid grid-cols-4 gap-2" data-testid="payables-field-kpis">
-        <FieldKpi
-          label="Pendientes"
-          value={kpis.pending}
-          active={filter === "pending"}
-          onClick={() => onFilterChange("pending")}
-        />
-        <FieldKpi
-          label="Vencidas"
-          value={kpis.overdue}
-          tone={kpis.overdue > 0 ? "danger" : undefined}
-          active={filter === "overdue"}
-          onClick={() => onFilterChange("overdue")}
-        />
-        <FieldKpi
-          label="Próximas"
-          value={kpis.upcoming}
-          active={filter === "upcoming"}
-          onClick={() => onFilterChange("upcoming")}
-        />
-        <FieldKpi
-          label="Saldadas"
-          value={kpis.paid}
-          active={filter === "paid"}
-          onClick={() => onFilterChange("paid")}
-        />
-      </div>
-
-      <div
-        className="flex gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-        data-testid="payables-field-chips"
-      >
-        {CHIPS.map((chip) => (
-          <Button
-            key={chip.id}
+      <div role="group" aria-label="Filtrar cuentas" className="grid grid-cols-2 gap-1.5 min-[360px]:grid-cols-4" data-testid="payables-field-kpis">
+        {CHIPS.map(({ id, label }) => (
+          <button
+            key={id}
             type="button"
-            size="sm"
-            variant={filter === chip.id ? "default" : "outline"}
-            className="min-h-11 shrink-0"
-            data-testid={`payables-field-chip-${chip.id}`}
-            aria-pressed={filter === chip.id}
-            onClick={() => onFilterChange(chip.id)}
+            data-testid={`payables-field-chip-${id}`}
+            aria-pressed={filter === id}
+            onClick={() => onFilterChange(id)}
+            className={cn(
+              "min-h-11 rounded-lg border bg-card px-1 py-2 text-center",
+              filter === id && "border-primary bg-primary/5 ring-1 ring-primary",
+            )}
           >
-            {chip.label}
-          </Button>
+            <span className={cn("block text-lg font-semibold tabular-nums", id === "overdue" && kpis.overdue > 0 && "text-destructive")}>
+              {kpis[id]}
+            </span>
+            <span className="block text-[11px] font-medium sm:text-xs">{label}</span>
+          </button>
         ))}
       </div>
 
       <Input
         value={searchQuery}
         onChange={(e) => onSearchQueryChange(e.target.value)}
-        placeholder="Buscar proveedor o factura"
-        aria-label="Buscar proveedor o factura"
+        placeholder={board.consolidated ? "Proveedor, factura o empresa" : "Buscar proveedor o factura"}
+        aria-label={board.consolidated ? "Buscar proveedor, factura o empresa" : "Buscar proveedor o factura"}
         className="min-h-11"
         data-testid="payables-field-search"
       />
 
-      {visible.length === 0 ? (
+      {busy ? (
+        <p role="status" className="text-sm text-muted-foreground">Buscando cuentas…</p>
+      ) : visible.length === 0 ? (
         <div
           className="rounded-lg border bg-card px-4 py-6 text-center"
           data-testid="payables-field-empty"
@@ -155,46 +115,17 @@ export function PayablesFieldView({
         </ul>
       )}
 
-      {truncated ? (
-        <p className="text-xs text-muted-foreground">
-          Mostrando {visible.length} de {matchedCount} cuentas. Acotá con filtros o búsqueda.
-        </p>
+      {!busy && pageCount > 1 ? (
+        <nav aria-label="Páginas de cuentas" className="flex items-center justify-between gap-2">
+          <Button variant="outline" className="min-h-11" size="sm" disabled={page === 1}
+            onClick={() => onPageChange(page - 1)}>Anterior</Button>
+          <p className="text-center text-xs text-muted-foreground">
+            {page} de {pageCount} · {matchedCount} cuentas
+          </p>
+          <Button variant="outline" className="min-h-11" size="sm" disabled={page === pageCount}
+            onClick={() => onPageChange(page + 1)}>Siguiente</Button>
+        </nav>
       ) : null}
     </div>
-  );
-}
-
-function FieldKpi({
-  label,
-  value,
-  tone,
-  active,
-  onClick,
-}: {
-  label: string;
-  value: number;
-  tone?: "danger";
-  active: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        "rounded-lg border bg-card px-1 py-2 text-center min-h-11",
-        active && "border-primary",
-      )}
-    >
-      <p
-        className={cn(
-          "text-lg font-semibold tabular-nums",
-          tone === "danger" && value > 0 && "text-destructive",
-        )}
-      >
-        {value}
-      </p>
-      <p className="text-[10px] leading-tight text-muted-foreground">{label}</p>
-    </button>
   );
 }

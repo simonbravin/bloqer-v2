@@ -18,6 +18,8 @@ type CurrencySelectProps = {
   className?: string;
   triggerClassName?: string;
   placeholder?: string;
+  /** Keep the code visible in narrow form columns. The menu still lists full names. */
+  compact?: boolean;
 };
 
 export function CurrencySelect({
@@ -27,13 +29,14 @@ export function CurrencySelect({
   disabled,
   className,
   triggerClassName,
+  compact = false,
   placeholder = "Seleccionar moneda",
 }: CurrencySelectProps) {
   return (
     <div className={className}>
       <Select value={value} onValueChange={onValueChange} disabled={disabled}>
         <SelectTrigger id={id} className={cn("w-full min-w-[12rem]", triggerClassName)}>
-          <SelectValue placeholder={placeholder} />
+          <SelectValue placeholder={placeholder}>{compact && value ? value : undefined}</SelectValue>
         </SelectTrigger>
         <SelectContent>
           {AMERICAS_CURRENCY_OPTIONS.map((c) => (

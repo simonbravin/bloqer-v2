@@ -1,24 +1,30 @@
 import { assertPurchaseOrderBalanceOpen } from "./purchase-order-closure-read";
+import { loadDraftReservations } from "./receipt-reservations";
 import { closureSnapshotSchema, closureLineSnapshotSchema, type ClosureSnapshot } from "./purchase-order-closure-calc";
 import { Prisma, prisma, PurchaseOrder } from "@bloqer/database";
-import type { CreatePurchaseOrderInput, UpdatePurchaseOrderInput } from "@bloqer/validators";
+import type { CreatePurchaseOrderInput, ProcurementDocumentReview, UpdatePurchaseOrderInput } from "@bloqer/validators";
 import { sortByWbsCode } from "../budget/wbs-code-rules";
 import { auditProcurement } from "./procurement-audit";
+import { findProcurementDraftReplay, procurementDraftIntent, rejectDraftCollision } from "./procurement-draft";
+import { assertProcurementDocumentReview, lockReviewedPurchaseOrder, nextProcurementRevision } from "./procurement-document-review";
 import { assertOptimisticRowUpdate } from "../finance/optimistic-lock";
 import { assertProcurementTenantModule } from "../tenant-modules/tenant-module-enforcement";
 import { ServiceContext, ServiceError } from "../types";
 import { companyScopeFilter, isCrossCompany } from "../company-scope";
-import { calcLine, recalcPurchaseOrderTotals } from "./purchase-order-calc.service";
+import { assertOrderIibbRate, calcLine, recalcPurchaseOrderTotals } from "./purchase-order-calc.service";
 import { headerTotalsWithIibbPerception } from "../finance/document-header-tax";
 import { DEFAULT_IIBB_PERCEPTION_RATE_PCT } from "@bloqer/domain";
+import { getTenantModuleGate } from "../tenant-modules/tenant-module.service";
 import {
   canEditPurchaseOrders,
   canEditPurchaseRequests,
+  canUseProcurementInventory,
   canViewProcurementProjectArea,
 } from "./procurement-access";
 import { PO_INVOICE_LINKABLE_STATUSES } from "./procurement-constants";
 import { assertProjectAllowsOperationalMutation, lockProjectForOperationalMutation } from "../project/project-operational-guard";
-import { requireProjectAccess, requireProjectAccessIfPresent } from "../security/access";
+import { requireProjectAccess } from "../security/access";
+import { procurementCompany, procurementCompanyName, procurementDocumentScope } from "./procurement-company";
 import { assertCompanyMatchesProject, assertCostAnalysisLineForWbs, assertWbsLineForProject, assertPurchaseOrderRelations, procurementOrderLineScopeInclude, procurementOrderParentScopeInclude, lockProcurementCompanyForNumbering } from "./procurement-wbs";
 import {
   computeDominantCostTypeFromApuLines,
@@ -27,7 +33,7 @@ import {
 } from "../cost-control/cost-type";
 import type { CostCategory } from "@bloqer/database";
 import { assertContactRoleInTenant } from "../contact/assert-contact-role";
-import { getCompanyProcurementSettingsForProject } from "./company-procurement-settings.service";
+import { assertCurrentProcurementAccess, getCompanyProcurementSettings, getCompanyProcurementSettingsForProject, lockProcurementDocumentSettings } from "./company-procurement-settings.service";
 import { assertDirectPoAllowed } from "./procurement-policy.service";
 import { computeDocumentFxAmounts } from "../finance/fx-amount.service";
 import { indexStoredDocumentLines, resolveInvoiceLineMoney, parseDiscountPct } from "../finance/invoice-line-money";
@@ -45,9 +51,11 @@ import {
 import {
   assertWbsRequiredOnLines,
   budgetBaselineForPurchaseLine,
-  getWbsBudgetReference,
+  getWbsBudgetReferences,
+  type WbsBudgetReference,
 } from "./procurement-budget-baseline";
 import {
+  evaluateLineVariance,
   evaluateLineVarianceLenient,
   isComparablePurchaseBaseline,
   resolveBudgetRefKind,
@@ -58,7 +66,11 @@ import {
   userDisplayNameFromMap,
 } from "../user/resolve-user-display-names";
 import { loadMaterialApuCommitmentByLineId } from "../materials/material-commitment";
-import { assertProductUnitCompatible, lockProductsForUnitReferences } from "../inventory/product-unit";
+import { needQtyFromApuLineExact } from "../materials/material-commitment-pure";
+import { getResourceOrderHints } from "../resources/project-resource-board.service";
+import { isResourceBoardCategory, type ResourceBoardCategory } from "../resources/resource-board-pure";
+import { inventoryProductWhere } from "../inventory/inventory-scope";
+import { assertProcurementProducts } from "./procurement-products";
 import {
   procurementSearchLimit,
   purchaseOrderSearchStatuses,
@@ -110,6 +122,9 @@ export type PurchaseOrderLineView = {
   budgetRefKind: BudgetRefKind;
   suggestedApu: { description: string; unit: string; unitCost: string } | null;
   varianceTier: string;
+  /** Server-only policy inputs. Comparison labels keep their original reporting semantics. */
+  storedVarianceTier?: string;
+  approvalVarianceTier?: string;
   variancePct: string | null;
   varianceJustification: string | null;
 };
@@ -133,6 +148,7 @@ export type PurchaseOrderView = Omit<
   fxRate: string;
   code: string;
   supplierName: string;
+  companyName?: string | null;
   approvedByName: string | null;
   createdByName: string | null;
   originRequestedByName: string | null;
@@ -195,6 +211,7 @@ function serializeLine(
     budgetRefKind:     l.budgetUnitCostSnapshot != null ? "UNIT_PRICE" : "NONE",
     suggestedApu:      null,
     varianceTier:      currencyComparable ? l.varianceTier : priced ? "NO_BUDGET_BASELINE" : "NONE",
+    storedVarianceTier: l.varianceTier,
     variancePct:       currencyComparable && l.variancePct != null ? serializeRatePctDecimal(l.variancePct) : null,
     varianceJustification: l.varianceJustification,
   };
@@ -258,21 +275,23 @@ const poInclude = {
 
 // ─── Resolve company ──────────────────────────────────────────────────────────
 
-async function resolveCompanyId(projectId: string, ctx: ServiceContext): Promise<string> {
-  if (ctx.companyId) return ctx.companyId;
-  const project = await prisma.project.findUnique({ where: { id: projectId }, select: { companyId: true } });
-  if (project?.companyId) return project.companyId;
-  const company = await prisma.company.findFirst({
-    where: { tenantId: ctx.tenantId, status: "ACTIVE" },
-    orderBy: { createdAt: "asc" },
-  });
-  if (!company) throw new ServiceError("CONFLICT", "No hay empresa activa para la orden de compra");
-  return company.id;
+function resolveCompanyId(projectCompanyId: string | null, ctx: ServiceContext): string {
+  if (isCrossCompany(projectCompanyId, ctx)) {
+    throw new ServiceError("CONFLICT", "La empresa activa no coincide con la del proyecto");
+  }
+  // D-092 already resolves the sole active company in the session.
+  const companyId = ctx.companyId ?? projectCompanyId;
+  if (!companyId) {
+    throw new ServiceError("CONFLICT", "Esta obra compartida requiere un contexto de empresa para crear la orden de compra");
+  }
+  return companyId;
 }
 
 // ─── Linkable PO helper (for SupplierInvoice form) ───────────────────────────
 
 export type LinkablePurchaseOrder = {
+  firstConcept?: string;
+  totalAmount?: string;
   supplierName: string;
   companyId: string;
   balanceClosed: boolean;
@@ -293,32 +312,38 @@ export type LinkablePurchaseOrder = {
 export async function listLinkablePurchaseOrders(
   projectId: string,
   ctx: ServiceContext,
-  opts?: { includeIds?: string[] },
+  opts?: { includeIds?: string[]; invoicePicker?: boolean },
 ): Promise<LinkablePurchaseOrder[]> {
   await assertProcurementTenantModule(ctx);
   if (!canViewProcurementProjectArea(ctx.roles)) {
     throw new ServiceError("FORBIDDEN", "Sin permisos para listar órdenes de compra");
   }
-  await requireProjectAccess(projectId, ctx);
+  const project = await requireProjectAccess(projectId, ctx);
 
   const includeIds = [...new Set((opts?.includeIds ?? []).filter(Boolean))];
 
   const orders = await prisma.purchaseOrder.findMany({
     where: {
-      projectId,
-      tenantId: ctx.tenantId,
-      ...(ctx.companyId ? { companyId: ctx.companyId } : {}), // companyId NOT NULL
+      ...procurementDocumentScope(projectId, ctx, project.companyId),
       OR: [
         { status: { in: [...PO_INVOICE_LINKABLE_STATUSES] } },
         ...(includeIds.length > 0 ? [{ id: { in: includeIds } }] : []),
       ],
     },
     select: { id: true, number: true, companyId: true, supplierContactId: true, supplierContact: { select: { tenantId: true, legalName: true } },
+      ...(opts?.invoicePicker ? {
+        totalAmount: true,
+        lines: { orderBy: { sortOrder: "asc" as const }, take: 1, select: { description: true } },
+      } : {}),
       currency: true, status: true, closures: { where: { reopenedAt: null }, select: { id: true } } },
     orderBy: { number: "asc" },
   });
 
   return orders.filter(o => o.supplierContact.tenantId === ctx.tenantId).map((o) => ({
+    ...(opts?.invoicePicker ? {
+      firstConcept: o.lines[0]?.description,
+      totalAmount: serializeMoneyDecimal(o.totalAmount),
+    } : {}),
     supplierName: o.supplierContact.legalName,
     companyId: o.companyId,
     id:                o.id,
@@ -341,15 +366,15 @@ export type ProcurementApuOption = {
   /** APU CostCategory ([D-099]). */
   category: string;
   /**
-   * Prefill qty = shortfall (need − ordered). Null when non-purchasable / zero need.
-   * Falls back to need when nothing ordered yet.
+   * Suggest the board shortfall only with complete coverage for this category.
+   * LABOR / EQUIPMENT include authorized net invoice quantities ([D-109], [D-123]).
    */
   quantity: string | null;
   /** Budget physical need ([D-047]). */
   needQty: string | null;
   /** Committed demand (CONFIRMED+ OC / SC without OC). */
   orderedQty: string | null;
-  /** max(0, need − ordered). */
+  /** Null if required data is unavailable. Zero means fully covered. */
   shortfallQty: string | null;
 };
 
@@ -362,6 +387,16 @@ export type ProcurementWbsOption = {
   budgetWarning: string | null;
   budgetUnitCost: string | null;
   budgetUnit: string | null;
+  /** Direct cost and MATERIAL candidates for the same per-line match as submission (BR-PUR-009). */
+  directUnitCost?: string | null;
+  materialReferences?: Array<{
+    id: string;
+    productId: string | null;
+    description: string;
+    unit: string;
+    unitCost: string;
+    purchasable: boolean;
+  }>;
   availableSaldo: string | null;
   wouldExceedBudget: boolean;
   /** Purchasable MATERIAL / LABOR / EQUIPMENT APU hints under this ITEM ([D-068], [D-109]). */
@@ -395,9 +430,27 @@ export async function listPurchaseRequestWbsOptions(projectId: string, ctx: Serv
   return readProcurementWbsOptions(projectId, ctx, canViewProcurementProjectArea(ctx.roles));
 }
 
-async function readProcurementWbsOptions(projectId: string, ctx: ServiceContext, includePurchaseBalances: boolean): Promise<ProcurementWbsOption[]> {
-  await assertProcurementTenantModule(ctx);
-  await requireProjectAccess(projectId, ctx);
+async function selectableApuProducts(ids: Set<string>, ctx: ServiceContext) {
+  const visible = new Set<string>();
+  if (!ids.size || !canUseProcurementInventory(ctx.roles, await getTenantModuleGate(ctx))) return visible;
+  const products = await prisma.product.findMany({
+    where: {
+      ...inventoryProductWhere(ctx),
+      // No company selected in a shared project: never suggest a private product.
+      ...(!ctx.companyId ? { companyId: null } : {}),
+      status: "ACTIVE",
+      id: { in: [...ids] },
+    },
+    select: { id: true },
+  });
+  for (const product of products) visible.add(product.id);
+  return visible;
+}
+
+async function readProcurementWbsOptions(projectId: string, actor: ServiceContext, includePurchaseBalances: boolean): Promise<ProcurementWbsOption[]> {
+  await assertProcurementTenantModule(actor);
+  const project = await requireProjectAccess(projectId, actor);
+  const ctx = { ...actor, companyId: actor.companyId ?? project.companyId };
 
   const nodes = await prisma.wbsNode.findMany({
     where: {
@@ -414,16 +467,20 @@ async function readProcurementWbsOptions(projectId: string, ctx: ServiceContext,
         select: {
           budgetId: true,
           unit: true,
+          quantity: true,
+          unitCostDirect: true,
           // We fetch all analysisLines (all categories) so we can compute the
           // dominant CostCategory for the ITEM ([D-099]). Purchasable natures
           // (MATERIAL / LABOR / EQUIPMENT, non lump-sum) are exposed as `apuLines`
           // for Pedir from Materiales / Mano de obra / Equipos ([D-068]).
           analysisLines: {
-            orderBy: { sortOrder: "asc" },
+            orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
             select: {
               id: true,
               budgetId: true,
               description: true,
+              coefficient: true,
+              partidaQuantity: true,
               unit: true,
               unitCost: true,
               productId: true,
@@ -447,18 +504,29 @@ async function readProcurementWbsOptions(projectId: string, ctx: ServiceContext,
       node.costItem.analysisLines.some((line) => line.budgetId !== node.budgetId)))) {
     throw new ServiceError("CONFLICT", "La partida y su análisis de costo tienen relaciones presupuestarias inconsistentes");
   }
-  const commitments = await loadMaterialApuCommitmentByLineId(projectId, ctx, {
-    categories: ["MATERIAL", "LABOR", "EQUIPMENT"],
-  });
-
-  const refs = includePurchaseBalances
-    ? await Promise.all(ordered.map((n) => getWbsBudgetReference(n.id, ctx.tenantId, { ctx })))
-    : [];
+  const categories = new Set<ResourceBoardCategory>();
+  const products = new Set<string>();
+  for (const node of ordered) {
+    for (const line of node.costItem?.analysisLines ?? []) {
+      if (!line.isLumpSum && isResourceBoardCategory(line.category)) categories.add(line.category);
+      if (line.productId) products.add(line.productId);
+    }
+  }
+  const [materials, resources, visibleProducts, refs] = await Promise.all([
+    loadMaterialApuCommitmentByLineId(projectId, ctx),
+    getResourceOrderHints(projectId, categories, ctx),
+    selectableApuProducts(products, ctx),
+    includePurchaseBalances
+      ? getWbsBudgetReferences(ordered.map((node) => node.id), projectId, ctx)
+      : new Map<string, WbsBudgetReference>(),
+  ]);
+  const visibleProduct = (productId: string | null) =>
+    productId && visibleProducts.has(productId) ? productId : null;
 
   const result: ProcurementWbsOption[] = [];
   for (let i = 0; i < ordered.length; i++) {
     const n = ordered[i]!;
-    const ref = refs[i];
+    const ref = refs.get(n.id);
     const allLines = n.costItem?.analysisLines ?? [];
     // Purchasable APU natures for Pedir / OC tipado ([D-068] + [D-099] LAB/EQP boards).
     const purchasableLines = allLines.filter(
@@ -475,17 +543,29 @@ async function readProcurementWbsOptions(projectId: string, ctx: ServiceContext,
       budgetWarning: ref?.currencyWarning ?? null,
       budgetUnitCost: ref?.budgetUnitCost ?? null,
       budgetUnit: ref ? ref.budgetUnit : n.costItem?.unit ?? null,
+      ...(includePurchaseBalances && n.costItem ? {
+        directUnitCost: n.costItem.unitCostDirect.gt(0) ? serializeUnitPriceDecimal(n.costItem.unitCostDirect) : null,
+        materialReferences: allLines.filter((line) => line.category === "MATERIAL").map((line) => ({
+          id: line.id,
+          description: line.description,
+          unit: line.unit,
+          unitCost: serializeUnitPriceDecimal(line.unitCost),
+          productId: visibleProduct(line.productId),
+          purchasable: needQtyFromApuLineExact({ ...line, itemQuantity: n.costItem!.quantity }).gt(0),
+        })),
+      } : {}),
       availableSaldo: ref?.availableSaldo ?? null,
       wouldExceedBudget: ref?.wouldExceedBudget ?? false,
       dominantCostType: computeDominantCostTypeFromApuLines(allLines),
       apuLines: purchasableLines.map((l) => {
-        const c = commitments.get(l.id);
+        const c = l.category === "MATERIAL" ? materials.get(l.id) : resources.get(l.id);
         return {
           id: l.id,
           description: l.description,
           unit: l.unit,
-          unitCost: serializeUnitPriceDecimal(l.unitCost),
-          productId: l.productId,
+          // SC-only users can pick the same item and quantity. Empty means no price reference in the form.
+          unitCost: includePurchaseBalances ? serializeUnitPriceDecimal(l.unitCost) : "",
+          productId: visibleProduct(l.productId),
           category: l.category,
           // Prefill remaining to buy (0 when fully covered).
           quantity: c?.shortfallQty ?? null,
@@ -531,21 +611,24 @@ export async function getPurchaseOrderById(id: string, ctx: ServiceContext): Pro
   if (!canViewProcurementProjectArea(ctx.roles)) {
     throw new ServiceError("FORBIDDEN", "Sin permisos para ver órdenes de compra");
   }
-  const po = await prisma.purchaseOrder.findUnique({ where: { id }, include: poInclude });
+  const po = await prisma.purchaseOrder.findUnique({ where: { id }, include: { ...poInclude, company: procurementCompany } });
   if (!po) throw new ServiceError("NOT_FOUND", "Orden de compra no encontrada");
   if (po.tenantId !== ctx.tenantId) throw new ServiceError("FORBIDDEN", "Cross-tenant access denied");
   if (isCrossCompany(po.companyId, ctx)) throw new ServiceError("FORBIDDEN", "La orden no pertenece a la empresa activa");
-  await requireProjectAccessIfPresent(po.projectId, ctx);
-  return hydrateLiveBudgetRefs(await toPurchaseOrderView(po), ctx);
+  const project = await requireProjectAccess(po.projectId, ctx);
+  if (project.companyId && po.companyId !== project.companyId) throw new ServiceError("CONFLICT", "La orden no pertenece a la empresa de la obra");
+  const { company, ...document } = po;
+  const view = await toPurchaseOrderView(document);
+  return hydrateLiveBudgetRefs({ ...view, companyName: procurementCompanyName(company, ctx) }, ctx);
 }
 
-/** Fill Ref. presup. + live variance on DRAFT; never rewrite stored variance after submit. */
+/** Keep submitted snapshots for reporting and returns. Approval re-evaluates today's baseline. */
 async function hydrateLiveBudgetRefs(
   view: PurchaseOrderView,
   ctx: ServiceContext,
 ): Promise<PurchaseOrderView> {
   const isDraft = view.status === "DRAFT";
-  const settings = isDraft
+  const settings = isDraft || view.status === "SUBMITTED"
     ? await getCompanyProcurementSettingsForProject(view.projectId, { ...ctx, companyId: view.companyId })
     : null;
   const lines = await Promise.all(
@@ -571,32 +654,7 @@ async function hydrateLiveBudgetRefs(
       const suggestedApu =
         !currencyComparable || budgetRefKind === "UNIT_PRICE" ? null : (baseline.suggestedApu ?? null);
 
-      if (!isDraft || !settings) {
-        return {
-          ...line,
-          budgetUnitCostSnapshot: snapshot,
-          budgetCurrency,
-          currencyComparable,
-          budgetUnit: baseline.unit,
-          budgetRefKind,
-          suggestedApu,
-        };
-      }
-
-      const result = evaluateLineVarianceLenient(
-        {
-          budgetCurrency,
-          purchaseCurrency: view.currency,
-          unit: line.unit,
-          unitPrice: line.unitPrice,
-          discountPct: line.discountPct,
-          budgetUnitCost: snapshot,
-          budgetUnit: baseline.unit,
-          varianceJustification: line.varianceJustification,
-        },
-        settings,
-      );
-      return {
+      const displayed = {
         ...line,
         budgetUnitCostSnapshot: snapshot,
         budgetCurrency,
@@ -604,9 +662,30 @@ async function hydrateLiveBudgetRefs(
         budgetUnit: baseline.unit,
         budgetRefKind,
         suggestedApu,
-        variancePct: result.variancePct,
-        varianceTier: result.varianceTier,
-        varianceUnitMismatch: result.varianceUnitMismatch,
+      };
+      if (!settings) return displayed;
+      const evaluate = isDraft ? evaluateLineVarianceLenient : evaluateLineVariance;
+      const result = evaluate(
+        {
+          budgetCurrency: baseline.currency,
+          purchaseCurrency: view.currency,
+          unit: line.unit,
+          unitPrice: line.unitPrice,
+          discountPct: line.discountPct,
+          budgetUnitCost: liveCost,
+          budgetUnit: baseline.unit,
+          varianceJustification: line.varianceJustification,
+        },
+        settings,
+      );
+      return {
+        ...displayed,
+        approvalVarianceTier: result.varianceTier,
+        ...(isDraft ? {
+          variancePct: result.variancePct,
+          varianceTier: result.varianceTier,
+          varianceUnitMismatch: result.varianceUnitMismatch,
+        } : {}),
       };
     }),
   );
@@ -638,20 +717,23 @@ async function readPurchaseOrdersByProject(
   if (!canViewProcurementProjectArea(ctx.roles)) {
     throw new ServiceError("FORBIDDEN", "Sin permisos para ver órdenes de compra");
   }
-  await requireProjectAccess(projectId, ctx);
+  const project = await requireProjectAccess(projectId, ctx);
   const take = search ? procurementSearchLimit(search.limit) : undefined;
   const statuses = search ? purchaseOrderSearchStatuses(search) : undefined;
   if (statuses?.length === 0) return { orders: [], total: 0 };
   const where = {
-    projectId,
-    tenantId: ctx.tenantId,
-    ...(ctx.companyId ? { companyId: ctx.companyId } : {}), // companyId NOT NULL
+    ...procurementDocumentScope(projectId, ctx, project.companyId),
     ...(statuses ? { status: { in: statuses } } : {}),
+    ...(search?.number !== undefined ? { number: search.number } : {}),
+    ...(search?.supplier ? { supplierContact: { tenantId: ctx.tenantId, OR: [
+      { legalName: { contains: search.supplier, mode: "insensitive" } },
+      { fantasyName: { contains: search.supplier, mode: "insensitive" } },
+    ] } } : {}),
     ...(search?.pendingReceipt ? { closures: { none: { reopenedAt: null } } } : {}),
   } satisfies Prisma.PurchaseOrderWhereInput;
   const query = {
     where,
-    include: poInclude,
+    include: { ...poInclude, company: procurementCompany },
     orderBy: { number: "asc" },
     ...(take !== undefined ? { take } : {}),
   } satisfies Prisma.PurchaseOrderFindManyArgs;
@@ -666,45 +748,52 @@ async function readPurchaseOrdersByProject(
   const nameById = await resolveUserDisplayNames(
     orders.flatMap((o) => [o.approvedByUserId, o.createdBy, o.originRequestedByUserId ?? o.purchaseRequest?.requestedByUserId]),
   );
-  return { total, orders: orders.map((o) =>
-    serializePO(o, {
+  return { total, orders: orders.map(({ company, ...o }) => ({
+    companyName: procurementCompanyName(company, ctx),
+    ...serializePO(o, {
       approvedByName: userDisplayNameFromMap(nameById, o.approvedByUserId),
       createdByName: userDisplayNameFromMap(nameById, o.createdBy),
       originRequestedByName: userDisplayNameFromMap(nameById, o.originRequestedByUserId ?? o.purchaseRequest?.requestedByUserId),
     }),
-  ) };
+  })) };
 }
 
 // ─── Mutations ────────────────────────────────────────────────────────────────
 
+/** Match the active catalog at write time. Historical links remain editable in place. */
+type StoredProductLink = { id: string; productId: string | null; wbsNodeId: string | null; costAnalysisLineId: string | null };
+
+function samePurchaseLineMaterial(line: CreatePurchaseOrderInput["lines"][number], previous?: StoredProductLink): boolean {
+  return !!previous && previous.productId === (line.productId ?? null) &&
+    previous.wbsNodeId === (line.wbsNodeId ?? null) &&
+    previous.costAnalysisLineId === (line.costAnalysisLineId ?? null);
+}
+
 export async function createPurchaseOrder(
   input: CreatePurchaseOrderInput,
   ctx: ServiceContext,
+  expectedCompanyId?: string,
 ): Promise<PurchaseOrderView> {
   await assertProcurementTenantModule(ctx);
   if (!canEditPurchaseOrders(ctx.roles)) {
     throw new ServiceError("FORBIDDEN", "Sin permisos para crear órdenes de compra");
   }
 
-  await assertProjectAllowsOperationalMutation(input.projectId, ctx);
+  const project = await assertProjectAllowsOperationalMutation(input.projectId, ctx);
   if (input.lines.some((line) => line.purchaseRequestLineId)) {
     throw new ServiceError("CONFLICT", "Una orden directa no puede adjudicar líneas de una solicitud de compra");
   }
 
-  const companyId = await resolveCompanyId(input.projectId, ctx);
+  const companyId = resolveCompanyId(project.companyId, ctx);
+  // The rendered company is a precondition only. Never use it to choose the write scope.
+  if (expectedCompanyId !== undefined && expectedCompanyId !== companyId) {
+    throw new ServiceError("CONFLICT", "Cambió la empresa de la orden. Volvé a abrir Nueva OC y verificá la empresa y la obra.");
+  }
   await assertCompanyMatchesProject(companyId, input.projectId, ctx.tenantId);
   const documentCtx = { ...ctx, companyId };
-
-  await assertContactRoleInTenant(input.supplierContactId, "SUPPLIER", ctx.tenantId);
-
+  const intent = procurementDraftIntent(input);
   assertWbsRequiredOnLines(input.lines);
-  for (let i = 0; i < input.lines.length; i++) {
-    const line = input.lines[i]!;
-    await assertWbsLineForProject(line.wbsNodeId, input.projectId, ctx.tenantId, { ctx: documentCtx });
-    if (line.costAnalysisLineId) {
-      await assertCostAnalysisLineForWbs(line.costAnalysisLineId, line.wbsNodeId, ctx.tenantId, { ctx: documentCtx });
-    }
-  }
+  assertOrderIibbRate(input.iibbPerceptionRate);
   let estimatedSubtotal = new Prisma.Decimal(0);
   let estimatedTax = new Prisma.Decimal(0);
   for (const line of input.lines) {
@@ -723,26 +812,32 @@ export async function createPurchaseOrder(
     ),
   });
   const estimatedTotal = estimatedHeader.totalAmount;
-  const settings = await getCompanyProcurementSettingsForProject(input.projectId, documentCtx);
   const fx = computeDocumentFxAmounts(input.currency ?? "ARS", estimatedTotal, input.fxRate ? new Prisma.Decimal(input.fxRate) : null);
-  assertDirectPoAllowed(settings, fx.amountArs, ctx, {
-    emergencyReason: input.emergencyReason,
-  });
 
   const purchaseOrderId = await prisma.$transaction(async (tx) => {
-    await lockProjectForOperationalMutation(tx, input.projectId, ctx);
+    const lockedProject = await lockProjectForOperationalMutation(tx, input.projectId, ctx);
+    if (resolveCompanyId(lockedProject.companyId, ctx) !== companyId) {
+      throw new ServiceError("CONFLICT", "La empresa de la obra cambió. Recargá e intentá de nuevo.");
+    }
     await lockProcurementCompanyForNumbering(tx, companyId, ctx.tenantId);
-    await lockProductsForUnitReferences(tx, input.lines.flatMap((line) => line.productId ? [line.productId] : []), ctx.tenantId);
+    const company = await tx.company.findFirst({
+      where: { id: companyId, tenantId: ctx.tenantId, status: "ACTIVE" },
+      select: { id: true },
+    });
+    if (!company) throw new ServiceError("CONFLICT", "La empresa de la orden de compra no está disponible");
+    if (intent) {
+      const saved = await findProcurementDraftReplay(tx, ctx, { companyId, projectId: input.projectId }, "PurchaseOrder", intent);
+      if (saved) return saved.id;
+    }
+    // The settings writer takes this same company lock. Re-read the current policy before numbering.
+    const settings = await getCompanyProcurementSettings(companyId, documentCtx, tx);
+    assertDirectPoAllowed(settings, fx.amountArs, ctx, { emergencyReason: input.emergencyReason });
+    const inventory = await assertProcurementProducts(tx, documentCtx, input.lines);
     await assertContactRoleInTenant(input.supplierContactId, "SUPPLIER", ctx.tenantId, { tx });
     const apuCategoryByIdx = new Map<number, CostCategory>();
     for (const [i, line] of input.lines.entries()) {
       await assertWbsLineForProject(line.wbsNodeId, input.projectId, ctx.tenantId, { ctx: documentCtx, db: tx });
       if (line.costAnalysisLineId) apuCategoryByIdx.set(i, await assertCostAnalysisLineForWbs(line.costAnalysisLineId, line.wbsNodeId, ctx.tenantId, { ctx: documentCtx, db: tx }));
-      if (line.productId) {
-        const product = await tx.product.findFirst({ where: { id: line.productId, tenantId: ctx.tenantId, ...companyScopeFilter(documentCtx) }, select: { id: true, unit: true } });
-        if (!product) throw new ServiceError("CONFLICT", "El producto no pertenece a la empresa de la orden");
-        assertProductUnitCompatible(product.unit, line.unit ?? "");
-      }
     }
     const wbsDominantByCreate = await loadWbsDominantCostTypes([...new Set(input.lines.map((line) => line.wbsNodeId))], ctx.tenantId, tx);
     const maxNum = await tx.purchaseOrder.aggregate({
@@ -753,6 +848,7 @@ export async function createPurchaseOrder(
 
     const created = await tx.purchaseOrder.create({
       data: {
+        ...(intent ? { id: intent.id } : {}),
         tenantId: ctx.tenantId,
         companyId,
         projectId: input.projectId,
@@ -773,7 +869,7 @@ export async function createPurchaseOrder(
         createdBy: ctx.actorUserId,
         updatedBy: ctx.actorUserId,
       },
-    });
+    }).catch(rejectDraftCollision);
 
     for (let i = 0; i < input.lines.length; i++) {
       const line = input.lines[i]!;
@@ -834,13 +930,17 @@ export async function createPurchaseOrder(
       "PurchaseOrder",
       created.id,
       { projectId: created.projectId, companyId: created.companyId },
-      { after: { number: created.number }, tx },
+      { after: { number: created.number, ...(intent ? { requestHash: intent.requestHash } : {}) }, tx },
     );
+    await assertCurrentProcurementAccess(tx, created, ctx, { budget: true, inventory });
     return created.id;
   }, { maxWait: 10_000, timeout: 30_000 });
 
   // The display graph is read after commit, without holding the numbering/project locks.
-  const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: purchaseOrderId }, include: poInclude });
+  const po = await prisma.purchaseOrder.findUniqueOrThrow({
+    where: { id: purchaseOrderId, tenantId: ctx.tenantId, companyId, projectId: input.projectId, createdBy: ctx.actorUserId },
+    include: poInclude,
+  });
   return toPurchaseOrderView(po);
 }
 
@@ -848,6 +948,7 @@ export async function updatePurchaseOrder(
   id: string,
   input: UpdatePurchaseOrderInput,
   ctx: ServiceContext,
+  review: ProcurementDocumentReview,
 ): Promise<PurchaseOrderView> {
   await assertProcurementTenantModule(ctx);
   if (!canEditPurchaseOrders(ctx.roles)) {
@@ -861,6 +962,7 @@ export async function updatePurchaseOrder(
   await assertProjectAllowsOperationalMutation(existing.projectId, ctx);
   assertPurchaseOrderRelations(existing);
   assertDraft(existing);
+  assertOrderIibbRate(input.iibbPerceptionRate ?? existing.iibbPerceptionRate);
   if (!existing.purchaseRequestId && input.lines?.some((line) => line.purchaseRequestLineId)) {
     throw new ServiceError("CONFLICT", "Una orden directa no puede adjudicar líneas de una solicitud de compra");
   }
@@ -903,27 +1005,27 @@ export async function updatePurchaseOrder(
   }
 
   const purchaseOrderId = await prisma.$transaction(async (tx) => {
-    await lockProjectForOperationalMutation(tx, existing.projectId, ctx);
-    await lockProcurementCompanyForNumbering(tx, existing.companyId, ctx.tenantId);
+    await lockProcurementDocumentSettings(tx, existing, ctx);
+    await lockReviewedPurchaseOrder(tx, existing);
     const current = await tx.purchaseOrder.findFirst({ where: { id, tenantId: ctx.tenantId, companyId: existing.companyId, projectId: existing.projectId }, include: poInclude });
     if (!current || current.updatedAt.getTime() !== existing.updatedAt.getTime()) {
       throw new ServiceError("CONFLICT", "La orden cambió durante la edición. Recargá e intentá de nuevo.");
     }
+    assertProcurementDocumentReview(current, review);
     assertPurchaseOrderRelations(current);
     if (input.supplierContactId) await assertContactRoleInTenant(input.supplierContactId, "SUPPLIER", ctx.tenantId, { tx });
     const apuCategoryByIdx = new Map<number, CostCategory>();
     let wbsDominantByUpdate = new Map<string, CostCategory | null>();
+    let inventory = false;
     if (input.lines) {
-      await lockProductsForUnitReferences(tx, input.lines.flatMap((line) => line.productId ? [line.productId] : []), ctx.tenantId);
+      const documentCtx = { ...ctx, companyId: existing.companyId };
+      const previous = new Map(current.lines.map(line => [line.id, line]));
+      inventory = await assertProcurementProducts(tx, documentCtx, input.lines, {
+        retained: line => !!line.id && samePurchaseLineMaterial(line, previous.get(line.id)),
+      });
       for (const [i, line] of input.lines.entries()) {
-        const documentCtx = { ...ctx, companyId: existing.companyId };
         await assertWbsLineForProject(line.wbsNodeId, existing.projectId, ctx.tenantId, { ctx: documentCtx, db: tx });
         if (line.costAnalysisLineId) apuCategoryByIdx.set(i, await assertCostAnalysisLineForWbs(line.costAnalysisLineId, line.wbsNodeId, ctx.tenantId, { ctx: documentCtx, db: tx }));
-        if (line.productId) {
-          const product = await tx.product.findFirst({ where: { id: line.productId, tenantId: ctx.tenantId, ...companyScopeFilter(documentCtx) }, select: { id: true, unit: true } });
-          if (!product) throw new ServiceError("CONFLICT", "El producto no pertenece a la empresa de la orden");
-          assertProductUnitCompatible(product.unit, line.unit ?? "");
-        }
       }
       wbsDominantByUpdate = await loadWbsDominantCostTypes([...new Set(input.lines.map((line) => line.wbsNodeId))], ctx.tenantId, tx);
     }
@@ -968,6 +1070,8 @@ export async function updatePurchaseOrder(
             p.wbsNodeId === line.wbsNodeId &&
             p.description === line.description,
         ) ?? previousLines.find((p) => p.sortOrder === (line.sortOrder ?? i));
+        const previousSource = line.id ? previousById.get(line.id) : prev;
+        const previousVariance = samePurchaseLineMaterial(line, previousSource) ? previousSource : undefined;
         const qty   = new Prisma.Decimal(line.quantity);
         const price = new Prisma.Decimal(line.unitPrice);
         const rate  = new Prisma.Decimal(line.taxRate ?? "0");
@@ -1018,10 +1122,10 @@ export async function updatePurchaseOrder(
             varianceJustification:
               line.varianceJustification !== undefined
                 ? line.varianceJustification?.trim() || null
-                : prev?.varianceJustification ?? null,
-            varianceTier: prev?.varianceTier ?? "NONE",
-            variancePct: prev?.variancePct ?? null,
-            varianceUnitMismatch: prev?.varianceUnitMismatch ?? false,
+                : previousVariance?.varianceJustification ?? null,
+            varianceTier: previousVariance?.varianceTier ?? "NONE",
+            variancePct: previousVariance?.variancePct ?? null,
+            varianceUnitMismatch: previousVariance?.varianceUnitMismatch ?? false,
           },
         });
       }
@@ -1032,7 +1136,7 @@ export async function updatePurchaseOrder(
 
     const header = await tx.purchaseOrder.findUniqueOrThrow({ where: { id } });
     const fx = computeDocumentFxAmounts(header.currency, header.totalAmount, input.fxRate ? new Prisma.Decimal(input.fxRate) : header.fxRate);
-    await tx.purchaseOrder.update({ where: { id }, data: { fxRate: fx.fxRate, totalAmountArs: fx.amountArs } });
+    await tx.purchaseOrder.update({ where: { id }, data: { fxRate: fx.fxRate, totalAmountArs: fx.amountArs, updatedAt: nextProcurementRevision(current.updatedAt) } });
 
     await auditProcurement(
       ctx,
@@ -1042,6 +1146,7 @@ export async function updatePurchaseOrder(
       { projectId: header.projectId, companyId: header.companyId },
       { after: { number: header.number }, tx },
     );
+    await assertCurrentProcurementAccess(tx, current, ctx, { budget: !!input.lines, inventory });
     return id;
   }, { maxWait: 10_000, timeout: 30_000 });
 
@@ -1049,7 +1154,11 @@ export async function updatePurchaseOrder(
   return toPurchaseOrderView(po);
 }
 
-export async function cancelPurchaseOrder(id: string, ctx: ServiceContext): Promise<PurchaseOrderView> {
+export async function cancelPurchaseOrder(
+  id: string,
+  ctx: ServiceContext,
+  review: ProcurementDocumentReview,
+): Promise<PurchaseOrderView> {
   await assertProcurementTenantModule(ctx);
   if (!canEditPurchaseOrders(ctx.roles)) {
     throw new ServiceError("FORBIDDEN", "Sin permisos para anular órdenes de compra");
@@ -1087,12 +1196,14 @@ export async function cancelPurchaseOrder(id: string, ctx: ServiceContext): Prom
   const wasDraft = existing.status === "DRAFT";
 
   const po = await prisma.$transaction(async (tx) => {
-    await lockProjectForOperationalMutation(tx, existing.projectId, ctx);
-    await tx.$queryRaw`SELECT id FROM purchase_orders WHERE id = ${id} AND "tenantId" = ${ctx.tenantId} FOR UPDATE`;
+    await lockProcurementDocumentSettings(tx, existing, ctx);
+    await lockReviewedPurchaseOrder(tx, existing);
+    await assertCurrentProcurementAccess(tx, existing, ctx);
     const current = await tx.purchaseOrder.findFirst({ where: { id, tenantId: ctx.tenantId, companyId: existing.companyId, projectId: existing.projectId }, include: poInclude });
-    if (!current || ["CANCELLED", "PARTIALLY_RECEIVED", "RECEIVED"].includes(current.status)) {
+    if (!current || current.status !== existing.status || ["CANCELLED", "PARTIALLY_RECEIVED", "RECEIVED"].includes(current.status)) {
       throw new ServiceError("CONFLICT", "La orden ya no se puede anular (estado cambió)");
     }
+    assertProcurementDocumentReview(current, review);
     assertPurchaseOrderRelations(current);
     await assertPurchaseOrderBalanceOpen(ctx.tenantId, current.id, tx);
     if (await tx.purchaseReceipt.count({ where: { purchaseOrderId: id, status: "CONFIRMED" } })) {
@@ -1104,23 +1215,26 @@ export async function cancelPurchaseOrder(id: string, ctx: ServiceContext): Prom
     const outstandingAdvance = await tx.supplierAdvance.findFirst({ where: { tenantId: ctx.tenantId, purchaseOrderId: id,
       companyId: current.companyId, projectId: current.projectId, cancelledAt: null, amount: { gt: tx.supplierAdvance.fields.refundedAmount } }, select: { id: true } });
     if (outstandingAdvance) throw new ServiceError("CONFLICT", "La OC tiene un anticipo vigente. Revisá sus aplicaciones y devoluciones antes de anularla.");
-    const draftReceipts = await tx.purchaseReceipt.findMany({
-      where: { purchaseOrderId: id, tenantId: ctx.tenantId, projectId: current.projectId, companyId: current.companyId, status: "DRAFT" },
-      select: { id: true, projectId: true, companyId: true },
-    });
-
+    const { draftIds } = await loadDraftReservations([current], ctx, { db: tx });
+    const draftReceipts = draftIds.get(current.id) ?? [];
     if (draftReceipts.length > 0) {
-      await tx.purchaseReceipt.updateMany({
-        where: { purchaseOrderId: id, tenantId: ctx.tenantId, projectId: current.projectId, companyId: current.companyId, status: "DRAFT" },
+      const released = await tx.purchaseReceipt.updateMany({
+        where: {
+          id: { in: draftReceipts }, purchaseOrderId: id, tenantId: ctx.tenantId, projectId: current.projectId,
+          companyId: current.companyId, supplierContactId: current.supplierContactId, status: "DRAFT",
+        },
         data: { status: "CANCELLED", updatedBy: ctx.actorUserId },
       });
-      for (const receipt of draftReceipts) {
+      if (released.count !== draftReceipts.length) {
+        throw new ServiceError("CONFLICT", "Cambiaron las reservas de la orden. Revisá las recepciones antes de anularla.");
+      }
+      for (const receiptId of draftReceipts) {
         await auditProcurement(
           ctx,
           "purchase_receipt.cancelled",
           "PurchaseReceipt",
-          receipt.id,
-          { projectId: receipt.projectId, companyId: receipt.companyId },
+          receiptId,
+          { projectId: current.projectId, companyId: current.companyId },
           {
             after: {
               purchaseOrderId: id,

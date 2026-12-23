@@ -1,16 +1,13 @@
+import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import {
-  canEditPurchaseRequests,
-  getProjectShellInfo,
-  listPurchaseRequestWbsOptions,
-  ServiceError,
-} from "@bloqer/services";
+import { canEditPurchaseRequests, getProjectShellInfo, getTenantModuleGate, ServiceError } from "@bloqer/services";
+import { purchaseEntryBlock } from "@/features/procurement/lib/purchase-entry-access";
 import { PageShell } from "@/components/layout/page-shell";
 import { ProjectPageHeader } from "@/components/layout/project-page-header";
 import { PurchaseRequestCreateComposer } from "@/features/procurement/components/purchase-request-create-composer";
 import { PROCUREMENT_FORM_PAGE_CLASS } from "@/features/procurement/lib/procurement-form-layout";
-import type { WbsOption } from "@/features/procurement";
+import { getNewRequestOptions } from "../new-request-options";
 
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -40,46 +37,51 @@ export default async function NuevaSolicitudCompraPage({ params, searchParams }:
     roles: current.tenantCtx.roles,
   };
 
+  let project;
   try {
-    await getProjectShellInfo(id, ctx);
+    project = await getProjectShellInfo(id, ctx);
   } catch (err) {
     if (err instanceof ServiceError && err.code === "NOT_FOUND") notFound();
     if (err instanceof ServiceError && err.code === "FORBIDDEN") redirect("/dashboard");
     throw err;
   }
 
-  let wbsOptions: WbsOption[] = [];
+  const companyId = ctx.companyId ?? project.companyId;
+  if (!companyId || project.status !== "ACTIVE") redirect(`/proyectos/${id}/solicitudes-compra`);
+  const gate = await getTenantModuleGate(ctx);
+  if (!gate.isEnabled("PROCUREMENT")) notFound();
+  const blocked = purchaseEntryBlock(gate);
+  let options;
   try {
-    const wbsNodes = await listPurchaseRequestWbsOptions(id, ctx);
-    wbsOptions = wbsNodes.map((n) => ({
-      id: n.id,
-      code: n.code,
-      name: n.name,
-      budgetName: n.budgetName,
-      budgetUnitCost: n.budgetUnitCost,
-      budgetCurrency: n.budgetCurrency,
-      budgetWarning: n.budgetWarning,
-      budgetUnit: n.budgetUnit,
-      availableSaldo: n.availableSaldo,
-      wouldExceedBudget: n.wouldExceedBudget,
-      apuLines: n.apuLines,
-      dominantCostType: n.dominantCostType,
-    }));
+    options = blocked ? null : await getNewRequestOptions(id, { ...ctx, companyId });
   } catch (err) {
-    if (err instanceof ServiceError && err.code === "FORBIDDEN") redirect("/dashboard");
     if (err instanceof ServiceError && err.code === "NOT_FOUND") notFound();
-    throw err;
+    if (!(err instanceof ServiceError && err.code === "FORBIDDEN")) throw err;
   }
+  if (!options) {
+    return (
+      <PageShell variant="default" className="space-y-4" breadcrumbLabel="Nueva solicitud">
+        <ProjectPageHeader title="Nueva solicitud de compra" subtitle={project.name} />
+        <p role="status" className="text-sm text-muted-foreground">
+          {blocked ?? "Revisá tus permisos para consultar las partidas de esta obra."}
+        </p>
+        <Link className="inline-flex min-h-11 items-center text-sm underline" href={`/proyectos/${id}/solicitudes-compra`}>
+          Ver solicitudes
+        </Link>
+      </PageShell>
+    );
+  }
+  const { companyName, wbsOptions, draftActor } = options;
 
   return (
     <PageShell variant="default" className="space-y-6" breadcrumbLabel="Nueva solicitud">
-      <ProjectPageHeader
-        title="Nueva solicitud de compra"
-        subtitle="Pedido simple de una línea, con evidencia fotográfica."
-      />
+      <ProjectPageHeader title="Nueva solicitud de compra" subtitle={`${companyName} · ${project.name}`} />
       <div className={PROCUREMENT_FORM_PAGE_CLASS}>
         <PurchaseRequestCreateComposer
+          key={`${ctx.tenantId}:${companyId}:${id}:${ctx.actorUserId}`}
           projectId={id}
+          draftActor={draftActor}
+          companyId={companyId}
           wbsOptions={wbsOptions}
           initialLine={{
             wbsNodeId: sp.wbsNodeId,
@@ -97,13 +99,9 @@ export default async function NuevaSolicitudCompraPage({ params, searchParams }:
                 ? sp.costType
                 : undefined,
           }}
-          prefilledFromMaterials={
-            sp.from === "materiales" || sp.from === "mano-obra" || sp.from === "equipos"
-          }
+          prefilledFromMaterials={sp.from === "materiales" || sp.from === "mano-obra" || sp.from === "equipos"}
           prefillFrom={
-            sp.from === "materiales" || sp.from === "mano-obra" || sp.from === "equipos"
-              ? sp.from
-              : undefined
+            sp.from === "materiales" || sp.from === "mano-obra" || sp.from === "equipos" ? sp.from : undefined
           }
         />
       </div>

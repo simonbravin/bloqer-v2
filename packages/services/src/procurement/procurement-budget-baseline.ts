@@ -1,19 +1,20 @@
-import { loadPurchaseOrderClosureProjection } from "./purchase-order-closure-read";
 import { Prisma, prisma } from "@bloqer/database";
-import { isGlobalUnit } from "@bloqer/domain";
+import { can, isGlobalUnit } from "@bloqer/domain";
 import { ServiceError } from "../types";
 import type { ServiceContext } from "../types";
 import { companyScopeFilter } from "../company-scope";
 import { serializeMoneyDecimal } from "../finance/money-decimal";
 import { needQtyFromApuLineExact } from "../materials/material-commitment-pure";
 import { normalizeProductUnit } from "../inventory/product-unit";
+import { requireProjectAccess } from "../security/access";
+import { canViewSubcontractsArea } from "../subcontracts/subcontract-access";
+import { assertTenantModuleEnabledWithGate, getTenantModuleGate } from "../tenant-modules/tenant-module.service";
+import { canViewProcurementProjectArea } from "./procurement-access";
 import { requestQuoteAuditFilter } from "./procurement-audit";
+import { loadWbsCostExposure } from "./purchase-order-budget-balance";
+import { pickPurchaseMaterial } from "./purchase-variance-pure";
 
 type DbClient = Prisma.TransactionClient | typeof prisma;
-
-function normalizeDesc(s: string): string {
-  return s.trim().toLowerCase().replace(/\s+/g, " ");
-}
 
 export type SuggestedApuRef = {
   description: string;
@@ -119,6 +120,7 @@ const baselineItemSelect = {
   quantity: true,
   unitCostDirect: true,
   analysisLines: {
+    orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
     select: {
       id: true, budgetId: true, category: true, productId: true, description: true,
       unit: true, unitCost: true, coefficient: true, totalCost: true,
@@ -162,23 +164,7 @@ function resolvePurchaseLineBaseline(
       physicalPurchaseNeed(l, item.quantity).gt(0),
   );
 
-  const pick = (lines: AnalysisLineRow[]): AnalysisLineRow | null => {
-    if (match.productId) {
-      const matchingProducts = lines.filter((line) => line.productId === match.productId);
-      const byProduct = matchingProducts.find((line) => line.unit.trim().toLowerCase() === match.unit.trim().toLowerCase()) ?? (matchingProducts.length === 1 ? matchingProducts[0] : null);
-      if (byProduct) return byProduct;
-    }
-    const desc = normalizeDesc(match.description);
-    const unit = match.unit.trim().toLowerCase();
-    const byDescUnit = lines.find(
-      (l) => normalizeDesc(l.description) === desc && l.unit.trim().toLowerCase() === unit,
-    );
-    if (byDescUnit) return byDescUnit;
-    const byDesc = lines.find((l) => normalizeDesc(l.description) === desc);
-    return byDesc ?? null;
-  };
-
-  const line = pick(purchasable) ?? pick(materials);
+  const line = pickPurchaseMaterial(purchasable, match) ?? pickPurchaseMaterial(materials, match);
   if (!line) {
     return {
       ...unmatchedPurchaseLineBaseline(item),
@@ -296,6 +282,17 @@ export async function comparableRequestLineIds(lines: RequestSnapshotLine[], ten
   return comparable;
 }
 
+const wbsCostSelect = {
+  budgetId: true, unit: true, quantity: true, unitCostDirect: true, totalCostDirect: true,
+  analysisLines: {
+    where: { category: "MATERIAL" },
+    select: {
+      budgetId: true, productId: true, description: true, unitCost: true, coefficient: true,
+      totalCost: true, partidaQuantity: true, isLumpSum: true, unit: true,
+    },
+  },
+} satisfies Prisma.CostItemSelect;
+
 /**
  * Aggregated purchasable MATERIAL baseline for a WBS ITEM.
  * Money = Σ totalCost×qty of purchasable lines; unitCost = money/qty when qty>0 (partida $/und ítem).
@@ -308,31 +305,18 @@ export async function budgetBaselineForWbs(
 ): Promise<BudgetLineBaseline> {
   const item = await db.costItem.findFirst({
     where: { wbsNodeId },
-    select: {
-      budgetId: true,
-      wbsNode: { select: { budgetId: true, budget: { select: { currency: true } } } },
-      unit: true,
-      quantity: true,
-      unitCostDirect: true,
-      analysisLines: {
-        where: { category: "MATERIAL" },
-        select: {
-          budgetId: true,
-          productId: true,
-          description: true,
-          unitCost: true,
-          coefficient: true,
-          totalCost: true,
-          partidaQuantity: true,
-          isLumpSum: true,
-          unit: true,
-        },
-      },
-    },
+    select: { ...wbsCostSelect, wbsNode: { select: { budgetId: true, budget: { select: { currency: true } } } } },
   });
-  if (!item) return { currency: null, unitCost: null, unit: null, quantity: null };
-  assertBaselineGraph(item);
-  const currency = item.wbsNode.budget.currency;
+  return resolveWbsBaseline(item, item?.wbsNode.budgetId, item?.wbsNode.budget.currency);
+}
+
+function resolveWbsBaseline(
+  item: Prisma.CostItemGetPayload<{ select: typeof wbsCostSelect }> | null,
+  budgetId: string | undefined,
+  currency: string | null = null,
+): BudgetLineBaseline {
+  if (!item || !budgetId) return { currency: null, unitCost: null, unit: null, quantity: null };
+  assertBaselineGraph({ ...item, wbsNode: { budgetId } });
   if (item.analysisLines.length === 0) {
     return { ...fallbackBudgetFromCostItem(item), currency };
   }
@@ -385,94 +369,129 @@ export type WbsBudgetReference = {
   committedOnConfirmedPos: string | null;
   budgetCurrency: string;
   currencyWarning: string | null;
-  /** budgetedMaterialTotal − committed neto (null if no baseline). Alert-only in Fase 1. */
+  /** Net WBS budget − accrued − open commitments − pending PO (BR-PUR-011). */
   availableSaldo: string | null;
   wouldExceedBudget: boolean;
 };
 
-/**
- * Referential cost + open commitment on CONFIRMED+ POs for a WBS node (BR-PUR-011).
- * Committed amounts use lineSubtotal (neto, sin IVA) so they compare apples-to-apples
- * against budgetedMaterialTotal from the APU.
- * Soft alert only — does not block by default.
- */
+type PendingOrder = {
+  excludePurchaseOrderId?: string;
+  pendingCurrency?: string | null;
+  pendingSubtotals?: ReadonlyMap<string, Prisma.Decimal>;
+};
+
+const ZERO = new Prisma.Decimal(0);
+
+/** Bulk read for the picker and the submission/approval checks. The AP and
+ * subcontract layers are never approximated with zero when access is limited. */
+export async function getWbsBudgetReferences(
+  wbsNodeIds: readonly string[],
+  projectId: string,
+  ctx: ServiceContext,
+  db: DbClient = prisma,
+  pending: PendingOrder = {},
+): Promise<Map<string, WbsBudgetReference>> {
+  if (!canViewProcurementProjectArea(ctx.roles)) throw new ServiceError("FORBIDDEN", "Sin permiso de consulta de Compras");
+  const refs = new Map<string, WbsBudgetReference>();
+  const ids = [...new Set(wbsNodeIds)];
+  if (!ids.length) return refs;
+  const [project, gate] = await Promise.all([requireProjectAccess(projectId, ctx), getTenantModuleGate(ctx, db)]);
+  assertTenantModuleEnabledWithGate(gate, "PROCUREMENT");
+  const context = { ...ctx, companyId: ctx.companyId ?? project.companyId };
+  const nodes = await db.wbsNode.findMany({
+    where: {
+      id: { in: ids }, type: "ITEM",
+      budget: { projectId, tenantId: ctx.tenantId, ...companyScopeFilter(context), status: { in: ["APPROVED", "CLOSED"] } },
+    },
+    select: {
+      id: true, budgetId: true, code: true, name: true,
+      budget: { select: { currency: true, companyId: true } },
+      costItem: { select: wbsCostSelect },
+    },
+  });
+  if (nodes.length !== ids.length) throw new ServiceError("NOT_FOUND", "Ítem EDT no encontrado");
+  const canReadCosts = gate.isEnabled("AP") && can(ctx.roles, "VIEW", "AP") &&
+    gate.isEnabled("SUBCONTRACTS") && canViewSubcontractsArea(ctx.roles);
+  const scopes = new Map<string | null, typeof nodes>();
+  for (const node of nodes) {
+    const companyId = context.companyId ?? node.budget.companyId;
+    const group = scopes.get(companyId) ?? [];
+    group.push(node);
+    scopes.set(companyId, group);
+  }
+
+  for (const [companyId, group] of scopes) {
+    const unavailable = !companyId
+      ? "Elegí una empresa para consultar el saldo de la partida."
+      : !canReadCosts ? "No se puede consultar el saldo completo con los permisos y módulos actuales." : null;
+    const costs = companyId && canReadCosts
+      ? await loadWbsCostExposure(new Map(group.map((node) => [node.id, node.budget.currency])),
+        projectId, { ...ctx, companyId }, db, pending.excludePurchaseOrderId)
+      : null;
+    for (const node of group) {
+      const { costItem, budget } = node;
+      const baseline = resolveWbsBaseline(costItem, node.budgetId, budget.currency);
+      const { unitCost, quantity } = baseline;
+      const materialBudget = unitCost && quantity ? unitCost.times(quantity) : null;
+      const cost = costs?.get(node.id);
+      const pendingAmount = pending.pendingSubtotals?.get(node.id) ?? ZERO;
+      const comparable = Boolean(budget.currency) && (cost?.comparable ?? true) &&
+        (pendingAmount.isZero() || pending.pendingCurrency === budget.currency);
+      const warning = unavailable ?? (comparable ? null :
+        "El saldo de la partida no se puede calcular porque el presupuesto, los compromisos y los costos no tienen una moneda comparable.");
+      // Keep the material APU reference for prices. The WBS balance covers all
+      // categories against totalCostDirect, exactly as the cost-control row.
+      const balance = costItem && !warning
+        ? costItem.totalCostDirect.minus(cost?.exposure ?? ZERO).minus(pendingAmount)
+        : null;
+      refs.set(node.id, {
+        wbsNodeId: node.id,
+        code: node.code,
+        name: node.name,
+        budgetUnitCost: unitCost?.toFixed(4) ?? null,
+        budgetUnit: baseline.unit,
+        budgetQuantity: quantity?.toFixed(4) ?? null,
+        budgetedMaterialTotal: materialBudget != null ? serializeMoneyDecimal(materialBudget) : null,
+        committedOnConfirmedPos: warning ? null : serializeMoneyDecimal(cost?.poCommitted ?? ZERO),
+        budgetCurrency: budget.currency,
+        currencyWarning: warning,
+        availableSaldo: balance === null ? null : serializeMoneyDecimal(balance),
+        wouldExceedBudget: balance?.lt(0) ?? false,
+      });
+    }
+  }
+  return refs;
+}
+
+/** Single-item adapter for callers with a scoped user context. */
 export async function getWbsBudgetReference(
   wbsNodeId: string,
   tenantId: string,
   options?: {
     excludePurchaseOrderId?: string;
-    /** Pending PO line subtotal (neto) for this WBS, not yet confirmed. */
     pendingLineSubtotal?: string;
     pendingCurrency?: string | null;
-    /** @deprecated Use pendingLineSubtotal (neto). Kept for callers passing lineSubtotal values. */
+    /** @deprecated Use pendingLineSubtotal (neto). */
     pendingLineTotal?: string;
     db?: DbClient;
     ctx?: ServiceContext;
   },
 ): Promise<WbsBudgetReference> {
-  const db = options?.db ?? prisma;
+  const ctx = options?.ctx;
+  if (!options || !ctx || ctx.tenantId !== tenantId) throw new ServiceError("FORBIDDEN", "Se requiere el contexto de la obra");
+  const db = options.db ?? prisma;
   const node = await db.wbsNode.findFirst({
-    where: { id: wbsNodeId, budget: { tenantId, ...(options?.ctx ? companyScopeFilter(options.ctx) : {}) } },
-    select: { id: true, code: true, name: true, budget: { select: { currency: true, companyId: true, projectId: true } } },
+    where: { id: wbsNodeId, budget: { tenantId, ...companyScopeFilter(ctx) } },
+    select: { budget: { select: { projectId: true } } },
   });
   if (!node) throw new ServiceError("NOT_FOUND", "Ítem EDT no encontrado");
-
-  const baseline = await budgetBaselineForWbs(wbsNodeId, db);
-  const unit = baseline.unitCost;
-  const qty = baseline.quantity;
-  const budgeted = unit && qty ? unit.times(qty) : null;
-
-  const referenceCompanyId = options?.ctx?.companyId ?? node.budget.companyId;
-  const commitments = await db.purchaseOrderLine.findMany({
-    where: {
-      wbsNodeId,
-      purchaseOrder: {
-        tenantId,
-        ...(referenceCompanyId ? { companyId: referenceCompanyId } : {}), // companyId NOT NULL
-        status: { in: ["CONFIRMED", "PARTIALLY_RECEIVED", "RECEIVED"] },
-        ...(options?.excludePurchaseOrderId
-          ? { id: { not: options.excludePurchaseOrderId } }
-          : {}),
-      },
-    },
-    select: { id: true, purchaseOrderId: true, lineSubtotal: true, purchaseOrder: { select: { currency: true, projectId: true } } },
+  const raw = options.pendingLineSubtotal ?? options.pendingLineTotal;
+  const refs = await getWbsBudgetReferences([wbsNodeId], node.budget.projectId, ctx, db, {
+    excludePurchaseOrderId: options.excludePurchaseOrderId,
+    pendingCurrency: options.pendingCurrency,
+    pendingSubtotals: raw ? new Map([[wbsNodeId, new Prisma.Decimal(raw)]]) : undefined,
   });
-  if (commitments.some((line) => line.purchaseOrder.projectId !== node.budget.projectId)) {
-    throw new ServiceError("CONFLICT", "Los compromisos de la partida tienen relaciones inconsistentes con su obra");
-  }
-  const closures = await loadPurchaseOrderClosureProjection(tenantId, commitments.map(l => l.purchaseOrderId), db);
-  const committed = commitments.reduce((sum, line) => sum.plus(closures.lines.get(line.id)?.amounts.retained.subtotal ?? line.lineSubtotal), new Prisma.Decimal(0));
-  const pendingRaw = options?.pendingLineSubtotal ?? options?.pendingLineTotal;
-  const pending = pendingRaw
-    ? new Prisma.Decimal(pendingRaw)
-    : new Prisma.Decimal(0);
-  const projected = committed.plus(pending);
-  const currencyComparable = Boolean(node.budget.currency) && commitments.every((line) => line.purchaseOrder.currency === node.budget.currency) &&
-    (!pendingRaw || pending.isZero() || options?.pendingCurrency === node.budget.currency);
-  const currencyWarning = currencyComparable ? null : "El saldo de la partida no se puede calcular: presupuesto y compromisos no tienen una moneda comparable. No se convierten ni se omiten importes.";
-
-  let availableSaldo: string | null = null;
-  let wouldExceedBudget = false;
-  if (budgeted && currencyComparable) {
-    const avail = budgeted.minus(projected);
-    availableSaldo = serializeMoneyDecimal(avail);
-    wouldExceedBudget = projected.greaterThan(budgeted);
-  }
-
-  return {
-    wbsNodeId: node.id,
-    code: node.code,
-    name: node.name,
-    budgetUnitCost: unit?.toFixed(4) ?? null,
-    budgetUnit: baseline.unit,
-    budgetQuantity: qty?.toFixed(4) ?? null,
-    budgetedMaterialTotal: budgeted != null ? serializeMoneyDecimal(budgeted) : null,
-    committedOnConfirmedPos: currencyComparable ? serializeMoneyDecimal(committed) : null,
-    budgetCurrency: node.budget.currency,
-    currencyWarning,
-    availableSaldo,
-    wouldExceedBudget,
-  };
+  return refs.get(wbsNodeId)!;
 }
 
 export function assertWbsRequiredOnLines(

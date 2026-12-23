@@ -5,16 +5,16 @@ import { headerTotalsWithIibbPerception } from "../finance/document-header-tax";
 import { auditProcurement } from "./procurement-audit";
 import { assertProcurementTenantModule } from "../tenant-modules/tenant-module-enforcement";
 import { ServiceContext, ServiceError } from "../types";
-import { canEditPurchaseOrders, canViewPurchaseRequests } from "./procurement-access";
+import { canEditPurchaseOrders, canViewProcurementProjectArea } from "./procurement-access";
 import { computeDocumentFxAmounts } from "../finance/fx-amount.service";
 import { serializeMoneyDecimal, serializeQtyDecimal, serializeRatePctDecimal, serializeUnitPriceDecimal, serializeFxRateDecimal } from "../finance/money-decimal";
 import { resolveInvoiceLineMoney, parseDiscountPct } from "../finance/invoice-line-money";
-import { getCompanyProcurementSettings } from "./company-procurement-settings.service";
+import { assertCurrentProcurementAccess, lockProcurementDocumentSettings } from "./company-procurement-settings.service";
 import { assertContactRoleInTenant } from "../contact/assert-contact-role";
 import { assertQuoteNotFrozenByActivePo } from "./purchase-request-to-po.service";
 import { assertPurchaseRequestScope } from "./purchase-request-scope";
 import { comparableRequestLineIds } from "./procurement-budget-baseline";
-import { lockProjectForOperationalMutation } from "../project/project-operational-guard";
+import { quoteAwardRevision } from "./quote-award-revision";
 
 type QuoteWithRequest = Prisma.ProcurementQuoteGetPayload<{
   include: { purchaseRequest: true; lines: true };
@@ -23,6 +23,15 @@ type QuoteWithRequest = Prisma.ProcurementQuoteGetPayload<{
 // Classification writes share the SC lock with awards. Allow the bounded award
 // transaction to complete instead of expiring at Prisma's default 5-second limit.
 const QUOTE_TRANSACTION_OPTIONS = { maxWait: 10_000, timeout: 30_000 };
+
+async function lockQuoteRequest(tx: Prisma.TransactionClient, pr: QuoteWithRequest["purchaseRequest"], ctx: ServiceContext) {
+  const locked = await tx.$queryRaw<Array<{ id: string }>>`
+    SELECT id FROM purchase_requests
+    WHERE id = ${pr.id} AND "tenantId" = ${pr.tenantId} AND "companyId" = ${pr.companyId} AND "projectId" = ${pr.projectId}
+    FOR UPDATE`;
+  if (!locked.length) throw new ServiceError("CONFLICT", "Cambió el destino de la solicitud. Recargá antes de continuar.");
+  await assertCurrentProcurementAccess(tx, pr, ctx);
+}
 
 async function loadMutableQuote(
   quoteId: string, ctx: ServiceContext, db: Prisma.TransactionClient | typeof prisma = prisma,
@@ -206,8 +215,8 @@ async function createQuote(
   const pricesIncludeTax = Boolean(input.pricesIncludeTax);
 
   const write = async (tx: Prisma.TransactionClient) => {
-    await lockProjectForOperationalMutation(tx, pr.projectId, ctx);
-    await tx.$queryRaw`SELECT id FROM purchase_requests WHERE id = ${pr.id} FOR UPDATE`;
+    const settings = await lockProcurementDocumentSettings(tx, pr, ctx);
+    await lockQuoteRequest(tx, pr, ctx);
     const current = await tx.purchaseRequest.findUniqueOrThrow({ where: { id: pr.id }, include: { lines: true } });
     await assertPurchaseRequestScope(current, ctx, "mutate");
     if (current.status !== "SUBMITTED") {
@@ -217,7 +226,6 @@ async function createQuote(
     await assertContactRoleInTenant(input.supplierContactId, "SUPPLIER", ctx.tenantId, { tx });
     // Check capacity only after acquiring the SC lock: another creator may have
     // consumed the slot or added this supplier while this transaction waited.
-    const settings = await getCompanyProcurementSettings(current.companyId, ctx, tx);
     const activeQuotes = await tx.procurementQuote.count({
       where: {
         tenantId: ctx.tenantId,
@@ -289,6 +297,8 @@ async function createQuote(
       { after: { purchaseRequestId: pr.id, offers }, tx },
     );
 
+    // Recheck after waiting on the supplier and writing the quote.
+    await assertCurrentProcurementAccess(tx, pr, ctx);
     return created;
   };
   const quote = transaction ? await write(transaction) : await prisma.$transaction(write, QUOTE_TRANSACTION_OPTIONS);
@@ -314,8 +324,8 @@ export async function updateProcurementQuote(
   const pricesIncludeTax = Boolean(input.pricesIncludeTax);
 
   await prisma.$transaction(async (tx) => {
-    await lockProjectForOperationalMutation(tx, pr.projectId, ctx);
-    await tx.$queryRaw`SELECT id FROM purchase_requests WHERE id = ${pr.id} FOR UPDATE`;
+    await lockProcurementDocumentSettings(tx, pr, ctx);
+    await lockQuoteRequest(tx, pr, ctx);
     const quote = await loadMutableQuote(quoteId, ctx, tx);
     assertQuoteBelongsToRequest(quote, purchaseRequestId);
     await assertContactRoleInTenant(quote.supplierContactId, "SUPPLIER", ctx.tenantId, { tx });
@@ -396,6 +406,7 @@ export async function updateProcurementQuote(
         after: { purchaseRequestId: pr.id, offers }, tx,
       },
     );
+    await assertCurrentProcurementAccess(tx, pr, ctx);
   }, QUOTE_TRANSACTION_OPTIONS);
 
   return { id: quoteId };
@@ -416,8 +427,8 @@ export async function deleteProcurementQuote(
   const pr = quote.purchaseRequest;
 
   await prisma.$transaction(async (tx) => {
-    await lockProjectForOperationalMutation(tx, pr.projectId, ctx);
-    await tx.$queryRaw`SELECT id FROM purchase_requests WHERE id = ${pr.id} FOR UPDATE`;
+    await lockProcurementDocumentSettings(tx, pr, ctx);
+    await lockQuoteRequest(tx, pr, ctx);
     await loadMutableQuote(quoteId, ctx, tx);
     const deleted = await tx.procurementQuote.deleteMany({
       where: {
@@ -461,7 +472,7 @@ export async function listProcurementQuotesForRequest(
   }>
 > {
   await assertProcurementTenantModule(ctx);
-  if (!canViewPurchaseRequests(ctx.roles)) {
+  if (!canViewProcurementProjectArea(ctx.roles)) {
     throw new ServiceError("FORBIDDEN", "Sin permisos");
   }
   const request = await prisma.purchaseRequest.findUnique({ where: { id: purchaseRequestId } });
@@ -496,6 +507,8 @@ export async function listProcurementQuotesDetailedForRequest(
 ): Promise<
   Array<{
     id: string;
+    awardRevision: string;
+    supplierContactId: string;
     supplierName: string;
     status: string;
     totalAmount: string;
@@ -524,7 +537,7 @@ export async function listProcurementQuotesDetailedForRequest(
   }>
 > {
   await assertProcurementTenantModule(ctx);
-  if (!canViewPurchaseRequests(ctx.roles)) {
+  if (!canViewProcurementProjectArea(ctx.roles)) {
     throw new ServiceError("FORBIDDEN", "Sin permisos");
   }
   const request = await prisma.purchaseRequest.findUnique({ where: { id: purchaseRequestId } });
@@ -582,6 +595,8 @@ export async function listProcurementQuotesDetailedForRequest(
   );
   return quotes.map((q) => ({
     id: q.id,
+    awardRevision: quoteAwardRevision(q, request),
+    supplierContactId: q.supplierContactId,
     supplierName: q.supplierContact.fantasyName ?? q.supplierContact.legalName,
     status: q.status,
     totalAmount: serializeMoneyDecimal(q.totalAmount),

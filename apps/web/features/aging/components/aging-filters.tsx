@@ -24,11 +24,12 @@ const BUCKET_OPTIONS: { value: AgingBucket | ""; label: string }[] = [
 ];
 
 interface AgingFiltersProps {
+  supplierMode?: boolean;
   /** Query keys kept when clearing aging filters (e.g. list status / pagination). */
   preserveParams?: string[];
 }
 
-export function AgingFilters({ preserveParams = [] }: AgingFiltersProps) {
+export function AgingFilters({ preserveParams = [], supplierMode = false }: AgingFiltersProps) {
   const router     = useRouter();
   const pathname   = usePathname();
   const sp         = useSearchParams();
@@ -47,7 +48,7 @@ export function AgingFilters({ preserveParams = [] }: AgingFiltersProps) {
         <Input
           id="aging-search"
           key={sp.get("search") ?? ""}
-          placeholder="Cliente / factura / proyecto"
+          placeholder={supplierMode ? "Proveedor / factura / obra" : "Cliente / factura / proyecto"}
           defaultValue={sp.get("search") ?? ""}
           onBlur={(e) => update("search", e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter") update("search", (e.target as HTMLInputElement).value); }}

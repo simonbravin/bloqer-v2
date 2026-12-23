@@ -161,8 +161,8 @@ Pattern UI: mapear a `{ error: message }` sin stack.
 | `get_delayed_schedule_items` | workspace con `delayedOnly: true` | igual | Limitar top N |
 | `get_project_material_shortages` | `getProjectMaterialsBoard` | BUDGETS+PROJECTS / cost control | `shortfallQty`; no inventar stock |
 | `search_purchase_requests` | `listPurchaseRequestsByProject` (+ post-filter) | PROCUREMENT | **Gap:** sin filtros server; post-filter o thin read-model |
-| `search_purchase_orders` | `listPurchaseOrdersByProject` (+ post-filter) o hub | PROCUREMENT | Igual gap; hub da counts |
-| `get_purchase_order` | `getPurchaseOrderById` | PROCUREMENT | |
+| `search_purchase_orders` | `searchPurchaseOrdersByProject` por estado y proveedor | PROJECTS + PROCUREMENT | Empresa efectiva y obra |
+| `get_purchase_order` | `getPurchaseOrderById` o `searchPurchaseOrdersByProject` por número | PROJECTS + PROCUREMENT | Pendiente descontando reservas |
 | `get_pending_purchase_orders` | hub counts + list filtrada | PROCUREMENT | Preferir summary + top |
 | `get_recent_jobsite_logs` | `listJobsiteLogsByProject` | JOBSITE_LOG | date/status filters |
 | `get_project_field_summary` | `getFieldHome` / `getMyFieldPendingCounts` | mixto | Si contexto obra |
@@ -393,7 +393,10 @@ Objetivo: **12–20** tools. Todas `risk: READ`.
 | 15 | `get_cash_position` | `getTreasuryHubOverview` |
 | 16 | `get_project_certification_summary` | thin over list certs **si** se aprueba gap |
 | 17 | `search_bloqer_knowledge` | help + docs index |
-| 18 | `get_tenant_attention` (opcional) | `getTenantDashboard` / field pending | “preocuparme hoy” empresa |
+| 18 | `get_purchase_request` | SC por número y cotizaciones según permisos |
+| 19 | `search_purchase_receipts` | Recepciones de obra u OC por estado |
+| 20 | `get_purchase_order_billing` | Estado de facturación y pagos exclusivos de una OC con acceso adicional a AP |
+| 21 | `get_tenant_attention` (opcional) | `getTenantDashboard` / field pending | “preocuparme hoy” empresa |
 
 Omitir tools sin fuente segura (no inventar cash projection nueva si no se usa hub).
 
@@ -736,3 +739,9 @@ El refinamiento UX autorizado en la misma fecha incorpora **Carga manual / Desde
 ## Cuota compartida de solicitudes — D-156 / ADR-026
 
 [Contrato aprobado](./08-architecture/AI_SHARED_QUOTA_CONTRACT.md). Los servicios de extracción/transcripción/preparación admiten después de permisos y validaciones, antes del proveedor; el chat lo hace después de validar su contexto. Repositorio SQL con bloqueo tenant→usuario, reloj de DB y commit corto antes de IA. Se reemplaza el mapa global de web; las rutas sólo traducen errores 429/503. No cambia tools READ, prompt del modelo, proveedor ni activación de flags. Guía/Help e índice describen espera, conservación local y reintento explícito.
+
+## Compras en el chat web · 16/12/2026
+
+Extensión local del registro de lectura ADR-017 y del patrón de formulario de D-148 y facturas. El modelo no recibe herramientas de escritura. Las acciones de la web validan la identidad de sesión, el permiso de la operación, la empresa efectiva y la obra. Los borradores se habilitan con Bloqer AI en desarrollo. En producción requieren también `BLOQER_AI_PROCUREMENT_CHAT_ENABLED=true`. Desactivar esa variable deja las consultas autorizadas disponibles.
+
+Una solicitud escrita usa, a pedido, la extracción estructurada de D-148 y la cuota compartida. La imputación y el destino se eligen en la web. Las cantidades del remito se ingresan en la revisión de una orden autorizada. La revisión es efímera durante 30 minutos. La confirmación explícita verifica la firma de datos, titular, roles, organización, empresa y obra. Revalida permisos al tomar los bloqueos. Se utiliza el UUID emitido por el servidor como ID de la solicitud o clave de idempotencia de la recepción. La repetición de esa confirmación recupera el mismo documento. Las operaciones siguen los contratos de Compras y su auditoría. Sin tablas, eventos, reglas financieras ni proveedor adicional.

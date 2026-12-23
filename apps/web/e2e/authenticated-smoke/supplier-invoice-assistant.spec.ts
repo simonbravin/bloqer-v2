@@ -71,7 +71,7 @@ test("assisted invoice needs explicit completion and fresh review, then retries 
   await expect(save).toBeDisabled();
   await expect(review).toBeDisabled();
   await expect(dialog.getByRole("link", { name: "Volver a ver el original", exact: true })).toHaveAttribute("href", /^blob:/);
-  await dialog.getByLabel("A quién se le paga", { exact: true }).click();
+  await dialog.getByLabel("Proveedor o empleado", { exact: true }).click();
   await page.getByRole("option").first().click();
   await dialog.getByLabel("IVA %", { exact: true }).click();
   await page.getByRole("option", { name: "0% — sin IVA / exento", exact: true }).click();
@@ -79,9 +79,9 @@ test("assisted invoice needs explicit completion and fresh review, then retries 
   await dialog.locator("#document-iibb-rate").fill("0");
   await review.check();
   await expect(save).toBeEnabled();
-  await dialog.getByLabel("Fecha de vencimiento", { exact: true }).fill("2026-12-29");
+  await dialog.getByLabel("Vencimiento", { exact: true }).fill("2026-12-29");
   await expect(review).not.toBeChecked();
-  await dialog.getByLabel("Fecha de vencimiento", { exact: true }).fill("2026-12-28");
+  await dialog.getByLabel("Vencimiento", { exact: true }).fill("2026-12-28");
   await expect(review).not.toBeChecked();
   await expect(save).toBeDisabled();
   await review.check();
@@ -99,6 +99,7 @@ test("assisted invoice needs explicit completion and fresh review, then retries 
   expect(creates).toBe(1);
   expect(reads).toBe(1);
   await testInfo.attach("assisted-draft-attachment-recovery", { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
+  page.once("dialog", prompt => prompt.accept());
   await dialog.getByRole("button", { name: "Abrir borrador", exact: true }).click();
   // Opening the detail renders authenticated server data; use the same navigation
   // budget as invoice-document-review, while still requiring this exact draft.
@@ -134,6 +135,44 @@ test("oversized and incompatible documents preserve a manual exit without applyi
   await dialog.getByRole("button", { name: "Continuar con carga manual", exact: true }).click();
   await expect(dialog.getByLabel("Descripción", { exact: true })).toHaveValue("");
   await expect(dialog.getByText("manual-a2.pdf", { exact: true })).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "Crear factura", exact: true })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Guardar borrador", exact: true })).toBeVisible();
   expect(reads).toBe(2);
+});
+
+test("a disconnected phone keeps its selected photo, checks the workspace on reconnect and waits for explicit reading", async ({ page, context }) => {
+  let reads = 0;
+  await context.route("**/api/ai/supplier-invoice-preview", async route => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { enabled: true } });
+    reads++;
+    await route.fulfill({ json: { preview } });
+  });
+  const dialog = await openCapture(page);
+  await expect(dialog.getByText(/Preparando este dispositivo/)).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Reintentar acceso" })).toHaveCount(0);
+  const file = "foto-de-prueba.png";
+  const pixel = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
+  try {
+    await context.setOffline(true);
+    await expect(dialog.getByText(/^Sin conexión/)).toBeVisible();
+    await dialog.locator('input[capture="environment"]').setInputFiles({ name: file, mimeType: "image/png", buffer: pixel });
+    await expect(dialog.getByText(/Original guardado en este dispositivo/)).toBeVisible();
+    await expect(dialog.getByRole("link", { name: "Descargar copia" })).toHaveAttribute("download", file);
+    await expect(dialog.getByRole("button", { name: "Leer comprobante" })).toBeDisabled();
+    expect(reads).toBe(0);
+    await page.close();
+  } finally {
+    await context.setOffline(false);
+  }
+  const reopened = await context.newPage();
+  await reopened.goto("/finanzas/facturas-proveedor");
+  await reopened.getByRole("button", { name: "Nueva factura", exact: true }).click();
+  const restored = reopened.getByRole("dialog", { name: "Nueva factura de gasto" });
+  await restored.getByRole("button", { name: /foto-de-prueba.png.*Retomar/ }).click();
+  const read = restored.getByRole("button", { name: "Leer comprobante" });
+  await expect(read).toBeEnabled();
+  await expect(restored.getByRole("button", { name: "Reemplazar " + file })).toBeVisible();
+  expect(reads).toBe(0);
+  await read.click();
+  await expect(restored.getByRole("button", { name: "Usar datos y completar" })).toBeDisabled();
+  expect(reads).toBe(1);
 });

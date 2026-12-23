@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { can } from "@bloqer/domain";
 import { getCurrentUser } from "@/lib/auth";
-import { getProjectShellInfo, getProjectSupplierReport, parseProjectSupplierReportFilters, ServiceError } from "@bloqer/services";
+import { getProjectShellInfo, getTenantModuleGate, getProjectSupplierReport, parseProjectSupplierReportFilters, ServiceError } from "@bloqer/services";
 import {
   ProjectSupplierLeaders,
   ProjectSupplierTable,
@@ -63,6 +64,7 @@ export default async function ReporteProveedoresProyectoPage({ params, searchPar
   }
 
   const { totals, currency, apAvailable } = report;
+  const canViewContact = can(ctx.roles, "VIEW", "DIRECTORY") && (await getTenantModuleGate(ctx)).isEnabled("DIRECTORY");
 
   return (
     <PageShell variant="default" className="space-y-6">
@@ -169,7 +171,8 @@ export default async function ReporteProveedoresProyectoPage({ params, searchPar
           </p>
         </CardHeader>
         <CardContent>
-          <ProjectSupplierTable rows={report.rows} currency={currency} apAvailable={apAvailable} />
+          <ProjectSupplierTable rows={report.rows} currency={currency} apAvailable={apAvailable} projectId={projectId} canViewContact={canViewContact} />
+          {apAvailable && <p className="mt-2 text-xs text-muted-foreground">La cuenta corriente muestra el saldo de hoy e incluye facturas de subcontratos. Este reporte las excluye.</p>}
         </CardContent>
       </Card>
     </PageShell>

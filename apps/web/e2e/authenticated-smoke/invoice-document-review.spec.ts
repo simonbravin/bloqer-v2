@@ -36,7 +36,7 @@ async function openAssistedEntry(page: Page, result: SupplierInvoiceDocumentPrev
     name: "factura-prueba.pdf", mimeType: "application/pdf", buffer: original,
   });
   await dialog.getByRole("button", { name: "Leer comprobante", exact: true }).click();
-  await expect(dialog.getByRole("heading", { name: "2. Revisá la lectura", exact: true })).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: "Revisá la lectura", exact: true })).toBeVisible();
   return dialog;
 }
 
@@ -86,16 +86,16 @@ test("assisted review requires missing data and reconfirmation, then retries att
   const dialog = await openAssistedEntry(page, preview(description));
   const apply = dialog.getByRole("button", { name: "Usar datos y completar", exact: true });
   await expect(apply).toBeDisabled();
-  await dialog.getByRole("checkbox", { name: /^Revisé la lectura y sus observaciones/ }).check();
+  await dialog.getByRole("checkbox", { name: /^Revisé la lectura/ }).check();
   await apply.click();
-  await expect(dialog.getByLabel("Fecha de vencimiento", { exact: true })).toHaveValue("");
+  await expect(dialog.getByLabel("Vencimiento", { exact: true })).toHaveValue("");
   const review = dialog.getByRole("checkbox", { name: /^Verifiqué proveedor, fechas/ });
   const save = dialog.getByRole("button", { name: "Guardar borrador", exact: true });
   await expect(review).toBeDisabled();
   await expect(save).toBeDisabled();
-  await dialog.getByLabel("A quién se le paga", { exact: true }).click();
+  await dialog.getByLabel("Proveedor o empleado", { exact: true }).click();
   await page.getByRole("option").first().click();
-  await dialog.getByLabel("Fecha de vencimiento", { exact: true }).fill("2026-12-20");
+  await dialog.getByLabel("Vencimiento", { exact: true }).fill("2026-12-20");
   await expect(dialog.getByLabel("Descripción", { exact: true })).toHaveValue(description);
   await expect(dialog.getByLabel("Cantidad", { exact: true })).toHaveValue("2,00");
   await review.check();
@@ -166,6 +166,10 @@ test("a credit note cannot be applied as a normal invoice and keeps its original
   await dialog.getByRole("button", { name: /^Desde un comprobante/ }).click();
   await dialog.getByRole("button", { name: "Leer comprobante", exact: true }).click();
   await expect(dialog.getByText("Este comprobante necesita carga manual", { exact: true })).toBeVisible();
+  page.once("dialog", prompt => prompt.dismiss());
+  await dialog.getByRole("button", { name: "Cancelar", exact: true }).click();
+  await expect(dialog.getByRole("button", { name: "Volver a leer", exact: true })).toBeVisible();
+  page.once("dialog", prompt => prompt.accept());
   await dialog.getByRole("button", { name: "Cancelar", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   expect(actions).toBe(0);

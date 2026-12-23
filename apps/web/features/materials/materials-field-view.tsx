@@ -6,7 +6,7 @@ import {
   filterAndSortMaterialsFieldRows,
   limitMaterialsFieldRows,
   materialsFieldWindow,
-  parseMaterialsFieldFilter,
+  resolveMaterialsFieldFilter,
   summarizeMaterialsFieldKpis,
   type MaterialsFieldFilterId,
 } from "@bloqer/services/materials-field";
@@ -54,7 +54,8 @@ export function MaterialsFieldView({
   onFilterChange: (filter: MaterialsFieldFilterId) => void;
   queryMs?: number;
 }) {
-  const filter = parseMaterialsFieldFilter(fieldParam) ?? "shortfall";
+  const complete = rows.every(row => row.shortfallQty != null);
+  const filter = resolveMaterialsFieldFilter(fieldParam, complete);
   const window = useMemo(() => materialsFieldWindow(), []);
   const kpis = useMemo(() => summarizeMaterialsFieldKpis(rows, window), [rows, window]);
   const matched = useMemo(
@@ -71,15 +72,19 @@ export function MaterialsFieldView({
       data-query-ms={queryMs}
       data-materials-source="field"
     >
-      <p className="text-sm text-muted-foreground">Materiales de obra</p>
-      <div className="grid grid-cols-4 gap-2" data-testid="materials-field-kpis">
-        <FieldKpi
-          label="Faltantes"
-          value={kpis.shortfall}
-          tone={kpis.shortfall > 0 ? "danger" : undefined}
-          active={filter === "shortfall"}
-          onClick={() => onFilterChange("shortfall")}
-        />
+      <p className="text-sm text-muted-foreground">
+        {complete ? "Materiales de obra" : "Faltante sin verificar. Consultá con Compras cuánto falta pedir."}
+      </p>
+      <div className={cn("grid gap-2", complete ? "grid-cols-4" : "grid-cols-2")} data-testid="materials-field-kpis">
+        {complete && (
+          <FieldKpi
+            label="Faltantes"
+            value={kpis.shortfall}
+            tone={kpis.shortfall > 0 ? "danger" : undefined}
+            active={filter === "shortfall"}
+            onClick={() => onFilterChange("shortfall")}
+          />
+        )}
         <FieldKpi
           label="Esta semana"
           value={kpis.week}
@@ -87,24 +92,26 @@ export function MaterialsFieldView({
           onClick={() => onFilterChange("week")}
         />
         <FieldKpi
-          label="Pedidos"
+          label={complete ? "Pedidos" : "Pedidos visibles"}
           value={kpis.ordered}
           active={filter === "ordered"}
           onClick={() => onFilterChange("ordered")}
         />
-        <FieldKpi
-          label="Por recibir"
-          value={kpis.pendingReceipt}
-          active={filter === "pending_receipt"}
-          onClick={() => onFilterChange("pending_receipt")}
-        />
+        {complete && (
+          <FieldKpi
+            label="Por recibir"
+            value={kpis.pendingReceipt}
+            active={filter === "pending_receipt"}
+            onClick={() => onFilterChange("pending_receipt")}
+          />
+        )}
       </div>
 
       <div
         className="flex gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         data-testid="materials-field-chips"
       >
-        {CHIPS.map((chip) => (
+        {CHIPS.filter(chip => resolveMaterialsFieldFilter(chip.id, complete) === chip.id).map((chip) => (
           <Button
             key={chip.id}
             type="button"
@@ -115,7 +122,7 @@ export function MaterialsFieldView({
             aria-pressed={filter === chip.id}
             onClick={() => onFilterChange(chip.id)}
           >
-            {chip.label}
+            {!complete && chip.id === "ordered" ? "Pedidos visibles" : chip.label}
           </Button>
         ))}
       </div>
@@ -139,7 +146,7 @@ export function MaterialsFieldView({
               ? "No hay materiales que coincidan con la búsqueda."
               : emptyAll
                 ? EMPTY.all
-                : EMPTY[filter]}
+                : !complete && filter === "ordered" ? "No hay pedidos visibles." : EMPTY[filter]}
           </p>
           {filter !== "all" && !searchQuery.trim() ? (
             <Button

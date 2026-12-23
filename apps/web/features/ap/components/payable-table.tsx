@@ -73,9 +73,10 @@ export function PayableTable({
             <TableRow key={p.id}>
               <TableCell
                 className={cn(tableStickyNameCellClass, "font-medium")}
-                title={p.supplierName}
+                title={[p.supplierName, p.companyName].filter(Boolean).join(" · ")}
               >
                 {p.supplierName}
+                {p.companyName && <span className="block text-xs font-normal text-muted-foreground">{p.companyName}</span>}
               </TableCell>
               <TableCell className="text-sm">{formatDate(p.dueDate)}</TableCell>
               <TableCell className="text-sm text-muted-foreground">

@@ -98,6 +98,26 @@ function normalizeUnit(u: string): string {
   return u.trim().toLowerCase();
 }
 
+type MaterialMatch = { productId?: string | null; description: string; unit: string };
+
+/** [BR-PUR-009/011] Same implicit APU selection for the editor and persisted line. */
+export function pickPurchaseMaterial<T extends MaterialMatch>(
+  materials: readonly T[],
+  match: MaterialMatch,
+): T | null {
+  const unit = normalizeUnit(match.unit);
+  if (match.productId) {
+    const byProduct = materials.filter((line) => line.productId === match.productId);
+    const exact = byProduct.find((line) => normalizeUnit(line.unit) === unit);
+    if (exact) return exact;
+    if (byProduct.length === 1) return byProduct[0]!;
+  }
+  const normalizeDescription = (value: string) => value.trim().toLowerCase().replace(/\s+/g, " ");
+  const description = normalizeDescription(match.description);
+  const byDescription = materials.filter((line) => normalizeDescription(line.description) === description);
+  return byDescription.find((line) => normalizeUnit(line.unit) === unit) ?? byDescription[0] ?? null;
+}
+
 const NEUTRAL_VARIANCE: VarianceLineResult = {
   variancePct: null,
   varianceTier: "NONE",

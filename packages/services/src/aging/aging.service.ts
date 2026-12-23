@@ -260,6 +260,11 @@ export async function getPayableAgingReport(
   filters: AgingFilters,
   ctx: ServiceContext,
 ): Promise<AgingReport> {
+  return (await getPayableAgingSnapshot(filters, ctx)).report;
+}
+
+/** The general total and the two scopes must use the same authorized rows. */
+export async function getPayableAgingSnapshot(filters: AgingFilters, ctx: ServiceContext) {
   await assertApTenantModule(ctx);
   assertAgingCompanyFilter(filters, ctx);
   // D-056: tenant-wide / corporate aging = company-finance roles; project filter = project area.
@@ -292,7 +297,7 @@ export async function getPayableAgingReport(
       ...(filters.currency ? { currency: filters.currency } : {}),
     },
     include: {
-      company: { select: { id: true, tenantId: true, name: true } },
+      company: { select: { id: true, tenantId: true, name: true, legalName: true } },
       supplierContact: { select: { id: true, tenantId: true, legalName: true, fantasyName: true } },
       supplierInvoice: { select: { id: true, number: true, issueDate: true, tenantId: true, companyId: true, projectId: true, supplierContactId: true, currency: true, totalAmount: true, documentKind: true, status: true } },
       project: { select: { id: true, tenantId: true, companyId: true, name: true } },
@@ -305,6 +310,7 @@ export async function getPayableAgingReport(
   const globalAcc = newAcc();
   const curMap    = new Map<string, BucketAcc>();
 
+  const balances = new Map<string, { withoutProject: Prisma.Decimal; projects: Prisma.Decimal }>();
   for (const p of rows) {
     assertObligationReadIntegrity(p, {
       company: p.company, contact: p.supplierContact, contactId: p.supplierContactId,
@@ -335,7 +341,7 @@ export async function getPayableAgingReport(
 
     const item: AgingItem = {
       id:             p.id,
-      companyName:    p.company.name,
+      companyName:    p.company.legalName?.trim() || p.company.name,
       invoiceId:      p.supplierInvoice.id,
       invoiceNumber,
       projectId:      p.projectId,
@@ -363,9 +369,20 @@ export async function getPayableAgingReport(
     addToBucket(globalAcc, bucket, balanceDue);
     if (!curMap.has(p.currency)) curMap.set(p.currency, newAcc());
     addToBucket(curMap.get(p.currency)!, bucket, balanceDue);
+    const scope = p.projectId === null ? "withoutProject" : "projects";
+    const pair = balances.get(p.currency) ?? { withoutProject: ZERO, projects: ZERO };
+    pair[scope] = pair[scope].add(balanceDue);
+    balances.set(p.currency, pair);
   }
 
-  return buildReport(toDateStr(asOf), globalAcc, curMap, groupMap);
+  return {
+    report: buildReport(toDateStr(asOf), globalAcc, curMap, groupMap),
+    balanceByScope: Array.from(balances, ([currency, pair]) => ({
+      currency,
+      withoutProject: serializeMoneyDecimal(pair.withoutProject),
+      projects: serializeMoneyDecimal(pair.projects),
+    })),
+  };
 }
 
 // ─── Shared builder ───────────────────────────────────────────────────────────

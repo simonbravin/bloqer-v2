@@ -18,6 +18,9 @@ export async function assertPurchaseRequestScope(
   if (access === "mutate") {
     await assertProjectAllowsOperationalMutation(request.projectId, ctx);
   } else {
-    await requireProjectAccess(request.projectId, ctx);
+    const project = await requireProjectAccess(request.projectId, ctx);
+    if (project.companyId && request.companyId !== project.companyId) {
+      throw new ServiceError("CONFLICT", "La solicitud no pertenece a la empresa de la obra");
+    }
   }
 }

@@ -7,7 +7,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { BUDGET_UNIT_OPTIONS, isKnownBudgetUnit } from "@/lib/budget-units";
+import { BUDGET_UNIT_OPTIONS, budgetUnitLabel, isKnownBudgetUnit } from "@/lib/budget-units";
 
 interface UnitSelectProps {
   id?: string;
@@ -17,6 +17,7 @@ interface UnitSelectProps {
   disabled?: boolean;
   placeholder?: string;
   className?: string;
+  compact?: boolean;
 }
 
 export function UnitSelect({
@@ -27,6 +28,7 @@ export function UnitSelect({
   disabled,
   placeholder = "Unidad",
   className,
+  compact = false,
 }: UnitSelectProps) {
   return (
     <Select
@@ -38,7 +40,7 @@ export function UnitSelect({
       disabled={disabled}
     >
       <SelectTrigger id={id} className={className}>
-        <SelectValue placeholder={placeholder} />
+        <SelectValue placeholder={placeholder}>{compact && value ? (value === "m2" || value === "m3" ? budgetUnitLabel(value) : value) : undefined}</SelectValue>
       </SelectTrigger>
       <SelectContent>
         {BUDGET_UNIT_OPTIONS.map((opt) => (

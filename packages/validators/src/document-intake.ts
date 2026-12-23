@@ -11,8 +11,8 @@ export const documentIntakeSourceSchema = z.object({
 }).strict();
 
 export const prepareDocumentIntakeSchema = z.object({
-  idempotencyKey: z.string().guid(),
-  batchKey: z.string().guid().nullable().optional(),
+  idempotencyKey: z.string().guid().toLowerCase(),
+  batchKey: z.string().guid().toLowerCase().nullable().optional(),
   projectId: z.string().guid().nullable().optional(),
   source: documentIntakeSourceSchema.nullable().optional(),
 }).strict();

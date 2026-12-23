@@ -69,6 +69,7 @@ export function SupplierInvoiceCards({
                   <SupplierInvoiceStatusBadge status={inv.status} />
                 </span>
               </div>
+              {inv.companyName && <span className="mt-1 break-words text-xs font-medium text-muted-foreground">{inv.companyName}</span>}
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <FiscalDocumentKindBadge documentKind={inv.documentKind} />
                 {inv.classLabel ? (

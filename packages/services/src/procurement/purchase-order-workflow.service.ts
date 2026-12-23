@@ -1,5 +1,7 @@
 import { Prisma, prisma, PurchaseOrderStatus } from "@bloqer/database";
+import type { ProcurementDocumentReview, PurchaseOrderApprovalReview } from "@bloqer/validators";
 import { auditProcurement } from "./procurement-audit";
+import { assertProcurementDocumentReview, lockReviewedPurchaseOrder } from "./procurement-document-review";
 import { assertProcurementTenantModule } from "../tenant-modules/tenant-module-enforcement";
 import { ServiceContext, ServiceError } from "../types";
 import { isCrossCompany } from "../company-scope";
@@ -13,9 +15,10 @@ import {
 } from "./procurement-access";
 import { assertOptimisticRowUpdate } from "../finance/optimistic-lock";
 import { serializeFxRateDecimal, serializeMoneyDecimal, serializeRatePctDecimal, serializeUnitPriceDecimal } from "../finance/money-decimal";
-import { assertProjectAllowsOperationalMutation, lockProjectForOperationalMutation } from "../project/project-operational-guard";
+import { assertProjectAllowsOperationalMutation } from "../project/project-operational-guard";
 import {
-  getCompanyProcurementSettingsForProject,
+  assertCurrentProcurementAccess,
+  lockProcurementDocumentSettings,
   type CompanyProcurementSettingsView,
 } from "./company-procurement-settings.service";
 import {
@@ -46,10 +49,10 @@ import {
 } from "./procurement-notifications.service";
 import {
   budgetBaselineForPurchaseLine,
-  getWbsBudgetReference,
+  getWbsBudgetReferences,
 } from "./procurement-budget-baseline";
 import type { PurchaseOrderView } from "./purchase-order.service";
-import { resolveAuthorizeAndCommitTotalArs } from "./purchase-order-approval-policy";
+import { needsExtraApproval, resolveAuthorizeAndCommitTotalArs, type PurchaseOrderApprovalPolicyInput } from "./purchase-order-approval-policy";
 
 export { getPurchaseOrderApprovalAvailability } from "./purchase-order-approval-policy";
 
@@ -76,9 +79,20 @@ async function loadPo(id: string, ctx: ServiceContext, db: typeof prisma | Prism
   return po;
 }
 
-async function recheckPoForMutation(tx: Prisma.TransactionClient, before: Awaited<ReturnType<typeof loadPo>>, ctx: ServiceContext) {
+async function recheckPoForMutation(
+  tx: Prisma.TransactionClient,
+  before: Awaited<ReturnType<typeof loadPo>>,
+  ctx: ServiceContext,
+  review: ProcurementDocumentReview,
+) {
+  await lockReviewedPurchaseOrder(tx, before);
+  await assertCurrentProcurementAccess(tx, before, ctx);
   const current = await loadPo(before.id, ctx, tx);
-  if (current.status !== before.status || current.updatedAt.getTime() !== before.updatedAt.getTime()) {
+  assertProcurementDocumentReview(current, review);
+  if (
+    current.projectId !== before.projectId || current.companyId !== before.companyId ||
+    current.status !== before.status || current.updatedAt.getTime() !== before.updatedAt.getTime()
+  ) {
     throw new ServiceError("CONFLICT", "La orden cambió durante la operación. Recargá e intentá de nuevo.");
   }
   const documentCtx = { ...ctx, companyId: current.companyId };
@@ -90,11 +104,17 @@ async function recheckPoForMutation(tx: Prisma.TransactionClient, before: Awaite
   return current;
 }
 
+function assertAutoConfirmReviewed(review: PurchaseOrderApprovalReview) {
+  if (review.willAutoConfirm !== true) {
+    throw new ServiceError("CONFLICT", "Ahora la aprobación también compromete el costo. Recargá y revisá la orden antes de continuar.");
+  }
+}
+
 async function applyVarianceSnapshots(
   tx: Prisma.TransactionClient,
   purchaseOrderId: string,
-  tenantId: string,
-  settings: Awaited<ReturnType<typeof getCompanyProcurementSettingsForProject>>,
+  projectId: string,
+  settings: CompanyProcurementSettingsView,
   ctx: ServiceContext,
   purchaseCurrency: string,
 ): Promise<{
@@ -173,19 +193,15 @@ async function applyVarianceSnapshots(
     });
   }
 
-  for (const [wbsNodeId, pendingSubtotal] of pendingByWbs) {
-    const ref = await getWbsBudgetReference(wbsNodeId, tenantId, {
-      excludePurchaseOrderId: purchaseOrderId,
-      pendingLineSubtotal: serializeMoneyDecimal(pendingSubtotal),
-      pendingCurrency: purchaseCurrency,
-      db: tx,
-      ctx,
-    });
-    if (ref.currencyWarning) saldoWarnings.push(ref.currencyWarning);
+  const refs = await getWbsBudgetReferences([...pendingByWbs.keys()], projectId, ctx, tx, {
+    excludePurchaseOrderId: purchaseOrderId,
+    pendingSubtotals: pendingByWbs,
+    pendingCurrency: purchaseCurrency,
+  });
+  for (const ref of refs.values()) {
+    if (ref.currencyWarning && !saldoWarnings.includes(ref.currencyWarning)) saldoWarnings.push(ref.currencyWarning);
     if (ref.wouldExceedBudget) {
-      saldoWarnings.push(
-        `${ref.code}: el compromiso proyectado supera el presupuestado de materiales`,
-      );
+      saldoWarnings.push(`${ref.code} · El costo proyectado supera el presupuesto de la partida.`);
     }
   }
 
@@ -224,7 +240,7 @@ export function canAuthorizeAndCommitPo(
     originRequestedByUserId?: string | null;
     /** Fallback when originRequestedByUserId is null (same as service resolveOriginUserId). */
     purchaseRequestRequestedByUserId?: string | null;
-    lines?: Array<{ varianceTier?: string | null }>;
+    lines?: PurchaseOrderApprovalPolicyInput["lines"];
   },
   ctx: Pick<ServiceContext, "roles" | "actorUserId">,
 ): boolean {
@@ -234,7 +250,7 @@ export function canAuthorizeAndCommitPo(
   const totalArs = resolveAuthorizeAndCommitTotalArs(po);
   if (totalArs == null) return false;
 
-  const requiresExtraApproval = (po.lines ?? []).some((l) => l.varianceTier === "EXTRA_APPROVAL");
+  const requiresExtraApproval = needsExtraApproval(po.lines);
   const requiresHighLevelAmount = poRequiresHighLevelApproval(totalArs, settings);
   const highLevel = requiresHighLevelAmount || requiresExtraApproval;
 
@@ -269,13 +285,13 @@ export function willApproveAutoConfirmPo(
     currency?: string | null;
     fxRate?: Prisma.Decimal | string | null;
     totalAmountArs?: Prisma.Decimal | string | null;
-    lines?: Array<{ varianceTier?: string | null }>;
+    lines?: PurchaseOrderApprovalPolicyInput["lines"];
   },
 ): boolean {
   if (!settings.autoConfirmOnApprove) return false;
   const totalArs = resolveAuthorizeAndCommitTotalArs(po);
   if (totalArs == null) return false;
-  const requiresExtraApproval = (po.lines ?? []).some((l) => l.varianceTier === "EXTRA_APPROVAL");
+  const requiresExtraApproval = needsExtraApproval(po.lines);
   const requiresHighLevelAmount = poRequiresHighLevelApproval(totalArs, settings);
   return !(requiresHighLevelAmount || requiresExtraApproval);
 }
@@ -287,8 +303,12 @@ export function willApproveAutoConfirmPo(
 export async function authorizeAndCommitPurchaseOrder(
   id: string,
   ctx: ServiceContext,
+  review: ProcurementDocumentReview,
 ): Promise<PurchaseOrderView> {
   await assertProcurementTenantModule(ctx);
+  if (!canEditPurchaseOrders(ctx.roles)) {
+    throw new ServiceError("FORBIDDEN", "Sin permisos para autorizar y comprometer órdenes de compra");
+  }
 
   const existing = await loadPo(id, ctx);
   if (existing.status !== "DRAFT" && existing.status !== "SUBMITTED") {
@@ -299,22 +319,20 @@ export async function authorizeAndCommitPurchaseOrder(
   }
   await assertProjectAllowsOperationalMutation(existing.projectId, ctx);
 
-  const settings = await getCompanyProcurementSettingsForProject(existing.projectId, { ...ctx, companyId: existing.companyId });
-  if (!settings.allowAuthorizeAndCommit) {
-    throw new ServiceError(
-      "CONFLICT",
-      "La política de autorizar y comprometer no está habilitada para esta empresa",
-    );
-  }
-
   const lineCount = await prisma.purchaseOrderLine.count({ where: { purchaseOrderId: id } });
   if (lineCount === 0) throw new ServiceError("CONFLICT", "La orden debe tener al menos una línea");
 
   const fromStatus = existing.status;
 
   const result = await prisma.$transaction(async (tx) => {
-    await lockProjectForOperationalMutation(tx, existing.projectId, ctx);
-    const checkedOrder = await recheckPoForMutation(tx, existing, ctx);
+    const settings = await lockProcurementDocumentSettings(tx, existing, ctx);
+    if (!settings.allowAuthorizeAndCommit) {
+      throw new ServiceError(
+        "CONFLICT",
+        "La política de autorizar y comprometer no está habilitada para esta empresa",
+      );
+    }
+    const checkedOrder = await recheckPoForMutation(tx, existing, ctx, review);
     await assertContactRoleInTenant(checkedOrder.supplierContactId, "SUPPLIER", ctx.tenantId, { tx });
     await recalcPurchaseOrderTotals(tx, id);
     const po = await tx.purchaseOrder.findUniqueOrThrow({ where: { id } });
@@ -346,7 +364,7 @@ export async function authorizeAndCommitPurchaseOrder(
     await assertPoLinesWithinSelectedQuote(id, currentLines, ctx.tenantId, tx);
 
     const { requiresExtraApproval, requiresJustification, missingJustification } =
-      await applyVarianceSnapshots(tx, id, ctx.tenantId, settings, { ...ctx, companyId: existing.companyId }, existing.currency);
+      await applyVarianceSnapshots(tx, id, existing.projectId, settings, { ...ctx, companyId: existing.companyId }, existing.currency);
     if (requiresJustification) {
       throw new ServiceError(
         "CONFLICT",
@@ -360,11 +378,6 @@ export async function authorizeAndCommitPurchaseOrder(
     // [D-105] EDIT for low-level; [D-106] OWNER/ADMIN for high-level.
     if (highLevel) {
       assertHighLevelApprover(ctx.roles, requiresHighLevelAmount, requiresExtraApproval);
-    } else if (!canEditPurchaseOrders(ctx.roles)) {
-      throw new ServiceError(
-        "FORBIDDEN",
-        "Sin permisos para autorizar y comprometer órdenes de compra",
-      );
     }
 
     const originId = resolveOriginUserId(existing);
@@ -433,6 +446,8 @@ export async function authorizeAndCommitPurchaseOrder(
       },
     );
 
+    // The supplier and subsequent writes can block after reviewing the order.
+    await assertCurrentProcurementAccess(tx, checkedOrder, ctx);
     return {
       projectId: po.projectId,
       companyId: po.companyId,
@@ -457,7 +472,11 @@ export async function authorizeAndCommitPurchaseOrder(
   return reloadPoView(id, ctx);
 }
 
-export async function submitPurchaseOrder(id: string, ctx: ServiceContext): Promise<PurchaseOrderView> {
+export async function submitPurchaseOrder(
+  id: string,
+  ctx: ServiceContext,
+  review: PurchaseOrderApprovalReview,
+): Promise<PurchaseOrderView> {
   await assertProcurementTenantModule(ctx);
   if (!canEditPurchaseOrders(ctx.roles)) {
     throw new ServiceError("FORBIDDEN", "Sin permisos para enviar órdenes de compra");
@@ -472,11 +491,9 @@ export async function submitPurchaseOrder(id: string, ctx: ServiceContext): Prom
   const lineCount = await prisma.purchaseOrderLine.count({ where: { purchaseOrderId: id } });
   if (lineCount === 0) throw new ServiceError("CONFLICT", "La orden debe tener al menos una línea");
 
-  const settings = await getCompanyProcurementSettingsForProject(existing.projectId, { ...ctx, companyId: existing.companyId });
-
   const submitResult = await prisma.$transaction(async (tx) => {
-    await lockProjectForOperationalMutation(tx, existing.projectId, ctx);
-    const checkedOrder = await recheckPoForMutation(tx, existing, ctx);
+    const settings = await lockProcurementDocumentSettings(tx, existing, ctx);
+    const checkedOrder = await recheckPoForMutation(tx, existing, ctx, review);
     await assertContactRoleInTenant(checkedOrder.supplierContactId, "SUPPLIER", ctx.tenantId, { tx });
     await recalcPurchaseOrderTotals(tx, id);
     const po = await tx.purchaseOrder.findUniqueOrThrow({ where: { id } });
@@ -510,7 +527,7 @@ export async function submitPurchaseOrder(id: string, ctx: ServiceContext): Prom
     await assertPoLinesWithinSelectedQuote(id, currentLines, ctx.tenantId, tx);
 
     const { requiresExtraApproval, requiresJustification, missingJustification, saldoWarnings } =
-      await applyVarianceSnapshots(tx, id, ctx.tenantId, settings, { ...ctx, companyId: existing.companyId }, existing.currency);
+      await applyVarianceSnapshots(tx, id, existing.projectId, settings, { ...ctx, companyId: existing.companyId }, existing.currency);
     if (requiresJustification) {
       throw new ServiceError("CONFLICT", formatMissingVarianceJustificationError(missingJustification));
     }
@@ -534,6 +551,7 @@ export async function submitPurchaseOrder(id: string, ctx: ServiceContext): Prom
         approvedBy = ctx.actorUserId ?? null;
         approvedAt = now;
         if (settings.autoConfirmOnApprove) {
+          assertAutoConfirmReviewed(review);
           nextStatus = "CONFIRMED";
           confirmedBy = ctx.actorUserId ?? null;
           confirmedAt = now;
@@ -612,10 +630,11 @@ export async function submitPurchaseOrder(id: string, ctx: ServiceContext): Prom
       );
     }
 
+    await assertCurrentProcurementAccess(tx, checkedOrder, ctx);
     return {
       nextStatus,
       requiresExtraApproval,
-      totalArs,
+      highLevel,
       projectId: po.projectId,
       companyId: po.companyId,
       number: po.number,
@@ -625,16 +644,13 @@ export async function submitPurchaseOrder(id: string, ctx: ServiceContext): Prom
   }, { maxWait: 10_000, timeout: 30_000 });
 
   if (submitResult.nextStatus === "SUBMITTED") {
-    const highLevel =
-      poRequiresHighLevelApproval(submitResult.totalArs, settings) ||
-      submitResult.requiresExtraApproval;
     await notifyPurchaseOrderPendingApproval({
       ctx,
       purchaseOrderId: id,
       projectId: submitResult.projectId,
       companyId: submitResult.companyId,
       code: `OC-${String(submitResult.number).padStart(3, "0")}`,
-      requiresHighLevel: highLevel,
+      requiresHighLevel: submitResult.highLevel,
       requiresVarianceExtra: submitResult.requiresExtraApproval,
     });
   } else if (submitResult.nextStatus === "CONFIRMED") {
@@ -666,7 +682,11 @@ export async function submitPurchaseOrder(id: string, ctx: ServiceContext): Prom
   return reloadPoView(id, ctx);
 }
 
-export async function approvePurchaseOrder(id: string, ctx: ServiceContext): Promise<PurchaseOrderView> {
+export async function approvePurchaseOrder(
+  id: string,
+  ctx: ServiceContext,
+  review: PurchaseOrderApprovalReview,
+): Promise<PurchaseOrderView> {
   await assertProcurementTenantModule(ctx);
   if (!canApprovePurchaseOrders(ctx.roles)) {
     throw new ServiceError("FORBIDDEN", "Sin permisos para aprobar órdenes de compra");
@@ -681,11 +701,9 @@ export async function approvePurchaseOrder(id: string, ctx: ServiceContext): Pro
   }
   await assertProjectAllowsOperationalMutation(existing.projectId, ctx);
 
-  const settings = await getCompanyProcurementSettingsForProject(existing.projectId, { ...ctx, companyId: existing.companyId });
-
   const outcome = await prisma.$transaction(async (tx) => {
-    await lockProjectForOperationalMutation(tx, existing.projectId, ctx);
-    const checkedOrder = await recheckPoForMutation(tx, existing, ctx);
+    const settings = await lockProcurementDocumentSettings(tx, existing, ctx);
+    const checkedOrder = await recheckPoForMutation(tx, existing, ctx, review);
     await assertContactRoleInTenant(checkedOrder.supplierContactId, "SUPPLIER", ctx.tenantId, { tx });
     await recalcPurchaseOrderTotals(tx, id);
     const poBefore = await tx.purchaseOrder.findUniqueOrThrow({ where: { id } });
@@ -694,7 +712,7 @@ export async function approvePurchaseOrder(id: string, ctx: ServiceContext): Pro
     const { requiresExtraApproval, requiresJustification, missingJustification } = await applyVarianceSnapshots(
       tx,
       id,
-      ctx.tenantId,
+      existing.projectId,
       settings,
       { ...ctx, companyId: existing.companyId },
       existing.currency,
@@ -725,6 +743,10 @@ export async function approvePurchaseOrder(id: string, ctx: ServiceContext): Pro
 
     // [D-107] Non-high-level + policy → SUBMITTED→CONFIRMED in one act.
     const autoConfirm = settings.autoConfirmOnApprove && !highLevel;
+    if (autoConfirm) assertAutoConfirmReviewed(review);
+    if (autoConfirm && !poBefore.purchaseRequestId) {
+      assertDirectPoAllowed(settings, fx.amountArs, ctx, { emergencyReason: poBefore.emergencyReason });
+    }
     const now = new Date();
     const approved = await tx.purchaseOrder.updateMany({
       where: { id, tenantId: ctx.tenantId, status: "SUBMITTED" },
@@ -781,6 +803,7 @@ export async function approvePurchaseOrder(id: string, ctx: ServiceContext): Pro
       );
     }
 
+    await assertCurrentProcurementAccess(tx, checkedOrder, ctx);
     return { autoConfirm, originId };
   }, { maxWait: 10_000, timeout: 30_000 });
 
@@ -815,6 +838,7 @@ export async function returnPurchaseOrder(
   id: string,
   reason: string,
   ctx: ServiceContext,
+  review: ProcurementDocumentReview,
 ): Promise<PurchaseOrderView> {
   await assertProcurementTenantModule(ctx);
   if (!canApprovePurchaseOrders(ctx.roles)) {
@@ -835,20 +859,19 @@ export async function returnPurchaseOrder(
   }
 
   await assertProjectAllowsOperationalMutation(existing.projectId, ctx);
-  const settings = await getCompanyProcurementSettingsForProject(existing.projectId, { ...ctx, companyId: existing.companyId });
-  // Use snapshots from submit — do not re-run variance writes on return.
-  const requiresExtraApproval = existing.lines.some((l) => l.varianceTier === "EXTRA_APPROVAL");
-  const highLevel =
-    poRequiresHighLevelApproval(computeDocumentFxAmounts(existing.currency, existing.totalAmount, existing.fxRate).amountArs, settings) || requiresExtraApproval;
-  if (highLevel) {
-    assertHighLevelApprover(ctx.roles, true, requiresExtraApproval);
-  } else {
-    assertStandardApprover(ctx.roles);
-  }
 
   await prisma.$transaction(async (tx) => {
-    await lockProjectForOperationalMutation(tx, existing.projectId, ctx);
-    await recheckPoForMutation(tx, existing, ctx);
+    const settings = await lockProcurementDocumentSettings(tx, existing, ctx);
+    const current = await recheckPoForMutation(tx, existing, ctx, review);
+    // Use snapshots from submit — do not re-run variance writes on return.
+    const requiresExtraApproval = current.lines.some((l) => l.varianceTier === "EXTRA_APPROVAL");
+    const highLevel =
+      poRequiresHighLevelApproval(computeDocumentFxAmounts(current.currency, current.totalAmount, current.fxRate).amountArs, settings) || requiresExtraApproval;
+    if (highLevel) {
+      assertHighLevelApprover(ctx.roles, true, requiresExtraApproval);
+    } else {
+      assertStandardApprover(ctx.roles);
+    }
     const returned = await tx.purchaseOrder.updateMany({
       where: { id, tenantId: ctx.tenantId, status: "SUBMITTED" },
       data: {
@@ -895,7 +918,8 @@ export async function returnPurchaseOrder(
 export async function confirmPurchaseOrder(
   id: string,
   ctx: ServiceContext,
-  options?: { fxRate?: string },
+  options: { fxRate?: string },
+  review: ProcurementDocumentReview,
 ): Promise<PurchaseOrderView> {
   await assertProcurementTenantModule(ctx);
   if (!canEditPurchaseOrders(ctx.roles)) {
@@ -911,12 +935,9 @@ export async function confirmPurchaseOrder(
   }
   await assertProjectAllowsOperationalMutation(existing.projectId, ctx);
 
-  // Load policy outside the interactive transaction (avoids extra pool hop while holding locks).
-  const settings = await getCompanyProcurementSettingsForProject(existing.projectId, { ...ctx, companyId: existing.companyId });
-
   await prisma.$transaction(async (tx) => {
-    await lockProjectForOperationalMutation(tx, existing.projectId, ctx);
-    const checkedOrder = await recheckPoForMutation(tx, existing, ctx);
+    const settings = await lockProcurementDocumentSettings(tx, existing, ctx);
+    const checkedOrder = await recheckPoForMutation(tx, existing, ctx, review);
     await assertContactRoleInTenant(checkedOrder.supplierContactId, "SUPPLIER", ctx.tenantId, { tx });
     await recalcPurchaseOrderTotals(tx, id);
     const po = await tx.purchaseOrder.findUniqueOrThrow({ where: { id } });
@@ -939,7 +960,7 @@ export async function confirmPurchaseOrder(
     // D-129: changing the approved FX is a new approval in this same transaction.
     // Equal numeric FX keeps the existing EDIT-only confirmation permission.
     if (!fx.fxRate.equals(po.fxRate)) {
-      const variance = await applyVarianceSnapshots(tx, id, ctx.tenantId, settings, { ...ctx, companyId: po.companyId }, po.currency);
+      const variance = await applyVarianceSnapshots(tx, id, existing.projectId, settings, { ...ctx, companyId: po.companyId }, po.currency);
       if (variance.requiresJustification) {
         throw new ServiceError(
           "CONFLICT",
@@ -994,6 +1015,7 @@ export async function confirmPurchaseOrder(
       { projectId: po.projectId, companyId: po.companyId },
       { after: { totalAmountArs: serializeMoneyDecimal(fx.amountArs) }, tx },
     );
+    await assertCurrentProcurementAccess(tx, checkedOrder, ctx);
   }, { maxWait: 10_000, timeout: 30_000 });
 
   const withOrigin = await prisma.purchaseOrder.findUnique({

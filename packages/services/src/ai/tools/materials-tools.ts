@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isMaterialsFieldShortage } from "../../materials/materials-field";
 import { getProjectMaterialsBoard } from "../../materials/project-materials-board.service";
 import { resolveAiProjectId } from "../context";
 import { defineBloqerAiTool, nowIso } from "../types";
@@ -53,7 +54,7 @@ export const getProjectMaterialShortagesTool = defineBloqerAiTool({
       };
     }
     const shortages = board.rows
-      .filter((r) => Number(r.shortfallQty) > 0)
+      .filter(isMaterialsFieldShortage)
       .slice(0, limit)
       .map((r) => ({
         description: r.description,
@@ -69,11 +70,13 @@ export const getProjectMaterialShortagesTool = defineBloqerAiTool({
         budgetName: board.budgetName,
         currency: board.currency,
         shortfallRows: board.totals.shortfallRows,
-        shortages,
+        shortages: board.totals.shortfallRows === null ? null : shortages,
         warnings: board.warnings,
       },
       provenance: { sourceType: "bloqer_data", entityType: "Project", entityId: projectId, route: href, asOf: nowIso() },
-      truncation: { total: board.totals.shortfallRows, returned: shortages.length },
+      ...(board.totals.shortfallRows === null ? {} : {
+        truncation: { total: board.totals.shortfallRows, returned: shortages.length },
+      }),
       ui: {
         summaryLabel: "Consultando materiales…",
         links: [{ label: "Ver materiales", href }],

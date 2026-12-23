@@ -62,7 +62,7 @@ export async function fetchWhatsAppTemplate<T>(name: string, language: string, c
   const matches: T[] = [];
   try {
     for (let page = 0; page < 5; page++) {
-      const query = new URLSearchParams({ name, fields: "id,name,language,status,parameter_format,components", limit: "25", ...(after ? { after } : {}) });
+      const query = new URLSearchParams({ name, fields: "id,name,language,status,category,parameter_format,components", limit: "25", ...(after ? { after } : {}) });
       const options: RequestInit & { cache: "no-store" } = {
         headers: { Authorization: `Bearer ${connection.accessToken}` }, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(10_000),
       };

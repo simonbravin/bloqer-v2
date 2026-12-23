@@ -70,24 +70,39 @@ function settlementReplayDetailsMatch(existing: SettlementReplayExisting, input:
     (existing.notes ?? null) === (input.notes ?? null);
 }
 
-export function paymentReplayMatches(
-  existing: SettlementReplayExisting & {
-    payableId: string;
-    accountId: string;
-    paymentDate: Date;
-    amount: { toString(): string };
-    fxRate?: { toString(): string };
-    status: string;
-  },
-  input: SettlementReplayInput & {
-    payableId: string;
-    accountId: string;
-    paymentDate: string;
-    payFullBalance: boolean;
-    amount: string | null | undefined;
-    fxRate?: string;
-  },
+type PaymentReplayExisting = SettlementReplayExisting & {
+  payableId: string;
+  accountId: string;
+  paymentDate: Date;
+  amount: { toString(): string };
+  fxRate?: { toString(): string };
+  status: string;
+};
+type PaymentReplayInput = SettlementReplayInput & {
+  payableId: string;
+  accountId: string;
+  paymentDate: string;
+  payFullBalance: boolean;
+  amount: string | null | undefined;
+  fxRate?: string;
+};
+
+/** A standalone payment must match its own original confirmation. The current
+ * balance cannot tell us whether the operator selected full or manual payment. */
+export function directPaymentReplayMatches(
+  existing: PaymentReplayExisting,
+  input: PaymentReplayInput,
+  confirmation: Prisma.JsonValue | undefined,
 ): boolean {
+  if (!confirmation || typeof confirmation !== "object" || Array.isArray(confirmation)) return false;
+  return confirmation.payableId === existing.payableId &&
+    confirmation.amount === moneyFingerprint(existing.amount) &&
+    confirmation.payFullBalance === input.payFullBalance &&
+    paymentReplayMatches(existing, input);
+}
+
+/** Shared settlement fields. Composite flows check their own invoice-level intent. */
+export function paymentReplayMatches(existing: PaymentReplayExisting, input: PaymentReplayInput): boolean {
   if (existing.status !== "CONFIRMED") return false;
   if (!settlementReplayDetailsMatch(existing, input)) return false;
   if (existing.payableId !== input.payableId) return false;
@@ -400,7 +415,7 @@ export function pickCompositePayment<
       reference: payNow.reference,
       notes: payNow.notes,
     });
-  if (payNow.idempotencyKey) return rows.find(row => row.idempotencyKey === payNow.idempotencyKey && matches(row));
+  if (payNow.idempotencyKey) return rows.find(row => row.idempotencyKey === payNow.idempotencyKey?.toLowerCase() && matches(row));
   if (immediate && matches(immediate)) return immediate;
   return rows.find(matches);
 }
@@ -494,6 +509,8 @@ export function registerApExpenseReplayMatches(
     iibbPerceptionRate?: { toString(): string };
     iibbPerceptionAmount?: { toString(): string };
     invoiceLetter: string | null;
+    notes?: string | null;
+    internalNotes?: string | null;
     purchaseOrderId: string | null;
     createdAt: Date;
     payableId: string | null;
@@ -519,6 +536,8 @@ export function registerApExpenseReplayMatches(
     iibbPerceptionRate?: string;
     iibbPerceptionAmountOverride?: string | null;
     invoiceLetter?: string | null;
+    notes?: string | null;
+    internalNotes?: string | null;
     purchaseOrderId?: string | null;
     pricesIncludeTax?: boolean;
     lines: InvoiceLineReplayInput[];
@@ -541,6 +560,8 @@ export function registerApExpenseReplayMatches(
   if (existing.currency !== (input.currency ?? "ARS")) return false;
   if (!documentFinancialReplayMatches(existing, input)) return false;
   if ((existing.invoiceLetter ?? null) !== (input.invoiceLetter ?? null)) return false;
+  if ((existing.notes ?? null) !== (input.notes ?? null) ||
+      (existing.internalNotes ?? null) !== (input.internalNotes ?? null)) return false;
   if ((existing.purchaseOrderId ?? null) !== (input.purchaseOrderId ?? null)) return false;
   const forceZeroTax = input.invoiceLetter === "C" || input.invoiceLetter === "E";
   const pricesIncludeTax = forceZeroTax ? false : Boolean(input.pricesIncludeTax);

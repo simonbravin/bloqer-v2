@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getMultiOrderPilot, saveMultiOrderPilot, postMultiOrderPilot, recordMultiOrderPilotCredit, recordMultiOrderPilotPriceDebit } from "@bloqer/services/multi-order-invoice-pilot";
-import { ServiceError } from "@bloqer/services";
+import { PayableBalanceChangedError, ServiceError } from "@bloqer/services";
 import { isPilotDatabase, type MultiOrderPilotCase } from "@bloqer/database/multi-order-pilot-fixture";
 import { notFound, redirect } from "next/navigation";
 import { previewMultiOrderInvoiceDemo } from "@bloqer/services/multi-order-invoice-demo";
@@ -31,13 +31,15 @@ export async function readPilot(key: MultiOrderPilotCase) {
 }
 
 type PilotCommand = { action: "save"; input: NonNullable<Parameters<typeof previewMultiOrderInvoiceDemo>[0]>; version: string | null; afterCancellationId: string | null } |
-  { action: "issue" | "pay"; id: string; version: string };
+  { action: "issue"; id: string; version: string } |
+  { action: "pay"; id: string; version: string; reviewedBalance: string };
 
 export async function recordPilot(key: MultiOrderPilotCase, command: PilotCommand) {
   const ctx = await pilotContext();
   return recordPilotChange(() => command.action === "save"
     ? saveMultiOrderPilot(key, command.input, command.version, ctx, command.afterCancellationId)
-    : postMultiOrderPilot(key, command.id, command.version, command.action, ctx));
+    : postMultiOrderPilot(key, command.id, command.version, command.action, ctx,
+        command.action === "pay" ? command.reviewedBalance : undefined));
 }
 
 export async function recordPilotCredit(key: MultiOrderPilotCase, invoiceId: string,
@@ -59,6 +61,7 @@ async function recordPilotChange(work: () => Promise<{ projectId: string }>) {
     revalidatePath("/ayuda/demo-factura-dos-ordenes");
     return { ok: true as const };
   } catch (error) {
+    if (error instanceof PayableBalanceChangedError) revalidatePath("/ayuda/demo-factura-dos-ordenes");
     if (error instanceof ServiceError) return { ok: false as const, error: error.message };
     throw error;
   }

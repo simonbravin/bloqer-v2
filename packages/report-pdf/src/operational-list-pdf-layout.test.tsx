@@ -8,12 +8,13 @@ import type { ReactElement } from "react";
 import * as jsxRuntime from "react/jsx-runtime";
 import type { DocumentProps } from "@react-pdf/renderer";
 import ts from "typescript";
-import type { OperationalListExportTable, ServiceContext } from "@bloqer/services";
+import type { OperationalListExportTable, ProjectOperationalListKind, ServiceContext } from "@bloqer/services";
 import type { PdfReportBranding } from "./branding/pdf-branding.types";
 import { safeReportFilename } from "./filename.service";
 import { MAX_PROJECT_REPORT_PDF_ROWS, type ReportPdfPayload } from "./pdf/pdf-export.types";
 import { renderReportPdfToBuffer } from "./pdf/pdf-renderer.service";
 import { ProjectSimpleTablePdfDocument } from "./pdf/project-simple-table-pdf";
+import { readPdfPage } from "./testing/read-pdf-page";
 
 const ctx: ServiceContext = { tenantId: "tenant-test", companyId: "company-test", actorUserId: "actor-test", roles: ["OWNER"] };
 const branding: PdfReportBranding = {
@@ -25,7 +26,8 @@ const branding: PdfReportBranding = {
 function tableFixture(count: number): OperationalListExportTable {
   return {
     title: "Facturas proveedor", filenameBase: "facturas_proveedor_PR-001",
-    projectLabel: branding.projectLabel!, filterLine: "Estado: Activas · Tipo: Nota de crédito",
+    projectLabel: branding.projectLabel!, companyDisplayName: branding.companyDisplayName,
+    filterLine: "Estado: Activas · Tipo: Nota de crédito",
     columns: [
       { key: "code", label: "Código", flex: .7 }, { key: "kind", label: "Tipo", flex: .9 },
       { key: "letter", label: "Letra", flex: .4 },
@@ -43,21 +45,21 @@ function tableFixture(count: number): OperationalListExportTable {
   };
 }
 
-function loadExporter(table: OperationalListExportTable, denyRead = false) {
+function loadExporter(table: OperationalListExportTable, denyRead = false, session = ctx, listKind: ProjectOperationalListKind = "supplier-invoices") {
   const calls: string[] = [];
-  const params = { kind: "CREDIT_NOTE", search: "materiales", status: "ISSUED" };
+  const params = listKind === "purchase-receipts" ? { search: "RC-001", status: "CONFIRMED" } : { kind: "CREDIT_NOTE", search: "materiales", status: "ISSUED" };
   let document: ReactElement<Record<string, unknown>> | undefined;
   const dependencies: Record<string, unknown> = {
     "react/jsx-runtime": jsxRuntime,
     "@bloqer/services": { buildProjectOperationalListExport: async (id: string, kind: string, filters: unknown, scope: unknown) => {
       calls.push("read");
-      assert.equal(id, "project-test"); assert.equal(kind, "supplier-invoices");
-      assert.equal(filters, params); assert.equal(scope, ctx);
+      assert.equal(id, "project-test"); assert.equal(kind, listKind);
+      assert.equal(filters, params); assert.equal(scope, session);
       if (denyRead) throw new Error("Sin permiso para consultar esta obra");
       return table;
     } },
     "./branding/pdf-branding.service": { resolvePdfReportBranding: async (scope: unknown, options: { projectId: string }) => {
-      calls.push("branding"); assert.equal(scope, ctx); assert.equal(options.projectId, "project-test"); return branding;
+      calls.push("branding"); assert.equal(scope, session); assert.equal(options.projectId, "project-test"); return branding;
     } },
     "./pdf/project-simple-table-pdf": { ProjectSimpleTablePdfDocument },
     "./pdf/pdf-export.types": { MAX_PROJECT_REPORT_PDF_ROWS },
@@ -73,7 +75,7 @@ function loadExporter(table: OperationalListExportTable, denyRead = false) {
   const exports = {};
   runInNewContext(code, { exports, require(name: string) { assert.ok(Object.hasOwn(dependencies, name), `Unexpected PDF dependency ${name}`); return dependencies[name]; } });
   const exporter = (exports as { exportProjectOperationalListPdf: (id: string, kind: string, params: unknown, ctx: ServiceContext) => Promise<ReportPdfPayload> }).exportProjectOperationalListPdf;
-  return { calls, export: () => exporter("project-test", "supplier-invoices", params, ctx), document: () => { assert.ok(document); return document; } };
+  return { calls, export: () => exporter("project-test", listKind, params, session), document: () => { assert.ok(document); return document; } };
 }
 
 for (const count of [8, MAX_PROJECT_REPORT_PDF_ROWS + 4]) {
@@ -85,7 +87,7 @@ for (const count of [8, MAX_PROJECT_REPORT_PDF_ROWS + 4]) {
     assert.equal(filename, "facturas_proveedor_PR-001.pdf");
     assert.deepEqual(loaded.calls, ["read", "branding", "render"]);
     const props = loaded.document().props;
-    assert.equal(props.branding, branding);
+    assert.deepEqual({ ...(props.branding as PdfReportBranding) }, branding);
     assert.equal(props.filterLine, table.filterLine);
     assert.equal(props.rows, table.rows);
     assert.equal(props.subtitle, `${count} registros encontrados`);
@@ -106,8 +108,90 @@ for (const count of [8, MAX_PROJECT_REPORT_PDF_ROWS + 4]) {
   });
 }
 
+test("a global invoice PDF never labels the report with the tenant's first company", async () => {
+  for (const shared of [true, false]) {
+    const table = tableFixture(2);
+    table.companyDisplayName = shared ? null : "Constructora Norte";
+    if (shared) table.columns.splice(1, 0, { key: "company", label: "Empresa", flex: 1.1 });
+    table.rows[0]!.company = "Constructora Norte";
+    table.rows[1]!.company = shared ? "Constructora Sur" : "Constructora Norte";
+    const loaded = loadExporter(table, false, { ...ctx, companyId: null });
+    const { buffer } = await loaded.export();
+    assert.equal(buffer.subarray(0, 5).toString("ascii"), "%PDF-");
+    const props = loaded.document().props;
+    assert.equal((props.branding as PdfReportBranding).companyDisplayName, shared ? null : "Constructora Norte");
+    assert.equal(props.columns, table.columns);
+    assert.equal(props.rows, table.rows);
+  }
+});
+
 test("a denied operational read never resolves branding or renders a PDF", async () => {
   const loaded = loadExporter(tableFixture(1), true);
   await assert.rejects(loaded.export(), /Sin permiso para consultar esta obra/);
   assert.deepEqual(loaded.calls, ["read"]);
 });
+
+test("a receipt PDF uses each row's company for shared sites, and never the default company for empty results", async () => {
+  for (const companies of [["Norte SA", "Sur SA"], ["Norte SA"], []]) {
+    const table: OperationalListExportTable = {
+      title: "Recepciones", filenameBase: "recepciones_PR-001", projectLabel: branding.projectLabel!,
+      companyDisplayName: companies.length === 1 ? "Norte SA" : null,
+      filterLine: "Búsqueda: RC-001 · Estado: Confirmada",
+      columns: [{ key: "code", label: "Código" }, { key: "order", label: "Orden de compra" }],
+      rows: companies.map(company => ({ code: "RC-001", order: "OC-001", company })),
+    };
+    if (table.companyDisplayName === null) table.columns.splice(1, 0, { key: "company", label: "Empresa" });
+    const loaded = loadExporter(table, false, { ...ctx, companyId: null }, "purchase-receipts");
+    const { buffer, filename } = await loaded.export();
+    assert.equal(filename, "recepciones_PR-001.pdf");
+    assert.equal(buffer.subarray(0, 5).toString("ascii"), "%PDF-");
+    const props = loaded.document().props;
+    assert.equal((props.branding as PdfReportBranding).companyDisplayName, companies.length === 1 ? "Norte SA" : null);
+    assert.equal(props.rows, table.rows);
+    assert.equal(props.columns, table.columns);
+    assert.equal(props.filterLine, table.filterLine);
+  }
+});
+
+for (const [kind, title, code] of [
+  ["purchase-orders", "Órdenes de compra", "OC-001"],
+  ["purchase-requests", "Solicitudes de compra", "SC-001"],
+  ["payments", "Pagos", "PAG-001"],
+] as const) {
+  test(`T18 ${kind} PDF keeps the verified company and project even with repeated codes or no rows`, async () => {
+    for (const shared of [true, false]) {
+      const table: OperationalListExportTable = {
+        title, filenameBase: kind, projectLabel: "OB-200 · Obra sur",
+        companyDisplayName: shared ? null : "Sur SA",
+        filterLine: shared ? "Consolidado de empresas" : "Sin filtros",
+        columns: [{ key: "code", label: "Código" }],
+        rows: shared ? ["Norte SA", "Sur SA"].map(region => ({
+          code, company: `Constructora de proyectos y obras de infraestructura ${region}`,
+        })) : [],
+      };
+      if (shared) table.columns.push({ key: "company", label: "Empresa" });
+      const loaded = loadExporter(table, false, { ...ctx, companyId: null }, kind);
+      const { buffer } = await loaded.export();
+      assert.equal(buffer.subarray(0, 5).toString("ascii"), "%PDF-");
+      const props = loaded.document().props;
+      const printed = props.branding as PdfReportBranding;
+      assert.equal(printed.companyDisplayName, table.companyDisplayName);
+      assert.equal(printed.projectLabel, table.projectLabel);
+      assert.equal(props.filterLine, table.filterLine);
+      assert.equal(props.columns, table.columns);
+      assert.equal(props.rows, table.rows);
+      const page = await readPdfPage(buffer);
+      assert.match(page, /OB-200/);
+      assert.doesNotMatch(page, /Empresadeprueba/);
+      if (shared) {
+        assert.match(page, /Consolidadodeempresas/);
+        assert.match(page, /infraestructuraNorteSA/);
+        assert.match(page, /infraestructuraSurSA/);
+        assert.equal(page.split(code).length - 1, 2);
+      } else {
+        assert.match(page, /SurSA/);
+        assert.doesNotMatch(page, /NorteSA/);
+      }
+    }
+  });
+}

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import type { AgingReport, AgingRow, AgingItem } from "@bloqer/services";
 import { formatCurrencyDisplay, formatDate } from "@/lib/format";
@@ -20,6 +21,7 @@ import { AgingBucketBadge } from "./aging-bucket-badge";
 
 interface Props {
   report: AgingReport;
+  payableBase?: string;
 }
 
 function formatAmount(value: string) {
@@ -34,7 +36,7 @@ const STATUS_LABELS: Record<string, string> = {
   CANCELLED: "Cancelada",
 };
 
-function ItemRows({ items }: { items: AgingItem[] }) {
+function ItemRows({ items, payableBase }: { items: AgingItem[]; payableBase?: string }) {
   const showAdvances = items.some(item => item.advanceAppliedAmount && isPositiveMoneyAmount(item.advanceAppliedAmount));
   return (
     <TableRow>
@@ -58,7 +60,13 @@ function ItemRows({ items }: { items: AgingItem[] }) {
             <TableBody>
               {items.map((item) => (
                 <TableRow key={item.id} className="hover:bg-muted/20">
-                  <TableCell className="font-mono">#{item.invoiceNumber}</TableCell>
+                  <TableCell className="font-mono">{payableBase ? (
+                    <Link className="inline-flex min-h-9 items-center underline" href={`${payableBase}/facturas-proveedor/${item.invoiceId}`} prefetch={false}>#{item.invoiceNumber}</Link>
+                  ) : `#${item.invoiceNumber}`}
+                    {payableBase && item.companyName && (
+                      <span className="block font-sans text-xs text-muted-foreground">{item.companyName}</span>
+                    )}
+                  </TableCell>
                   <TableCell className="max-w-[160px] truncate">
                     {item.projectName || "Empresa"}
                   </TableCell>
@@ -102,7 +110,9 @@ function GroupRow({
   row,
   expanded,
   onToggle,
+  payableBase,
 }: {
+  payableBase?: string;
   row: AgingRow;
   expanded: boolean;
   onToggle: () => void;
@@ -150,12 +160,12 @@ function GroupRow({
           {formatAmount(row.totalBalance)}
         </TableCell>
       </TableRow>
-      {expanded && hasItems && <ItemRows items={row.items} />}
+      {expanded && hasItems && <ItemRows items={row.items} payableBase={payableBase} />}
     </>
   );
 }
 
-export function AgingTable({ report }: Props) {
+export function AgingTable({ report, payableBase }: Props) {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
   function toggle(key: string) {
@@ -200,6 +210,7 @@ export function AgingTable({ report }: Props) {
                 <GroupRow
                   key={key}
                   row={row}
+                  payableBase={payableBase}
                   expanded={expanded.has(key)}
                   onToggle={() => toggle(key)}
                 />

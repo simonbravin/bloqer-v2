@@ -46,7 +46,8 @@ export async function resolvePdfReportBranding(
     projectLabel = `${shell.code} · ${shell.name}`;
   }
 
-  const primaryCompany = scopedCompany ?? tenantRow?.companies[0];
+  // An unavailable scoped company must never be replaced by a different one.
+  const primaryCompany = ctx.companyId ? scopedCompany : tenantRow?.companies[0];
   const companyDisplayName = primaryCompany
     ? primaryCompany.legalName?.trim() || primaryCompany.name
     : null;

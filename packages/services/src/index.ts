@@ -110,6 +110,8 @@ export {
   canRegisterApPayment,
 } from "./ap/ap-access";
 export * from "./ap/supplier-invoice.service";
+export * from "./ap/supplier-invoice-capture";
+export * from "./ap/supplier-invoice-chat.service";
 export * from "./ap/supplier-invoice-replacement.service";
 export { createProjectOrderInvoice, updateProjectInvoiceOrderShares } from "./ap/project-order-invoice.service";
 export * from "./ap/credit-debit-note.service";
@@ -125,8 +127,11 @@ export {
   canEditPurchaseReceipts,
   canManageProcurementQuotes,
 } from "./procurement/procurement-access";
+export { listProcurementSuppliers } from "./procurement/procurement-supplier-options.service";
 export * from "./procurement/company-procurement-settings.service";
 export * from "./procurement/purchase-request.service";
+export * from "./procurement/procurement-chat.service";
+export { procurementCapabilities, type ProcurementOperation, type ProcurementDestination } from "./procurement/procurement-chat-access";
 export * from "./procurement/purchase-request-return-guards";
 export * from "./procurement/procurement-quote.service";
 export * from "./procurement/purchase-request-to-po.service";
@@ -228,6 +233,7 @@ export * from "./ar/register-ar-advance.service";
 export * from "./ar/register-ar-income.service";
 export * from "./ap/register-supplier-advance.service";
 export * from "./ap/supplier-advance-statement.service";
+export * from "./ap/supplier-account.service";
 export * from "./finance/payable-list-filters";
 export * from "./project-finance/project-finance-dashboard.service";
 export * from "./project-finance/project-cost-composition.service";
@@ -333,13 +339,15 @@ export { exportRfiHistory } from "./report-exports/rfi-history-export.service";
 export * from "./ai";
 export * from "./procurement/purchase-order-document.service";
 export { previewSupplierInvoiceDocument, supplierInvoiceDocumentPreviewAvailable } from "./ap/supplier-invoice-document-preview.service";
-export type { SupplierInvoiceDocumentPreviewInput } from "./ap/supplier-invoice-document-preview.service";
+export type { SupplierInvoiceDocumentPreviewInput, InvoiceReadPreview } from "./ap/supplier-invoice-document-preview.service";
 export { purchaseRequestAudioAvailable, transcribePurchaseRequestAudio, previewPurchaseRequestTranscript } from "./procurement/purchase-request-audio.service";
 export { previewProcurementQuoteDocument, procurementQuoteDocumentAvailable, buildProcurementQuoteDocumentPreview } from "./procurement/procurement-quote-document.service";
 export { previewPurchaseReceiptDocument, purchaseReceiptDocumentAvailable, buildPurchaseReceiptDocumentPreview } from "./procurement/purchase-receipt-document.service";
 export * from "./procurement/supplier-quote-invitation.service";
 
 export { configureWhatsAppConnection, disableWhatsAppConnection, recordWhatsAppConsent, optOutWhatsAppRecipient, getWhatsAppAdministration, getWhatsAppCompanySelection } from "./communications/whatsapp-admin.service";
+export { requestWhatsAppLink, verifyWhatsAppLink, decideWhatsAppLink, cancelWhatsAppLink, blockWhatsAppLink,
+  getMyWhatsAppLinks, getWhatsAppLinkAdministration } from "./communications/whatsapp-link.service";
 export { recoverWhatsAppAttempts } from "./communications/whatsapp-delivery.service";
 export { reconcileWhatsAppEvents } from "./communications/whatsapp-status.service";
 export { handleWhatsAppWebhook } from "./communications/whatsapp-webhook-http";
@@ -352,6 +360,8 @@ export type { WhatsAppInboundMessageDto, WhatsAppInboundListInput, WhatsAppInbou
 export { jobsiteLogPreviewAvailable, transcribeJobsiteLogAudio, previewJobsiteLogText, previewJobsiteLogPhoto } from "./jobsite-log/jobsite-log-preview.service";
 
 export * from "./ap/document-intake.service";
+export { documentIntakeSession } from "./ap/whatsapp-invoice-access";
+export * from "./communications/whatsapp-invoice.service";
 
 export * from "./procurement/purchase-order-closure.service";
 

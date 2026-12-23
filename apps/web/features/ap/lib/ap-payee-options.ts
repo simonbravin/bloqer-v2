@@ -49,6 +49,8 @@ export function toApPayeeOption(contact: {
   return {
     id: contact.id,
     label: formatApPayeeLabel(contact),
+    ...(contact.roles?.some(role => role.role === "SUPPLIER")
+      ? { supplierNames: { legalName: legal, fantasyName: fantasy } } : {}),
     country: contact.country ?? undefined,
     ivaCondition: contact.ivaCondition,
     searchValue: contactNameSearchValue(legal, fantasy),

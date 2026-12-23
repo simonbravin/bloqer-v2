@@ -24,12 +24,15 @@ import {
   type WbsOption,
 } from "./purchase-order-lines-editor";
 import { updatePurchaseOrderAction } from "@/app/(app)/proyectos/[id]/ordenes-compra/actions";
+import type { ProcurementDocumentReview } from "@bloqer/validators";
 import type { SupplierOption } from "./purchase-order-form";
+import { purchaseOrderPreview } from "../lib/purchase-order-preview";
 import { useProcurementAction } from "../lib/use-procurement-action";
 
 interface Props {
   projectId: string;
   order: PurchaseOrderView;
+  review: ProcurementDocumentReview;
   suppliers: SupplierOption[];
   wbsOptions: WbsOption[];
   productOptions?: ProductOption[];
@@ -41,6 +44,7 @@ interface Props {
 export function PurchaseOrderEditForm({
   projectId,
   order,
+  review,
   suppliers,
   wbsOptions,
   productOptions = [],
@@ -81,6 +85,8 @@ export function PurchaseOrderEditForm({
       : DEFAULT_IIBB_PERCEPTION_RATE_PCT,
   );
 
+  const { invalidDiscountIndex } = purchaseOrderPreview(lines, iibbPerceptionRate);
+  const negativeIibb = compareDecimal(iibbPerceptionRate || "0", "0") < 0;
   const showEmergency =
     allowEmergencyDirectPo && !order.purchaseRequestId;
 
@@ -92,6 +98,10 @@ export function PurchaseOrderEditForm({
     e.preventDefault();
     if (isRunning()) return;
     setError(null);
+    if (negativeIibb || invalidDiscountIndex >= 0) {
+      setError(negativeIibb ? "La alícuota de IIBB no puede ser negativa." : `Revisá el descuento de la línea ${invalidDiscountIndex + 1}.`);
+      return;
+    }
     if (lines.some((l) => !l.wbsNodeId)) {
       setError("Cada línea debe tener un ítem EDT");
       return;
@@ -130,7 +140,7 @@ export function PurchaseOrderEditForm({
           purchaseRequestLineId: l.purchaseRequestLineId ?? null,
           sortOrder: l.sortOrder ?? i,
         })),
-      });
+      }, review);
       if ("error" in res) {
         setError(res.error);
       } else {
@@ -212,6 +222,7 @@ export function PurchaseOrderEditForm({
 
         <hr />
 
+        {negativeIibb && <p role="alert" className="text-sm text-destructive">La alícuota de IIBB no puede ser negativa. Usá 0 si no corresponde.</p>}
         {showEmergency && (
           <div className="space-y-1">
             <Label htmlFor="emergencyReason">Motivo de emergencia (si supera umbral sin SC)</Label>
@@ -235,7 +246,7 @@ export function PurchaseOrderEditForm({
           <Button type="button" variant="outline" className="min-h-11 md:min-h-9" onClick={() => router.back()}>
             Cancelar
           </Button>
-          <Button type="submit" className="min-h-11 md:min-h-9" disabled={isPending}>
+          <Button type="submit" className="min-h-11 md:min-h-9" disabled={isPending || negativeIibb || invalidDiscountIndex >= 0}>
             {isPending ? "Guardando…" : "Guardar cambios"}
           </Button>
         </div>

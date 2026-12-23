@@ -5,6 +5,7 @@ import type { PrismaClient } from "@bloqer/database";
 
 import { AI_ADV } from "../../ai/fixtures/adversarial-ids";
 import { seedAiAdversarialFixtures } from "../../ai/fixtures/seed-adversarial-tenants";
+import { assertAuditDatabaseIdentity } from "../../testing/audit-fixture";
 import type { ServiceContext } from "../../types";
 
 /** Explicit opt-in to a disposable database, never the normal dev or production DB. */
@@ -35,7 +36,12 @@ export function assertProcurementFixtureDatabase(): string {
 
 /** Reusable synthetic scenarios; no customer documents, real addresses or external calls. */
 export async function createProcurementRegressionFixtures(db: PrismaClient) {
-  const expected = assertProcurementFixtureDatabase();
+  const localAudit = process.env.CI === "true" && process.env.BLOQER_AUDIT_LIVE === "1"
+    && process.env.BLOQER_AUDIT_TEST_DATABASE === "bloqer_audit_documents_ci"
+    && [process.env.DATABASE_URL, process.env.DIRECT_URL].every(url => url && new URL(url).hostname === "127.0.0.1");
+  const expected = localAudit
+    ? await assertAuditDatabaseIdentity(db)
+    : assertProcurementFixtureDatabase();
   const identity = await db.$queryRaw<
     Array<{ database: string }>
   >`SELECT current_database() AS database`;
@@ -63,11 +69,24 @@ export async function createProcurementRegressionFixtures(db: PrismaClient) {
           apPaymentNotificationChannel: "IN_APP",
         },
       });
+      // Procurement exercises create partial invoices. Keep those off the D-111
+      // projects used to verify the amounts visible to each project manager.
+      const project = await tx.project.create({ data: {
+        tenantId: base.tenantAId, companyId: a.companyId, clientContactId: a.clientContactId,
+        code: "PR-" + randomUUID().slice(0, 12), name: "Synthetic procurement regression",
+        status: "ACTIVE", createdBy: base.ownerAUserId,
+      } });
       const scope = {
         tenantId: base.tenantAId,
         companyId: a.companyId,
-        projectId: base.projectA1Id,
+        projectId: project.id,
       };
+      const budget = await tx.budget.create({ data: {
+        ...scope, versionNumber: 1, name: "Synthetic procurement budget", status: "APPROVED",
+      } });
+      const wbs = await tx.wbsNode.create({ data: {
+        budgetId: budget.id, code: "1", type: "ITEM", name: "Synthetic procurement item",
+      } });
       const numberScope = { tenantId: scope.tenantId, companyId: scope.companyId };
       const maxPr = await tx.purchaseRequest.aggregate({
         where: numberScope,
@@ -84,7 +103,7 @@ export async function createProcurementRegressionFixtures(db: PrismaClient) {
           notes: "Synthetic procurement regression: two whole lines",
           lines: {
             create: [0, 1].map((sortOrder) => ({
-              wbsNodeId: a.wbsItemId,
+              wbsNodeId: wbs.id,
               description: `Synthetic material ${sortOrder + 1}`,
               unit: "un",
               quantity: "10",
@@ -182,7 +201,7 @@ export async function createProcurementRegressionFixtures(db: PrismaClient) {
               unit: "un",
               quantity: "10",
               receivedQuantity: "5",
-              wbsNodeId: a.wbsItemId,
+              wbsNodeId: wbs.id,
               costType: "MATERIAL",
               unitPrice: "100",
               taxRate: "21",
@@ -228,7 +247,7 @@ export async function createProcurementRegressionFixtures(db: PrismaClient) {
           lines: {
             create: {
               purchaseOrderLineId: poLineId,
-              wbsNodeId: a.wbsItemId,
+              wbsNodeId: wbs.id,
               costType: "MATERIAL",
               description: "Synthetic partial invoice",
               quantity: "2",

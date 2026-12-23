@@ -7,6 +7,22 @@ test("workflow keeps the same public approval function after the mechanical extr
   assert.equal(workflowAvailability, getPurchaseOrderApprovalAvailability);
 });
 
+test("T19 current approval and one-step eligibility follow the live variance, return follows the stored tier", () => {
+  const settings = { allowSelfApproval: false, poApprovalThresholdArs: null, allowAuthorizeAndCommit: true, autoConfirmOnApprove: true };
+  const buyer = { actorUserId: "buyer", roles: ["PROCUREMENT" as const] };
+  for (const liveExtra of [true, false]) {
+    const order = {
+      status: "SUBMITTED", totalAmount: "10", currency: "ARS", originRequestedByUserId: "requester",
+      lines: [{ varianceTier: liveExtra ? "NONE" : "EXTRA_APPROVAL", approvalVarianceTier: liveExtra ? "EXTRA_APPROVAL" : "NONE" }],
+    };
+    const eligibility = getPurchaseOrderApprovalAvailability(settings, order, buyer);
+    assert.equal(eligibility.canApprove, !liveExtra);
+    assert.equal(eligibility.canReturn, liveExtra);
+    assert.equal(canAuthorizeAndCommitPo(settings, order, buyer), !liveExtra);
+    assert.equal(willApproveAutoConfirmPo(settings, order), !liveExtra);
+  }
+});
+
 test("shared total resolution preserves live FX precedence, fallback and all three policy callers", () => {
   const settings = { allowSelfApproval: false, poApprovalThresholdArs: "1000", allowAuthorizeAndCommit: true, autoConfirmOnApprove: true };
   const order = { status: "SUBMITTED", totalAmount: "10", currency: "USD", fxRate: "200", totalAmountArs: "0", originRequestedByUserId: "requester" };

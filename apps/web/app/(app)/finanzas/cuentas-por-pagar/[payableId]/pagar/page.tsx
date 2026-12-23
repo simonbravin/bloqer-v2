@@ -60,7 +60,7 @@ export default async function FinanzasPagarPage({ params }: PageProps) {
   const activeAccounts = allAccounts
     .filter(
       (a) =>
-        a.status === "ACTIVE" && (!ctx.companyId || !a.companyId || a.companyId === ctx.companyId),
+        a.status === "ACTIVE" && a.currency === payable.currency && (!a.companyId || a.companyId === payable.companyId),
     )
     .map((a) => ({ id: a.id, name: a.name, currency: a.currency }));
 
@@ -72,8 +72,10 @@ export default async function FinanzasPagarPage({ params }: PageProps) {
       className="space-y-6"
       breadcrumbSegmentLabels={{ [payableId]: payable.supplierName }}
     >
-      <div className="flex items-center gap-4">
+      <div className="space-y-1 [overflow-wrap:anywhere]">
         <h1 className="text-2xl font-bold tracking-tight">Registrar pago</h1>
+        <p className="font-medium">{payable.supplierName} · {payable.supplierInvoiceCode ?? "Cuenta por pagar"}</p>
+        <p className="text-sm text-muted-foreground">{[payable.companyName, payable.currency].filter(Boolean).join(" · ")}</p>
       </div>
 
       <p className="text-sm text-muted-foreground">
@@ -94,6 +96,8 @@ export default async function FinanzasPagarPage({ params }: PageProps) {
       ) : (
         <PaymentForm
           companyFinanzas
+          key={JSON.stringify([ctx.tenantId, ctx.actorUserId, ctx.companyId, payable.companyId, payableId])}
+          paymentContext={{ tenantId: ctx.tenantId, actorUserId: ctx.actorUserId, activeCompanyId: ctx.companyId, companyId: payable.companyId }}
           payableId={payableId}
           payableBalance={payable.balanceDue}
           payableCurrency={payable.currency}

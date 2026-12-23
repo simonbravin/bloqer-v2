@@ -61,16 +61,18 @@ export function MaterialFieldCard({
         data-testid="materials-field-card-open"
       >
         <div className="flex items-start justify-between gap-2">
-          <h3 className="text-base font-semibold leading-snug">{row.description}</h3>
+          <h3 className="min-w-0 break-words text-base font-semibold leading-snug">{row.description}</h3>
           <div className="flex shrink-0 flex-wrap justify-end gap-1">
             {shortage ? (
               <Badge variant="destructive">Faltante</Badge>
             ) : covered ? (
               <Badge variant="secondary">Cubierto</Badge>
             ) : null}
-            <Badge variant={supplyBadgeVariant(supply)}>
-              {MATERIALS_FIELD_SUPPLY_LABELS[supply]}
-            </Badge>
+            {row.shortfallQty == null ? (
+              <Badge variant="outline">Sin verificar</Badge>
+            ) : (
+              <Badge variant={supplyBadgeVariant(supply)}>{MATERIALS_FIELD_SUPPLY_LABELS[supply]}</Badge>
+            )}
           </div>
         </div>
         {unit ? <p className="mt-1 text-xs text-muted-foreground">{unit}</p> : null}
@@ -84,12 +86,12 @@ export function MaterialFieldCard({
             <dd className="font-medium tabular-nums">{formatMaterialsFieldQtyWithUnit(row.needQty, unit)}</dd>
           </div>
           <div>
-            <dt className="text-xs text-muted-foreground">Pedido</dt>
+            <dt className="text-xs text-muted-foreground">{row.shortfallQty == null ? "Pedido visible" : "Pedido"}</dt>
             <dd className="tabular-nums">{formatMaterialsFieldQtyWithUnit(row.orderedQty, unit)}</dd>
           </div>
           <div>
             <dt className="text-xs text-muted-foreground">Recibido</dt>
-            <dd className="tabular-nums">{formatMaterialsFieldQtyWithUnit(row.receivedQty, unit)}</dd>
+            <dd className="tabular-nums">{formatMaterialsFieldQtyWithUnit(row.shortfallQty == null ? null : row.receivedQty, unit)}</dd>
           </div>
           <div>
             <dt className="text-xs text-muted-foreground">Faltante</dt>

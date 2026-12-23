@@ -4,10 +4,12 @@ import { upsertCompanyProcurementSettingsSchema } from "@bloqer/validators";
 import { log } from "../audit/audit.service";
 import { ServiceContext, ServiceError } from "../types";
 import { serializeMoneyDecimal, serializeRatePctDecimal } from "../finance/money-decimal";
-import { assertTenantModuleEnabled } from "../tenant-modules/tenant-module.service";
+import { assertTenantModuleEnabled, assertTenantModuleEnabledWithGate, getTenantModuleGate } from "../tenant-modules/tenant-module.service";
 import { isCrossCompany } from "../company-scope";
-import { requireProjectAccess } from "../security/access";
+import { lockProjectForOperationalMutation } from "../project/project-operational-guard";
+import { assertCurrentDocumentActor, requireProjectAccess } from "../security/access";
 import { lockProcurementCompanyForNumbering } from "./procurement-wbs";
+import { canUseProcurementInventory } from "./procurement-access";
 
 export type CompanyProcurementSettingsView = {
   companyId: string;
@@ -157,6 +159,57 @@ export async function getCompanyProcurementSettings(
   if (!company) throw new ServiceError("NOT_FOUND", "Empresa no encontrada");
   if (isCrossCompany(company.id, ctx)) throw new ServiceError("FORBIDDEN", "Empresa fuera de tu alcance");
 
+  return readProcurementSettings(companyId, db);
+}
+
+/**
+ * After the ordinary ACL check, serialize with policy changes and recheck the document's
+ * company. Keep the same lock order as creation: project → company → order → receipt.
+ */
+export async function lockProcurementDocumentSettings(
+  tx: Prisma.TransactionClient,
+  document: { tenantId: string; companyId: string; projectId: string },
+  ctx: ServiceContext,
+): Promise<CompanyProcurementSettingsView> {
+  const { companyId, projectId, tenantId } = document;
+  if (tenantId !== ctx.tenantId || isCrossCompany(companyId, ctx)) {
+    throw new ServiceError("NOT_FOUND", "Documento de compra no encontrado");
+  }
+  const project = await lockProjectForOperationalMutation(tx, projectId, ctx);
+  if (project.companyId !== null && project.companyId !== companyId) {
+    throw new ServiceError("CONFLICT", "La empresa de la obra cambió. Recargá e intentá de nuevo.");
+  }
+  await lockProcurementCompanyForNumbering(tx, companyId, tenantId);
+  const company = await tx.company.findFirst({
+    where: { id: companyId, tenantId, status: "ACTIVE" },
+    select: { id: true },
+  });
+  if (!company) throw new ServiceError("CONFLICT", "La empresa del documento de compra no está disponible");
+  await assertCurrentProcurementAccess(tx, document, ctx);
+  return readProcurementSettings(companyId, tx);
+}
+
+/** Recheck after waiting on document, catalog or stock locks. A denial inside
+ * the transaction also rolls back reservations, physical effects and audits. */
+export async function assertCurrentProcurementAccess(
+  tx: Prisma.TransactionClient,
+  document: { tenantId: string; companyId: string; projectId: string },
+  ctx: ServiceContext,
+  source: { budget?: boolean; inventory?: boolean } = {},
+) {
+  const [gate] = await Promise.all([getTenantModuleGate(ctx, tx), assertCurrentDocumentActor(tx, ctx, document)]);
+  assertTenantModuleEnabledWithGate(gate, "PROCUREMENT");
+  assertTenantModuleEnabledWithGate(gate, "PROJECTS");
+  if (source.budget) assertTenantModuleEnabledWithGate(gate, "BUDGETS");
+  if (source.inventory && !canUseProcurementInventory(ctx.roles, gate)) {
+    throw new ServiceError("FORBIDDEN", "Revisá el acceso a Inventario antes de usar productos o depósitos.");
+  }
+}
+
+async function readProcurementSettings(
+  companyId: string,
+  db: Prisma.TransactionClient,
+): Promise<CompanyProcurementSettingsView> {
   const row = await db.companyProcurementSettings.findUnique({ where: { companyId } });
   if (!row) {
     return {

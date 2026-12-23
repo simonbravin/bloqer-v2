@@ -58,7 +58,7 @@ import type { ProjectGgOverviewFilters } from "../reports/project-gg-overview.se
 import { getProjectGgOverviewReport } from "../reports/project-gg-overview.service";
 import { parseCurrencyView } from "../reports/report-currency-view";
 import { MAX_EXPORT_ROWS } from "../finance/pagination";
-import { listCompanyPayables, type CompanyPayableListFilters } from "../ap/payable.service";
+import type { CompanyPayableListFilters } from "../ap/payable.service";
 import {
   type CompanySupplierInvoiceListFilters,
 } from "../ap/supplier-invoice.service";
@@ -66,7 +66,7 @@ import { ServiceContext, ServiceError } from "../types";
 import { buildCsv, parseBuiltCsv } from "./csv-export.service";
 import { safeReportFilename } from "./filename.service";
 import { buildXlsxSheet } from "./xlsx-export.service";
-import { readCompanySupplierInvoicesForExport } from "./operational-list-export.service";
+import { readCompanyPayablesForExport, readCompanySupplierInvoicesForExport } from "./operational-list-export.service";
 import {
   TREASURY_MOVEMENTS_EXPORT_LABELS,
   type MovementExportLabels,
@@ -167,6 +167,8 @@ export function parseCompanyPayableExportFilters(
   return {
     status,
     pendingOnly: !showAll && !status,
+    ...(sp.search?.trim() ? { search: sp.search.trim() } : {}),
+    ...(sp.dir === "asc" || sp.dir === "desc" ? { sortDir: sp.dir } : {}),
     ...(dueDateFrom ? { dueDateFrom } : {}),
     ...(dueDateTo ? { dueDateTo } : {}),
   };
@@ -188,6 +190,8 @@ export function parseCompanySupplierInvoiceExportFilters(
   const issueDateTo = sp.to ?? sp.issueDateTo;
   return {
     ...(showAll ? { includeCancelled: true } : activeOnly ? {} : { status: status ?? "ISSUED" }),
+    ...(sp.search?.trim() ? { search: sp.search.trim() } : {}),
+    ...(sp.dir === "asc" || sp.dir === "desc" ? { sortDir: sp.dir } : {}),
     ...(issueDateFrom ? { issueDateFrom } : {}),
     ...(issueDateTo ? { issueDateTo } : {}),
     ...(sp.class ? { class: sp.class } : {}),
@@ -391,6 +395,7 @@ export async function exportPayableAgingCsv(
   const report = await getPayableAgingReport(filters, ctx);
   const headers = [
     "Proveedor",
+    ...(!ctx.companyId ? ["Empresa"] : []),
     "Moneda",
     "NroFactura",
     "Proyecto",
@@ -411,6 +416,7 @@ export async function exportPayableAgingCsv(
     for (const it of g.items) {
       rows.push([
         g.contactName,
+        ...(!ctx.companyId ? [it.companyName ?? ""] : []),
         g.currency,
         String(it.invoiceNumber),
         it.projectName,
@@ -533,19 +539,10 @@ export async function exportCompanyPayablesCsv(
   filters: CompanyPayableListFilters,
   ctx: ServiceContext,
 ): Promise<ReportCsvPayload> {
-  const { data, total } = await listCompanyPayables(ctx, {
-    ...filters,
-    page: 1,
-    pageSize: MAX_EXPORT_ROWS,
-  });
-  if (total > MAX_EXPORT_ROWS) {
-    throw new ServiceError(
-      "VALIDATION",
-      `El export supera ${MAX_EXPORT_ROWS} filas. Acotá los filtros de vencimiento.`,
-    );
-  }
+  const data = await readCompanyPayablesForExport(filters, ctx);
   const headers = [
     "Proveedor",
+    ...(!ctx.companyId ? ["Empresa"] : []),
     "Factura",
     "Vencimiento",
     "Estado",
@@ -556,6 +553,7 @@ export async function exportCompanyPayablesCsv(
   ];
   const rows = data.map((p) => [
     p.supplierName,
+    ...(!ctx.companyId ? [p.companyName ?? ""] : []),
     p.supplierInvoiceCode ?? "",
     p.dueDate instanceof Date
       ? p.dueDate.toISOString().slice(0, 10)
@@ -579,6 +577,7 @@ export async function exportCompanySupplierInvoicesCsv(
   const data = await readCompanySupplierInvoicesForExport(filters, ctx);
   const headers = [
     "Codigo",
+    ...(!ctx.companyId ? ["Empresa"] : []),
     "Tipo",
     "Proveedor",
     "Clase",
@@ -590,6 +589,7 @@ export async function exportCompanySupplierInvoicesCsv(
   ];
   const rows = data.map((inv) => [
     inv.code,
+    ...(!ctx.companyId ? [inv.companyName ?? ""] : []),
     inv.documentKind === "CREDIT_NOTE"
       ? "Nota de credito"
       : inv.documentKind === "DEBIT_NOTE"

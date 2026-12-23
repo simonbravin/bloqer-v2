@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { compareDecimal, roundMoney, serializeMoney, toIsoDateLocal } from "@bloqer/utils";
 import { Button } from "@/components/ui/button";
@@ -18,10 +19,11 @@ import {
 import { SettlementFields } from "@/features/treasury/components/settlement-fields";
 import type { SettlementMethodValue } from "@/features/treasury/lib/settlement-method-label";
 import { createPaymentAction } from "@/app/(app)/proyectos/[id]/cuentas-por-pagar/actions";
-import { createCompanyPaymentAction } from "@/app/(app)/finanzas/cuentas-por-pagar/actions";
-import { useIdempotencyKey } from "@/lib/use-idempotency-key";
+import { createCompanyPaymentAction, verifyPaymentAttemptAction } from "@/app/(app)/finanzas/cuentas-por-pagar/actions";
+import { useManualDraftAttempt } from "@/lib/use-manual-draft-attempt";
 import { useOperationalAction } from "@/hooks/use-operational-action";
 import { ManualFxField } from "@/features/finance/components/manual-fx-field";
+import type { PaymentAttemptScope } from "../lib/payment-attempt";
 
 interface AccountOption {
   id: string;
@@ -30,6 +32,7 @@ interface AccountOption {
 }
 
 interface Props {
+  paymentContext: Omit<PaymentAttemptScope, "projectId" | "payableId">;
   payableId: string;
   payableBalance: string;
   payableCurrency: string;
@@ -43,11 +46,12 @@ interface Props {
   onPendingChange?: (pending: boolean) => void;
   /** Field: confirmation step + return to the obligation. Desktop default unchanged. */
   fieldMode?: boolean;
-  supplierName?: string;
+  supplierName: string;
   successHref?: string;
 }
 
 export function PaymentForm({
+  paymentContext,
   projectId,
   companyFinanzas = false,
   payableId,
@@ -68,10 +72,24 @@ export function PaymentForm({
   const [accountId, setAccountId] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<SettlementMethodValue | "">("");
   const [step, setStep] = useState<"form" | "confirm">("form");
-  const { idempotencyKey, rotateIdempotencyKey } = useIdempotencyKey();
+  const expected = { ...paymentContext, projectId: projectId ?? null, payableId };
+  const attempt = useManualDraftAttempt("payment", [expected.tenantId, expected.actorUserId, expected.companyId, expected.projectId, payableId]);
+  const [uncertainId, setUncertainId] = useState<string | null>(null);
+  const confirmed = useRef(false);
+  const [paymentHref, setPaymentHref] = useState<string | null>(null);
+  const [listed, setListed] = useState(false);
+  const pendingId = uncertainId ?? attempt.pendingId;
+  const payableHref = companyFinanzas ? `/finanzas/cuentas-por-pagar/${payableId}` : `/proyectos/${projectId}/cuentas-por-pagar/${payableId}`;
 
   const matchingAccounts = accounts.filter((a) => a.currency === payableCurrency);
-  const balanceSerialized = serializeMoney(payableBalance);
+  // Keep the balance used to prepare the form. A refresh must never silently
+  // replace the operator's review while the confirmation is open.
+  const [balance, setBalance] = useState(() => ({
+    reviewed: serializeMoney(payableBalance), previous: null as string | null,
+  }));
+  const balanceSerialized = balance.reviewed;
+  const changedBalance = balance.previous !== null;
+  const needsReview = fieldMode || changedBalance;
   const [amount, setAmount] = useState(balanceSerialized);
   const [amountRevision, setAmountRevision] = useState(0);
   const [fxRate, setFxRate] = useState("");
@@ -95,13 +113,34 @@ export function PaymentForm({
     return matchingAccounts.find((a) => a.id === accountId)?.name ?? "";
   }
 
-  function goConfirm(rawAmount: string) {
+  function finishPayment(id: string) {
+    const href = successHref ?? (companyFinanzas ? `/finanzas/pagos-proveedor/${id}` : `/proyectos/${projectId}/pagos/${id}`);
+    // A routing failure cannot turn a committed partial payment into a fresh debit.
+    confirmed.current = true;
+    setPaymentHref(href);
+    attempt.complete();
+    setUncertainId(null);
+    onSuccess?.();
+    router.push(href);
+    if (successHref) router.refresh();
+  }
+
+  function verifyPayment() {
+    if (!pendingId || isBusy() || confirmed.current) return;
+    setError(null);
+    void run(async () => {
+      const id = await verifyPaymentAttemptAction(pendingId, expected);
+      if (id) finishPayment(id);
+      else setError("No encontramos un pago confirmado con tu acceso actual. Revisá los pagos antes de volver a intentar.");
+    });
+  }
+
+  function goConfirm(rawAmount: string, date: string) {
     if (isBusy()) return;
     if (!accountId) {
       setError("Seleccioná una cuenta de tesorería");
       return;
     }
-    const date = paymentDate.trim();
     if (!date) {
       setError("Ingresá la fecha de pago");
       return;
@@ -124,19 +163,22 @@ export function PaymentForm({
       setError("Monto inválido");
       return;
     }
+    setPaymentDate(date);
+    setAmount(rawAmount);
     setError(null);
     setStep("confirm");
   }
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (isBusy()) return;
+    if (isBusy() || confirmed.current) return;
     setError(null);
     if (!accountId) { setError("Seleccioná una cuenta de tesorería"); return; }
     const fd = new FormData(e.currentTarget);
-    const rawAmount = String(fd.get("amount") ?? "").trim() || amount.trim();
-    if (fieldMode && step === "form") {
-      goConfirm(rawAmount);
+    const rawAmount = step === "confirm" ? amount : String(fd.get("amount") ?? "").trim() || amount.trim();
+    const date = step === "confirm" ? paymentDate : String(fd.get("paymentDate") || paymentDate).trim();
+    if (needsReview && step === "form") {
+      goConfirm(rawAmount, date);
       return;
     }
     let rounded: string;
@@ -151,63 +193,117 @@ export function PaymentForm({
       return;
     }
     // D-053: full balance uses stored balanceDue server-side (avoid round-then-reapply).
-    const payFullBalance =
-      rounded === balanceSerialized || rawAmount === payableBalance || rawAmount === balanceSerialized;
+    const payFullBalance = rounded === balanceSerialized;
     const rawRef = String(fd.get("reference") ?? "").trim();
     const payload = {
       payableId,
       fxRate: payableCurrency === "ARS" ? undefined : fxRate,
       accountId,
-      paymentDate: (fd.get("paymentDate") as string) || paymentDate,
+      paymentDate: date,
+      reviewedBalance: balanceSerialized,
       amount: payFullBalance ? undefined : rounded,
       payFullBalance: payFullBalance || undefined,
       paymentMethod: paymentMethod || null,
       reference: rawRef || null,
       notes: (fd.get("notes") as string) || null,
-      idempotencyKey,
     };
     void run(async () => {
-      if (companyFinanzas) {
-        const res = await createCompanyPaymentAction(payload);
-        if ("error" in res) {
-          setError(res.error);
-          setStep("form");
-        } else {
-          rotateIdempotencyKey();
-          onSuccess?.();
-          if (successHref) {
-            router.push(successHref);
-            router.refresh();
-          } else {
-            router.push(`/finanzas/pagos-proveedor/${res.id}`);
-          }
-        }
-        return;
-      }
-      if (!projectId) {
+      if (!companyFinanzas && !projectId) {
         setError("Configuración inválida del formulario");
         return;
       }
-      const res = await createPaymentAction(projectId, payload);
-      if ("error" in res) {
-        setError(res.error);
+      const idempotencyKey = await attempt.claim();
+      setListed(false);
+      let result;
+      try {
+        result = companyFinanzas
+          ? await createCompanyPaymentAction({ ...payload, idempotencyKey }, expected)
+          : await createPaymentAction(projectId!, { ...payload, idempotencyKey }, expected);
+      } catch (error) {
+        setUncertainId(idempotencyKey);
+        throw error;
+      }
+      if ("error" in result) {
+        if (result.currentBalance !== undefined) {
+          // No debit was made. Preserve the entered amount even when it used to
+          // equal the full balance. The user chooses whether to change it.
+          attempt.reset();
+          setBalance({ previous: balanceSerialized, reviewed: result.currentBalance });
+          setAmount(rounded);
+          setAmountRevision(value => value + 1);
+          setUncertainId(null);
+          setStep("form");
+          return;
+        }
+        if (result.verify) setUncertainId(idempotencyKey);
+        setError(result.error);
         setStep("form");
       } else {
-        rotateIdempotencyKey();
-        onSuccess?.();
-        if (successHref) {
-          router.push(successHref);
-          router.refresh();
-        } else {
-          router.push(`/proyectos/${projectId}/pagos/${res.id}`);
-        }
+        finishPayment(result.id);
       }
     });
+  }
+
+  if (paymentHref) return (
+    <div role="status" className="space-y-2 rounded-lg border p-3 text-sm">
+      <p>El pago ya se registró.</p>
+      <Link className="inline-flex min-h-11 items-center underline" href={paymentHref}>
+        {successHref ? "Volver a la cuenta" : "Abrir pago"}
+      </Link>
+    </div>
+  );
+
+  const recovery = pendingId && (
+    <div className="space-y-2 rounded-lg border bg-muted/40 p-3 text-sm">
+      <p role="status">Quedó un intento de pago sin confirmar. Verificá si se registró antes de iniciar otro pago.</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" variant="outline" className="min-h-11" disabled={isPending} onClick={verifyPayment}>
+          Verificar pago
+        </Button>
+        <Link href={payableHref} target="_blank" rel="noopener noreferrer" onClick={() => setListed(true)}
+          className="inline-flex min-h-11 items-center px-2 underline">Revisar pagos</Link>
+        {listed && matchingAccounts.length > 0 && (
+          <Button type="button" variant="outline" className="min-h-11" disabled={isPending} onClick={() => {
+            if (isBusy()) return;
+            attempt.reset();
+            setUncertainId(null);
+            setListed(false);
+            setError(null);
+            setStep("form");
+            setAmount("");
+            setAmountRevision(value => value + 1);
+            router.refresh();
+          }}>
+            Empezar otro pago
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+
+  const balanceNotice = balance.previous !== null && (
+    <div role="alert" className="space-y-1 rounded-lg border bg-muted/40 p-3 text-sm">
+      <p className="font-medium">Cambió el saldo pendiente</p>
+      <p className="tabular-nums">Antes {formatMoneyAmount(balance.previous, payableCurrency)} · Ahora {formatMoneyAmount(balanceSerialized, payableCurrency)}</p>
+      <p>{balanceSerialized === "0.00" ? "La deuda ya está saldada. No se registró otro pago."
+        : "No se registró este pago. Conservamos el monto que ingresaste. Revisalo antes de confirmar."}</p>
+    </div>
+  );
+
+  if (balanceSerialized === "0.00") {
+    return <div className="space-y-3">
+      {recovery}
+      {balanceNotice || <p role="status">La deuda ya está saldada.</p>}
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      <Link href={payableHref} className="inline-flex min-h-11 items-center underline">Ver cuenta por pagar</Link>
+    </div>;
   }
 
   if (matchingAccounts.length === 0) {
     return (
       <div className={variant === "card" ? "rounded-lg border bg-card p-6" : undefined}>
+        {recovery}
+        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <p className="text-sm text-muted-foreground">
           No hay cuentas de tesorería activas en {payableCurrency}. Creá una cuenta con esa moneda primero.
         </p>
@@ -237,13 +333,15 @@ export function PaymentForm({
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <fieldset disabled={isPending} aria-busy={isPending} className="min-w-0 space-y-4">
+        {recovery}
+        {balanceNotice}
         {error && (
           <p role="alert" className="rounded bg-destructive/10 p-3 text-sm text-destructive">{error}</p>
         )}
 
-        {fieldMode ? (
+        {fieldMode && !changedBalance ? (
           <p className="text-sm font-medium" data-testid="payables-field-pending-balance">
-            Saldo pendiente: {formatMoneyAmount(payableBalance, payableCurrency)}
+            Saldo pendiente: {formatMoneyAmount(balanceSerialized, payableCurrency)}
           </p>
         ) : null}
 
@@ -297,7 +395,7 @@ export function PaymentForm({
                   variant="outline"
                   className="mt-2 min-h-11 w-full"
                   data-testid="payables-field-pay-full"
-                  onClick={() => fillAmount(payableBalance)}
+                  onClick={() => fillAmount(balanceSerialized)}
                 >
                   Pagar saldo total
                 </Button>
@@ -309,7 +407,7 @@ export function PaymentForm({
                 suggestions={[
                   {
                     label: "Saldo pendiente",
-                    amount: payableBalance,
+                    amount: balanceSerialized,
                     currency: payableCurrency,
                   },
                 ]}
@@ -330,7 +428,7 @@ export function PaymentForm({
           </div>
         </div>
 
-        {fieldMode && step === "confirm" ? (
+        {step === "confirm" ? (
           <div
             className="space-y-3 rounded-lg border bg-muted/30 p-4 text-sm"
             data-testid="payables-field-payment-confirm"
@@ -339,10 +437,10 @@ export function PaymentForm({
             <dl className="space-y-2">
               <div className="flex justify-between gap-2">
                 <dt className="text-muted-foreground">Proveedor</dt>
-                <dd className="font-medium">{supplierName ?? "—"}</dd>
+                <dd className="min-w-0 text-right font-medium [overflow-wrap:anywhere]">{supplierName}</dd>
               </div>
               <div className="flex justify-between gap-2">
-                <dt className="text-muted-foreground">Monto</dt>
+                <dt className="text-muted-foreground">{changedBalance && compareDecimal(roundMoney(amount), balanceSerialized) < 0 ? "Pago parcial" : "Monto"}</dt>
                 <dd className="font-medium tabular-nums">{confirmAmountLabel}</dd>
               </div>
               <div className="flex justify-between gap-2">
@@ -369,13 +467,13 @@ export function PaymentForm({
             <Button type="button" variant="outline" disabled={isPending} onClick={() => { if (!isBusy()) (onCancel ?? (() => router.back()))(); }}>
               Cancelar
             </Button>
-            {fieldMode ? (
+            {needsReview ? (
               <Button
                 type="submit"
                 disabled={isPending}
                 data-testid="payables-field-review-pay"
               >
-                Registrar pago
+                {changedBalance ? "Revisar pago" : "Registrar pago"}
               </Button>
             ) : (
               <Button type="submit" disabled={isPending}>

@@ -226,6 +226,8 @@ export type OpenAiProviderOptions = {
   /** Optional OpenAI-compatible base URL (OpenRouter, Groq, local, etc.). */
   baseUrl?: string;
   defaultHeaders?: Record<string, string>;
+  /** Explicit request budgets for opt-in evaluations. Defaults to SDK behavior. */
+  maxRetries?: number;
 };
 
 /**
@@ -242,6 +244,7 @@ export function createOpenAiProvider(opts: OpenAiProviderOptions): AiProvider {
 
   const client = new OpenAI({
     apiKey: opts.apiKey,
+    ...(opts.maxRetries !== undefined ? { maxRetries: opts.maxRetries } : {}),
     ...(opts.baseUrl ? { baseURL: opts.baseUrl } : {}),
     ...(opts.defaultHeaders ? { defaultHeaders: opts.defaultHeaders } : {}),
   });

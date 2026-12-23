@@ -15,12 +15,14 @@ const STRUCTURAL_FILTER_KEYS = new Set([
 const FILTER_LABEL_ES: Record<string, string> = {
   accountId: "Cuenta",
   budgetId: "Presupuesto",
+  class: "Clase",
   companyId: "Empresa",
   contactId: "Contacto",
   costLayer: "Capa costo",
   currency: "Moneda",
   dateFrom: "Desde",
   dateTo: "Hasta",
+  documentKind: "Tipo",
   dueDateFrom: "Venc. desde",
   dueDateTo: "Venc. hasta",
   issueDateFrom: "Emisión desde",
@@ -30,6 +32,7 @@ const FILTER_LABEL_ES: Record<string, string> = {
   periodTo: "Período hasta",
   productId: "Producto",
   projectId: "Proyecto",
+  search: "Búsqueda",
   status: "Estado",
   warehouseId: "Depósito",
 };

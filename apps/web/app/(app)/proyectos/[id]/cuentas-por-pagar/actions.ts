@@ -2,6 +2,8 @@
 
 import {
   createPayment,
+  PayableBalanceChangedError,
+  getPayableById,
   cancelPayment,
   ServiceError,
 } from "@bloqer/services";
@@ -10,6 +12,7 @@ import {
   type CreatePaymentInput,
 } from "@bloqer/validators";
 import { getCurrentUser } from "@/lib/auth";
+import { matchesPaymentScope, paymentScopeChanged, type PaymentAttemptScope } from "@/features/ap/lib/payment-attempt";
 import {
   revalidateProjectCostAndFinancePaths,
   revalidateOperationalFinancePaths,
@@ -37,12 +40,16 @@ function handle(err: unknown): { error: string } {
 export async function createPaymentAction(
   projectId: string,
   data: CreatePaymentInput,
-): Promise<{ id: string } | { error: string }> {
+  expected: PaymentAttemptScope,
+): Promise<{ id: string } | { error: string; verify?: boolean; currentBalance?: string }> {
   const ctx = await getCtx();
   const parsed = createPaymentSchema.safeParse(data);
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
+  if (!projectId || !matchesPaymentScope(ctx, expected, parsed.data.payableId, projectId)) return { error: paymentScopeChanged };
   try {
-    const payment = await createPayment(parsed.data, ctx, projectId);
+    const payable = await getPayableById(parsed.data.payableId, ctx, projectId);
+    if (payable.companyId !== expected.companyId) return { error: paymentScopeChanged };
+    const payment = await createPayment(parsed.data, { ...ctx, companyId: expected.companyId }, projectId);
     revalidateOperationalFinancePaths(projectId);
     revalidatePath(`/proyectos/${projectId}/pagos`);
     revalidatePath(`/proyectos/${projectId}/cuentas-por-pagar`);
@@ -51,7 +58,10 @@ export async function createPaymentAction(
     revalidateTreasuryPaths();
     return { id: payment.id };
   } catch (err) {
-    return handle(err);
+    if (err instanceof PayableBalanceChangedError) {
+      return { error: err.message, currentBalance: err.currentBalance };
+    }
+    return { ...handle(err), verify: !(err instanceof ServiceError) || err.code === "CONFLICT" };
   }
 }
 

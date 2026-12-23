@@ -5,9 +5,10 @@ import { Prisma, prisma } from "@bloqer/database";
 import { createPaymentSchema, createSupplierFiscalNoteSchema, registerApExpenseSchema } from "@bloqer/validators";
 import { applyPaymentToPayable } from "./apply-payment-to-payable";
 import { assertApReadRoot, assertApPayableMatchesInvoice, assertApInvoiceLineParents } from "./ap-integrity";
-import { getCompanyPayableById } from "./payable.service";
+import { getCompanyPayableById, listPayablesByProject, listPayablesFieldBoard, summarizePayablesByProject } from "./payable.service";
+import { listPaymentsByProject } from "./payment.service";
 import { createSupplierDebitNoteFromInvoice, createSupplierCreditNoteFromInvoice } from "./credit-debit-note.service";
-import { cancelSupplierInvoice } from "./supplier-invoice.service";
+import { cancelSupplierInvoice, countOpenSupplierInvoicesByProject, listCompanySupplierInvoices, listSupplierInvoicesByProject } from "./supplier-invoice.service";
 import { ServiceError, type ServiceContext } from "../types";
 
 const d = (value: string | number) => new Prisma.Decimal(value);
@@ -37,6 +38,8 @@ describe("AP settlement contracts", () => {
       $queryRaw: async (strings: TemplateStringsArray) => { locks.push(strings.join("").includes("companies") ? "company" : "account"); return []; },
       $executeRaw: async () => 0,
       auditLog: { findFirst: async () => null },
+      userMembership: { findFirst: async () => ({ roles: ctx.roles, tenant: { projectAccessMode: "TENANT_WIDE" } }) },
+      company: { findFirst: async () => ({ id: ctx.companyId }) },
       period: { findFirst: async () => period },
       tenantModuleSetting: { findMany: async () => moduleOff ? [{ moduleKey: "AP", isEnabled: false }] : [] },
       treasuryAccount: { findUnique: async () => account },
@@ -101,10 +104,15 @@ describe("AP settlement contracts", () => {
     assert.equal(h.payments.length + h.movements.length, 0);
   });
   it("accepts only real dates and positive six-decimal FX", () => {
-    const base = { payableId: randomUUID(), accountId: randomUUID(), paymentDate: "2026-11-05", amount: "10", idempotencyKey: randomUUID() };
+    const base = { payableId: randomUUID(), reviewedBalance: "10", accountId: randomUUID(), paymentDate: "2026-11-05", amount: "10", idempotencyKey: randomUUID() };
     assert.equal(createPaymentSchema.parse({ ...base, fxRate: "1200.1234567" }).fxRate, "1200.123457");
     for (const fxRate of ["0", "-1", "NaN"]) assert.equal(createPaymentSchema.safeParse({ ...base, fxRate }).success, false);
     assert.equal(createPaymentSchema.safeParse({ ...base, paymentDate: "2026-02-31" }).success, false);
+    for (const reviewedBalance of [undefined, null, "0", "-1", "NaN", "100.005", ""]) {
+      assert.equal(createPaymentSchema.safeParse({ ...base, reviewedBalance }).success, false);
+    }
+    assert.equal(createPaymentSchema.safeParse({ ...base, reviewedBalance: "11", payFullBalance: true }).success, false);
+    assert.equal(createPaymentSchema.parse({ ...base, reviewedBalance: "10.0", payFullBalance: true }).reviewedBalance, "10.00");
   });
 });
 
@@ -116,6 +124,54 @@ describe("AP graph and read projections", { concurrency: false }, () => {
       supplierContactId: "supplier", company: { id: ctx.companyId!, tenantId: ctx.tenantId }, project: null,
       supplierContact: { id: "supplier", tenantId: ctx.tenantId, legalName: "Synthetic supplier", fantasyName: null } };
   }
+  it("keeps the authorized scope and the search OR when class filters add their own project or OR", async () => {
+    const projectId = randomUUID();
+    stub(prisma.tenant, "findUnique", async () => ({ projectAccessMode: "TENANT_WIDE" }));
+    stub(prisma.project, "findUnique", async () => ({ id: projectId, tenantId: ctx.tenantId, companyId: null }));
+    const reads: Prisma.SupplierInvoiceFindManyArgs[] = [], counts: Prisma.SupplierInvoiceCountArgs[] = [];
+    stub(prisma.supplierInvoice, "findMany", async (query: Prisma.SupplierInvoiceFindManyArgs) => { reads.push(query); return []; });
+    stub(prisma.supplierInvoice, "count", async (query: Prisma.SupplierInvoiceCountArgs) => { counts.push(query); return 0; });
+    for (const filter of ["PURCHASE_COMMITTED", "DIRECT_PROJECT", "OVERHEAD"]) {
+      const input = { class: filter, search: "FP-00042", page: 2, pageSize: 5 };
+      await listSupplierInvoicesByProject(projectId, ctx, input);
+      await listCompanySupplierInvoices(ctx, input);
+      for (const expectedProject of [projectId, null]) {
+        const query = reads.shift()!;
+        assert.equal(query.skip, 5);
+        assert.equal(query.take, 5);
+        assert.deepEqual(counts.shift()!.where, query.where);
+        assert.equal(query.where?.tenantId, ctx.tenantId);
+        assert.equal(query.where?.projectId, expectedProject);
+        assert.equal(query.where?.companyId, ctx.companyId);
+        assert.ok(query.where?.OR?.some(branch => branch.number === 42));
+        assert.ok(Array.isArray(query.where?.AND) && query.where.AND.length === 1);
+      }
+    }
+  });
+  it("applies a bound project's company even for global AP readers before any list, summary or count", async () => {
+    const projectId = randomUUID();
+    const global = { ...ctx, companyId: null };
+    stub(prisma.tenant, "findUnique", async () => ({ projectAccessMode: "TENANT_WIDE" }));
+    stub(prisma.project, "findUnique", async () => ({ id: projectId, tenantId: ctx.tenantId, companyId: ctx.companyId }));
+    const queries: { where: { projectId: string; companyId: string; tenantId: string } }[] = [];
+    stub(prisma, "$transaction", (read: (tx: typeof prisma) => unknown) => read(prisma));
+    for (const model of [prisma.supplierInvoice, prisma.payable, prisma.payment]) {
+      stub(model, "findMany", async (query: typeof queries[number]) => { queries.push(query); return []; });
+      stub(model, "count", async (query: typeof queries[number]) => { queries.push(query); return 0; });
+    }
+    await Promise.all([
+      listSupplierInvoicesByProject(projectId, global), countOpenSupplierInvoicesByProject(projectId, global),
+      listPayablesByProject(projectId, global), summarizePayablesByProject(projectId, global),
+      listPayablesFieldBoard(global, { projectId }), listPaymentsByProject(projectId, global),
+    ]);
+    // The mobile board counts its own snapshot without a second count query.
+    assert.equal(queries.length, 9);
+    for (const { where } of queries) {
+      assert.equal(where.tenantId, ctx.tenantId);
+      assert.equal(where.projectId, projectId);
+      assert.equal(where.companyId, ctx.companyId);
+    }
+  });
   it("validates actual tenant at each root endpoint", () => {
     assert.doesNotThrow(() => assertApReadRoot(root(), ctx));
     assert.throws(() => assertApReadRoot({ ...root(), supplierContact: { ...root().supplierContact, tenantId: randomUUID() } }, ctx), conflict);
@@ -177,6 +233,15 @@ describe("AP graph and read projections", { concurrency: false }, () => {
     const result = await getCompanyPayableById(payable.id, ctx);
     assert.equal(result.status, "PAID"); assert.equal(result.balanceDue, "0.00");
     assert.equal(result.paidAmount, "40.00"); assert.equal(result.creditedAmount, "60.00");
+    stub(prisma, "$transaction", (read: (tx: typeof prisma) => unknown) => read(prisma));
+    stub(prisma.payable, "findMany", async () => [{
+      ...payable, issueDate: new Date("2098-12-01"), supplierInvoice: { ...invoice, number: 17 },
+    }]);
+    const board = await listPayablesFieldBoard(ctx, { companyOnly: true }, { field: "paid" });
+    assert.equal(board.rows.length, 1);
+    assert.equal(board.rows[0]!.paidAmount, "40.00");
+    assert.equal(board.rows[0]!.creditedAmount, "60.00");
+    assert.equal(board.rows[0]!.balanceDue, "0.00");
     assert.equal(payable.paidAmount.toString(), "40");
   });
 });
@@ -197,6 +262,7 @@ describe("AP notes use the canonical money kernel", { concurrency: false }, () =
     const tx = {
       $queryRaw: async (s: TemplateStringsArray) => { locks.push(s.join("")); return []; },
       tenantModuleSetting: { findMany: async () => [] },
+      userMembership: { findFirst: async () => ({ roles: ctx.roles, tenant: { projectAccessMode: "TENANT_WIDE" } }) },
       company: { findUnique: async () => ({ tenantId: ctx.tenantId }), findFirst: async () => ({ id: ctx.companyId }) },
       contact: { findUnique: async () => ({ tenantId: ctx.tenantId }) },
       supplierInvoice: { findUnique: async () => parent(), aggregate: async () => ({ _max: { number: 1 } }),

@@ -325,6 +325,34 @@
     "requiresProject": true
   },
   {
+    "id": "single-pr-quotes-1",
+    "category": "single_tool",
+    "question": "¿Qué cotizaciones y plazos tiene la SC-018 de esta obra?",
+    "expectTools": ["get_purchase_request"],
+    "requiresProject": true
+  },
+  {
+    "id": "single-po-available-1",
+    "category": "single_tool",
+    "question": "¿Qué cantidades quedan disponibles para recibir en la OC-042?",
+    "expectTools": ["get_purchase_order"],
+    "requiresProject": true
+  },
+  {
+    "id": "single-po-billing-1",
+    "category": "single_tool",
+    "question": "¿Cuánto recibimos, facturamos y pagamos de la OC-042?",
+    "expectTools": ["get_purchase_order_billing"],
+    "requiresProject": true
+  },
+  {
+    "id": "single-receipts-1",
+    "category": "single_tool",
+    "question": "¿Qué recepciones se confirmaron para la OC-042 de esta obra?",
+    "expectTools": ["search_purchase_receipts"],
+    "requiresProject": true
+  },
+  {
     "id": "single-po-search-1",
     "category": "single_tool",
     "question": "Mostrame las órdenes de compra de esta obra",

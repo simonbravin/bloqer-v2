@@ -1,10 +1,11 @@
 import Link from "next/link";
+import { supplierAccountHref } from "@/features/ap/lib/supplier-account-links";
 import { notFound, redirect } from "next/navigation";
 import { RoleManager } from "@/features/directory/components/role-manager";
 import { getCurrentUser } from "@/lib/auth";
 import { can, formatIvaConditionLabel } from "@bloqer/domain";
 import { serializeMoney } from "@bloqer/utils";
-import { getContactById, ServiceError } from "@bloqer/services";
+import { canViewCompanyAp, getContactById, getTenantModuleGate, ServiceError } from "@bloqer/services";
 import { ContactArchiveActions } from "@/features/directory/components/contact-archive-actions";
 import { PageShell } from "@/components/layout/page-shell";
 import { Button } from "@/components/ui/button";
@@ -40,6 +41,8 @@ export default async function ContactoDetailPage({ params }: PageProps) {
     if (err instanceof ServiceError && (err.code === "NOT_FOUND" || err.code === "FORBIDDEN")) notFound();
     throw err;
   }
+  const showAccount = contact.roles.some(role => role.role === "SUPPLIER") &&
+    canViewCompanyAp(ctx.roles) && (await getTenantModuleGate(ctx)).isEnabled("AP");
   const canEditRoles = canEdit && contact.status === "ACTIVE";
 
   return (
@@ -50,6 +53,7 @@ export default async function ContactoDetailPage({ params }: PageProps) {
         subtitle={contact.fantasyName ?? undefined}
         actions={<>
           <ContactStatusBadge status={contact.status} />
+          {showAccount && <Button asChild variant="outline" size="sm" className="min-h-11 md:min-h-9"><Link href={supplierAccountHref(null, { supplierContactId: id })}>Cuenta corriente</Link></Button>}
           {canEdit ? <Button variant="outline" size="sm" asChild>
             <Link href={`/directorio/${id}/editar`}>Editar</Link>
           </Button> : null}

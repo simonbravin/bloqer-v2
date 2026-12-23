@@ -5,6 +5,7 @@ import { log } from "../audit/audit.service";
 import { ServiceError, type ServiceContext } from "../types";
 import { assertWhatsAppActor, whatsappScope } from "./whatsapp-access";
 import { parseWhatsAppStatusWebhook, verifyWhatsAppChallenge } from "./whatsapp-webhook";
+import { processLinkReceipt } from "./whatsapp-link-webhook";
 import { storeWhatsAppInboundMessage } from "./whatsapp-inbound.service";
 
 async function correlate(event: WhatsAppDeliveryEvent, db: WhatsAppDb) {
@@ -45,6 +46,8 @@ export async function ingestWhatsAppWebhook(raw: Uint8Array, signature: string |
     if (!connection) { unknownConnections++; continue; }
     const result = await repo.transaction(async db => {
       await repo.lockCompany(connection, db);
+      const verification = await processLinkReceipt(db, { tenantId: connection.tenantId, companyId: connection.companyId, connectionId: connection.id }, event);
+      if (verification) return verification;
       if (await repo.event(connection.id, event.eventHash, db)) return "duplicate";
       const row = await repo.createEvent({ tenantId: connection.tenantId, companyId: connection.companyId, connectionId: connection.id, providerMessageId: event.messageId, providerStatus: event.status, occurredAt: new Date(event.timestamp * 1000), recipientPhoneNumber: event.recipientPhoneNumber, recipientBusinessScopedUserId: event.recipientBusinessScopedUserId, callbackToken: event.callbackToken, errorCodes: event.errorCodes, eventHash: event.eventHash }, db);
       const matched = await correlate(row, db);
@@ -57,6 +60,7 @@ export async function ingestWhatsAppWebhook(raw: Uint8Array, signature: string |
   for (const message of parsed.messages) {
     const result = await storeWhatsAppInboundMessage(message);
     if (result.kind === "stored") { messagesStored++; if (!result.correlated) unlinkedMessages++; optOutsApplied += result.optedOut; }
+    else if (result.kind === "private") continue;
     else if (result.kind === "duplicate") messageDuplicates++;
     else if (result.kind === "conflict") messageConflicts++;
     else unknownConnections++;

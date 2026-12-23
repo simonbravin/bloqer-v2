@@ -4,6 +4,8 @@ import { useEffect, useId, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { compareDecimal, serializeMoney } from "@bloqer/utils";
 import { FISCAL_DOCUMENT_KIND_LABELS } from "@bloqer/domain";
+import type { SupplierFiscalNoteAttempt } from "@bloqer/validators";
+import { useManualDraftAttempt } from "@/lib/use-manual-draft-attempt";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -30,6 +32,7 @@ import {
 import {
   createCompanySupplierCreditNoteFromInvoiceAction,
   createCompanySupplierDebitNoteFromInvoiceAction,
+  verifySupplierNoteAction,
 } from "@/app/(app)/finanzas/facturas-proveedor/actions";
 
 export type CreateFiscalNoteScope =
@@ -37,6 +40,8 @@ export type CreateFiscalNoteScope =
   | { type: "company-ar" }
   | { type: "project-ap"; projectId: string }
   | { type: "company-ap" };
+
+export type SupplierNoteActor = Pick<SupplierFiscalNoteAttempt, "actorUserId" | "tenantId" | "activeCompanyId">;
 
 type Props = {
   kind: "CREDIT_NOTE" | "DEBIT_NOTE";
@@ -46,6 +51,8 @@ type Props = {
   /** Open balance of parent CxC/CxP — required for NC. */
   openBalance?: string;
   scope: CreateFiscalNoteScope;
+  supplierActor?: SupplierNoteActor;
+  supplierCompanyId?: string;
   triggerLabel?: string;
   triggerVariant?: "outline" | "secondary" | "default";
   triggerSize?: "sm" | "default";
@@ -54,7 +61,7 @@ type Props = {
   onOpenChange?: (open: boolean) => void;
 };
 
-type CreateResult = { id: string } | { error: string };
+type CreateResult = { id: string } | { error: string; uncertain?: true };
 
 export function CreateFiscalNoteDialog({
   kind,
@@ -63,6 +70,8 @@ export function CreateFiscalNoteDialog({
   currency,
   openBalance,
   scope,
+  supplierActor,
+  supplierCompanyId,
   triggerLabel,
   triggerVariant = "outline",
   triggerSize = "sm",
@@ -74,6 +83,18 @@ export function CreateFiscalNoteDialog({
   const [error, setError] = useState<string | null>(null);
   const { pending: isPending, run, isBusy } = useOperationalAction({ onError: setError });
   const isCredit = kind === "CREDIT_NOTE";
+  const supplier = scope.type === "project-ap" || scope.type === "company-ap";
+  const projectId = scope.type === "project-ap" ? scope.projectId : null;
+  const attempt = useManualDraftAttempt("supplier-note", [supplierActor?.tenantId, supplierActor?.actorUserId,
+    supplierActor?.activeCompanyId, supplierCompanyId, projectId, parentInvoiceId, kind]);
+  const [uncertain, setUncertain] = useState<SupplierFiscalNoteAttempt | null>(null);
+  const target = supplier && supplierActor && supplierCompanyId && parentInvoiceId
+    ? { ...supplierActor, companyId: supplierCompanyId, projectId, parentSupplierInvoiceId: parentInvoiceId, kind }
+    : null;
+  const pendingId = target && uncertain?.parentSupplierInvoiceId === parentInvoiceId && uncertain.kind === kind &&
+    uncertain.tenantId === target.tenantId && uncertain.actorUserId === target.actorUserId &&
+    uncertain.activeCompanyId === target.activeCompanyId && uncertain.companyId === target.companyId &&
+    uncertain.projectId === target.projectId ? uncertain.idempotencyKey : attempt.pendingId;
   const balanceSerialized = openBalance ? serializeMoney(openBalance) : "0.00";
   const [amount, setAmount] = useState(balanceSerialized);
   const [amountRevision, setAmountRevision] = useState(0);
@@ -112,14 +133,47 @@ export function CreateFiscalNoteDialog({
           ? createCompanySalesCreditNoteFromInvoiceAction(parentInvoiceId, payload)
           : createCompanySalesDebitNoteFromInvoiceAction(parentInvoiceId);
       case "project-ap":
-        return isCredit
-          ? createSupplierCreditNoteFromInvoiceAction(parentInvoiceId, scope.projectId, payload)
-          : createSupplierDebitNoteFromInvoiceAction(parentInvoiceId, scope.projectId);
-      case "company-ap":
-        return isCredit
-          ? createCompanySupplierCreditNoteFromInvoiceAction(parentInvoiceId, payload)
-          : createCompanySupplierDebitNoteFromInvoiceAction(parentInvoiceId);
+      case "company-ap": {
+        if (!target) return { error: "Volvé a abrir la factura para revisar la empresa." };
+        const intent = { ...target, idempotencyKey: pendingId ?? await attempt.claim() };
+        const credit = { amount: amountValue!, attempt: intent };
+        try {
+          const result = scope.type === "project-ap"
+            ? isCredit
+              ? await createSupplierCreditNoteFromInvoiceAction(parentInvoiceId, scope.projectId, credit)
+              : await createSupplierDebitNoteFromInvoiceAction(parentInvoiceId, scope.projectId, intent)
+            : isCredit
+              ? await createCompanySupplierCreditNoteFromInvoiceAction(parentInvoiceId, credit)
+              : await createCompanySupplierDebitNoteFromInvoiceAction(parentInvoiceId, intent);
+          if ("id" in result) {
+            attempt.complete();
+            setUncertain(null);
+          } else if (result.uncertain) {
+            setUncertain(intent);
+          } else if (!pendingId) {
+            attempt.reset();
+          }
+          return result;
+        } catch (err) {
+          setUncertain(intent);
+          throw err;
+        }
+      }
     }
+  }
+
+  function verifyNote() {
+    if (!target || !pendingId || isBusy()) return;
+    setError(null);
+    void run(async () => {
+      const result = await verifySupplierNoteAction({ ...target, idempotencyKey: pendingId });
+      if ("error" in result) return setError(result.error);
+      attempt.complete();
+      setUncertain(null);
+      setOpen(false);
+      onOpenChange?.(false);
+      router.push(detailHref(result.id));
+    });
   }
 
   function handleSubmit(e: React.FormEvent) {
@@ -203,6 +257,12 @@ export function CreateFiscalNoteDialog({
             <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>
           ) : null}
           {parentSelector}
+          {target && pendingId && (
+            <div className="space-y-2 rounded-md border p-3">
+              <p role="status" className="text-sm">Hay una nota sin confirmar. Verificá si se guardó antes de reintentar con los mismos datos.</p>
+              <Button type="button" variant="outline" onClick={verifyNote} className="min-h-11">Verificar nota</Button>
+            </div>
+          )}
           {parentInvoiceId && isCredit ? (
             <div className="space-y-2">
               <div className="flex items-center justify-between text-sm">

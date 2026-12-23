@@ -7,6 +7,7 @@
 import assert from "node:assert/strict";
 import { describe, it, before } from "node:test";
 import type { UserRole } from "@bloqer/database";
+import { productCalendarDateUtc } from "@bloqer/utils";
 import { AI_ADV } from "./fixtures/adversarial-ids";
 import { seedAiAdversarialFixtures, type AiAdversarialFixtureResult } from "./fixtures/seed-adversarial-tenants";
 import { buildAiExecutionContext } from "./context";
@@ -106,6 +107,48 @@ describe("Bloqer AI live isolation (isolated audit database)", { skip: !live }, 
     assert.ok(res.content.includes(fx.projectA1Id) || res.content.includes("AIA-A1"), res.content.slice(0, 400));
   });
 
+  it("T15: a scoped Field answer never substitutes another authorized project", async () => {
+    const field = (currentProjectId: string, args = {}) => exec("get_project_field_summary", args,
+      buildAiExecutionContext({ service: svc(fx.tenantAId, fx.ownerAUserId, ["OWNER"]), currentProjectId }));
+    const today = productCalendarDateUtc();
+    const task = await prisma.scheduleItem.create({ data: {
+      tenantId: fx.tenantAId, scheduleId: AI_ADV.tenantA.scheduleA1Id, name: "Synthetic worksite A1 only",
+      type: "TASK", status: "IN_PROGRESS", startDate: today, endDate: today, durationDays: 1,
+    } });
+    try {
+      const [one, two] = await Promise.all([field(fx.projectA1Id), field(fx.projectA2Id)]);
+      assert.ok(!one.isError && !two.isError);
+      const a = JSON.parse(one.content);
+      const b = JSON.parse(two.content);
+      assert.equal(a.provenance.entityId, fx.projectA1Id);
+      assert.equal(b.provenance.entityId, fx.projectA2Id);
+      assert.equal(a.data.featuredProject.id, fx.projectA1Id);
+      assert.equal(b.data.featuredProject.id, fx.projectA2Id);
+      assert.ok(a.data.todayItems.some((item: { id: string }) => item.id === task.id));
+      // D-111 also seeds pending orders in A2. Use the exact authorized scope
+      // as the control instead of assuming the other worksite is empty.
+      const count = (projectId: string) => prisma.purchaseOrder.count({ where: {
+        tenantId: fx.tenantAId, companyId: AI_ADV.tenantA.companyId, projectId, status: "SUBMITTED",
+      } });
+      const [ordersA, ordersB] = await Promise.all([count(fx.projectA1Id), count(fx.projectA2Id)]);
+      assert.ok(ordersA > 0);
+      assert.equal(a.data.pendingCounts.purchaseOrders, ordersA);
+      assert.equal(b.data.pendingCounts.purchaseOrders, ordersB);
+      assert.ok(!two.content.includes(task.id) && !two.content.includes(fx.projectA1Id));
+    } finally {
+      await prisma.scheduleItem.delete({ where: { id: task.id, tenantId: fx.tenantAId } });
+    }
+    assert.ok((await field(fx.projectA1Id, { projectId: fx.projectA2Id })).isError);
+    const where = { id: fx.projectA1Id, tenantId: fx.tenantAId };
+    const original = await prisma.project.findUniqueOrThrow({ where, select: { status: true } });
+    await prisma.project.update({ where, data: { status: "CANCELLED" } });
+    try {
+      const cancelled = await field(fx.projectA1Id);
+      assert.ok(cancelled.isError);
+      assert.ok(!cancelled.content.includes(fx.projectA2Id) && !cancelled.content.includes("AIA-A2"));
+    } finally { await prisma.project.update({ where, data: original }); }
+  });
+
   it("cross-tenant: resolve foreign projectId → denied, no B metadata", async () => {
     const ctx = buildAiExecutionContext({
       service: svc(fx.tenantAId, fx.ownerAUserId, ["OWNER"]),
@@ -120,6 +163,7 @@ describe("Bloqer AI live isolation (isolated audit database)", { skip: !live }, 
       ["get_project_schedule_summary", { projectId: fx.projectB1Id }],
       ["get_project_material_shortages", { projectId: fx.projectB1Id }],
       ["get_recent_jobsite_logs", { projectId: fx.projectB1Id }],
+      ["get_project_field_summary", { projectId: fx.projectB1Id }],
       ["get_payables", { projectId: fx.projectB1Id }],
       ["get_receivables", { projectId: fx.projectB1Id }],
       ["get_project_certification_summary", { projectId: fx.projectB1Id }],

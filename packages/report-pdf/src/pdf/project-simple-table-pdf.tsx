@@ -81,7 +81,8 @@ function SimpleTablePage(props: Props) {
           <View key={ri} style={reportPdfStyles.row}>
             {props.columns.map((c) => (
               <Text key={c.key} style={[reportPdfStyles.cell, { flex: c.flex ?? 1 }]}>
-                {truncateText(row[c.key] ?? "", 48)}
+                {/* Similar legal names can differ only at the end. */}
+                {c.key === "company" ? row[c.key] ?? "" : truncateText(row[c.key] ?? "", 48)}
               </Text>
             ))}
           </View>

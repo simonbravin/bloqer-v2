@@ -196,6 +196,7 @@ function draftHarness(t: TestContext, area: "AR" | "AP") {
   const tx = {
     $queryRaw: async () => [],
     company: { findUnique: async () => parent.company, findFirst: async () => parent.company },
+    userMembership: { findFirst: async () => ({ roles: ctx.roles, tenant: { projectAccessMode: "TENANT_WIDE" } }) },
     contact: { findUnique: async () => parent.supplierContact },
     tenantModuleSetting: { findMany: async () => [] },
     [area === "AR" ? "salesInvoice" : "supplierInvoice"]: invoiceDelegate,

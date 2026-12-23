@@ -89,6 +89,7 @@ export function PurchaseOrderTable({
                   className="text-primary hover:underline"
                 >
                   {order.code}
+                  {order.companyName && <span className="block max-w-48 whitespace-normal break-words font-sans text-xs text-muted-foreground">{order.companyName}</span>}
                 </Link>
               </TableCell>
               <TableCell className={cn(tableNameCellClass, "font-medium")} title={order.supplierName}>

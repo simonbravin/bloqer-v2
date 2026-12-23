@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { getSupplierInvoiceDocumentReview, supplierInvoiceDocumentFileError } from "./supplier-invoice-document-review";
+import { invoiceOriginal, getSupplierInvoiceDocumentReview, supplierInvoiceDocumentFileError } from "./supplier-invoice-document-review";
 
 const complete = {
   supplierContactId: "supplier", invoiceLetter: "A", requireLetter: true,
@@ -45,4 +45,19 @@ test("file hints accept the exact limit and explain unsupported mobile formats w
   assert.equal(supplierInvoiceDocumentFileError({ type: "application/pdf", size: 3 * 1024 * 1024 }), null);
   for (const size of [0, 3 * 1024 * 1024 + 1]) assert.match(supplierInvoiceDocumentFileError({ type: "image/jpeg", size })!, /3 MiB/);
   assert.match(supplierInvoiceDocumentFileError({ type: "image/heic", size: 1000 })!, /Carga manual/);
+});
+
+test("an untyped mobile PDF or photo preserves the bytes and timestamp and bypasses no content checks", async () => {
+  for (const [name, type] of [["foto.jpg", "image/jpeg"], ["factura.pdf", "application/pdf"], ["foto.png", "image/png"], ["foto.webp", "image/webp"]] as const) {
+    const file = new File(["original"], name, { lastModified: 1234 });
+    const normalized = invoiceOriginal(file);
+    assert.equal(normalized.type, type);
+    assert.equal(normalized.name, name);
+    assert.equal(normalized.lastModified, 1234);
+    assert.equal(await normalized.text(), "original");
+    assert.equal(supplierInvoiceDocumentFileError(normalized), null);
+  }
+  const unsupported = new File(["source"], "foto.heic", { type: "image/heic" });
+  assert.equal(invoiceOriginal(unsupported), unsupported);
+  assert.ok(supplierInvoiceDocumentFileError(unsupported));
 });

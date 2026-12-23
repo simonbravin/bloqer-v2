@@ -42,17 +42,20 @@ Ver [`STATE_MACHINES.md`](../01-domain/STATE_MACHINES.md) §7b.
 `DRAFT` | `RECEIVED` → `SELECTED` | `REJECTED` | `SUPERSEDED`
 
 ## 8. Acciones disponibles
+
+**Alta manual interrumpida.** El intento conserva el mismo UUID en el navegador por cuenta, empresa y obra. El servicio comprueba los permisos vigentes y la huella del alta original en auditoría. **Verificar guardado** permite consultar si ya se creó la solicitud. **Empezar otra solicitud** inicia un pedido distinto tras revisar el listado. Ver [Guía §9.4](../GUIA_OPERATIVA_BLOQER_V2.md).
 1. Crear / editar SC en borrador (todas las líneas con WBS).
 2. **Enviar** → snapshot de costo unitario presupuestario + cantidad; notifica a Compras ([BR-PUR-015]).
 3. **Devolver a borrador** desde `SUBMITTED` con motivo ([BR-PUR-025], D-126): solo si nunca tuvo cotizaciones de ningún estado y no hay OC/cobertura que lo impida; limpia snapshots y permite editar de nuevo. Con historial se conserva la solicitud y se usa una nueva para cambiar ítems. Un borrador histórico con cotizaciones permite corregir fecha/notas, conservando ítems, cantidades y snapshots al reenviar.
 4. Cargar ofertas suficientes para alcanzar `minQuotesRequired` por ítem (clasificación/precio por línea + **plazo de entrega** + `validUntil`, D-118).
 5. **Comparar** cotizaciones (total, desglose, plazo, ref. presupuesto / saldo de partida).
-6. Adjudicar por ítem (o atajo **Adjudicar cotizados → OC** sobre líneas libres de importe positivo) → una o más OC `DRAFT` ([BR-PUR-024]); los bonificados se seleccionan explícitamente en la matriz. Cobertura parcial deja la SC en `SUBMITTED`.
+6. Adjudicar por ítem (o atajo **Adjudicar cotizados** con confirmación en **Generar OC en borrador** sobre líneas libres de importe positivo) → una o más OC `DRAFT` ([BR-PUR-024]); los bonificados se seleccionan explícitamente en la matriz. Cobertura parcial deja la SC en `SUBMITTED`.
 7. Seguir workflow de cada OC (enviar → aprobar o devolver → confirmar).
 
 ## 9. Pantallas y vistas necesarias
 - `/proyectos/[id]/solicitudes-compra` — listado; filtro pendientes de cotización.
 - Detalle SC: líneas con **costo referencial** y WBS; tabla comparativa de cotizaciones; adjuntos.
+- Enlaces de Materiales, Mano de obra y Equipos usan el faltante vigente solo con cobertura verificable. Sin datos suficientes, se conserva la referencia y se requiere cantidad manual. Agregar faltantes omite las cantidades desconocidas. La edición permitida de fecha y notas se conserva aun sin acceso al selector de líneas.
 - Orientación de consulta: OC vinculadas con estado en español y próximo paso; Enviada identifica el envío a Compras, no una aprobación de OC. Cotizaciones y adjuntos siguen consultables al completar la SC; celular muestra también vigencia y adjuntos por proveedor. Ayuda para ofertas vencidas/compras realizadas enlaza el procedimiento vigente, sin cambiar estados, permisos ni documentos.
 - Resumen del proyecto: contador de SC + alerta si hay enviadas sin cotizar.
 

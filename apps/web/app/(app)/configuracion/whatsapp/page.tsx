@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { WhatsAppLinkSection } from "@/features/communications/whatsapp-link-section";
 import { WhatsAppAttemptStatus } from "@/features/communications/whatsapp-attempt-status";
 import { WhatsAppForm, WhatsAppSubmit } from "@/features/communications/whatsapp-submit";
 import { whatsappAdminAction } from "./actions";
@@ -30,6 +31,7 @@ export default async function WhatsAppSettingsPage({ searchParams }: { searchPar
   return <PageShell variant="default" className="space-y-6">
     <PageListHeader title="WhatsApp" actions={<Button asChild variant="outline"><a href={`/configuracion/whatsapp/respuestas?${new URLSearchParams({ empresa: companyId })}`}>Respuestas recibidas</a></Button>} />
     {companyFilter}
+    <WhatsAppLinkSection companyId={companyId} />
     {query.notice && <p role="status" className="text-sm text-green-700 dark:text-green-400">{query.notice}</p>}
     {query.actionError && <p role="alert" className="text-sm text-destructive">{query.actionError}</p>}
     <section className="rounded-lg border bg-card p-4 space-y-2">

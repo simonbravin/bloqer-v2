@@ -4,6 +4,7 @@ import { can, fiscalDocumentKindLabel } from "@bloqer/domain";
 import {
   getCompanyById,
   getPayableBySupplierInvoiceId,
+  getProjectShellInfo,
   getSupplierInvoiceById,
   getTenantModuleGate,
   listAllContacts,
@@ -41,10 +42,14 @@ export default async function EditarFacturaProveedorPage({ params }: PageProps) 
 
   const detailHref = `/proyectos/${id}/facturas-proveedor/${supplierInvoiceId}`;
   let invoice;
+  let project;
   let allocatedOrderIds: string[];
   let referencedCancelled = false;
   try {
-    invoice = await getSupplierInvoiceById(supplierInvoiceId, ctx, id);
+    [invoice, project] = await Promise.all([
+      getSupplierInvoiceById(supplierInvoiceId, ctx, id),
+      getProjectShellInfo(id, ctx),
+    ]);
     allocatedOrderIds = invoice.allocatedPurchaseOrderIds;
     if (invoice.status === "DRAFT" && invoice.referencedSupplierInvoiceId) {
       const parent = await getSupplierInvoiceById(invoice.referencedSupplierInvoiceId, ctx, id);
@@ -56,7 +61,7 @@ export default async function EditarFacturaProveedorPage({ params }: PageProps) 
     throw err;
   }
 
-  if (invoice.status !== "DRAFT") redirect(detailHref);
+  if (invoice.status !== "DRAFT" || project.status !== "ACTIVE") redirect(detailHref);
   const gate = await getTenantModuleGate(ctx);
   if (allocatedOrderIds.length) {
     if (referencedCancelled) redirect(detailHref);
@@ -80,14 +85,17 @@ export default async function EditarFacturaProveedorPage({ params }: PageProps) 
     );
   }
 
+  // In a shared project a global session can see several companies' orders.
+  // Only the already-authorized invoice determines the scope of this editor.
+  const invoiceCtx = { ...ctx, companyId: invoice.companyId };
   let suppliersResult, linkablePOs, wbsNodes;
   try {
     [suppliersResult, linkablePOs, wbsNodes] = await Promise.all([
       listAllContacts(LIST_AP_DIRECT_PAYEES, ctx),
-      listLinkablePurchaseOrders(id, ctx, {
+      listLinkablePurchaseOrders(id, invoiceCtx, {
         includeIds: invoice.purchaseOrderId ? [invoice.purchaseOrderId] : undefined,
       }),
-      listProcurementWbsOptions(id, ctx),
+      listProcurementWbsOptions(id, invoiceCtx),
     ]);
   } catch (err) {
     if (err instanceof ServiceError && (err.code === "NOT_FOUND" || err.code === "FORBIDDEN")) notFound();
@@ -113,12 +121,14 @@ export default async function EditarFacturaProveedorPage({ params }: PageProps) 
     { id: invoice.supplierContactId, name: invoice.supplierName },
   );
 
-  const poOptions = linkablePOs.map((po) => ({
-    id: po.id,
-    code: po.code, balanceClosed: po.balanceClosed,
-    supplierContactId: po.supplierContactId,
-    currency: po.currency,
-  }));
+  const poOptions = linkablePOs
+    .filter((po) => po.companyId === invoice.companyId && po.currency === invoice.currency)
+    .map((po) => ({
+      id: po.id,
+      code: po.code, balanceClosed: po.balanceClosed,
+      supplierContactId: po.supplierContactId,
+      currency: po.currency,
+    }));
 
   const wbsOptions = wbsNodes.map((n) => ({
     id: n.id,

@@ -6,6 +6,7 @@ import ts from "typescript";
 import { can, formatIvaConditionLabel, type UserRole } from "@bloqer/domain";
 import { serializeMoney } from "@bloqer/utils";
 import * as validators from "@bloqer/validators";
+import * as accountLinks from "../../ap/lib/supplier-account-links";
 import * as listRouteQuery from "../../../lib/list-route-query";
 import { activeContactRoles, contactRoleLabel } from "../types";
 
@@ -43,11 +44,11 @@ class NavigationSignal extends Error {
 const contactId = "11111111-1111-4111-8111-111111111111";
 type Page = { default: (props: Record<string, unknown>) => Promise<unknown> };
 
-function pages(role: UserRole, enabled = true) {
+function pages(role: UserRole, enabled = true, supplier = false, canReadAp = true) {
   const reads = { list: 0, contact: 0, gate: 0 };
   const filters: Record<string, unknown>[] = [];
   const contact = {
-    id: contactId, legalName: "Contacto", fantasyName: null, status: "ACTIVE", roles: [],
+    id: contactId, legalName: "Contacto", fantasyName: null, status: "ACTIVE", roles: supplier ? [{ role: "SUPPLIER", id: "role" }] : [],
     country: "AR", taxIdType: "FOREIGN", ivaCondition: null,
     clientProfile: { paymentTermsDays: 0, defaultCurrency: "ARS", creditLimit: { toString: () => "1000.005" }, notes: null },
     supplierProfile: null, subcontractorProfile: null,
@@ -63,7 +64,9 @@ function pages(role: UserRole, enabled = true) {
     "@bloqer/utils": { serializeMoney },
     "@bloqer/validators": validators,
     "@/lib/auth": { getCurrentUser: async () => ({ session: { user: { id: "actor" } }, tenantCtx: { tenantId: "tenant", companyId: "company", roles: [role] } }) },
+    "@/features/ap/lib/supplier-account-links": accountLinks,
     "@bloqer/services": {
+      canViewCompanyAp: () => canReadAp,
       ServiceError: class extends Error {},
       listContacts: async (input: Record<string, unknown>) => { reads.list++; filters.push(input); return { data: [], total: 25 }; },
       getContactById: async () => { reads.contact++; return contact; },
@@ -130,6 +133,16 @@ test("contact details keep profile values serializable and hide every editing en
     const manager = elements(tree, "role-manager")[0]!;
     assert.equal(manager.props.canEdit, role === "OWNER");
     assert.equal((manager.props.clientProfile as { creditLimit: string }).creditLimit, "1000.01");
+  }
+});
+
+test("supplier contact links to its account only with company AP access and an enabled module", async () => {
+  for (const [supplier, canReadAp, enabled, visible] of [
+    [true, true, true, true], [false, true, true, false], [true, false, true, false], [true, true, false, false],
+  ] as const) {
+    const tree = await pages("OWNER", enabled, supplier, canReadAp).detail({ params: Promise.resolve({ id: contactId }) });
+    assert.equal(elements(tree, "link").some(node =>
+      node.props.href === "/finanzas/cuentas-por-pagar/proveedores?proveedor=" + contactId), visible);
   }
 });
 

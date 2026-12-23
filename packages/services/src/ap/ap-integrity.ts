@@ -4,15 +4,62 @@ import { assertContactHasAnyMatchingRole, lockContactForMutation } from "../cont
 import { ServiceError } from "../types";
 import type { ServiceContext } from "../types";
 import { isCrossCompany } from "../company-scope";
+import { assertCurrentDocumentActor, requireProjectAccess } from "../security/access";
+import { canRegisterApPayment } from "./ap-access";
 import { OBLIGATION_OPEN_BALANCE_EPSILON } from "../finance/obligation-date";
-import { createTenantModuleGate } from "../tenant-modules/tenant-module-gate";
-import { assertTenantModuleEnabledWithGate } from "../tenant-modules/tenant-module.service";
+import { assertTenantModuleEnabledWithGate, getTenantModuleGate } from "../tenant-modules/tenant-module.service";
 
-export async function assertApTransactionModules(tx: Prisma.TransactionClient, ctx: ServiceContext, treasury = false): Promise<void> {
-  const rows = await tx.tenantModuleSetting.findMany({ where: { tenantId: ctx.tenantId }, select: { moduleKey: true, isEnabled: true } });
-  const gate = createTenantModuleGate(new Map(rows.map(row => [row.moduleKey, row.isEnabled])));
+/** AP documents always have a company. Only a global reader of a shared project
+ * can consolidate companies. Apply the same predicate before paging and counting. */
+export async function requireApProjectReadScope(projectId: string, ctx: ServiceContext) {
+  const project = await requireProjectAccess(projectId, ctx);
+  const companyId = ctx.companyId ?? project.companyId;
+  return {
+    tenantId: ctx.tenantId,
+    projectId: project.id,
+    company: { tenantId: ctx.tenantId },
+    ...(companyId != null ? { companyId } : {}),
+  };
+}
+
+type ApModules = { treasury?: boolean; procurement?: boolean };
+
+/** One fresh module snapshot per check, including operations that need all three modules. */
+export async function assertApTransactionModules(tx: Prisma.TransactionClient, ctx: ServiceContext, required: ApModules = {}): Promise<void> {
+  const gate = await getTenantModuleGate(ctx, tx);
   assertTenantModuleEnabledWithGate(gate, "AP");
-  if (treasury) assertTenantModuleEnabledWithGate(gate, "TREASURY");
+  if (required.procurement) assertTenantModuleEnabledWithGate(gate, "PROCUREMENT");
+  if (required.treasury) assertTenantModuleEnabledWithGate(gate, "TREASURY");
+}
+
+/** Check the original actor against the effective document destination after
+ * acquiring the locks, without widening the permissions of the request. */
+export async function assertApDocumentAuthority(
+  tx: Prisma.TransactionClient,
+  ctx: ServiceContext,
+  scope: { tenantId: string; companyId: string; projectId: string | null },
+  required: ApModules = {},
+): Promise<void> {
+  const [company] = await Promise.all([
+    tx.company.findFirst({ where: { id: scope.companyId, tenantId: scope.tenantId, status: "ACTIVE" }, select: { id: true } }),
+    assertCurrentDocumentActor(tx, ctx, scope),
+    assertApTransactionModules(tx, ctx, required),
+  ]);
+  if (!company) throw new ServiceError("FORBIDDEN", "Cambió la empresa del comprobante. Volvé a abrirlo.");
+}
+
+/** Rebuild cash authority after acquiring the company and bank locks. An
+ * account shared by several companies never supplies the payment's scope. */
+export async function assertApCashAuthority(
+  tx: Prisma.TransactionClient,
+  ctx: ServiceContext,
+  scope: { tenantId: string; companyId: string; projectId: string | null },
+  required: Pick<ApModules, "procurement"> = {},
+): Promise<void> {
+  const { tenantId, companyId } = scope;
+  const denied = () => new ServiceError("FORBIDDEN", "Revisá los permisos de pago, la empresa y la obra antes de continuar.");
+  if (tenantId !== ctx.tenantId || isCrossCompany(companyId, ctx) || !canRegisterApPayment(ctx.roles)) throw denied();
+  await assertApDocumentAuthority(tx, ctx, scope, { ...required, treasury: true });
 }
 
 const apRootParents = {

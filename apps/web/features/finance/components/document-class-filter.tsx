@@ -25,7 +25,7 @@ function codesForScope(scope: DocumentClassFilterScope): FinancialDocumentClassC
     case "sales-project":
       return SALES_INVOICE_CLASS_FILTER_CODES.filter((c) => c !== "INCOME_CORPORATE");
     case "supplier":
-      return [...SUPPLIER_INVOICE_CLASS_FILTER_CODES];
+      return SUPPLIER_INVOICE_CLASS_FILTER_CODES.filter((c) => c === "OVERHEAD");
     case "supplier-project":
       return SUPPLIER_INVOICE_CLASS_FILTER_CODES.filter((c) => c !== "OVERHEAD");
   }

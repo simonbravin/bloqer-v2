@@ -329,6 +329,47 @@ export async function filterUserIdsByProjectAccess(
   });
 }
 
+/** Enforce the current mode and assignment in the same query as a sensitive read.
+ * A mode change in another process does not invalidate this process's TTL cache. */
+export function currentProjectAccessWhere(ctx: ServiceContext): Prisma.ProjectWhereInput {
+  return {
+    tenantId: ctx.tenantId,
+    ...companyScopeFilter(ctx),
+    ...(hasTenantWideProjectAccess(ctx.roles) ? {} : {
+      AND: [{ OR: [
+        { tenant: { projectAccessMode: "TENANT_WIDE" } },
+        { memberships: { some: { tenantId: ctx.tenantId, userId: ctx.actorUserId } } },
+      ] }],
+    }),
+  };
+}
+
+/** Recheck the authority of an ongoing document mutation after acquiring its
+ * locks. Do not use the session's cached project list or grant newly added roles. */
+export async function assertCurrentDocumentActor(
+  tx: Prisma.TransactionClient,
+  ctx: ServiceContext,
+  scope: { tenantId: string; companyId: string; projectId: string | null },
+) {
+  const { tenantId, companyId, projectId } = scope;
+  const denied = () => new ServiceError("FORBIDDEN", "Cambió el acceso a la operación. Revisá la empresa, la obra y los permisos.");
+  if (!ctx.actorUserId || !ctx.roles.length || ctx.tenantId !== tenantId || isCrossCompany(companyId, ctx)) throw denied();
+  const member = await tx.userMembership.findFirst({
+    where: { tenantId, userId: ctx.actorUserId, status: "ACTIVE", user: { status: "ACTIVE" }, tenant: { status: "ACTIVE" },
+      OR: [{ companyId }, { companyId: null }] },
+    select: { roles: true, tenant: { select: { projectAccessMode: true } } },
+  });
+  if (!member || !ctx.roles.every(role => member.roles.includes(role))) throw denied();
+  if (!projectId) return;
+  const scoped = member.tenant.projectAccessMode === "MEMBERSHIP_SCOPED" && !hasTenantWideProjectAccess(ctx.roles);
+  const project = await tx.project.findFirst({
+    where: { id: projectId, tenantId, OR: [{ companyId }, { companyId: null }],
+      ...(scoped ? { memberships: { some: { tenantId, userId: ctx.actorUserId } } } : {}) },
+    select: { id: true },
+  });
+  if (!project) throw denied();
+}
+
 /** Convenience: project ACL + project financials capability. */
 export async function canViewProjectFinancials(
   ctx: ServiceContext,

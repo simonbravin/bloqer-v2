@@ -168,6 +168,63 @@ describe("AG-13 document parent and company scopes on isolated SQL", {
     }
   });
 
+  it("T11 verifies a full web original for WhatsApp in the same company and project only", async () => {
+    const { checkReceiptDuplicate } = await import("../ap/whatsapp-invoice-access");
+    await withSyntheticStorageObjects(async objects => {
+      // Different tails after the MIME sniff prefix must produce different digests.
+      const bytes = Buffer.concat([Buffer.from("%PDF-1.7\nWEB"), Buffer.alloc(75_000), Buffer.from("A")]);
+      const input = { ...invoiceUpload(invoiceA, projectId), sizeBytes: bytes.length };
+      const first = await initiateDocumentUpload(input, owner);
+      const pending = await prisma.documentAttachment.findUniqueOrThrow({ where: { id: first.documentId } });
+      objects.set(pending.storageKey, bytes);
+      await Promise.all([confirmDocumentUpload(first.documentId, owner), confirmDocumentUpload(first.documentId, owner)]);
+      const sha = createHash("sha256").update(bytes).digest("hex");
+      const scope = { tenantId, companyId: companyA, projectId };
+      await checkReceiptDuplicate(prisma, { ...scope, companyId: companyB }, sha);
+      await checkReceiptDuplicate(prisma, { ...scope, projectId: null }, sha);
+      await checkReceiptDuplicate(prisma, { ...scope, projectId: randomUUID() }, sha);
+      await checkReceiptDuplicate(prisma, { ...scope, tenantId: randomUUID() }, sha);
+      const changed = Buffer.from(bytes);
+      changed[changed.length - 1] = 66;
+      await checkReceiptDuplicate(prisma, scope, createHash("sha256").update(changed).digest("hex"));
+      await assert.rejects(checkReceiptDuplicate(prisma, scope, sha), { code: "CONFLICT" });
+      assert.equal((await prisma.documentAttachment.findUniqueOrThrow({ where: { id: first.documentId } })).contentSha256, sha);
+      assert.deepEqual((await getDocumentFileBytes(first.documentId, owner)).body, bytes);
+      // Other tests assert the complete shared-site library.
+      await prisma.documentAttachment.delete({ where: { tenantId, id: first.documentId } });
+    });
+  });
+
+  it("T11 capture confirms the original digest after a lost upload and still permits extra supporting files", async () => {
+    await withSyntheticStorageObjects(async objects => {
+      const bytes = Buffer.from("%PDF-1.7\nA");
+      const sourceSha256 = createHash("sha256").update(bytes).digest("hex");
+      const invoice = await createSupplierInvoice({
+        manualAttempt: { idempotencyKey: randomUUID(), sourceSha256 },
+        projectId: null, supplierContactId: supplierId, currency: "ARS", invoiceLetter: "C",
+        issueDate: "2026-11-28", dueDate: "2026-12-28", pricesIncludeTax: false, iibbPerceptionRate: "0",
+        lines: [{ description: "Synthetic", quantity: "1", unitPrice: "10", taxRate: "0", discountPct: "0", sortOrder: 0 }],
+      }, owner);
+      const data = { ...invoiceUpload(invoice.id, null), sizeBytes: bytes.length };
+      const upload = () => initiateDocumentUpload(data, owner, { invoiceCapture: true });
+      const first = await upload();
+      const stored = () => prisma.documentAttachment.findUniqueOrThrow({ where: { id: first.documentId } });
+      const otherBytes = Buffer.from("%PDF-1.7\nB");
+      objects.set((await stored()).storageKey, otherBytes);
+      await assert.rejects(confirmDocumentUpload(first.documentId, owner), /no coincide/);
+      assert.equal((await upload()).documentId, first.documentId);
+      assert.equal((await stored()).status, "UPLOADING");
+      objects.set((await stored()).storageKey, bytes);
+      await confirmDocumentUpload(first.documentId, owner);
+      assert.equal((await stored()).contentSha256, sourceSha256);
+      const extra = await initiateDocumentUpload({ ...data, idempotencyKey: randomUUID() }, owner);
+      const support = await prisma.documentAttachment.findUniqueOrThrow({ where: { id: extra.documentId } });
+      objects.set(support.storageKey, otherBytes);
+      await confirmDocumentUpload(extra.documentId, owner);
+      assert.deepEqual((await getDocumentFileBytes(extra.documentId, owner)).body, otherBytes);
+    });
+  });
+
   it("preserves one reviewed AP draft and its original when attachment confirmation is retried", async () => {
     // Real AP/document services and SQL; only extraction input and SDK transport are synthetic.
     const preview = buildSupplierInvoiceDocumentPreview({

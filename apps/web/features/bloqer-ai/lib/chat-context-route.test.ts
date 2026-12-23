@@ -1,3 +1,4 @@
+import { isSameOriginAiRequest } from "../../../lib/ai-request-origin";
 import { aiQuotaErrorResponse } from "../../../lib/ai-rate-limit";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -18,6 +19,7 @@ function fixture() {
     "@/features/bloqer-ai/lib/chat-history": { AI_CHAT_MAX_MESSAGE_CHARS: 8000, AI_CHAT_MAX_MESSAGES: 40 },
     "@/lib/auth": { getCurrentUser: async () => state.authenticated ? { tenantCtx: { tenantName: "Fixture" }, session: { user: { id: service.actorUserId, name: "Test" } } } : null },
     "@/lib/tenant-service-context": { buildTenantServiceContext: async () => service },
+    "@/lib/ai-request-origin": { isSameOriginAiRequest },
     "@/lib/ai-rate-limit": { aiQuotaErrorResponse },
     "@bloqer/domain": { OVERVIEW_MODULES: ["PROJECTS"] },
     "@bloqer/services": {
@@ -75,6 +77,54 @@ test("chat permits an intentional company context but requires an authenticated 
   route.state.authenticated = false;
   assert.equal((await route.POST(request({ currentProjectId: projectId }))).status, 401);
   assert.equal(route.state.providerCalls, 1);
+});
+
+const history = [
+  { role: "user", content: "Consulta de la primera cuenta" },
+  { role: "assistant", content: "RESPUESTA_PRIVADA" },
+  { role: "user", content: "¿Y la semana que viene?" },
+];
+
+test("chat rejects a stale or missing tab identity before using history, project access or AI quota", async () => {
+  const route = fixture();
+  const { actorUserId, tenantId, companyId, roles } = route.service;
+  for (const expectedIdentity of [
+    undefined,
+    JSON.stringify(["different-user", tenantId, companyId, roles]),
+    JSON.stringify([actorUserId, "different-tenant", companyId, roles]),
+    JSON.stringify([actorUserId, tenantId, "different-company", roles]),
+    JSON.stringify([actorUserId, tenantId, null, roles]),
+    JSON.stringify([actorUserId, tenantId, companyId, ["OWNER"]]),
+  ]) {
+    // Claiming a first turn cannot turn an old conversation into a standalone question.
+    const response = await route.POST(request({ messages: history, expectedIdentity, currentProjectId: projectId, isFirstAssistantTurn: true }));
+    assert.equal(response.status, 409);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.doesNotMatch(await response.text(), /RESPUESTA_PRIVADA|session-|different-/);
+  }
+  assert.equal((await route.POST(request({ expectedIdentity: "obsolete-tab" }))).status, 409);
+  assert.deepEqual(route.state.checked, []);
+  assert.equal(route.state.context, null);
+  assert.equal(route.state.admissions, 0);
+  assert.equal(route.state.providerCalls, 0);
+  assert.equal(route.state.executions, 0);
+});
+
+test("chat accepts the same membership in a different role order and still rechecks the worksite", async () => {
+  const route = fixture();
+  const { actorUserId, tenantId, companyId, roles } = route.service;
+  roles.push("FINANCE");
+  const expectedIdentity = JSON.stringify([actorUserId, tenantId, companyId, ["FINANCE", "PROJECT_MANAGER"]]);
+  const payload = { messages: history, expectedIdentity, currentProjectId: projectId };
+  const response = await route.POST(request(payload));
+  assert.equal(response.status, 200);
+  await response.text();
+  assert.deepEqual(roles, ["PROJECT_MANAGER", "FINANCE"]);
+  route.state.denied = true;
+  assert.equal((await route.POST(request(payload))).status, 403);
+  assert.deepEqual(route.state.checked, [projectId, projectId]);
+  assert.equal(route.state.admissions, 1);
+  assert.equal(route.state.executions, 1);
 });
 
 test("chat maps shared quota denial and unavailable storage before running the agent", async () => {

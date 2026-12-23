@@ -79,6 +79,12 @@ function isProductionEnv(env: NodeJS.ProcessEnv = process.env): boolean {
   );
 }
 
+/** Local draft forms follow chat availability. Production requires a separate opt-in. */
+export function isProcurementChatEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return resolveBloqerAiEnabled(env) && (env.BLOQER_AI_PROCUREMENT_CHAT_ENABLED === undefined
+    ? !isProductionEnv(env) : parseTruthyFlag(env.BLOQER_AI_PROCUREMENT_CHAT_ENABLED));
+}
+
 /** Deterministic FakeAiProvider is for local/E2E only — never selectable in production. */
 export function isFakeAiProviderId(providerId: string): boolean {
   const id = providerId.trim().toLowerCase();

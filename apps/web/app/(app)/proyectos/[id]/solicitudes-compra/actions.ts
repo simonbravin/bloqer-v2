@@ -21,10 +21,14 @@ import {
 import { getPublicAppBaseUrl } from "@bloqer/config";
 import {
   createPurchaseRequestSchema,
+  type ProcurementDocumentReview,
+  procurementDocumentReviewSchema,
   updatePurchaseRequestSchema,
   returnPurchaseRequestSchema,
   createProcurementQuoteSchema,
   updateProcurementQuoteSchema,
+  createPurchaseOrderFromQuoteLinesSchema,
+  type CreatePurchaseOrderFromQuoteLinesInput,
   createPurchaseOrdersFromAwardsSchema,
   type CreatePurchaseRequestInput,
   type UpdatePurchaseRequestInput,
@@ -34,6 +38,7 @@ import {
 } from "@bloqer/validators";
 import { getCurrentUser } from "@/lib/auth";
 import { revalidateProcurementPaths } from "@/features/procurement/lib/revalidate-procurement-paths";
+import type { ProcurementDraftActor } from "@/features/procurement/procurement-draft-actions";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 
@@ -62,9 +67,17 @@ function revalidatePr(projectId: string, prId?: string) {
   }
 }
 
-async function assertRequestProject(prId: string, projectId: string, ctx: Awaited<ReturnType<typeof getCtx>>) {
+async function assertRequestProject(
+  prId: string, projectId: string, ctx: Awaited<ReturnType<typeof getCtx>>, review?: ProcurementDocumentReview,
+) {
   const request = await getPurchaseRequestById(prId, ctx);
   if (request.projectId !== projectId) throw new ServiceError("NOT_FOUND", "Solicitud no encontrada");
+  if (review && (review.id !== request.id || review.projectId !== request.projectId || review.companyId !== request.companyId)) {
+    throw new ServiceError("CONFLICT", "Volvé a abrir la solicitud para verificar la empresa y la obra.");
+  }
+  if (review && review.expectedUpdatedAt !== request.updatedAt.toISOString()) {
+    throw new ServiceError("CONFLICT", "La solicitud cambió. Revisá la fecha, las notas y los ítems de la versión actual antes de continuar.");
+  }
 }
 
 export async function createSupplierQuoteLinkAction(projectId: string, prId: string, supplierId: string) {
@@ -101,18 +114,24 @@ export async function importSupplierQuoteLinkAction(projectId: string, prId: str
 
 export async function createPurchaseRequestAction(
   projectId: string,
-  data: CreatePurchaseRequestInput,
-): Promise<{ id: string } | { error: string }> {
+  data: CreatePurchaseRequestInput & { idempotencyKey: string },
+  expectedCompanyId: string,
+  actor: ProcurementDraftActor,
+): Promise<{ id: string } | { error: string; verify?: boolean }> {
   const ctx = await getCtx();
   const parsed = createPurchaseRequestSchema.safeParse(data);
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
   if (parsed.data.projectId !== projectId) return { error: "La solicitud no pertenece a este proyecto" };
   try {
-    const pr = await createPurchaseRequest(parsed.data, ctx);
-    revalidatePr(projectId);
+    if (!expectedCompanyId) return { error: "Volvé a abrir la solicitud para verificar la empresa." };
+    if (!parsed.data.idempotencyKey || actor?.actorUserId !== ctx.actorUserId || actor?.tenantId !== ctx.tenantId) {
+      return { error: "Volvé a abrir Nueva solicitud para verificar la cuenta y el intento de guardado." };
+    }
+    const pr = await createPurchaseRequest(parsed.data, ctx, expectedCompanyId);
+    revalidatePr(projectId, pr.id);
     return { id: pr.id };
   } catch (err) {
-    return handle(err);
+    return { ...handle(err), verify: !(err instanceof ServiceError) || err.code === "CONFLICT" };
   }
 }
 
@@ -120,14 +139,16 @@ export async function updatePurchaseRequestAction(
   prId: string,
   projectId: string,
   data: UpdatePurchaseRequestInput,
+  review: ProcurementDocumentReview,
 ): Promise<{ id: string } | { error: string }> {
   const ctx = await getCtx();
+  const reviewed = procurementDocumentReviewSchema.safeParse(review);
+  if (!reviewed.success) return { error: "Volvé a abrir la solicitud para revisar los datos." };
   const parsed = updatePurchaseRequestSchema.safeParse(data);
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
   try {
-    const existing = await getPurchaseRequestById(prId, ctx);
-    if (existing.projectId !== projectId) return { error: "Solicitud no encontrada" };
-    const pr = await updatePurchaseRequest(prId, parsed.data, ctx);
+    await assertRequestProject(prId, projectId, ctx, reviewed.data);
+    const pr = await updatePurchaseRequest(prId, parsed.data, ctx, reviewed.data);
     revalidatePr(projectId, prId);
     return { id: pr.id };
   } catch (err) {
@@ -138,11 +159,14 @@ export async function updatePurchaseRequestAction(
 export async function submitPurchaseRequestAction(
   prId: string,
   projectId: string,
+  review: ProcurementDocumentReview,
 ): Promise<{ ok: true } | { error: string }> {
   const ctx = await getCtx();
+  const reviewed = procurementDocumentReviewSchema.safeParse(review);
+  if (!reviewed.success) return { error: "Volvé a abrir la solicitud para revisar los datos." };
   try {
-    await assertRequestProject(prId, projectId, ctx);
-    await submitPurchaseRequest(prId, ctx);
+    await assertRequestProject(prId, projectId, ctx, reviewed.data);
+    await submitPurchaseRequest(prId, ctx, reviewed.data);
     revalidatePr(projectId, prId);
     return { ok: true };
   } catch (err) {
@@ -154,14 +178,16 @@ export async function returnPurchaseRequestAction(
   prId: string,
   projectId: string,
   reason: string,
+  review: ProcurementDocumentReview,
 ): Promise<{ ok: true } | { error: string }> {
   const ctx = await getCtx();
+  const reviewed = procurementDocumentReviewSchema.safeParse(review);
+  if (!reviewed.success) return { error: "Volvé a abrir la solicitud para revisar los datos." };
   const parsed = returnPurchaseRequestSchema.safeParse({ reason });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
   try {
-    const existing = await getPurchaseRequestById(prId, ctx);
-    if (existing.projectId !== projectId) return { error: "Solicitud no encontrada" };
-    await returnPurchaseRequest(prId, parsed.data.reason, ctx);
+    await assertRequestProject(prId, projectId, ctx, reviewed.data);
+    await returnPurchaseRequest(prId, parsed.data.reason, ctx, reviewed.data);
     revalidatePr(projectId, prId);
     return { ok: true };
   } catch (err) {
@@ -172,11 +198,14 @@ export async function returnPurchaseRequestAction(
 export async function cancelPurchaseRequestAction(
   prId: string,
   projectId: string,
+  review: ProcurementDocumentReview,
 ): Promise<{ ok: true } | { error: string }> {
   const ctx = await getCtx();
+  const reviewed = procurementDocumentReviewSchema.safeParse(review);
+  if (!reviewed.success) return { error: "Volvé a abrir la solicitud para revisar los datos." };
   try {
-    await assertRequestProject(prId, projectId, ctx);
-    await cancelPurchaseRequest(prId, ctx);
+    await assertRequestProject(prId, projectId, ctx, reviewed.data);
+    await cancelPurchaseRequest(prId, ctx, reviewed.data);
     revalidatePr(projectId, prId);
     return { ok: true };
   } catch (err) {
@@ -236,33 +265,41 @@ export async function deleteProcurementQuoteAction(
   }
 }
 
+type AwardFailure = { error: string; refreshOffer?: boolean };
+
+function awardFailure(err: unknown): AwardFailure {
+  return { ...handle(err), refreshOffer: err instanceof ServiceError && err.code === "CONFLICT" };
+}
+
 export async function selectQuoteAndCreatePoAction(
-  quoteId: string,
+  group: CreatePurchaseOrderFromQuoteLinesInput,
   projectId: string,
   purchaseRequestId: string,
-): Promise<{ purchaseOrderId: string } | { error: string }> {
+): Promise<{ purchaseOrderId: string } | AwardFailure> {
   const ctx = await getCtx();
+  const parsed = createPurchaseOrderFromQuoteLinesSchema.safeParse(group);
+  if (!parsed.success) return { error: "Revisá los ítems y los importes antes de adjudicar.", refreshOffer: true };
   try {
     await assertRequestProject(purchaseRequestId, projectId, ctx);
     const quotes = await listProcurementQuotesForRequest(purchaseRequestId, ctx);
-    if (!quotes.some((quote) => quote.id === quoteId)) return { error: "Cotización no encontrada" };
-    const result = await selectProcurementQuoteAndCreatePo(quoteId, ctx);
+    if (!quotes.some((quote) => quote.id === parsed.data.procurementQuoteId)) return { error: "Cotización no encontrada", refreshOffer: true };
+    const result = await selectProcurementQuoteAndCreatePo(parsed.data, ctx);
     revalidatePr(projectId, purchaseRequestId);
     revalidatePath(`/proyectos/${projectId}/ordenes-compra`);
     revalidatePath(`/proyectos/${projectId}/ordenes-compra/${result.purchaseOrderId}`);
     return { purchaseOrderId: result.purchaseOrderId };
   } catch (err) {
-    return handle(err);
+    return awardFailure(err);
   }
 }
 
 export async function createPurchaseOrdersFromAwardsAction(
   projectId: string,
   data: CreatePurchaseOrdersFromAwardsInput,
-): Promise<{ purchaseOrderIds: string[] } | { error: string }> {
+): Promise<{ purchaseOrderIds: string[] } | AwardFailure> {
   const ctx = await getCtx();
   const parsed = createPurchaseOrdersFromAwardsSchema.safeParse(data);
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
+  if (!parsed.success) return { error: "Revisá los ítems y los importes antes de adjudicar.", refreshOffer: true };
   try {
     await assertRequestProject(parsed.data.purchaseRequestId, projectId, ctx);
     const result = await createPurchaseOrdersFromAwards(
@@ -277,6 +314,6 @@ export async function createPurchaseOrdersFromAwardsAction(
     }
     return { purchaseOrderIds: result.purchaseOrderIds };
   } catch (err) {
-    return handle(err);
+    return awardFailure(err);
   }
 }

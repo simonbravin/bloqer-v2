@@ -4,27 +4,41 @@ import { test } from "node:test";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import * as access from "./field-pending-access";
+import { filterPendingView } from "./field-pending-labels";
+import * as company from "../procurement/procurement-company";
 import { assertOperationalExportLimit, OperationalExportLimitError } from "../report-exports/operational-list-export-pure";
 import { ServiceError, type ServiceContext } from "../types";
 
 const projectId = "00000000-0000-4000-8000-000000000010";
 const ctx: ServiceContext = { tenantId: "tenant-a", companyId: "company-a", actorUserId: "user-a", roles: ["WAREHOUSE"] };
 
-function loadInbox(total = 123, denied = false, readError?: Error) {
+const companies = [
+  { id: "company-a", tenantId: ctx.tenantId, name: "Norte", legalName: "  Constructora Ámbito Norte SA " },
+  { id: "company-b", tenantId: ctx.tenantId, name: "Constructora Sur SA", legalName: null },
+];
+function loadInbox(total = 123, denied = false, readError?: Error, shared?: { companies: typeof companies; projectCompanyId?: string }) {
   const queries: Array<{ take?: number; where: Record<string, unknown> }> = [];
+  const companyReads: unknown[] = [];
   const rows = Array.from({ length: Math.min(total, 123) }, (_, i) => ({
-    id: `order-${i}`, number: i, totalAmount: "123.45", currency: "ARS", createdAt: new Date("2026-11-01"),
+    id: `order-${i}`, number: shared ? 7 : i, totalAmount: "123.45", currency: "ARS", createdAt: new Date("2026-11-01"),
     confirmedAt: new Date("2026-11-02"), expectedDeliveryDate: new Date("2026-11-03"), status: "CONFIRMED",
     createdBy: "user-a", originRequestedByUserId: null, projectId,
-    project: { code: "PR-1", name: "Obra" }, supplierContact: { legalName: "Proveedor", fantasyName: null },
+    companyId: shared && i % 2 ? "company-b" : "company-a",
+    project: { tenantId: ctx.tenantId, companyId: shared?.projectCompanyId ?? null, code: "PR-1", name: "Obra" },
+    supplierContact: { legalName: "Proveedor", fantasyName: null },
   }));
   const dependencies: Record<string, unknown> = {
     "@bloqer/database": { Prisma: {}, prisma: { purchaseOrder: {
       findMany: async (query: typeof queries[number]) => { queries.push(query); return rows.slice(0, query.take); },
       count: async (query: typeof queries[number]) => { queries.push(query); return total; },
-    } } },
+    }, company: { findMany: async ({ where }: { where: unknown }) => {
+      companyReads.push(where);
+      return shared?.companies ?? [];
+    } } } },
     "@bloqer/utils": { productCalendarDateUtc: () => new Date("2026-11-27") },
-    "../ap/supplier-invoice-from-po-pure": {},
+    "../ap/purchase-order-invoice-coverage": { coverageOrderSelect: {} },
+    "../procurement/procurement-company": company,
+    "../types": { ServiceError },
     "../finance/money-decimal": { serializeMoneyDecimal: (value: string) => value },
     "../finance/pagination": { MAX_EXPORT_ROWS: 10_000 },
     "../report-exports/operational-list-export-pure": { assertOperationalExportLimit, OperationalExportLimitError },
@@ -45,7 +59,7 @@ function loadInbox(total = 123, denied = false, readError?: Error) {
   }).outputText;
   const exports = {};
   runInNewContext(code, { exports, require(name: string) { assert.ok(name in dependencies, name); return dependencies[name]; } });
-  return { queries, api: exports as typeof import("./field-pending.service") };
+  return { queries, companyReads, api: exports as typeof import("./field-pending.service") };
 }
 
 test("complete pending reader retrieves more than 80 from the authorized source and retains scoping", async () => {
@@ -53,6 +67,8 @@ test("complete pending reader retrieves more than 80 from the authorized source 
   const list = await loaded.api.getMyFieldPendingItems(ctx, { projectId, complete: true });
   assert.equal(list.items.length, 123);
   assert.equal(list.counts.total, 123);
+  assert.ok(list.items.every(item => item.title === item.documentCode && item.companyName === null));
+  assert.equal(loaded.companyReads.length, 0);
   assert.ok(list.items.some((item) => item.entityId === "order-122"));
   for (const query of loaded.queries) {
     assert.equal(query.where.tenantId, ctx.tenantId);
@@ -61,6 +77,31 @@ test("complete pending reader retrieves more than 80 from the authorized source 
   }
   const compactRead = await loaded.api.getMyFieldPendingItems(ctx);
   assert.equal(compactRead.items.length, 80, "dashboard consumers retain the existing bounded read");
+});
+
+test("T18 shared purchase tasks use one tenant-scoped company read and remain searchable by code or name", async () => {
+  const loaded = loadInbox(2, false, undefined, { companies });
+  const global = { ...ctx, companyId: null };
+  await loaded.api.getMyFieldPendingCounts(global);
+  assert.equal(loaded.companyReads.length, 0);
+  const list = await loaded.api.getMyFieldPendingItems(global, { group: "compras", complete: true });
+  assert.deepEqual(JSON.parse(JSON.stringify(loaded.companyReads)), [{ tenantId: ctx.tenantId, id: { in: ["company-a", "company-b"] } }]);
+  assert.equal(list.items[0]?.title, "OC-007 · Constructora Ámbito Norte SA");
+  assert.equal(list.items[1]?.title, "OC-007 · Constructora Sur SA");
+  assert.equal(filterPendingView(list.items, { search: "oc-007" }).length, 2);
+  assert.equal(filterPendingView(list.items, { search: "ambito norte" })[0]?.entityId, "order-0");
+  assert.equal(filterPendingView(list.items, { search: "sur sa" })[0]?.entityId, "order-1");
+});
+
+test("T18 global pending list fails closed for missing, cross-tenant or mismatched project companies", async () => {
+  for (const shared of [
+    { companies: companies.slice(0, 1) },
+    { companies: companies.map(c => ({ ...c, tenantId: "other" })) },
+    { companies, projectCompanyId: "company-a" },
+  ]) {
+    const loaded = loadInbox(2, false, undefined, shared);
+    await assert.rejects(loaded.api.getMyFieldPendingItems({ ...ctx, companyId: null }), { code: "CONFLICT" });
+  }
 });
 
 test("count-only reads do not load details; inaccessible project fails before queries", async () => {

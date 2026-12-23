@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { updateCompanySupplierInvoiceAction } from "@/app/(app)/finanzas/facturas-proveedor/actions";
 import { updateSupplierInvoiceAction } from "@/app/(app)/proyectos/[id]/facturas-proveedor/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,13 +10,15 @@ import { Label } from "@/components/ui/label";
 import { ExpandableNotesField } from "@/features/finance/components/expandable-notes-field";
 import { useOperationalAction } from "@/hooks/use-operational-action";
 
-type Props = { projectId: string; invoiceId: string; issueDate: string; dueDate: string; notes: string | null };
+type Props = { projectId: string | null; invoiceId: string; issueDate: string; dueDate: string; notes: string | null };
 
 export function EditSupplierInvoiceHeader({ projectId, invoiceId, issueDate, dueDate, notes }: Props) {
   const router = useRouter();
   const [error, setError] = useState("");
   const { pending, run, isBusy } = useOperationalAction({ onError: setError });
-  const detailHref = `/proyectos/${projectId}/facturas-proveedor/${invoiceId}`;
+  const detailHref = projectId === null
+    ? `/finanzas/facturas-proveedor/${invoiceId}`
+    : `/proyectos/${projectId}/facturas-proveedor/${invoiceId}`;
 
   function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -32,7 +35,9 @@ export function EditSupplierInvoiceHeader({ projectId, invoiceId, issueDate, due
     setError("");
     void run(async () => {
       if (Object.keys(changes).length > 0) {
-        const result = await updateSupplierInvoiceAction(invoiceId, projectId, changes);
+        const result = projectId === null
+          ? await updateCompanySupplierInvoiceAction(invoiceId, changes)
+          : await updateSupplierInvoiceAction(invoiceId, projectId, changes);
         if ("error" in result) { setError(result.error); return; }
       }
       router.push(detailHref);

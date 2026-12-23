@@ -2,6 +2,7 @@ export type SupplierInvoiceListItem = {
   id: string;
   code: string;
   supplierName: string;
+  companyName?: string;
   issueDate: Date;
   dueDate: Date;
   totalAmount: string;

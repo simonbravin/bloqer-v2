@@ -1,5 +1,11 @@
 import { can } from "@bloqer/domain";
+import type { TenantModuleGate } from "../tenant-modules/tenant-module-gate";
 import type { ServiceContext } from "../types";
+
+/** A receipt editor may choose a warehouse with inventory read access. */
+export function canUseProcurementInventory(roles: ServiceContext["roles"], gate: TenantModuleGate): boolean {
+  return gate.isEnabled("INVENTORY") && can(roles, "VIEW", "INVENTORY");
+}
 
 /**
  * Procurement project-area reads ([D-111] G1-C).

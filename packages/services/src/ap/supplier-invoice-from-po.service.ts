@@ -1,10 +1,10 @@
-import { assertAllocatedLines, assertAllocationOrigins, invoicesForPurchaseOrder, orderAllocationInclude, orderAllocationScopeSelect } from "./invoice-order-allocations";
 import { Prisma, prisma } from "@bloqer/database";
 import { can } from "@bloqer/domain";
 import { toIsoDateInTimeZone, addCalendarDays, calendarPartsInTimeZone, formatCalendarDate } from "@bloqer/utils";
 import type { CreateSupplierInvoiceFromPurchaseOrderInput } from "@bloqer/validators";
 import { ServiceContext, ServiceError } from "../types";
 import { isCrossCompany } from "../company-scope";
+import { formatSupplierInvoiceCode } from "../notifications/notification-copy";
 import { requireProjectAccess, requireProjectAccessIfPresent } from "../security/access";
 import {
   serializeMoneyDecimal,
@@ -15,6 +15,10 @@ import {
 } from "../finance/money-decimal";
 import { assertApTenantModule } from "../tenant-modules/tenant-module-enforcement";
 import { canViewApProjectArea } from "./ap-access";
+import { assertApPayableMatchesInvoice } from "./ap-integrity";
+import { assertInvoiceOrderSelection, invoicesForPurchaseOrder, orderAllocationInclude } from "./invoice-order-allocations";
+import { assertBillingInvoiceScope, assertComparableBillingCurrency, billingCoverageSelect, billingInvoiceScopeSelect,
+  coverageForOrder, purchaseOrderInvoiceCoverage } from "./purchase-order-invoice-coverage";
 import { canViewProcurementProjectArea } from "../procurement/procurement-access";
 import { assertProjectAllowsOperationalMutation, lockProjectForOperationalMutation } from "../project/project-operational-guard";
 import {
@@ -31,7 +35,6 @@ import {
   buildInvoiceDraftLinesFromPo,
   clampReceiptQuantitiesToPendingInvoice,
   computePendingToInvoiceAmount,
-  poLinesWithUncoveredInvoiceQuantity,
   sumPoLinesReceivedAmount,
   type CostCategoryCode,
   type InvoiceDraftLineInput,
@@ -61,8 +64,13 @@ export type PurchaseOrderBillingSummary = {
   invoicedAmount: string;
   /** Amount reserved by open DRAFT invoices (blocks duplicate auto-drafts). */
   draftReservedAmount: string;
-  /** Actual treasury payments on issued invoices and linked debit notes; excludes credits. */
+  /** Cash paid exclusively on this order, including debit notes. Shared payments stay on the common payable. */
   paidAmount: string;
+  /** Active DRAFT or ISSUED allocations require verifiable line coverage on subsequent invoices. */
+  hasConsolidatedInvoice?: boolean;
+  hasIssuedConsolidatedInvoice?: boolean;
+  /** References only for users allowed to open project AP. No common payments are added to paidAmount. */
+  sharedPayables?: Array<{ payableId: string; invoiceCode: string }>;
   /** All ISSUED invoices and their linked debit notes have a valid PAID obligation
    * with zero canonical balance. Includes credits ([D-115]); false without invoices. */
   allIssuedInvoicesSettled: boolean;
@@ -78,8 +86,14 @@ export type PurchaseOrderBillingSummary = {
   draftInvoiceCount: number;
   /** Header-linked invoices whose quantities cannot be fully matched to PO lines. */
   unlinkedInvoiceCount: number;
-  /** Oldest open DRAFT on this OC (for Completar factura CTA). */
+  /** Issued documents only. Unlinked drafts do not qualify as issued coverage. */
+  hasUnlinkedIssuedInvoice?: boolean;
+  /** All visible drafts, in creation order. Multiple drafts require an explicit choice. */
+  draftInvoices?: { id: string; code: string; consolidated: boolean }[];
+  /** Oldest draft retained for callers that inspect just one reference. */
   openDraftInvoiceId: string | null;
+  /** Only requested by the OC/receipt panels when they can offer an automatic refresh. */
+  automaticDraft?: { id: string; hasSavedEdits: boolean } | null;
   /** Per-line 3-way qty status ([D-067]). */
   lineMatches: Array<{
     poLineId: string;
@@ -117,50 +131,6 @@ async function loadPoForBilling(purchaseOrderId: string, ctx: ServiceContext, db
 }
 
 type BillingOrderScope = Awaited<ReturnType<typeof loadPoForBilling>>;
-type BillingInvoiceScope = {
-  tenantId: string; companyId: string; projectId: string | null; supplierContactId: string;
-  currency: string; purchaseOrderId?: string | null;
-  orderAllocations?: Parameters<typeof assertAllocationOrigins>[1];
-  lines: { purchaseOrderLineId: string | null; purchaseOrderLine?: { purchaseOrderId: string } | null }[];
-};
-
-function assertBillingInvoiceScope(invoice: BillingInvoiceScope, po: BillingOrderScope): void {
-  const shares = invoice.orderAllocations ?? [];
-  assertAllocationOrigins(invoice, shares);
-  assertAllocatedLines(shares, invoice.lines);
-  const lineIds = new Set(po.lines.map(line => line.id));
-  if (invoice.tenantId !== po.tenantId || invoice.companyId !== po.companyId ||
-      invoice.projectId !== po.projectId || invoice.supplierContactId !== po.supplierContactId ||
-      (shares.length && !shares.some(row => row.purchaseOrderId === po.id)) ||
-      invoice.lines.some(line => (!shares.length || line.purchaseOrderLine?.purchaseOrderId === po.id) &&
-        line.purchaseOrderLineId && !lineIds.has(line.purchaseOrderLineId))) {
-    throw new ServiceError("CONFLICT", "La factura y la orden de compra tienen relaciones inconsistentes. Revisá sus comprobantes antes de calcular la facturación.");
-  }
-}
-
-const billingInvoiceScopeSelect = {
-  tenantId: true, companyId: true, projectId: true, supplierContactId: true,
-} as const;
-
-const billingCoverageSelect = {
-  ...orderAllocationScopeSelect, orderAllocations: orderAllocationInclude,
-  lines: { select: { purchaseOrderLineId: true, purchaseOrderLine: { select: { purchaseOrderId: true } },
-    lineTotal: true, quantity: true } },
-} as const;
-
-function coverageForOrder<T extends { lineTotal: Prisma.Decimal; purchaseOrderLine?: { purchaseOrderId: string } | null }>(
-  inv: { orderAllocations?: { purchaseOrderId: string }[]; lines: T[]; subtotal: Prisma.Decimal; taxAmount: Prisma.Decimal }, orderId: string,
-) {
-  if (!inv.orderAllocations?.length) return { lines: inv.lines, amount: inv.subtotal.plus(inv.taxAmount) };
-  const lines = inv.lines.filter(line => line.purchaseOrderLine?.purchaseOrderId === orderId);
-  return { lines, amount: lines.reduce((sum, line) => sum.plus(line.lineTotal), new Prisma.Decimal(0)) };
-}
-
-function assertComparableBillingCurrency(invoiceCurrency: string, orderCurrency: string): void {
-  if (invoiceCurrency !== orderCurrency) {
-    throw new ServiceError("VALIDATION", "No se puede calcular la facturación: la orden y sus facturas tienen monedas distintas. Los comprobantes conservan su moneda; no se convierten ni se suman importes incompatibles.");
-  }
-}
 
 function isBillingPayableSettled(payable: {
   status: string;
@@ -207,6 +177,7 @@ function toPoLineDraft(
 export async function getPurchaseOrderBillingSummary(
   purchaseOrderId: string,
   ctx: ServiceContext,
+  options?: { includeDraftAction?: boolean },
 ): Promise<PurchaseOrderBillingSummary> {
   await assertApTenantModule(ctx);
   if (!canViewApProjectArea(ctx.roles) && !canViewProcurementProjectArea(ctx.roles)) {
@@ -214,17 +185,18 @@ export async function getPurchaseOrderBillingSummary(
   }
 
   const po = await loadPoForBilling(purchaseOrderId, ctx);
-  return summarizePurchaseOrderBilling(po, ctx);
+  return summarizePurchaseOrderBilling(po, ctx, options?.includeDraftAction);
 }
 
 async function summarizePurchaseOrderBilling(
   po: BillingOrderScope,
   ctx: ServiceContext,
+  includeDraftAction = false,
 ): Promise<PurchaseOrderBillingSummary> {
   const purchaseOrderId = po.id;
-  const poLines = po.lines.map(toPoLineDraft);
-  const receivedAmount = sumPoLinesReceivedAmount(poLines);
-  const hasReceivedQuantity = po.lines.some((l) => l.receivedQuantity.greaterThan(0));
+  const canReadAp = canViewApProjectArea(ctx.roles);
+  const checkAutomaticDraft = includeDraftAction && canReadAp && can(ctx.roles, "EDIT", "AP");
+  const automaticPrefix = buildAutoFromPoInternalNotes(purchaseOrderId);
 
   const invoices = await prisma.supplierInvoice.findMany({
     where: {
@@ -235,66 +207,50 @@ async function summarizePurchaseOrderBilling(
     select: {
       ...billingInvoiceScopeSelect,
       id: true,
+      number: true,
+      documentKind: true,
+      internalNotes: checkAutomaticDraft,
       subtotal: true,
       taxAmount: true,
       totalAmount: true,
       status: true,
       createdAt: true,
-      payable: { select: { ...billingInvoiceScopeSelect, supplierInvoiceId: true, currency: true, originalAmount: true, paidAmount: true, creditedAmount: true, advanceAppliedAmount: true, status: true } },
+      payable: { select: { ...billingInvoiceScopeSelect, id: true, supplierInvoiceId: true, currency: true, originalAmount: true, paidAmount: true, creditedAmount: true, advanceAppliedAmount: true, status: true } },
       ...billingCoverageSelect,
     },
-    orderBy: { createdAt: "asc" },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   });
 
-  let invoicedAmount = new Prisma.Decimal(0);
-  let draftReservedAmount = new Prisma.Decimal(0);
+  const { receivedAmount, hasReceivedQuantity, invoicedAmount, draftReservedAmount,
+    issuedInvoiceCount, draftInvoiceCount, unlinkedInvoiceCount, hasUnlinkedIssuedInvoice, openDraftInvoiceId,
+    invoicedQtyByPoLine, issuedQtyByPoLine, pendingToInvoice, allReceivedAmountIssued, pendingInvoiceLineIds,
+    allReceivedInvoiceLinesIssued } = purchaseOrderInvoiceCoverage(po, invoices);
   let paidAmount = new Prisma.Decimal(0);
-  let issuedInvoiceCount = 0;
   let allIssuedInvoicesSettled = true;
-  let draftInvoiceCount = 0;
-  let unlinkedInvoiceCount = 0;
-  let hasUnlinkedIssuedInvoice = false;
-  let openDraftInvoiceId: string | null = null;
-  const invoicedQtyByPoLine = new Map<string, Prisma.Decimal>();
-  const issuedQtyByPoLine = new Map<string, Prisma.Decimal>();
+  let automaticDraftId: string | null = null;
+  let hasConsolidatedInvoice = false;
+  let hasIssuedConsolidatedInvoice = false;
+  const sharedPayables: NonNullable<PurchaseOrderBillingSummary["sharedPayables"]> = [];
 
   for (const inv of invoices) {
-    assertBillingInvoiceScope(inv, po);
-    assertComparableBillingCurrency(inv.currency, po.currency);
-    if (inv.payable && (inv.payable.tenantId !== inv.tenantId || inv.payable.companyId !== inv.companyId ||
-        inv.payable.projectId !== inv.projectId || inv.payable.supplierContactId !== inv.supplierContactId ||
-        inv.payable.supplierInvoiceId !== inv.id || inv.payable.currency !== inv.currency)) {
-      throw new ServiceError("CONFLICT", "La factura y su cuenta por pagar tienen relaciones inconsistentes.");
-    }
-    const { amount: goodsTaxAmount, lines } = coverageForOrder(inv, purchaseOrderId);
-    const hasUnlinkedLines = lines.some((line) => !line.purchaseOrderLineId);
-    if (hasUnlinkedLines) unlinkedInvoiceCount += 1;
-    // Coverage vs recibido uses neto+IVA only — IIBB is crédito fiscal, not goods coverage ([D-112]).
+    if (inv.payable) assertApPayableMatchesInvoice(inv.payable, inv);
+    const consolidated = Boolean(inv.orderAllocations?.length);
+    hasConsolidatedInvoice ||= consolidated;
     if (inv.status === "DRAFT") {
-      draftInvoiceCount += 1;
-      if (!openDraftInvoiceId) openDraftInvoiceId = inv.id;
-      draftReservedAmount = draftReservedAmount.add(goodsTaxAmount);
-      // Reserve draft qty so clamp / pending cannot double-create ([D-108] vs panel).
-      for (const line of lines) {
-        if (!line.purchaseOrderLineId) continue;
-        const prev = invoicedQtyByPoLine.get(line.purchaseOrderLineId) ?? new Prisma.Decimal(0);
-        invoicedQtyByPoLine.set(line.purchaseOrderLineId, prev.add(line.quantity));
+      if (checkAutomaticDraft && !automaticDraftId && inv.purchaseOrderId === purchaseOrderId &&
+          inv.internalNotes?.startsWith(automaticPrefix)) {
+        automaticDraftId = inv.id;
       }
       continue;
     }
-    invoicedAmount = invoicedAmount.add(goodsTaxAmount);
-    issuedInvoiceCount += 1;
-    hasUnlinkedIssuedInvoice ||= hasUnlinkedLines;
     if (!isBillingPayableSettled(inv.payable)) allIssuedInvoicesSettled = false;
-    if (!inv.orderAllocations?.length && inv.payable && inv.payable.status !== "CANCELLED") {
+    if (consolidated) {
+      hasIssuedConsolidatedInvoice = true;
+      if (canReadAp && inv.payable && inv.payable.status !== "CANCELLED") {
+        sharedPayables.push({ payableId: inv.payable.id, invoiceCode: formatSupplierInvoiceCode(inv.number) });
+      }
+    } else if (inv.payable && inv.payable.status !== "CANCELLED") {
       paidAmount = paidAmount.add(inv.payable.paidAmount);
-    }
-    for (const line of lines) {
-      if (!line.purchaseOrderLineId) continue;
-      const prev = invoicedQtyByPoLine.get(line.purchaseOrderLineId) ?? new Prisma.Decimal(0);
-      invoicedQtyByPoLine.set(line.purchaseOrderLineId, prev.add(line.quantity));
-      const issued = issuedQtyByPoLine.get(line.purchaseOrderLineId) ?? new Prisma.Decimal(0);
-      issuedQtyByPoLine.set(line.purchaseOrderLineId, issued.add(line.quantity));
     }
   }
 
@@ -303,12 +259,13 @@ async function summarizePurchaseOrderBilling(
   const validatedInvoices = new Map(invoices.map(invoice => [invoice.id, invoice]));
   const debitNotes = await prisma.supplierInvoice.findMany({
     where: {
-      documentKind: "DEBIT_NOTE", status: "ISSUED",
+      tenantId: po.tenantId, documentKind: "DEBIT_NOTE", status: "ISSUED",
       OR: [{ purchaseOrderId }, { referencedSupplierInvoiceId: { in: [...validatedInvoices.keys()] } }],
     },
     select: {
       ...billingInvoiceScopeSelect,
-      id: true, currency: true, purchaseOrderId: true, lines: { select: { purchaseOrderLineId: true } },
+      id: true, currency: true, purchaseOrderId: true, documentKind: true, status: true, totalAmount: true,
+      lines: { select: { purchaseOrderLineId: true } },
       referencedSupplierInvoice: { select: {
         ...billingInvoiceScopeSelect,
         id: true, documentKind: true, status: true, purchaseOrderId: true, currency: true,
@@ -337,11 +294,7 @@ async function summarizePurchaseOrderBilling(
     } else if (parent.purchaseOrderId !== purchaseOrderId || (note.purchaseOrderId && note.purchaseOrderId !== purchaseOrderId)) {
       throw new ServiceError("CONFLICT", "La nota de débito y su factura u orden de compra tienen relaciones inconsistentes.");
     }
-    if (note.payable && (note.payable.tenantId !== note.tenantId || note.payable.companyId !== note.companyId ||
-        note.payable.projectId !== note.projectId || note.payable.supplierContactId !== note.supplierContactId ||
-        note.payable.supplierInvoiceId !== note.id || note.payable.currency !== note.currency)) {
-      throw new ServiceError("CONFLICT", "La nota de débito y su cuenta por pagar tienen relaciones inconsistentes.");
-    }
+    if (note.payable) assertApPayableMatchesInvoice(note.payable, note);
     if (!isBillingPayableSettled(note.payable)) allIssuedInvoicesSettled = false;
     if (note.payable && note.payable.status !== "CANCELLED") {
       paidAmount = paidAmount.add(note.payable.paidAmount);
@@ -365,19 +318,9 @@ async function summarizePurchaseOrderBilling(
   }));
   const matchWarningCount = lineMatches.filter((l) => l.status === "WARN").length;
 
-  const coveredAmount = invoicedAmount.add(draftReservedAmount);
-  const pendingToInvoice = computePendingToInvoiceAmount(receivedAmount, coveredAmount);
-  const pendingIssuedCoverage = computePendingToInvoiceAmount(receivedAmount, invoicedAmount);
-  const allReceivedAmountIssued = issuedInvoiceCount > 0 && hasReceivedQuantity &&
-    serializeMoneyDecimal(pendingIssuedCoverage) === "0.00";
-  // Header-only invoices cannot prove coverage by item. Preserve the monetary guard for them.
-  const pendingInvoiceLineIds = unlinkedInvoiceCount > 0 && serializeMoneyDecimal(pendingToInvoice) === "0.00"
-    ? []
-    : poLinesWithUncoveredInvoiceQuantity(po.lines, invoicedQtyByPoLine);
-  const allReceivedInvoiceLinesIssued = issuedInvoiceCount > 0 && hasReceivedQuantity && (
-    poLinesWithUncoveredInvoiceQuantity(po.lines, issuedQtyByPoLine).length === 0 ||
-    (hasUnlinkedIssuedInvoice && allReceivedAmountIssued)
-  );
+  const automaticDraft = automaticDraftId && pendingInvoiceLineIds.length > 0
+    ? { id: automaticDraftId, hasSavedEdits: await autoDraftHasSavedEdits(prisma, ctx.tenantId, automaticDraftId) }
+    : null;
 
   return {
     receivedAmount: serializeMoneyDecimal(receivedAmount),
@@ -385,6 +328,9 @@ async function summarizePurchaseOrderBilling(
     invoicedAmount: serializeMoneyDecimal(invoicedAmount),
     draftReservedAmount: serializeMoneyDecimal(draftReservedAmount),
     paidAmount: serializeMoneyDecimal(paidAmount),
+    hasConsolidatedInvoice,
+    hasIssuedConsolidatedInvoice,
+    sharedPayables,
     allIssuedInvoicesSettled: issuedInvoiceCount > 0 && allIssuedInvoicesSettled,
     allReceivedAmountIssued,
     allReceivedInvoiceLinesIssued,
@@ -393,7 +339,12 @@ async function summarizePurchaseOrderBilling(
     hasReceivedQuantity,
     draftInvoiceCount,
     unlinkedInvoiceCount,
-    openDraftInvoiceId,
+    hasUnlinkedIssuedInvoice,
+    openDraftInvoiceId: canReadAp ? openDraftInvoiceId : null,
+    draftInvoices: canReadAp ? invoices.filter(inv => inv.status === "DRAFT").map(inv => ({
+      id: inv.id, code: formatSupplierInvoiceCode(inv.number), consolidated: inv.orderAllocations.length > 0,
+    })) : [],
+    automaticDraft,
     lineMatches,
     matchWarningCount,
   };
@@ -418,10 +369,7 @@ export async function getPurchaseOrderInvoiceDraftPreview(
   projectId: string,
   ctx: ServiceContext,
 ): Promise<PurchaseOrderInvoiceDraftPreview> {
-  await assertApTenantModule(ctx);
-  if (!canViewApProjectArea(ctx.roles) && !canViewProcurementProjectArea(ctx.roles)) {
-    throw new ServiceError("FORBIDDEN", "Sin permisos para ver el estado de facturación de la OC");
-  }
+  await assertInvoiceOrderSelection(prisma, ctx);
 
   const po = await loadPoForBilling(purchaseOrderId, ctx);
   if (po.projectId !== projectId) {
@@ -474,14 +422,19 @@ export async function listSupplierInvoicesByPurchaseOrder(
     },
     include: {
       supplierContact: { select: { legalName: true, fantasyName: true } },
-      payable: { select: { id: true, status: true, originalAmount: true, paidAmount: true, creditedAmount: true, advanceAppliedAmount: true } },
+      payable: { select: { ...billingInvoiceScopeSelect, supplierInvoiceId: true, currency: true,
+        id: true, status: true, originalAmount: true, paidAmount: true, creditedAmount: true, advanceAppliedAmount: true } },
       orderAllocations: orderAllocationInclude,
       lines: { select: { purchaseOrderLineId: true, purchaseOrderLine: { select: { purchaseOrderId: true } } } },
     },
     orderBy: [{ number: "asc" }, { id: "asc" }],
   });
 
-  for (const invoice of invoices) assertBillingInvoiceScope(invoice, po);
+  const canReadAp = canViewApProjectArea(ctx.roles);
+  for (const invoice of invoices) {
+    assertBillingInvoiceScope(invoice, po);
+    if (invoice.payable) assertApPayableMatchesInvoice(invoice.payable, invoice);
+  }
   return invoices.map(({ orderAllocations, ...inv }) => ({
     ...inv,
     fxRate: serializeFxRateDecimal(inv.fxRate),
@@ -495,7 +448,7 @@ export async function listSupplierInvoicesByPurchaseOrder(
     supplierName: inv.supplierContact.fantasyName ?? inv.supplierContact.legalName,
     subcontractCertificationCode: null,
     subcontractId: null,
-    payable: inv.payable ? {
+    payable: canReadAp && inv.payable ? {
       id: inv.payable.id,
       status: inv.payable.status,
       balanceDue: serializeMoneyDecimal(outstandingPayableBalance(inv.payable)),
@@ -646,6 +599,8 @@ export async function createSupplierInvoiceDraftFromPurchaseOrder(
      * Skips EDIT AP gate so warehouse can confirm while Finance emits later.
      */
     asSystemFromReceiptPolicy?: boolean;
+    /** A panel may only refresh the automatic draft it displayed. Null means it offered a new one. */
+    expectedAutoDraftId?: string | null;
   },
 ): Promise<SupplierInvoiceView> {
   await assertApTenantModule(ctx);
@@ -657,6 +612,7 @@ export async function createSupplierInvoiceDraftFromPurchaseOrder(
 
   return prisma.$transaction(async (tx) => {
     await lockProjectForOperationalMutation(tx, input.projectId, ctx);
+    if (!options?.asSystemFromReceiptPolicy) await assertInvoiceOrderSelection(tx, ctx);
     // Panel and receipt triggers serialize before reading coverage, then write in the same TX.
     await tx.$queryRaw`SELECT id FROM purchase_orders WHERE id = ${input.purchaseOrderId} AND "tenantId" = ${ctx.tenantId} FOR UPDATE`;
     const po = await loadPoForBilling(input.purchaseOrderId, ctx, tx);
@@ -671,7 +627,7 @@ export async function createSupplierInvoiceDraftFromPurchaseOrder(
     }
 
     const internalNotes = buildAutoFromPoInternalNotes(input.purchaseOrderId, input.purchaseReceiptId);
-    const autoFromPoPrefix = `bloqer:auto-from-po:${input.purchaseOrderId}`;
+    const autoFromPoPrefix = buildAutoFromPoInternalNotes(input.purchaseOrderId);
     // Idempotent across PO-panel key vs receipt-scoped key ([D-108] duplicate draft).
     const existingDraft = await tx.supplierInvoice.findFirst({
       where: {
@@ -679,17 +635,18 @@ export async function createSupplierInvoiceDraftFromPurchaseOrder(
         purchaseOrderId: input.purchaseOrderId,
         status: "DRAFT",
         documentKind: "INVOICE",
-        OR: [
-          { internalNotes },
-          { internalNotes: { startsWith: autoFromPoPrefix } },
-        ],
+        internalNotes: { startsWith: autoFromPoPrefix },
       },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       include: {
         lines: { orderBy: { sortOrder: "asc" } },
         supplierContact: { select: { legalName: true, fantasyName: true } },
       },
     });
 
+    if (options?.expectedAutoDraftId !== undefined && options.expectedAutoDraftId !== (existingDraft?.id ?? null)) {
+      throw new ServiceError("CONFLICT", "Cambió el borrador de la orden. Revisá la facturación antes de continuar.");
+    }
     if (existingDraft) {
       assertBillingInvoiceScope(existingDraft, po);
       if (existingDraft.currency !== po.currency) {
@@ -856,7 +813,7 @@ export async function createSupplierInvoiceDraftFromPurchaseOrder(
           sortOrder: i,
         })),
       },
-      ctx,
+      { ...ctx, companyId: po.companyId },
       options?.asSystemFromReceiptPolicy
         ? { tx, bypassApMutateGate: true, trustedSystemPath: "receipt-auto-draft" }
         : { tx },
@@ -919,6 +876,15 @@ function autoDraftLinesAlreadyCover(
   return true;
 }
 
+/** D-145. The read hints are advisory. Repeat this check under lock before replacing any lines. */
+async function autoDraftHasSavedEdits(db: Prisma.TransactionClient, tenantId: string, draftId: string): Promise<boolean> {
+  const edit = await db.auditLog.findFirst({
+    where: { tenantId, entityType: "SupplierInvoice", entityId: draftId, action: "supplier_invoice.updated" },
+    select: { id: true },
+  });
+  return Boolean(edit);
+}
+
 /**
  * Refresh an open auto-from-PO DRAFT so later receipts / Registrar factura do not
  * leave under-covered lines ([D-108] idempotent hit).
@@ -936,17 +902,7 @@ async function syncAutoFromPoDraftLines(tx: Prisma.TransactionClient, params: {
     return;
   }
 
-  // D-145: a saved edit is provenance to protect, not a basis for recalculating fiscal lines.
-  const savedEdit = await tx.auditLog.findFirst({
-    where: {
-      tenantId: params.tenantId,
-      entityType: "SupplierInvoice",
-      entityId: params.draftId,
-      action: "supplier_invoice.updated",
-    },
-    select: { id: true },
-  });
-  if (savedEdit) {
+  if (await autoDraftHasSavedEdits(tx, params.tenantId, params.draftId)) {
     throw new ServiceError(
       "CONFLICT",
       "El borrador ya tiene ediciones guardadas. Abrí Completar factura y agregá las cantidades nuevas manualmente.",

@@ -5,7 +5,10 @@ import { searchPurchaseOrdersTool, searchPurchaseRequestsTool, getPendingPurchas
 import type { AiExecutionContext } from "../ai/types";
 import { clearProjectAccessModeCache } from "../security/access";
 import { ServiceError, type ServiceContext } from "../types";
-import { listPurchaseOrdersByProject, searchPurchaseOrdersByProject } from "./purchase-order.service";
+import { getProjectProcurementFollowUp } from "./project-procurement-follow-up.service";
+import { getProjectProcurementHub } from "./project-procurement-hub.service";
+import { recentReceiptDates } from "./procurement-hub-filters";
+import { listLinkablePurchaseOrders, listPurchaseOrdersByProject, searchPurchaseOrdersByProject } from "./purchase-order.service";
 import { listPurchaseRequestsByProject, searchPurchaseRequestsByProject } from "./purchase-request.service";
 
 const projectId = "00000000-0000-4000-8000-000000000001";
@@ -15,23 +18,29 @@ const ctx: ServiceContext = {
 
 type Row = {
   id: string; tenantId: string; companyId: string; projectId: string; number: number; status: string;
+  quotes?: Array<{ tenantId: string; status: string; supplierContact?: { tenantId: string } }>;
+  closures?: Array<{ reopenedAt: Date | null }>;
   [key: string]: unknown;
 };
 type Query = {
   where: {
     tenantId?: string; companyId?: string; projectId?: string;
     status?: string | { in: string[] };
+    quotes?: { none: { tenantId: string; status: { in: string[] } } };
+    closures?: { none: { reopenedAt: null } };
   };
   take?: number;
-  orderBy?: { number: "asc" | "desc" };
+  skip?: number;
+  orderBy?: { number: "asc" | "desc" } | Array<{ number?: "asc" | "desc"; id?: "asc" }>;
 };
 
 function request(number: number, overrides: Partial<Row> = {}): Row {
   return {
     id: `request-${number}`, tenantId: ctx.tenantId, companyId: "company-a", projectId,
+    company: { tenantId: ctx.tenantId, name: overrides.companyId ?? "company-a", legalName: null },
     number, status: "SUBMITTED", requestedByUserId: null,
     neededByDate: new Date("2026-11-20T00:00:00Z"),
-    lines: [], quotes: [], purchaseOrders: [], ...overrides,
+    lines: [], quotes: [], _count: { quotes: 0 }, purchaseOrders: [], ...overrides,
   };
 }
 
@@ -39,6 +48,7 @@ function order(number: number, overrides: Partial<Row> = {}): Row {
   const zero = new Prisma.Decimal(0);
   return {
     id: `order-${number}`, tenantId: ctx.tenantId, companyId: "company-a", projectId,
+    company: { tenantId: ctx.tenantId, name: overrides.companyId ?? "company-a", legalName: null },
     number, status: "SUBMITTED", currency: "ARS", supplierContactId: "supplier",
     supplierContact: { tenantId: ctx.tenantId, legalName: "Proveedor", fantasyName: null },
     purchaseRequest: null, selectedProcurementQuote: null, lines: [],
@@ -76,18 +86,23 @@ async function withFixture(run: (fixture: {
     restore.push(() => { record[key] = original; });
   }
   function matching(rows: Row[], { where }: Query) {
+    const excludedQuote = where.quotes?.none;
     return rows.filter((row) =>
       (!where.tenantId || row.tenantId === where.tenantId) &&
       (!where.companyId || row.companyId === where.companyId) &&
       (!where.projectId || row.projectId === where.projectId) &&
+      (!excludedQuote || !row.quotes?.some((q) => q.tenantId === excludedQuote.tenantId && excludedQuote.status.in.includes(q.status))) &&
+      (!where.closures || !row.closures?.some((c) => c.reopenedAt === null)) &&
       (!where.status || (typeof where.status === "string" ? row.status === where.status : where.status.in.includes(row.status))),
     );
   }
   function stubModel(target: object, model: string, rows: Row[]) {
     replace(target, "findMany", async (query: Query) => {
       fixture.reads.push({ model, query });
-      const selected = matching(rows, query).sort((a, b) => query.orderBy?.number === "desc" ? b.number - a.number : a.number - b.number);
-      return query.take === undefined ? selected : selected.slice(0, query.take);
+      const sort = Array.isArray(query.orderBy) ? query.orderBy[0] : query.orderBy;
+      const selected = matching(rows, query).sort((a, b) => sort?.number === "desc" ? b.number - a.number : a.number - b.number);
+      const skip = query.skip ?? 0;
+      return query.take === undefined ? selected : selected.slice(skip, skip + query.take);
     });
     replace(target, "count", async (query: Query) => {
       fixture.counts.push({ model, query });
@@ -97,6 +112,14 @@ async function withFixture(run: (fixture: {
   clearProjectAccessModeCache();
   try {
     replace(prisma.tenantModuleSetting, "findMany", async () => fixture.access.enabled ? [] : [{ moduleKey: "PROCUREMENT", isEnabled: false }]);
+    replace(prisma.userMembership, "findFirst", async ({ where }: { where: { tenantId: string; userId: string } }) =>
+      where.tenantId === ctx.tenantId && where.userId === ctx.actorUserId ? { roles: ctx.roles, companyId: ctx.companyId,
+        tenant: { projectAccessMode: fixture.access.scoped ? "MEMBERSHIP_SCOPED" : "TENANT_WIDE" } } : null);
+    replace(prisma.company, "findFirst", async ({ where }: { where: { id: string; tenantId: string } }) =>
+      where.tenantId === ctx.tenantId && where.id === ctx.companyId ? { name: "Synthetic company" } : null);
+    replace(prisma.project, "findFirst", async ({ where }: { where: { id: string; tenantId: string; memberships?: unknown } }) =>
+      where.tenantId === ctx.tenantId && where.id === projectId && (!where.memberships || fixture.access.member)
+        ? { ...fixture.project, name: "Synthetic", code: "TEST" } : null);
     replace(prisma.project, "findUnique", async ({ where }: { where: { id: string } }) => where.id === projectId ? fixture.project : null);
     replace(prisma.tenant, "findUnique", async () => ({ projectAccessMode: fixture.access.scoped ? "MEMBERSHIP_SCOPED" : "TENANT_WIDE" }));
     replace(prisma.projectMembership, "findUnique", async () => fixture.access.member ? { id: "membership" } : null);
@@ -118,6 +141,111 @@ async function withFixture(run: (fixture: {
 function aiContext(service: ServiceContext = { ...ctx }): AiExecutionContext {
   return { service, correlationId: "test", locale: "es-AR", timezone: "America/Argentina/Buenos_Aires", currentProjectId: projectId };
 }
+
+test("receipts use fourteen inclusive Argentine calendar dates across UTC midnight and New Year", () => {
+  const before = recentReceiptDates(new Date("2027-01-01T02:59:59Z"));
+  const after = recentReceiptDates(new Date("2027-01-01T03:00:00Z"));
+  assert.deepEqual(before, { gte: new Date("2026-12-18"), lte: new Date("2026-12-31") });
+  assert.deepEqual(after, { gte: new Date("2026-12-19"), lte: new Date("2027-01-01") });
+});
+
+test("invoice picker scopes descriptions and totals to the authorized tenant, company and project", async () => {
+  await withFixture(async ({ orders, project }) => {
+    const confirmed = { status: "CONFIRMED", closures: [], lines: [{ description: "Cemento" }] };
+    orders.push(order(12, confirmed), order(13, { ...confirmed, companyId: "company-b" }),
+      order(14, { ...confirmed, tenantId: "tenant-b" }), order(15, { ...confirmed, projectId: "other" }),
+      order(16, { ...confirmed, supplierContact: { tenantId: "tenant-b", legalName: "Otro" } }));
+    const own = await listLinkablePurchaseOrders(projectId, ctx, { invoicePicker: true });
+    assert.deepEqual(own.map(o => [o.code, o.firstConcept, o.totalAmount]), [["OC-012", "Cemento", "1234.56"]]);
+    project.companyId = "company-a";
+    assert.deepEqual(await listLinkablePurchaseOrders(projectId, { ...ctx, companyId: null }, { invoicePicker: true }), own);
+    const [basic] = await listLinkablePurchaseOrders(projectId, ctx);
+    assert.ok(basic && !("firstConcept" in basic) && !("totalAmount" in basic));
+  });
+});
+
+test("a global reader on a company-bound project cannot aggregate documents of another company", async () => {
+  await withFixture(async (f) => {
+    f.project.companyId = "company-a";
+    f.requests.push(request(1, { _count: { lines: 0 } }), request(2, { companyId: "company-b" }));
+    f.orders.push(order(1), order(2, { companyId: "company-b" }));
+    const global = { ...ctx, companyId: null };
+    const hub = await getProjectProcurementHub(projectId, global, { kind: "requests", metric: "submitted", page: 1 });
+    assert.equal(hub.consolidated, false);
+    assert.equal(hub.purchaseOrders.submitted, 1);
+    assert.equal(hub.documents?.total, 1);
+    assert.deepEqual(hub.documents?.rows.map(r => r.id), ["request-1"]);
+    assert.deepEqual((await listPurchaseOrdersByProject(projectId, global)).map(o => o.id), ["order-1"]);
+    assert.deepEqual((await listPurchaseRequestsByProject(projectId, global)).map(r => r.id), ["request-1"]);
+    assert.ok([...f.reads, ...f.counts].every(({ query }) => query.where.companyId === "company-a"));
+  });
+});
+
+test("dashboard counts and pages only submitted requests without received or selected quotes", async () => {
+  await withFixture(async (f) => {
+    const detail = { _count: { lines: 1 }, lines: [{ description: "Arena" }] };
+    f.requests.push(...Array.from({ length: 12 }, (_, n) => request(n + 1, detail)));
+    f.requests.push(request(13, { quotes: [{ tenantId: ctx.tenantId, status: "RECEIVED" }] }),
+      request(14, { quotes: [{ tenantId: ctx.tenantId, status: "SELECTED" }] }),
+      request(15, { status: "DRAFT" }), request(16, { companyId: "other" }),
+      request(17, { projectId: "other" }), request(18, { tenantId: "other" }));
+    const result = await getProjectProcurementHub(projectId, ctx, { kind: "requests", metric: "awaitingQuotes", page: 2 });
+    assert.equal(result.purchaseRequests.submitted, 14);
+    assert.equal(result.purchaseRequests.awaitingQuotes, 12);
+    assert.equal(result.documents?.total, 12);
+    assert.deepEqual(result.documents?.rows.map(row => row.code), ["SC-002", "SC-001"]);
+    assert.equal(f.reads[0]?.query.skip, 10);
+    assert.equal(f.reads[0]?.query.take, 10);
+    assert.deepEqual(f.reads[0]?.query.where, f.counts.find(c => c.query.where.quotes)?.query.where);
+  });
+});
+
+test("dashboard approval rows exclude other scopes and fail closed on an unrelated supplier", async () => {
+  await withFixture(async (f) => {
+    f.orders.push(order(1, { _count: { lines: 2 } }), order(2, { companyId: "other" }), order(3, { status: "APPROVED" }));
+    const read = () => getProjectProcurementHub(projectId, ctx, { kind: "orders", metric: "submitted", page: 1 });
+    const result = await read();
+    assert.equal(result.documents?.total, 1);
+    assert.equal(result.documents?.rows[0]?.description, "Proveedor");
+    assert.equal(result.documents?.rows[0]?.code, "OC-001");
+    f.orders.push(order(4, { supplierContact: { tenantId: "other" } }));
+    await assert.rejects(read, (error: unknown) => error instanceof ServiceError && error.code === "CONFLICT");
+  });
+});
+
+test("pending receipt drill-down excludes active closures and received orders before paging", async () => {
+  await withFixture(async (f) => {
+    f.orders.push(
+      order(1, { status: "CONFIRMED" }), order(2, { status: "PARTIALLY_RECEIVED", closures: [{ reopenedAt: new Date() }] }),
+      order(3, { status: "PARTIALLY_RECEIVED", closures: [{ reopenedAt: null }] }), order(4, { status: "RECEIVED" }),
+      order(5, { status: "CONFIRMED", companyId: "other" }), order(6, { status: "CONFIRMED", tenantId: "other" }),
+    );
+    const hub = await getProjectProcurementHub(projectId, ctx);
+    assert.equal(hub.purchaseOrders.confirmedOpen + hub.purchaseOrders.partiallyReceived, 2);
+    const next = await getProjectProcurementFollowUp(projectId, ctx, 2, true);
+    assert.equal(next.total, 2);
+    assert.equal(next.rows.length, 0);
+    assert.deepEqual(f.reads[0]?.query.where.closures, { none: { reopenedAt: null } });
+    assert.deepEqual(f.reads[0]?.query.where, f.counts.at(-1)?.query.where);
+    assert.equal((await getProjectProcurementFollowUp(projectId, ctx, 2)).total, 4);
+  });
+});
+
+test("dashboard rejects unauthorized orders and invalid pages before document reads", async () => {
+  await withFixture(async (f) => {
+    const foreman: ServiceContext = { ...ctx, roles: ["SITE_FOREMAN"] };
+    const denied = (error: unknown) => error instanceof ServiceError && error.code === "FORBIDDEN";
+    await assert.rejects(getProjectProcurementHub(projectId, foreman, { kind: "orders", metric: "draft", page: 1 }), denied);
+    await assert.rejects(getProjectProcurementFollowUp(projectId, foreman, 1, true), denied);
+    await assert.rejects(getProjectProcurementHub(projectId, ctx, { kind: "requests", metric: "openDraft", page: 0 }),
+      (error: unknown) => error instanceof ServiceError && error.code === "VALIDATION");
+    assert.equal(f.reads.length, 0);
+    assert.equal(f.counts.length, 0);
+    const sc = await getProjectProcurementHub(projectId, foreman, { kind: "requests", metric: "submitted", page: 1 });
+    assert.equal(sc.canViewOrders, false);
+    assert.ok([...f.counts, ...f.reads].every(q => q.model === "request"));
+  });
+});
 
 test("request search bounds SQL and counts the same tenant/company/status scope in a shared project", async () => {
   await withFixture(async (f) => {
@@ -190,7 +318,7 @@ test("bounded reads keep relation guards for orders and requests", async () => {
     const conflict = (error: unknown) => error instanceof ServiceError && error.code === "CONFLICT";
     f.orders.push(order(1, { supplierContact: { tenantId: "tenant-b", legalName: "Hidden supplier", fantasyName: null } }));
     await assert.rejects(searchPurchaseOrdersByProject(projectId, { ...ctx }), conflict);
-    f.requests.push(request(1, { quotes: [{ tenantId: ctx.tenantId, supplierContact: { tenantId: "tenant-b" } }] }));
+    f.requests.push(request(1, { quotes: [{ tenantId: ctx.tenantId, status: "SELECTED", supplierContact: { tenantId: "tenant-b" } }] }));
     await assert.rejects(searchPurchaseRequestsByProject(projectId, { ...ctx }), conflict);
   });
 });

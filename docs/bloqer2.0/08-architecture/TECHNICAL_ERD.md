@@ -279,3 +279,11 @@ La regularización histórica D-158 vincula el borrador de reemplazo con la fact
 `ChangeOrder.sourceRfiId` vincula la consulta mediante tenant, empresa y obra. `ChangeOrderLine` guarda esos tres identificadores y la partida de su presupuesto con clave compuesta. Congela código, nombre, unidad, cantidad base, variación y costo unitario estimado. El servicio calcula cada diferencia monetaria con el redondeo de D-053 y suma los importes de las líneas.
 
 `Addendum.sourceChangeOrderId` identifica la orden dentro del mismo tenant, empresa, obra y contrato. Una consulta puede originar varias órdenes y una orden puede respaldar varias adendas. Al abrir un expediente relacionado se comprueban los permisos de su propio módulo. La versión del original pertenece a la consulta o al instrumento firmado. [Orden de cambio desde la obra](../02-modules/CHANGE_ORDERS.md)
+
+## D-165 / ADR-033 · Identidad de WhatsApp
+
+`whatsapp_link_requests` y `whatsapp_user_links` son raíces con tenant y empresa obligatorios. FK compuestas a membresías y conexión, de vínculo a solicitud y de solicitud de cambio a vínculo anterior. Índices parciales para un único pedido abierto por miembro y empresa, un vínculo activo por titular y empresa y un titular por teléfono o BSUID dentro de una conexión. Sólo se persisten huellas de identidad y terminación. La [migración](../../../packages/database/prisma/migrations/20261216120000_whatsapp_user_links/migration.sql) impide autoaprobación y exige evidencia de entrega y prueba de código para habilitar la revisión administrativa.
+
+## D-166 / ADR-034 · Original de factura por WhatsApp
+
+WhatsAppUserLink 1 → N WhatsAppInvoiceReceipt. Cada recepción puede referenciar un Project del tenant y un único DocumentIntakeItem. Sólo la asociación al ingreso distingue el gasto sin obra del original aún sin destino. La FK compuesta del vínculo fija usuario, organización, empresa y conexión. [Claves y ciclo](./WHATSAPP_INVOICE_INTAKE.md).

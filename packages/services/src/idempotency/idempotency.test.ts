@@ -6,6 +6,7 @@ import {
   assertIdempotentPayloadMatch,
   collectionReplayMatches,
   consumptionReplayMatches,
+  directPaymentReplayMatches,
   documentReplayMatches,
   isIdempotencyUniqueConflict,
   pickSameTransactionRow,
@@ -45,6 +46,25 @@ describe("requireIdempotencyKey", () => {
 });
 
 describe("payload matchers", () => {
+  it("T06 requires the original payment mode even when a manual amount happens to settle the whole debt", () => {
+    const payment = { payableId: "p", accountId: "a", paymentDate: new Date("2026-12-17"), amount: new Prisma.Decimal(40), status: "CONFIRMED" };
+    const manual = { payableId: "p", accountId: "a", paymentDate: "2026-12-17", amount: "40", payFullBalance: false };
+    const full = { ...manual, payFullBalance: true, amount: undefined };
+    const confirmation = { payableId: "p", amount: "40.00", payFullBalance: false };
+    assert.equal(directPaymentReplayMatches(payment, manual, confirmation), true);
+    assert.equal(directPaymentReplayMatches(payment, full, confirmation), false);
+    assert.equal(directPaymentReplayMatches(payment, full, { ...confirmation, payFullBalance: true }), true);
+    assert.equal(directPaymentReplayMatches(payment, manual, { ...confirmation, payFullBalance: true }), false);
+    for (const delta of [{ amount: "41" }, { accountId: "b" }, { paymentDate: "2026-12-18" }, { reference: "ref" },
+      { notes: "changed" }, { paymentMethod: "CASH" }, { payableId: "other" }]) {
+      assert.equal(directPaymentReplayMatches(payment, { ...manual, ...delta }, confirmation), false);
+    }
+    for (const missingOrInconsistent of [undefined, null, [], "full", {}, { ...confirmation, payFullBalance: "false" },
+      { ...confirmation, amount: "41.00" }, { ...confirmation, payableId: "other" }]) {
+      assert.equal(directPaymentReplayMatches(payment, manual, missingOrInconsistent), false);
+    }
+    assert.equal(directPaymentReplayMatches({ ...payment, status: "CANCELLED" }, manual, confirmation), false);
+  });
   it("full-balance retries preserve manually captured FX and settlement metadata", () => {
     const existing = { payableId: "p", accountId: "a", paymentDate: new Date("2026-11-05"), amount: new Prisma.Decimal("10"), currency: "USD", fxRate: new Prisma.Decimal("1200.123456"), paymentMethod: "TRANSFER", reference: "receipt-1", notes: "Settlement", status: "CONFIRMED" };
     const input = { payableId: "p", accountId: "a", paymentDate: "2026-11-05", amount: undefined, payFullBalance: true, fxRate: "1200.123456", paymentMethod: "TRANSFER", reference: "receipt-1", notes: "Settlement" };
@@ -667,6 +687,7 @@ describe("pickCompositePayment / pickCompositeCollection", () => {
     const input = { accountId: "a", paymentDate: "2026-08-19", payFullBalance: true, idempotencyKey: KEY_B };
     assert.equal(pickCompositePayment(parent, "p", [row], input), undefined);
     assert.equal(pickCompositePayment(parent, "p", [row], { ...input, idempotencyKey: KEY_A }), row);
+    assert.equal(pickCompositePayment(parent, "p", [row], { ...input, idempotencyKey: KEY_A.toUpperCase() }), row);
     const collection = { ...row, receivableId: "r", collectionDate: row.paymentDate };
     const collectNow = { accountId: "a", collectionDate: "2026-08-19", collectFullBalance: true, idempotencyKey: KEY_B };
     assert.equal(pickCompositeCollection(parent, "r", [collection], collectNow), undefined);

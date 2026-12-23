@@ -2,6 +2,7 @@ import { prisma } from "@bloqer/database";
 import type { UserStatus } from "@bloqer/database";
 import { can } from "@bloqer/domain";
 import { updateMyUserProfileSchema } from "@bloqer/validators";
+import { closeLinks } from "../communications/whatsapp-link-policy";
 import { log } from "../audit/audit.service";
 import { ServiceContext, ServiceError } from "../types";
 import { assertStillHasActiveOwnerAfterDeactivate } from "../tenant-settings/tenant-owner-invariant";
@@ -138,6 +139,7 @@ export async function updateUserStatus(
       });
       assertStillHasActiveOwnerAfterDeactivate(activeRows, membership.id);
     }
+    if (status !== "ACTIVE") await closeLinks(tx, { tenantId: ctx.tenantId, userId }, ctx.actorUserId, "MEMBERSHIP");
     const user = await tx.user.update({
       where: { id: userId }, data: { status }, select: publicProfileSelect,
     });

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { prisma, type Prisma, type DocumentIntakeItem } from "@bloqer/database";
+import { prisma, Prisma, type DocumentIntakeItem } from "@bloqer/database";
 import { getPresignedPutUrl } from "@bloqer/storage";
 import {
   prepareDocumentIntakeSchema, documentIntakeReviewSchema, documentIntakeVersionSchema,
@@ -8,18 +8,18 @@ import {
 } from "@bloqer/validators";
 import { ServiceError, type ServiceContext } from "../types";
 import { log } from "../audit/audit.service";
-import { assertApTenantModule } from "../tenant-modules/tenant-module-enforcement";
-import { assertApTransactionModules } from "./ap-integrity";
 import { canMutateApForScope, canViewApProjectArea, canViewCompanyAp } from "./ap-access";
-import { requireProjectAccess, resolveAccessibleProjectScope } from "../security/access";
+import { resolveAccessibleProjectScope } from "../security/access";
 import { lockProjectForMutation } from "../project/project-write-lock";
-import { getProjectOperationalMutationBlockReason } from "../project/project-operational-guard";
 import { createDocumentIntakeSourceMetadata, confirmDocumentUpload } from "../documents/document.service";
 import { resolveFolderIdForUpload } from "../documents/document-folder.service";
 import { requireDocumentLinkAccess, canViewDocumentByLink } from "../documents/document-link-scope";
 import { getSupplierInvoiceById } from "./supplier-invoice.service";
+import { intakeContext, intakeInboxContext, intakeMutationContext, type IntakeAccess, type IntakeChatContext } from "./document-intake-access";
 import { checkIntakeFiscalLinks, createIntakeFiscalDraft, intakeParentDetails } from "./document-intake-fiscal";
+import { checkReceiptDuplicate, invoiceAuthority, requireReceiptAccess, unavailableReceipt } from "./whatsapp-invoice-access";
 import { findDocumentIntakeMatches } from "./document-intake-matches";
+import { assertWebInvoiceOriginal, checkLegacyInvoiceOriginal } from "./invoice-original";
 import { reviewedFiscalReference } from "./intake-fiscal-reference";
 import { checkIntakeOrderLinks, confirmedIntakeAllocations } from "./document-intake-order-links";
 
@@ -38,52 +38,42 @@ function activeCompany(ctx: ServiceContext): string {
   return ctx.companyId;
 }
 
-async function assertScope(item: Pick<DocumentIntakeItem, "tenantId" | "companyId" | "projectId">, ctx: ServiceContext, db: Db = prisma) {
-  await assertApTenantModule(ctx);
-  if (item.tenantId !== ctx.tenantId || item.companyId !== activeCompany(ctx)) throw new ServiceError("NOT_FOUND", "Ingreso no encontrado");
-  if (!(item.projectId ? canViewApProjectArea(ctx.roles) : canViewCompanyAp(ctx.roles))) {
-    throw new ServiceError("FORBIDDEN", "Sin permisos para consultar este ingreso");
-  }
-  if (!await db.company.findFirst({ where: { id: item.companyId, tenantId: ctx.tenantId }, select: { id: true } })) {
-    throw new ServiceError("NOT_FOUND", "Empresa no encontrada");
-  }
-  if (item.projectId) {
-    await requireProjectAccess(item.projectId, ctx);
-    const project = await db.project.findFirst({ where: { id: item.projectId, tenantId: ctx.tenantId }, select: { companyId: true } });
-    if (!project || (project.companyId !== null && project.companyId !== item.companyId)) {
-      throw new ServiceError("CONFLICT", "La obra no corresponde a la empresa del ingreso");
-    }
-  }
-}
-
 function assertCanEdit(item: Pick<DocumentIntakeItem, "projectId" | "finalizedAt" | "discardedAt">, ctx: ServiceContext, allowDiscarded = false) {
   if (!canMutateApForScope(ctx.roles, item.projectId)) throw new ServiceError("FORBIDDEN", "Sin permisos para modificar este ingreso");
   if (item.finalizedAt) throw new ServiceError("CONFLICT", "Este ingreso ya creó un borrador. Abrí la factura existente.");
   if (item.discardedAt && !allowDiscarded) throw new ServiceError("CONFLICT", "Reabrí el ingreso antes de continuar");
 }
 
-async function load(id: string, ctx: ServiceContext, db: Db = prisma) {
-  const item = await db.documentIntakeItem.findFirst({ where: { id, tenantId: ctx.tenantId, companyId: activeCompany(ctx) } });
+async function findIntake(id: string, ctx: ServiceContext, db: Db, expectedProjectId?: string | null) {
+  const item = await db.documentIntakeItem.findFirst({ where: { id, tenantId: ctx.tenantId, companyId: activeCompany(ctx),
+      ...(expectedProjectId !== undefined ? { projectId: expectedProjectId } : {}) },
+    include: { whatsAppReceipt: true } });
   if (!item) throw new ServiceError("NOT_FOUND", "Ingreso no encontrado");
-  await assertScope(item, ctx, db);
   return item;
 }
 
-async function lockScope(tx: Db, item: Pick<DocumentIntakeItem, "id" | "projectId" | "companyId">, ctx: ServiceContext) {
-  if (item.projectId) {
-    const project = await lockProjectForMutation(tx, item.projectId, ctx.tenantId);
-    if (project.companyId !== null && project.companyId !== item.companyId) throw new ServiceError("CONFLICT", "La obra cambió de empresa");
-  }
-  await tx.$queryRaw`SELECT id FROM companies WHERE id = ${item.companyId} AND "tenantId" = ${ctx.tenantId} FOR NO KEY UPDATE`;
-  await tx.$queryRaw`SELECT id FROM document_intake_items WHERE id = ${item.id} AND "tenantId" = ${ctx.tenantId} FOR UPDATE`;
-  await assertApTransactionModules(tx, ctx);
+async function load(id: string, ctx: ServiceContext, expectedProjectId?: string | null) {
+  const item = await findIntake(id, ctx, prisma, expectedProjectId);
+  if (item.whatsAppReceipt) await requireReceiptAccess(prisma, item.whatsAppReceipt, item, ctx);
+  const actor = await intakeContext(prisma, item, ctx, "VIEW");
+  return { item, actor };
 }
 
-async function assertOperationalProject(tx: Db, item: Pick<DocumentIntakeItem, "projectId">, ctx: ServiceContext) {
-  if (!item.projectId) return;
-  const project = await tx.project.findFirstOrThrow({ where: { id: item.projectId, tenantId: ctx.tenantId } });
-  const reason = getProjectOperationalMutationBlockReason(project.status);
-  if (reason) throw new ServiceError("CONFLICT", reason);
+async function lockAndLoad(tx: Db, initial: DocumentIntakeItem, ctx: ServiceContext, action: IntakeAccess | "FINALIZE", chat?: IntakeChatContext) {
+  if (initial.projectId) await lockProjectForMutation(tx, initial.projectId, ctx.tenantId);
+  await tx.$queryRaw`SELECT id FROM companies WHERE id = ${initial.companyId} AND "tenantId" = ${ctx.tenantId} FOR NO KEY UPDATE`;
+  await tx.$queryRaw`SELECT id FROM document_intake_items WHERE id = ${initial.id} AND "tenantId" = ${ctx.tenantId} FOR UPDATE`;
+  const item = await findIntake(initial.id, ctx, tx);
+  if (item.projectId !== initial.projectId) throw new ServiceError("CONFLICT", "La obra del ingreso cambió. Recargá la bandeja.");
+  if (chat && item.createdBy !== ctx.actorUserId) throw new ServiceError("FORBIDDEN", "No tenés acceso a esta carga.");
+  const creating = action === "FINALIZE" && !(item.resultInvoiceId && item.finalizedAt);
+  if (creating && item.sourceDocumentId) {
+    await tx.$queryRaw`SELECT id FROM document_attachments WHERE id = ${item.sourceDocumentId} AND "tenantId" = ${ctx.tenantId} FOR UPDATE`;
+  }
+  if (item.whatsAppReceipt) await requireReceiptAccess(tx, item.whatsAppReceipt, item, ctx);
+  const access = action === "FINALIZE" ? (creating ? "EDIT_REVIEW" : "VIEW") : action;
+  const actor = await intakeContext(tx, item, ctx, access, chat);
+  return { item, actor };
 }
 
 function checkVersion(item: DocumentIntakeItem, expected: number) {
@@ -151,9 +141,9 @@ async function view(item: DocumentIntakeItem, ctx: ServiceContext, includeReview
 }
 export type DocumentIntakeView = Awaited<ReturnType<typeof view>>;
 
-export async function listIntakeParentInvoices(id: string, input: IntakeParentSearch, ctx: ServiceContext) {
-  const item = await load(id, ctx);
-  assertCanEdit(item, ctx);
+export async function listIntakeParentInvoices(id: string, input: IntakeParentSearch, ctx: ServiceContext, expectedProjectId?: string | null) {
+  const { item, actor } = await load(id, ctx, expectedProjectId);
+  assertCanEdit(item, actor);
   const { supplierContactId, currency, search, page } = parse(intakeParentSearchSchema.safeParse(input));
   const number = search.match(/^(?:FP-)?0*(\d{1,9})$/i)?.[1];
   if (search && !number) return { rows: [], hasNext: false };
@@ -164,87 +154,127 @@ export async function listIntakeParentInvoices(id: string, input: IntakeParentSe
   return { rows: rows.slice(0, 20).map(row => ({ id: row.id, code: `FP-${String(row.number).padStart(5, "0")}`, letter: row.invoiceLetter })), hasNext: rows.length > 20 };
 }
 
-export async function getIntakeParentInvoice(id: string, parentId: string, ctx: ServiceContext) {
-  const item = await load(id, ctx);
-  return intakeParentDetails(prisma, item, parse(documentIntakeVersionSchema.shape.id.safeParse(parentId)), ctx);
+export async function getIntakeParentInvoice(id: string, parentId: string, ctx: ServiceContext, expectedProjectId?: string | null) {
+  const { item, actor } = await load(id, ctx, expectedProjectId);
+  return intakeParentDetails(prisma, item, parse(documentIntakeVersionSchema.shape.id.safeParse(parentId)), actor);
 }
 
-export async function getDocumentIntake(id: string, ctx: ServiceContext): Promise<DocumentIntakeView> {
+export async function getDocumentIntake(id: string, ctx: ServiceContext, chat?: IntakeChatContext, expectedProjectId?: string | null): Promise<DocumentIntakeView> {
   parse(documentIntakeVersionSchema.safeParse({ id, expectedVersion: 0 }));
-  const initial = await load(id, ctx);
+  const { item: initial } = await load(id, ctx, expectedProjectId);
   // Recovery waits for an in-flight finalization; never observes a second creation opportunity.
-  const item = await prisma.$transaction(async tx => { await lockScope(tx, initial, ctx); return load(id, ctx, tx); }, transactionOptions);
-  return view(item, ctx);
+  const { item, actor } = await prisma.$transaction(tx => lockAndLoad(tx, initial, ctx, "VIEW", chat), transactionOptions);
+  return view(item, actor);
 }
 
 export async function assertDocumentIntakeReadingSource(id: string, projectId: string | null, mimeType: string, bytes: Uint8Array, ctx: ServiceContext) {
-  const item = await load(parse(documentIntakeVersionSchema.shape.id.safeParse(id)), ctx);
-  assertCanEdit(item, ctx);
+  const { item, actor } = await load(parse(documentIntakeVersionSchema.shape.id.safeParse(id)), ctx);
+  assertCanEdit(item, actor);
   if (projectId !== item.projectId || !item.sourceDocumentId || item.declaredSourceSha256 !== createHash("sha256").update(bytes).digest("hex") ||
     !await prisma.documentAttachment.findFirst({ where: { id: item.sourceDocumentId, tenantId: item.tenantId, projectId, companyId: item.companyId,
       linkedEntityId: id, linkedEntityType: "DOCUMENT_INTAKE_ITEM", status: "ACTIVE", contentSha256: item.declaredSourceSha256, mimeType, sizeBytes: bytes.length }, select: { id: true } })) {
     throw new ServiceError("CONFLICT", "Volvé a abrir el original verificado de este ingreso.");
   }
+  return Boolean(item.whatsAppReceipt);
 }
 
-export async function recoverDocumentIntake(key: string, ctx: ServiceContext) {
-  parse(prepareDocumentIntakeSchema.safeParse({ idempotencyKey: key }));
+const attemptConflict = () => new ServiceError("CONFLICT", "Esta clave corresponde a otro ingreso. Recuperá el original desde la bandeja.");
+
+// The unique key is text. New writes use lowercase, while an existing attempt
+// may have any casing. Never pick an arbitrary row from a legacy collision.
+async function intakeAttempt(tx: Db, tenantId: string, key: string, scope?: { companyId: string; projectId?: string | null }) {
+  const rows = await tx.documentIntakeItem.findMany({
+    where: { tenantId, ...scope, idempotencyKey: { equals: key, mode: "insensitive" } },
+    select: { id: true, companyId: true, projectId: true }, take: 2,
+  });
+  if (rows.length > 1) throw attemptConflict();
+  return rows[0];
+}
+
+export async function recoverDocumentIntake(key: string, ctx: ServiceContext, expectedProjectId?: string | null) {
+  const idempotencyKey = parse(prepareDocumentIntakeSchema.shape.idempotencyKey.safeParse(key));
   const companyId = activeCompany(ctx);
   const item = await prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT id FROM companies WHERE id = ${companyId} AND "tenantId" = ${ctx.tenantId} FOR NO KEY UPDATE`;
-    return tx.documentIntakeItem.findFirst({ where: { tenantId: ctx.tenantId, companyId, idempotencyKey: key } });
+    await intakeInboxContext(tx, ctx);
+    return intakeAttempt(tx, ctx.tenantId, idempotencyKey, { companyId,
+      ...(expectedProjectId !== undefined ? { projectId: expectedProjectId } : {}) });
   }, transactionOptions);
-  return item ? getDocumentIntake(item.id, ctx) : null;
+  return item ? getDocumentIntake(item.id, ctx, undefined, expectedProjectId) : null;
 }
 
-export async function prepareDocumentIntake(input: PrepareDocumentIntakeInput, ctx: ServiceContext) {
+export async function prepareDocumentIntake(input: PrepareDocumentIntakeInput, ctx: ServiceContext, chat?: IntakeChatContext, receiptId?: string) {
   input = parse(prepareDocumentIntakeSchema.safeParse(input));
   const scope = { tenantId: ctx.tenantId, companyId: activeCompany(ctx), projectId: input.projectId ?? null };
-  await assertScope(scope, ctx);
-  if (!canMutateApForScope(ctx.roles, scope.projectId)) throw new ServiceError("FORBIDDEN", "Sin permisos para crear ingresos");
-  const folderId = input.source ? await resolveFolderIdForUpload({ projectId: scope.projectId, linkedEntityType: "DOCUMENT_INTAKE_ITEM", ctx }) : null;
-  const item = await prisma.$transaction(async tx => {
+  const initial = await intakeMutationContext(prisma, scope, ctx, chat);
+  const folderId = input.source ? await resolveFolderIdForUpload({ projectId: scope.projectId, linkedEntityType: "DOCUMENT_INTAKE_ITEM", ctx: initial }) : null;
+  const { item, actor } = await prisma.$transaction(async tx => {
     if (scope.projectId) await lockProjectForMutation(tx, scope.projectId, ctx.tenantId);
     await tx.$queryRaw`SELECT id FROM companies WHERE id = ${scope.companyId} AND "tenantId" = ${ctx.tenantId} FOR NO KEY UPDATE`;
-    await assertApTransactionModules(tx, ctx);
-    await assertScope(scope, ctx, tx);
-    const existing = await tx.documentIntakeItem.findUnique({ where: { tenantId_idempotencyKey: { tenantId: ctx.tenantId, idempotencyKey: input.idempotencyKey } }, include: { sourceDocument: true } });
-    if (existing) {
+    const actor = await intakeMutationContext(tx, scope, ctx, chat);
+    const receipt = receiptId ? await tx.whatsAppInvoiceReceipt.findFirst({ where: { id: receiptId,
+      tenantId: scope.tenantId, companyId: scope.companyId, userId: actor.actorUserId, storedAt: { not: null }, discardedAt: null } }) : null;
+    if (receiptId && (!receipt || !chat || !input.source || receipt.id.toLowerCase() !== input.idempotencyKey ||
+        receipt.sha256 !== input.source.sha256 || receipt.sizeBytes !== input.source.sizeBytes ||
+        receipt.mimeType !== input.source.mimeType || (receipt.intakeId && receipt.projectId !== scope.projectId) ||
+        !await invoiceAuthority(tx, receipt, actor))) throw unavailableReceipt();
+    const prior = await intakeAttempt(tx, scope.tenantId, input.idempotencyKey);
+    if (prior) {
+      if (prior.companyId !== scope.companyId || prior.projectId !== scope.projectId) throw attemptConflict();
+      const existing = await tx.documentIntakeItem.findFirstOrThrow({ where: { ...scope, id: prior.id },
+        include: { sourceDocument: true, whatsAppReceipt: true } });
+      if (existing.whatsAppReceipt?.id !== receiptId) throw unavailableReceipt();
+      if (existing.whatsAppReceipt) await requireReceiptAccess(tx, existing.whatsAppReceipt, existing, actor);
+      if (chat && existing.createdBy !== ctx.actorUserId) throw new ServiceError("FORBIDDEN", "No tenés acceso a esta carga.");
       const source = existing.sourceDocument;
-      if (existing.companyId !== scope.companyId || existing.projectId !== scope.projectId || existing.batchKey !== (input.batchKey ?? null) ||
+      if ((existing.batchKey?.toLowerCase() ?? null) !== (input.batchKey ?? null) ||
         existing.declaredSourceSha256 !== (input.source?.sha256 ?? null) || Boolean(source) !== Boolean(input.source) ||
         (source && input.source && (source.originalFileName !== input.source.originalFileName || source.mimeType !== input.source.mimeType || source.sizeBytes !== input.source.sizeBytes))) {
-        throw new ServiceError("CONFLICT", "Esta clave corresponde a otro ingreso. Recuperá el original desde la bandeja.");
+        throw attemptConflict();
       }
-      return existing;
+      return { item: existing, actor };
     }
-    await assertOperationalProject(tx, scope, ctx);
+    if (receipt) {
+      if (receipt.intakeId) throw unavailableReceipt();
+      await checkReceiptDuplicate(tx, scope, receipt.sha256);
+    }
     let created = await tx.documentIntakeItem.create({ data: { ...scope, idempotencyKey: input.idempotencyKey,
       batchKey: input.batchKey ?? null, declaredSourceSha256: input.source?.sha256 ?? null,
-      createdBy: ctx.actorUserId, updatedBy: ctx.actorUserId } });
+      createdBy: ctx.actorUserId, updatedBy: ctx.actorUserId } }).catch(error => {
+        // Different companies do not share a row lock. A concurrent claim in
+        // another company still competes for the tenant-wide unique key.
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") throw attemptConflict();
+        throw error;
+      });
     if (input.source) {
-      const doc = await createDocumentIntakeSourceMetadata(tx, created, input.source, folderId, ctx);
+      const doc = await createDocumentIntakeSourceMetadata(tx, created, input.source, folderId, actor);
       created = await tx.documentIntakeItem.update({ where: { id: created.id }, data: { sourceDocumentId: doc.id } });
     }
-    await audit(created, "document_intake.created", ctx, tx);
-    return created;
+    if (receipt) {
+      const bound = await tx.whatsAppInvoiceReceipt.update({ where: { id: receipt.id, intakeId: null, discardedAt: null },
+        data: { intakeId: created.id, projectId: scope.projectId, updatedBy: actor.actorUserId } });
+      await requireReceiptAccess(tx, bound, created, actor);
+      await log({ ...actor, ...scope, action: "whatsapp.invoice_assigned", entityType: "WhatsAppInvoiceReceipt",
+        entityId: receipt.id, after: { intakeId: created.id } }, tx);
+    }
+    await audit(created, "document_intake.created", actor, tx);
+    return { item: created, actor };
   }, transactionOptions);
-  return view(item, ctx);
+  return view(item, actor);
 }
 
-export async function resumeDocumentIntakeUpload(id: string, ctx: ServiceContext) {
-  const initial = await load(id, ctx);
+export async function resumeDocumentIntakeUpload(id: string, ctx: ServiceContext, chat?: IntakeChatContext, expectedProjectId?: string | null) {
+  const { item: initial } = await load(id, ctx, expectedProjectId);
+  if (initial.whatsAppReceipt) throw new ServiceError("CONFLICT", "Retomá la transferencia desde WhatsApp en Ingreso documental.");
   const doc = await prisma.$transaction(async tx => {
-    await lockScope(tx, initial, ctx);
-    const item = await load(id, ctx, tx);
-    assertCanEdit(item, ctx);
-    await assertOperationalProject(tx, item, ctx);
+    const { item, actor } = await lockAndLoad(tx, initial, ctx, "EDIT", chat);
+    assertCanEdit(item, actor);
     const document = item.sourceDocumentId ? await tx.documentAttachment.findFirst({ where: {
       id: item.sourceDocumentId, tenantId: ctx.tenantId, companyId: item.companyId, projectId: item.projectId,
       linkedEntityType: "DOCUMENT_INTAKE_ITEM", linkedEntityId: id, storageProvider: "R2", status: { in: ["UPLOADING", "ACTIVE"] },
     } }) : null;
     if (!document) throw new ServiceError("CONFLICT", "El original no está disponible para continuar. Conservá el archivo; una nueva carga requiere otro ingreso explícito.");
-    await log({ ...ctx, projectId: item.projectId, companyId: item.companyId, action: "document.upload_initiated",
+    await log({ ...actor, projectId: item.projectId, companyId: item.companyId, action: "document.upload_initiated",
       entityType: "DocumentAttachment", entityId: document.id, after: { intakeItemId: id, resumed: true } }, tx);
     return document;
   }, transactionOptions);
@@ -255,57 +285,53 @@ export async function resumeDocumentIntakeUpload(id: string, ctx: ServiceContext
     ? await getPresignedPutUrl(doc.storageKey, doc.mimeType, doc.sizeBytes) : null };
 }
 
-export async function confirmDocumentIntakeSource(id: string, ctx: ServiceContext) {
-  const item = await load(id, ctx);
-  assertCanEdit(item, ctx);
+export async function confirmDocumentIntakeSource(id: string, ctx: ServiceContext, chat?: IntakeChatContext, expectedProjectId?: string | null) {
+  const { item, actor } = await load(id, ctx, expectedProjectId);
+  assertCanEdit(item, actor);
   if (!item.sourceDocumentId) throw new ServiceError("CONFLICT", "Este ingreso no tiene archivo");
-  await confirmDocumentUpload(item.sourceDocumentId, ctx);
-  return getDocumentIntake(id, ctx);
+  await confirmDocumentUpload(item.sourceDocumentId, actor, chat);
+  return getDocumentIntake(id, actor, chat, expectedProjectId);
 }
 
-export async function saveDocumentIntakeReview(input: { id: string; expectedVersion: number; review: DocumentIntakeReview }, ctx: ServiceContext) {
+export async function saveDocumentIntakeReview(input: { id: string; expectedVersion: number; review: DocumentIntakeReview }, ctx: ServiceContext, chat?: IntakeChatContext, expectedProjectId?: string | null) {
   input = parse(saveDocumentIntakeReviewSchema.safeParse(input));
   reviewedFiscalReference(input.review.fiscalReference, input.review.invoice.invoiceLetter);
-  const initial = await load(input.id, ctx);
-  const item = await prisma.$transaction(async tx => {
-    await lockScope(tx, initial, ctx);
-    const current = await load(input.id, ctx, tx);
-    assertCanEdit(current, ctx); checkVersion(current, input.expectedVersion);
-    await assertOperationalProject(tx, current, ctx);
-    await checkIntakeFiscalLinks(tx, current, input.review, ctx);
+  const { item: initial } = await load(input.id, ctx, expectedProjectId);
+  const { item, actor } = await prisma.$transaction(async tx => {
+    const { item: current, actor } = await lockAndLoad(tx, initial, ctx, "EDIT_REVIEW", chat);
+    assertCanEdit(current, actor); checkVersion(current, input.expectedVersion);
+    await checkIntakeFiscalLinks(tx, current, input.review, actor);
     if (intakeHasOrderAllocations(input.review)) await checkIntakeOrderLinks(tx, current, input.review);
     const updated = await tx.documentIntakeItem.update({ where: { id: current.id }, data: {
       reviewPayload: input.review as unknown as Prisma.InputJsonValue, reviewVersion: { increment: 1 }, updatedBy: ctx.actorUserId,
     } });
-    await audit(updated, "document_intake.review_saved", ctx, tx);
-    return updated;
+    await audit(updated, "document_intake.review_saved", actor, tx);
+    return { item: updated, actor };
   }, transactionOptions);
-  return view(item, ctx);
+  return view(item, actor);
 }
 
-export async function setDocumentIntakeDiscarded(input: { id: string; expectedVersion: number }, discarded: boolean, ctx: ServiceContext) {
+export async function setDocumentIntakeDiscarded(input: { id: string; expectedVersion: number }, discarded: boolean, ctx: ServiceContext, expectedProjectId?: string | null) {
   input = parse(documentIntakeVersionSchema.safeParse(input));
-  const initial = await load(input.id, ctx);
-  const item = await prisma.$transaction(async tx => {
-    await lockScope(tx, initial, ctx);
-    const current = await load(input.id, ctx, tx);
-    assertCanEdit(current, ctx, true); checkVersion(current, input.expectedVersion);
-    await assertOperationalProject(tx, current, ctx);
-    if (Boolean(current.discardedAt) === discarded) return current;
+  const { item: initial } = await load(input.id, ctx, expectedProjectId);
+  const { item, actor } = await prisma.$transaction(async tx => {
+    const { item: current, actor } = await lockAndLoad(tx, initial, ctx, "EDIT");
+    assertCanEdit(current, actor, true); checkVersion(current, input.expectedVersion);
+    if (Boolean(current.discardedAt) === discarded) return { item: current, actor };
     const updated = await tx.documentIntakeItem.update({ where: { id: current.id }, data: {
       discardedAt: discarded ? new Date() : null, updatedBy: ctx.actorUserId, reviewVersion: { increment: 1 },
     } });
-    await audit(updated, discarded ? "document_intake.discarded" : "document_intake.reopened", ctx, tx);
-    return updated;
+    await audit(updated, discarded ? "document_intake.discarded" : "document_intake.reopened", actor, tx);
+    return { item: updated, actor };
   }, transactionOptions);
-  return view(item, ctx);
+  return view(item, actor);
 }
 
-export async function previewDocumentIntakeMatches(id: string, review: DocumentIntakeReview, ctx: ServiceContext) {
+export async function previewDocumentIntakeMatches(id: string, review: DocumentIntakeReview, ctx: ServiceContext, expectedProjectId?: string | null) {
   review = parse(documentIntakeReviewSchema.safeParse(review));
-  const item = await load(id, ctx);
-  const fiscal = await findDocumentIntakeMatches(item.companyId, review, ctx, { excludeInvoiceId: item.resultInvoiceId ?? undefined });
-  const sameFile = await hasIdenticalIntakeSource(item, ctx);
+  const { item, actor } = await load(id, ctx, expectedProjectId);
+  const fiscal = await findDocumentIntakeMatches(item.companyId, review, actor, { excludeInvoiceId: item.resultInvoiceId ?? undefined });
+  const sameFile = await hasIdenticalIntakeSource(item, actor);
   return { ...fiscal, sameFile };
 }
 
@@ -325,36 +351,47 @@ async function hasIdenticalIntakeSource(item: DocumentIntakeItem, ctx: ServiceCo
   return sameFile;
 }
 
-export async function finalizeDocumentIntake(input: { id: string; expectedVersion: number }, ctx: ServiceContext) {
+export async function finalizeDocumentIntake(input: { id: string; expectedVersion: number }, ctx: ServiceContext, chat?: IntakeChatContext, expectedProjectId?: string | null) {
   input = parse(documentIntakeVersionSchema.safeParse(input));
-  const initial = await load(input.id, ctx);
-  const result = await prisma.$transaction(async tx => {
-    await lockScope(tx, initial, ctx);
-    const item = await load(input.id, ctx, tx);
+  const { item: initial } = await load(input.id, ctx, expectedProjectId);
+  if (initial.whatsAppReceipt && !initial.finalizedAt && !initial.discardedAt) {
+    await checkLegacyInvoiceOriginal(initial, initial.whatsAppReceipt.sha256, initial.whatsAppReceipt.sizeBytes);
+  }
+  const { actor, ...result } = await prisma.$transaction(async tx => {
+    const { item, actor } = await lockAndLoad(tx, initial, ctx, "FINALIZE", chat);
     checkVersion(item, input.expectedVersion);
-    if (item.resultInvoiceId && item.finalizedAt) return { invoiceId: item.resultInvoiceId, replayed: true, warnings: null };
-    assertCanEdit(item, ctx);
-    await assertOperationalProject(tx, item, ctx);
+    if (item.resultInvoiceId && item.finalizedAt) {
+      return { actor, invoiceId: item.resultInvoiceId, replayed: true, warnings: null };
+    }
+    assertCanEdit(item, actor);
+    if ((await intakeAttempt(tx, item.tenantId, item.idempotencyKey))?.id !== item.id) throw attemptConflict();
     const review = parse(documentIntakeReviewSchema.safeParse(item.reviewPayload));
     const reference = reviewedFiscalReference(review.fiscalReference, review.invoice.invoiceLetter);
-    await checkIntakeFiscalLinks(tx, item, review, ctx);
+    await checkIntakeFiscalLinks(tx, item, review, actor);
     const orderAllocations = intakeHasOrderAllocations(review) ? confirmedIntakeAllocations(review) : undefined;
     if (intakeHasOrderAllocations(review)) await checkIntakeOrderLinks(tx, item, review);
     let source = null;
     if (item.sourceDocumentId) {
-      await tx.$queryRaw`SELECT id FROM document_attachments WHERE id = ${item.sourceDocumentId} AND "tenantId" = ${ctx.tenantId} FOR UPDATE`;
       source = await tx.documentAttachment.findFirst({ where: { id: item.sourceDocumentId, tenantId: ctx.tenantId,
         companyId: item.companyId, projectId: item.projectId, linkedEntityType: "DOCUMENT_INTAKE_ITEM", linkedEntityId: item.id,
         status: "ACTIVE", storageProvider: "R2", contentSha256: item.declaredSourceSha256 } });
       if (!source || !source.contentSha256) throw new ServiceError("CONFLICT", "Subí y verificá el original antes de crear el borrador");
     }
-    const invoice = await createIntakeFiscalDraft(tx, item, review, ctx, orderAllocations);
+    if (item.whatsAppReceipt) {
+      if (!source || source.contentSha256 !== item.whatsAppReceipt.sha256) throw unavailableReceipt();
+      await checkReceiptDuplicate(tx, item, item.whatsAppReceipt.sha256);
+    } else if (source?.contentSha256) {
+      await assertWebInvoiceOriginal(tx, item, source.contentSha256);
+    }
+    const invoice = await createIntakeFiscalDraft(tx, item, review, actor, orderAllocations);
     if (invoice.companyId !== item.companyId || invoice.projectId !== item.projectId) throw new ServiceError("CONFLICT", "La factura no corresponde al ingreso");
+    // Supplier and order locks may have delayed creation. Resolve matches only with the current scope.
+    const currentActor = await intakeContext(tx, item, actor, "EDIT_REVIEW", chat);
     const { reviewed, ...fiscalFields } = reference;
     await tx.supplierInvoice.update({ where: { id: invoice.id }, data: { ...fiscalFields,
       fiscalReferenceReviewedAt: reviewed ? new Date() : null, fiscalReferenceReviewedBy: reviewed ? ctx.actorUserId : null } });
-    const warnings = { ...await findDocumentIntakeMatches(item.companyId, review, ctx, { tx, excludeInvoiceId: invoice.id }),
-      sameFile: await hasIdenticalIntakeSource(item, ctx, tx) };
+    const warnings = { ...await findDocumentIntakeMatches(item.companyId, review, currentActor, { tx, excludeInvoiceId: invoice.id }),
+      sameFile: await hasIdenticalIntakeSource(item, currentActor, tx) };
     // Seal normalized effective creation (defaults and money kernel already applied), never a later invoice edit.
     const submittedPayloadHash = createHash("sha256").update(JSON.stringify({ version: review.version,
       tenantId: item.tenantId, companyId: item.companyId, projectId: item.projectId,
@@ -371,7 +408,7 @@ export async function finalizeDocumentIntake(input: { id: string; expectedVersio
     })).digest("hex");
     if (source) {
       await tx.documentAttachment.update({ where: { id: source.id }, data: { linkedEntityType: "SUPPLIER_INVOICE", linkedEntityId: invoice.id } });
-      await log({ ...ctx, companyId: item.companyId, projectId: item.projectId, action: "document.intake_original_linked",
+      await log({ ...actor, companyId: item.companyId, projectId: item.projectId, action: "document.intake_original_linked",
         entityType: "DocumentAttachment", entityId: source.id, after: { intakeItemId: item.id, invoiceId: invoice.id } }, tx);
     }
     // The finalization constraint requires a SQL NULL. A JSON null or an object from
@@ -384,10 +421,18 @@ export async function finalizeDocumentIntake(input: { id: string; expectedVersio
         AND "reviewVersion" = ${input.expectedVersion} AND "finalizedAt" IS NULL AND "discardedAt" IS NULL
       RETURNING *`;
     if (!finalized) throw new ServiceError("CONFLICT", "La revisión cambió. Recuperá este ingreso antes de continuar.");
-    await audit(finalized, "document_intake.finalized", ctx, tx);
-    return { invoiceId: invoice.id, replayed: false, warnings };
+    if (item.whatsAppReceipt) {
+      await requireReceiptAccess(tx, item.whatsAppReceipt, item, actor);
+      await tx.whatsAppInvoiceReceipt.update({ where: { id: item.whatsAppReceipt.id, intakeId: item.id, finalizedAt: null },
+        data: { finalizedAt: finalized.finalizedAt, updatedBy: actor.actorUserId } });
+      await log({ ...actor, companyId: item.companyId, projectId: item.projectId, action: "whatsapp.invoice_finalized",
+        entityType: "WhatsAppInvoiceReceipt", entityId: item.whatsAppReceipt.id, after: { intakeId: item.id, invoiceId: invoice.id } }, tx);
+    }
+    await audit(finalized, "document_intake.finalized", actor, tx);
+    const finalActor = await intakeContext(tx, item, currentActor, "EDIT_REVIEW", chat);
+    return { actor: finalActor, invoiceId: invoice.id, replayed: false, warnings };
   }, transactionOptions);
-  await getSupplierInvoiceById(result.invoiceId, ctx, initial.projectId);
+  await getSupplierInvoiceById(result.invoiceId, actor, initial.projectId);
   return { ...result, projectId: initial.projectId };
 }
 
@@ -395,16 +440,17 @@ export async function listDocumentIntakes(ctx: ServiceContext, options: {
   projectId?: string | null; batchKey?: string; filter?: "pending" | "finalized" | "discarded";
   cursor?: { createdAt: string; id: string };
 } = {}) {
-  await assertApTenantModule(ctx);
   const companyId = activeCompany(ctx);
-  const scope = await resolveAccessibleProjectScope(ctx);
+  const actor = await intakeInboxContext(prisma, ctx);
+  const scope = await resolveAccessibleProjectScope(actor);
   const or: Prisma.DocumentIntakeItemWhereInput[] = [];
-  if (canViewCompanyAp(ctx.roles)) or.push({ projectId: null });
-  if (canViewApProjectArea(ctx.roles)) or.push({ projectId: scope === "ALL" ? { not: null } : { in: scope.projectIds } });
+  if (canViewCompanyAp(actor.roles)) or.push({ projectId: null });
+  if (canViewApProjectArea(actor.roles)) or.push({ projectId: scope === "ALL" ? { not: null } : { in: scope.projectIds } });
   if (!or.length) throw new ServiceError("FORBIDDEN", "Sin permisos para consultar ingresos");
-  const where: Prisma.DocumentIntakeItemWhereInput = { tenantId: ctx.tenantId, companyId, AND: [{ OR: or }],
+  const where: Prisma.DocumentIntakeItemWhereInput = { tenantId: ctx.tenantId, companyId, whatsAppReceipt: null, AND: [{ OR: or }],
     ...(options.projectId !== undefined ? { projectId: options.projectId } : {}),
-    ...(options.batchKey ? { batchKey: options.batchKey } : {}),
+    ...(options.batchKey ? { batchKey: { equals: parse(prepareDocumentIntakeSchema.shape.idempotencyKey.safeParse(options.batchKey)),
+      mode: "insensitive" as const } } : {}),
     ...(options.filter === "finalized" ? { finalizedAt: { not: null } } : options.filter === "discarded" ? { discardedAt: { not: null } } : { finalizedAt: null, discardedAt: null }),
   };
   if (options.cursor) {
@@ -414,7 +460,7 @@ export async function listDocumentIntakes(ctx: ServiceContext, options: {
   }
   const rows = await prisma.documentIntakeItem.findMany({ where, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 21 });
   const data = [];
-  for (const item of rows.slice(0, 20)) { await assertScope(item, ctx); data.push(await view(item, ctx, false)); }
+  for (const item of rows.slice(0, 20)) data.push(await view(item, actor, false));
   const last = rows[19];
   return { data, nextCursor: rows.length > 20 && last ? { createdAt: last.createdAt.toISOString(), id: last.id } : null };
 }

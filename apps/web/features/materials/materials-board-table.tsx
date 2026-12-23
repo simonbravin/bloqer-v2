@@ -75,7 +75,7 @@ export function MaterialsBoardTable({
               >
                 Presup.{currency ? ` (${currency})` : ""}
               </TableHead>
-              <TableHead className="text-right">Pedido</TableHead>
+              <TableHead className="text-right">{rows.some(row => row.shortfallQty == null) ? "Pedido visible" : "Pedido"}</TableHead>
               <TableHead className="text-right">Recibido</TableHead>
               <TableHead className="text-right">Consumido</TableHead>
               <TableHead className="text-right">Faltante</TableHead>
@@ -165,7 +165,7 @@ export function MaterialsBoardTable({
                     {formatMaterialsFieldQty(row.orderedQty)}
                   </TableCell>
                   <TableCell className="text-right font-mono tabular-nums">
-                    {formatMaterialsFieldQty(row.receivedQty)}
+                    {formatMaterialsFieldQty(row.shortfallQty == null ? null : row.receivedQty)}
                   </TableCell>
                   <TableCell className="text-right font-mono tabular-nums">
                     {formatMaterialsFieldQty(row.consumedQty)}
@@ -173,7 +173,7 @@ export function MaterialsBoardTable({
                   <TableCell
                     className={`text-right font-mono tabular-nums ${hasShortfall ? "font-medium text-amber-700 dark:text-amber-400" : ""}`}
                   >
-                    {formatMaterialsFieldQty(row.shortfallQty)}
+                    {row.shortfallQty == null ? "Sin verificar" : formatMaterialsFieldQty(row.shortfallQty)}
                   </TableCell>
                   {canRequest ? (
                     <TableCell>

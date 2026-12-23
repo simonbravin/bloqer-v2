@@ -126,7 +126,7 @@ describe("AG09 AR aging, exports and project cash consumers", { skip: process.en
     assert.equal(report.totals, null); assert.equal(report.byCurrency.ARS?.totalBalance, "70.00"); assert.equal(report.byCurrency.USD?.totalBalance, "10.00");
     const csv = parseBuiltCsv((await exportReceivableAgingCsv(filters, ctx)).content);
     const row = csv.rows.find((r) => r[csv.headers.indexOf("Moneda")] === "ARS");
-    assert.ok(row); assert.equal(row[csv.headers.indexOf("MontoAcreditado")], "30.00"); assert.equal(row[csv.headers.indexOf("Saldo")], "70.00");
+    assert.ok(row); assert.equal(row[csv.headers.indexOf("MontoAcreditado")], "30.00"); assert.equal(row[csv.headers.indexOf("SaldoActual")], "70.00");
   });
   it("keeps real AI tool totals separated by currency without calling a model", async () => {
     const s = await scope(); await invoice(s, ctx, "100"); await invoice(s, ctx, "10", "USD");

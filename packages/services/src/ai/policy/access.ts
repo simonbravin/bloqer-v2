@@ -39,6 +39,7 @@ export type AiToolAccessKind =
   | "treasury"
   | "purchase_requests"
   | "purchase_orders"
+  | "purchase_order_billing"
   | "field";
 
 /** AI advertise can be stricter than UI service helpers (defense in depth). */
@@ -142,9 +143,12 @@ export function evaluateAiToolAccess(
         ? { allowed: true, denyMessage: AI_DENY_MESSAGES.TREASURY }
         : { allowed: false, denyMessage: AI_DENY_MESSAGES.TREASURY };
     case "purchase_requests":
-      return { allowed: canViewPurchaseRequests(roles), denyMessage: AI_DENY_MESSAGES.TOOL };
+      return { allowed: can(roles, "VIEW", "PROJECTS") && canViewPurchaseRequests(roles), denyMessage: AI_DENY_MESSAGES.TOOL };
+    case "purchase_order_billing":
+      return { allowed: can(roles, "VIEW", "PROJECTS") && canViewProcurementProjectArea(roles) &&
+        aiCanViewProjectAp(roles), denyMessage: AI_DENY_MESSAGES.TOOL };
     case "purchase_orders":
-      return { allowed: canViewProcurementProjectArea(roles), denyMessage: AI_DENY_MESSAGES.TOOL };
+      return { allowed: can(roles, "VIEW", "PROJECTS") && canViewProcurementProjectArea(roles), denyMessage: AI_DENY_MESSAGES.TOOL };
     case "field":
       return aiCanViewFieldSummary(roles)
         ? { allowed: true, denyMessage: AI_DENY_MESSAGES.TOOL }

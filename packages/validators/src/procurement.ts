@@ -6,11 +6,33 @@ import {
   isPositiveRoundedQty,
   positiveQtyString,
   qtyString,
-  ratePctString,
+  nonNegativeRatePctString,
   unitPriceString,
   discountPctString,
   optionalFxRateString,
 } from "./money";
+
+/** Only the identity and revision actually displayed, never a replacement read on submit. */
+export const procurementDocumentReviewSchema = z.object({
+  id: z.string().guid(),
+  projectId: z.string().guid(),
+  companyId: z.string().guid(),
+  expectedUpdatedAt: z.string().datetime({ precision: 3 }),
+});
+
+export type ProcurementDocumentReview = z.infer<typeof procurementDocumentReviewSchema>;
+
+export function procurementDocumentReview(
+  document: { id: string; projectId: string; companyId: string; updatedAt: Date },
+): ProcurementDocumentReview {
+  const { id, projectId, companyId, updatedAt } = document;
+  return { id, projectId, companyId, expectedUpdatedAt: updatedAt.toISOString() };
+}
+
+export const purchaseOrderApprovalReviewSchema = procurementDocumentReviewSchema.extend({
+  willAutoConfirm: z.boolean(),
+});
+export type PurchaseOrderApprovalReview = z.infer<typeof purchaseOrderApprovalReviewSchema>;
 
 const purchaseOrderLineSchema = z.object({
   id: z.string().guid().optional(),
@@ -26,13 +48,15 @@ const purchaseOrderLineSchema = z.object({
   unit: z.string().default(""),
   quantity: positiveQtyString,
   unitPrice: unitPriceString,
-  taxRate: ratePctString.refine((value) => !value.startsWith("-"), "El impuesto no puede ser negativo").prefault("21"),
+  taxRate: nonNegativeRatePctString.prefault("21"),
   discountPct: discountPctString.optional().default("0.0000"),
   sortOrder: z.number().int().default(0),
   varianceJustification: z.string().max(2000).optional().nullable(),
 });
 
 export const createPurchaseOrderSchema = z.object({
+  /** Required by the manual action. Existing internal callers can create independent orders. */
+  idempotencyKey: idempotencyKeySchema.optional(),
   projectId: z.string().guid(),
   supplierContactId: z.string().guid(),
   issueDate: z.string().date("Ingresá una fecha de emisión válida"),
@@ -43,7 +67,7 @@ export const createPurchaseOrderSchema = z.object({
   internalNotes: z.string().optional().nullable(),
   emergencyReason: z.string().max(2000).optional().nullable(),
   /** Percepción IIBB % on net subtotal ([D-112]). Default 3%. */
-  iibbPerceptionRate: ratePctString.optional().prefault(DEFAULT_IIBB_PERCEPTION_RATE_PCT),
+  iibbPerceptionRate: nonNegativeRatePctString.optional().prefault(DEFAULT_IIBB_PERCEPTION_RATE_PCT),
   lines: z.array(purchaseOrderLineSchema).min(1, "Debe tener al menos una línea"),
 });
 
@@ -55,7 +79,7 @@ export const updatePurchaseOrderSchema = z.object({
   notes: z.string().optional().nullable(),
   internalNotes: z.string().optional().nullable(),
   emergencyReason: z.string().max(2000).optional().nullable(),
-  iibbPerceptionRate: ratePctString.optional(),
+  iibbPerceptionRate: nonNegativeRatePctString.optional(),
   lines: z.array(purchaseOrderLineSchema).min(1).optional(),
 });
 

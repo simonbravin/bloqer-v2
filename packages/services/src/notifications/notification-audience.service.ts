@@ -46,21 +46,22 @@ export async function filterNotificationAudienceForScope(params: {
   projectId: string | null;
   candidateUserIds: string[];
   canView?: (roles: UserRole[]) => boolean;
-}): Promise<string[]> {
+}, db: Prisma.TransactionClient = prisma): Promise<string[]> {
   const { tenantId, companyId, projectId, candidateUserIds, canView } = params;
   if (candidateUserIds.length === 0) return [];
-  const memberships = await prisma.userMembership.findMany({
+  const memberships = await db.userMembership.findMany({
     where: { ...activeNotificationMembershipWhere(tenantId), userId: { in: candidateUserIds } },
     select: { userId: true, companyId: true, roles: true },
   });
   const soleCompanyId = companyId && memberships.some((row) => row.companyId === null)
-    ? await getSoleActiveCompanyIdForTenant(tenantId)
+    ? await getSoleActiveCompanyIdForTenant(tenantId, db)
     : null;
   const visible = memberships.filter((row) => {
     const company = row.companyId ?? soleCompanyId;
     return (!companyId || !company || companyId === company) && (!canView || canView(row.roles));
   });
-  return filterUserIdsByProjectAccess(tenantId, projectId, visible.map((row) => row.userId));
+  const document = companyId && canView ? { companyId, canView } : undefined;
+  return filterUserIdsByProjectAccess(tenantId, projectId, visible.map((row) => row.userId), document, db);
 }
 
 export type NotificationPermissionTarget = {

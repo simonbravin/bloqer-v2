@@ -121,6 +121,19 @@ Lectura: modelo configurado `gpt-5.6-luna`, tres solicitudes completadas, 3.475 
 
 R2: corrida final de aproximadamente 22,9 s. La primera ejecución ya había aprobado subida, protección contra sobrescritura y descarga, pero el test esperaba solo 403 para la petición sin firma y recibió 400. Se ajustó la aserción al rechazo 400/403 y a no recibir los bytes originales; la repetición aprobó. Ambos objetos sintéticos fueron eliminados. No se cambió el adaptador ni la configuración del bucket.
 
+### Verificación adicional de factura directa · 16/12/2026
+
+Se ejecutaron dos lecturas con autorización del Owner, desde la copia local y con el adaptador real configurado. Ambas muestras fueron sintéticas y se generaron en memoria. No se enviaron archivos de clientes. El ejercicio comprobó el tipo de archivo, la extracción estructurada y la comparación de importes del servicio AP. Se aislaron sesión, permisos y cuotas de la aplicación en esta evaluación, sin crear facturas ni usar almacenamiento externo.
+
+| Archivo | Referencia y total en ARS | Resultado | Tiempo del adaptador | Tokens de entrada y salida |
+| --- | --- | --- | --- | --- |
+| PDF con texto | C 0001-00000042 · 200,00 | Coincidieron los 21 controles | 4,30 s | 1.179 y 238 |
+| JPEG con inclinación, sombra y compresión | A 0002-00001234 · 45.375,00 | Coincidieron los 21 controles, incluidos IVA del 21 % y descuento del 0 % | 3,47 s | 3.003 y 235 |
+
+El lector fue `gpt-5.6-luna`. Se desactivaron los reintentos de transporte para esta evaluación. La imagen no proviene de una cámara física. La verificación independiente de legibilidad utilizó PDF.js y el reconocimiento local de Windows, que omitió los porcentajes de IVA y descuento en la imagen. Dos archivos no permiten estimar precisión en obra.
+
+Desde `packages/services`, `node --import tsx --test evals/supplier-invoice-files.local.test.ts` comprueba las muestras sin envío. En Windows usa el reconocimiento integrado para el JPEG. La opción `BLOQER_EXPORT_INVOICE_SAMPLES=1` escribe ambas en `apps/web/test-results/invoice-samples` para probar la recuperación en navegador. El [ensayo externo](../../../packages/services/evals/supplier-invoice-files.live.test.ts) queda fuera de CI y de la ejecución habitual. Con autorización de consumo, el mismo comando con `evals/supplier-invoice-files.live.test.ts` requiere `APP_ENV=test`, `BLOQER_AI_LIVE=1`, los flags de AI y lectura habilitados en el proceso, modelo y credencial del proveedor oficial. No repetirlo al verificar cambios de interfaz. El piloto local de pantalla continúa sin enviar archivos a IA o a R2.
+
 ### Ejecución reproducible
 
 Desde `packages/ai`, con las credenciales existentes disponibles en el entorno del proceso (no pegarlas en comandos ni logs):

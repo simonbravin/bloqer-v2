@@ -1,19 +1,12 @@
+import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { getCurrentUser } from "@/lib/auth";
-import {
-  canEditPurchaseOrders,
-  getCompanyProcurementSettingsForProject,
-  getProjectShellInfo,
-  listAllContacts,
-  listProcurementWbsOptions,
-  listProducts,
-  ServiceError,
-} from "@bloqer/services";
+import { canEditPurchaseOrders, getProjectShellInfo, getTenantModuleGate, ServiceError } from "@bloqer/services";
+import { purchaseEntryBlock } from "@/features/procurement/lib/purchase-entry-access";
 import { PageShell } from "@/components/layout/page-shell";
 import { ProjectPageHeader } from "@/components/layout/project-page-header";
-import { PurchaseOrderForm, type ProductOption, type SupplierOption, type WbsOption } from "@/features/procurement";
-import { PROCUREMENT_FORM_PAGE_CLASS } from "@/features/procurement/lib/procurement-form-layout";
-import { toContactPickerOption } from "@/lib/searchable-options";
+import { PurchaseOrderForm } from "@/features/procurement";
+import { getCurrentUser } from "@/lib/auth";
+import { getNewOrderOptions } from "../new-order-options";
 
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -32,81 +25,48 @@ export default async function NuevaOrdenCompraPage({ params }: PageProps) {
     roles: current.tenantCtx.roles,
   };
 
+  let project;
   try {
-    await getProjectShellInfo(id, ctx);
+    project = await getProjectShellInfo(id, ctx);
   } catch (err) {
-    if (err instanceof ServiceError && err.code === "NOT_FOUND") notFound();
-    if (err instanceof ServiceError && err.code === "FORBIDDEN") redirect("/dashboard");
+    if (err instanceof ServiceError && (err.code === "NOT_FOUND" || err.code === "FORBIDDEN")) notFound();
     throw err;
   }
-
-  let suppliers: SupplierOption[] = [];
-  let wbsOptions: WbsOption[] = [];
-  let productOptions: ProductOption[] = [];
+  const companyId = ctx.companyId ?? project.companyId;
+  if (project.status !== "ACTIVE" || !companyId) redirect(`/proyectos/${id}/ordenes-compra`);
+  const gate = await getTenantModuleGate(ctx);
+  if (!gate.isEnabled("PROCUREMENT")) notFound();
+  const blocked = purchaseEntryBlock(gate);
+  let options;
   try {
-    const [suppliersResult, wbsNodes, productsResult] = await Promise.all([
-      listAllContacts({ role: "SUPPLIER", status: "ACTIVE" }, ctx),
-      listProcurementWbsOptions(id, ctx),
-      listProducts({ status: "ACTIVE" }, ctx),
-    ]);
-    suppliers = suppliersResult.map(toContactPickerOption);
-    wbsOptions = wbsNodes.map((n) => ({
-      id: n.id,
-      code: n.code,
-      name: n.name,
-      budgetName: n.budgetName,
-      budgetUnitCost: n.budgetUnitCost,
-      budgetCurrency: n.budgetCurrency,
-      budgetWarning: n.budgetWarning,
-      budgetUnit: n.budgetUnit,
-      availableSaldo: n.availableSaldo,
-      wouldExceedBudget: n.wouldExceedBudget,
-      apuLines: n.apuLines,
-      dominantCostType: n.dominantCostType,
-    }));
-    productOptions = productsResult.data.map((p) => ({
-      id: p.id,
-      sku: p.sku,
-      name: p.name,
-      unit: p.unit,
-    }));
+    options = blocked ? null : await getNewOrderOptions(id, { ...ctx, companyId }, gate);
   } catch (err) {
-    if (err instanceof ServiceError && err.code === "FORBIDDEN") redirect("/dashboard");
     if (err instanceof ServiceError && err.code === "NOT_FOUND") notFound();
-    throw err;
+    if (!(err instanceof ServiceError && err.code === "FORBIDDEN")) throw err;
   }
-
-  let allowEmergency = false;
-  let varianceSettings: { varianceSoftAlertPct: string; varianceExtraApprovalPct: string } | undefined;
-  try {
-    const settings = await getCompanyProcurementSettingsForProject(id, ctx);
-    allowEmergency =
-      settings.allowEmergencyDirectPo &&
-      current.tenantCtx.roles.some((r) => r === "OWNER" || r === "ADMIN");
-    varianceSettings = {
-      varianceSoftAlertPct: settings.varianceSoftAlertPct,
-      varianceExtraApprovalPct: settings.varianceExtraApprovalPct,
-    };
-  } catch {
-    allowEmergency = false;
+  if (!options) {
+    return (
+      <PageShell variant="default" className="space-y-4" breadcrumbLabel="Nueva OC">
+        <ProjectPageHeader title="Nueva orden de compra" subtitle={project.name} />
+        <p role="status" className="text-sm text-muted-foreground">
+          {blocked ?? "Revisá tus permisos para consultar proveedores y partidas de esta obra."}
+        </p>
+        <Link className="inline-flex min-h-11 items-center text-sm underline" href={`/proyectos/${id}/ordenes-compra`}>
+          Ver órdenes de compra
+        </Link>
+      </PageShell>
+    );
   }
+  const scope = `${ctx.tenantId}:${companyId}:${id}:${ctx.actorUserId}`;
 
   return (
-    <PageShell variant="default" className="space-y-6" breadcrumbLabel="Nueva OC">
-      <ProjectPageHeader
-        title="Nueva orden de compra"
-        subtitle="Proveedor, líneas y fechas de la orden."
-      />
-      <div className={PROCUREMENT_FORM_PAGE_CLASS}>
-        <PurchaseOrderForm
-          projectId={id}
-          suppliers={suppliers}
-          wbsOptions={wbsOptions}
-          productOptions={productOptions}
-          allowEmergencyDirectPo={allowEmergency}
-          varianceSettings={varianceSettings}
-          variant="plain"
+    <PageShell variant="default" breadcrumbLabel="Nueva OC">
+      <div className="mx-auto w-full min-w-0 max-w-5xl space-y-4">
+        <ProjectPageHeader
+          title="Nueva orden de compra"
+          subtitle={`${options.companyName} · ${project.name}`}
         />
+        <PurchaseOrderForm key={scope} projectId={id} {...options} />
       </div>
     </PageShell>
   );

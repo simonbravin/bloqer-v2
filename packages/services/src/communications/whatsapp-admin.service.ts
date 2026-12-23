@@ -5,6 +5,7 @@ import { z } from "zod";
 import { log } from "../audit/audit.service";
 import { ServiceError, type ServiceContext } from "../types";
 import { assertWhatsAppActor, whatsappScope } from "./whatsapp-access";
+import { closeLinks } from "./whatsapp-link-policy";
 import { verifyWhatsAppAccount } from "./whatsapp-account-api";
 import { encryptWhatsAppCredential } from "./whatsapp-credentials";
 import { whatsappAttemptEvidence } from "./whatsapp-delivery-policy";
@@ -58,6 +59,7 @@ export async function disableWhatsAppConnection(id: string, ctx: ServiceContext)
     const connection = await repo.connection(id, scope, db);
     if (!connection) throw new ServiceError("NOT_FOUND", "Conexión no encontrada.");
     if (connection.status === "DISABLED") return;
+    await closeLinks(db, { ...scope, connectionId: id }, ctx.actorUserId, "DISCONNECTED");
     await repo.updateConnection(id, scope, { status: "DISABLED", accessTokenCiphertext: null, credentialKeyVersion: null, disabledAt: new Date(), updatedBy: ctx.actorUserId }, db);
     await log({ ...scope, actorUserId: ctx.actorUserId, action: "whatsapp.connection_disabled", entityType: "WhatsAppConnection", entityId: id }, db);
   });

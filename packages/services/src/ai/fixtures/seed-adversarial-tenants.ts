@@ -497,6 +497,22 @@ async function seedTenantBundle(prisma: PrismaClient, b: TenantBundle): Promise<
     },
   });
 
+  // Certified items must reference a cost item from the same budget, including on fixture replay.
+  await prisma.costItem.upsert({
+    where: { wbsNodeId: b.wbsItemId, budgetId: b.budgetId },
+    update: {},
+    create: {
+      wbsNodeId: b.wbsItemId,
+      budgetId: b.budgetId,
+      unit: "kg",
+      quantity: "1",
+      unitCostDirect: money(1_000_000),
+      totalCostDirect: money(1_000_000),
+      unitSalePrice: money(1_400_000),
+      totalSalePrice: money(1_400_000),
+    },
+  });
+
   await prisma.certification.upsert({
     where: { id: b.certificationId },
     update: { status: "DRAFT", tenantId, projectId: b.projectId, budgetId: b.budgetId },

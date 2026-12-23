@@ -3,6 +3,7 @@ import { can, formatWbsIncidencePercent, type PermissionModule } from "@bloqer/d
 import { compareDecimal, toIsoDateInTimeZone } from "@bloqer/utils";
 import type { DashboardKpi } from "../dashboard/tenant-dashboard.service";
 import { fmtDecimalEs, pushMoneyRowsKpi } from "../dashboard/kpi-helpers";
+import { projectDocumentActivityFilter } from "../documents/document-link-scope";
 import { listBudgetsByProject } from "../budget/budget.service";
 import { sumContractualBudgetsByCurrency } from "../budget/sum-contractual-budgets";
 import { computeBudgetSummaryKpis } from "../budget/budget-summary-kpis";
@@ -472,7 +473,7 @@ export async function getProjectOverviewDashboard(
   let documentsCount: number | null = null;
   if (gate.isEnabled("PROJECTS") && can(ctx.roles, "VIEW", "PROJECTS")) {
     documentsCount = await prisma.documentAttachment.count({
-      where: { ...projectWhere, ...companyScopeFilter(ctx), status: "ACTIVE" },
+      where: { ...projectWhere, status: "ACTIVE", AND: [companyScopeFilter(ctx), projectDocumentActivityFilter(shell, ctx)] },
     });
   } else {
     sectionsExcluded.push({ module: "PROJECTS", section: "activity_documents", reason: "MISSING_PERMISSION" });

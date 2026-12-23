@@ -24,14 +24,22 @@ const ctx: ServiceContext = {
   roles: ["OWNER"],
 };
 const plain = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+const projectScope = { tenantId: ctx.tenantId, companyId: ctx.companyId, projectId: "project" };
 
 /** Replace service reads only; exercise production filters, mapping, paging and workbook builder. */
 function exporters(overrides: Record<string, unknown> = {}): typeof Exporters {
   const exports = {};
   const dependencies: Record<string, unknown> = {
     "@bloqer/domain": { fiscalDocumentKindLabel, isFiscalDocumentKind },
+    "@bloqer/database": { prisma: { company: {
+      findMany: async ({ where }: { where: { tenantId: string; id: { in: string[] } } }) => {
+        assert.deepEqual(plain(where), { tenantId: ctx.tenantId, id: { in: [ctx.companyId] } });
+        return [{ id: ctx.companyId, legalName: "Empresa de prueba", name: "Nombre comercial" }];
+      },
+    } } },
+    "../types": { ServiceError },
     "../project/project.service": {
-      getProjectShellInfo: async () => ({ code: "OB-1", name: "Obra" }),
+      getProjectShellInfo: async (id: string) => ({ id, code: "OB-1", name: "Obra", companyId: null }),
     },
     "./operational-list-export-pure": {
       assertOperationalExportLimit,
@@ -48,7 +56,7 @@ function exporters(overrides: Record<string, unknown> = {}): typeof Exporters {
     "utf8",
   );
   const code = ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS },
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
   runInNewContext(code, { exports, require: (name: string) => dependencies[name] ?? {} });
   return exports as typeof Exporters;
@@ -87,7 +95,7 @@ test("over-limit and concurrently changing lists fail instead of returning parti
 
 test("corporate exports read all invoices through company-scoped service pages", async () => {
   const calls: unknown[][] = [];
-  const all = Array.from({ length: 125 }, (_, id) => ({ id: String(id) }));
+  const all = Array.from({ length: 125 }, (_, id) => ({ ...projectScope, projectId: null, id: String(id) }));
   const result = await exporters({
     "../ap/supplier-invoice.service": {
       listCompanySupplierInvoices: async (
@@ -113,9 +121,51 @@ test("corporate exports read all invoices through company-scoped service pages",
   );
 });
 
+test("T25 payables export restarts at page one, preserves filters and reads all 501 rows", async () => {
+  const session = { ...ctx, companyId: null };
+  const all = Array.from({ length: 501 }, (_, index) => ({
+    tenantId: ctx.tenantId, projectId: null, companyId: String(index % 2), companyName: index % 2 ? "Norte" : "Sur",
+    id: String(index), supplierInvoiceCode: `FP-${Math.floor(index / 2)}`,
+  }));
+  const filters = { search: "Hierros", pendingOnly: true, sortDir: "desc" as const, dueDateFrom: "2026-12-01" };
+  let calls = 0;
+  const subject = exporters({
+    "../ap/payable.service": {
+      listCompanyPayables: async (context: ServiceContext, options: { page: number; pageSize: number }) => {
+        assert.equal(context, session);
+        assert.deepEqual(plain(options), { ...filters, page: ++calls, pageSize: MAX_PAGE_SIZE });
+        return { data: all.slice((calls - 1) * MAX_PAGE_SIZE, calls * MAX_PAGE_SIZE), total: all.length };
+      },
+    },
+  });
+  const result = await subject.readCompanyPayablesForExport({ ...filters, page: 4, pageSize: 20 }, session);
+  assert.equal(calls, 6);
+  assert.deepEqual(result, all);
+});
+
+test("T25 corporate readers reject duplicate pages, incorrect scopes and unidentified consolidated rows", async () => {
+  const row = { ...projectScope, projectId: null, id: "invoice", companyName: "Norte" };
+  for (const { data, session } of [
+    { data: [row, row], session: ctx },
+    { data: [{ ...row, tenantId: "other" }], session: ctx },
+    { data: [{ ...row, companyId: "other" }], session: ctx },
+    { data: [{ ...row, projectId: "project" }], session: ctx },
+    { data: [{ ...row, companyName: " " }], session: { ...ctx, companyId: null } },
+  ]) {
+    const load = async () => ({ data, total: data.length });
+    const subject = exporters({
+      "../ap/payable.service": { listCompanyPayables: load },
+      "../ap/supplier-invoice.service": { listCompanySupplierInvoices: load },
+    });
+    await assert.rejects(subject.readCompanyPayablesForExport({}, session), { code: "CONFLICT" });
+    await assert.rejects(subject.readCompanySupplierInvoicesForExport({}, session), { code: "CONFLICT" });
+  }
+});
+
 test("project AP filters match the screen and include all invoice pages with decimal strings", async () => {
   const calls: unknown[] = [];
   const all = Array.from({ length: 125 }, (_, index) => ({
+    ...projectScope,
     code: `NC-${index}`,
     documentKind: "CREDIT_NOTE",
     supplierName: "Proveedor",
@@ -171,6 +221,25 @@ test("project AP filters match the screen and include all invoice pages with dec
   assert.equal(table.rows[0]?.due, "");
 });
 
+test("global AP exports distinguish companies even with identical invoice numbers and suppliers", async () => {
+  const data = ["Norte S.A.", "Sur S.A."].map(companyName => ({
+    ...projectScope, projectId: "shared", companyId: companyName,
+    companyName, code: "FP-00001", documentKind: "INVOICE", supplierName: "Corralón", status: "ISSUED",
+    issueDate: "2026-12-15", dueDate: "2026-12-15", currency: "ARS", totalAmount: "100.00", payable: null,
+  }));
+  const shared = exporters({
+    "../ap/supplier-invoice.service": { listSupplierInvoicesByProject: async () => ({ data, total: data.length }) },
+  });
+  const global = { ...ctx, companyId: null };
+  const table = await shared.buildProjectOperationalListExport("shared", "supplier-invoices", {}, global);
+  assert.equal(table.columns[1]?.label, "Empresa");
+  assert.match(table.filterLine, /Consolidado de empresas/);
+  const file = await shared.exportProjectOperationalListXlsx("shared", "supplier-invoices", {}, global);
+  const workbook = XLSX.read(file.buffer, { type: "buffer" });
+  const rows = XLSX.utils.sheet_to_json<string[]>(workbook.Sheets[workbook.SheetNames[0]!]!, { header: 1 });
+  assert.deepEqual(rows.filter(r => r[0] === "FP-00001").map(r => r[1]), ["Norte S.A.", "Sur S.A."]);
+});
+
 test("every project kind delegates access checks to its existing service before metadata reads", async () => {
   let shellReads = 0;
   const denied = async () => {
@@ -210,6 +279,7 @@ test("every project kind delegates access checks to its existing service before 
 
 test("procurement searches preserve UI accents, approver, request item and cancelled behavior", async () => {
   const order = {
+    ...projectScope,
     code: "OC-001",
     supplierName: "Acero",
     approvedByName: "José",
@@ -220,6 +290,7 @@ test("procurement searches preserve UI accents, approver, request item and cance
     totalAmount: "100.00",
   };
   const request = {
+    ...projectScope,
     code: "SC-001",
     status: "SUBMITTED",
     selectedSupplierName: null,
@@ -268,6 +339,44 @@ test("procurement searches preserve UI accents, approver, request item and cance
   assert.equal(requests.rows[0]?.currency, "");
 });
 
+for (const kind of ["purchase-requests", "purchase-orders"] as const) {
+  test(`T18 ${kind} preserves the shared scope even when only one company matches`, async () => {
+    const session = { ...ctx, companyId: null };
+    const code = kind === "purchase-orders" ? "OC-001" : "SC-001";
+    const read = async () => ["Empresa Norte", "Empresa Sur"].map((companyName, index) => ({
+      ...projectScope, companyName, companyId: "c" + index, code, status: "DRAFT", lines: [],
+      requestedByName: index ? "Andrés" : "Laura", approvedByName: index ? "Andrés" : "Laura",
+      currency: "ARS", totalAmount: "100.00", supplierName: "Proveedor",
+    }));
+    const subject = exporters({
+      "../procurement/purchase-order.service": { listPurchaseOrdersByProject: read },
+      "../procurement/purchase-request.service": { listPurchaseRequestsByProject: read },
+    });
+    const table = await subject.buildProjectOperationalListExport("project", kind, { search: "andres" }, session);
+    assert.equal(table.companyDisplayName, null);
+    assert.match(table.filterLine, /Consolidado de empresas.*andres/);
+    assert.equal(table.columns[1]?.key, "company");
+    assert.equal(table.rows.length, 1);
+    assert.equal(table.rows[0]?.company, "Empresa Sur");
+    const empty = await subject.buildProjectOperationalListExport("project", kind, { status: "CANCELLED" }, session);
+    assert.equal(empty.companyDisplayName, null);
+    assert.equal(empty.rows.length, 0);
+    assert.equal(empty.columns[1]?.key, "company");
+  });
+}
+
+test("T18 rejects a stale destination or missing company before building a workbook", async () => {
+  for (const patch of [{ tenantId: "outside" }, { projectId: "another" }, { companyId: "other" }, {}]) {
+    const subject = exporters({
+      "../procurement/purchase-order.service": { listPurchaseOrdersByProject: async () => [
+        { ...projectScope, ...patch, code: "OC-1", status: "DRAFT", supplierName: "Proveedor" },
+      ] },
+      "@bloqer/database": { prisma: { company: { findMany: async () => [] } } },
+    });
+    await assert.rejects(subject.exportProjectOperationalListXlsx("project", "purchase-orders", {}, ctx), { code: "CONFLICT" });
+  }
+});
+
 test("XLSX encodes formula-like contact names as literal cells and preserves money strings", async () => {
   const result = await exporters({
     "../ar/sales-invoice.service": {
@@ -304,6 +413,7 @@ test("historical receipt identity is retained without inventing a number", async
     "../procurement/purchase-receipt.service": {
       listReceiptsByProject: async () => [
         {
+          ...projectScope,
           number: null,
           code: "Recepción histórica 967cae60-6674-42be-abec-6159022ff859",
           purchaseOrderCode: "OC-001",
@@ -318,4 +428,31 @@ test("historical receipt identity is retained without inventing a number", async
   }).buildProjectOperationalListExport("project", "purchase-receipts", {}, ctx);
   assert.equal(table.rows[0]?.code, "Recepción histórica 967cae60-6674-42be-abec-6159022ff859");
   assert.equal(table.rows[0]?.receivedBy, "");
+});
+
+test("consolidated RC exports identify the company for repeated numbers and use the same receipt filters", async () => {
+  const session = { ...ctx, companyId: null };
+  const shared = exporters({
+    "../procurement/purchase-receipt.service": {
+      listReceiptsByProject: async (id: string, current: ServiceContext, params: unknown) => {
+        assert.equal(id, "project"); assert.equal(current, session);
+        assert.deepEqual(plain(params), { status: "DRAFT", search: "RC-001" });
+        return ["Empresa A", "Empresa B"].map(companyName => ({
+          ...projectScope, companyId: companyName,
+          companyName, code: "RC-001", purchaseOrderCode: "OC-004", supplierName: "Proveedor",
+          receiptDate: "2026-12-15", status: "DRAFT", receivedByName: null, lines: [],
+        }));
+      },
+    },
+  });
+  const params = { status: "DRAFT", search: " RC-001 " };
+  const table = await shared.buildProjectOperationalListExport("project", "purchase-receipts", params, session);
+  assert.deepEqual(plain(table.rows.map(row => row.company)), ["Empresa A", "Empresa B"]);
+  assert.equal(table.columns.filter(column => column.key === "company").length, 1);
+  assert.match(table.filterLine, /Consolidado de empresas.*RC-001.*Borrador/);
+  const file = await shared.exportProjectOperationalListXlsx("project", "purchase-receipts", params, session);
+  const workbook = XLSX.read(file.buffer, { type: "buffer" });
+  const rows = XLSX.utils.sheet_to_json<string[]>(workbook.Sheets[workbook.SheetNames[0]!]!, { header: 1 });
+  assert.deepEqual(rows.filter(row => row[0] === "RC-001").map(row => row.slice(1, 3)),
+    [["Empresa A", "OC-004"], ["Empresa B", "OC-004"]]);
 });

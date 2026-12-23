@@ -18,9 +18,9 @@ import {
 import { compareWbsCodes } from "../budget/wbs-code-rules";
 import { canViewProjectCostControlReport, canViewProjectScheduleArea } from "../project/project-nav-guards";
 import { canViewProcurementProjectArea, canViewPurchaseRequests } from "../procurement/procurement-access";
-import { getTenantModuleGate } from "../tenant-modules/tenant-module.service";
+import { getTenantModuleGate, type TenantModuleGate } from "../tenant-modules/tenant-module.service";
 import { ServiceContext, ServiceError } from "../types";
-import { resolveApprovedBudgetForProject } from "../reports/report-budget-resolve";
+import { listApprovedBudgetsForProject, resolveApprovedBudgetForProject } from "../reports/report-budget-resolve";
 import { serializeMoneyDecimal } from "../finance/money-decimal";
 import {
   asCostCategory,
@@ -54,9 +54,12 @@ export type ResourceBoardRow = {
   needQty: string;
   needCost: string;
   orderedQty: string;
+  /** Visible SC quantities can be partial if awarded lines have moved to inaccessible OCs. */
+  ordersAvailable: boolean;
+  invoicesAvailable: boolean;
   /** Net fiscal quantity: INVOICE + DEBIT_NOTE - CREDIT_NOTE ([D-123]). */
   invoicedQty: string;
-  shortfallQty: string;
+  shortfallQty: string | null;
   requiredStart: string | null;
   requiredEnd: string | null;
   unscheduled: boolean;
@@ -85,7 +88,7 @@ export type ResourceBoardReport = {
     needCost: string;
     orderedQty: string;
     invoicedQty: string;
-    shortfallRows: number;
+    shortfallRows: number | null;
   };
   warnings: string[];
 };
@@ -164,91 +167,46 @@ function rangesOverlap(
   return s <= bEnd && e >= bStart;
 }
 
-/**
- * Operational board for APU LABOR / EQUIPMENT lines ([D-099]).
- * Quantities only — dollars live in EDT. Coverage = max(ordered, net invoiced).
- */
-export async function getProjectResourceBoard(
+function coverageAmounts(agg: { needQty: Prisma.Decimal; orderedQty: Prisma.Decimal; invoicedQty: Prisma.Decimal }) {
+  const covered = Prisma.Decimal.max(agg.orderedQty, agg.invoicedQty);
+  return { covered, shortfall: Prisma.Decimal.max(ZERO, agg.needQty.sub(covered)) };
+}
+
+/** D-109/D-123. Both callers resolve the authorized project budgets before aggregating. */
+async function loadResourceCoverage(
   projectId: string,
   costCategory: ResourceBoardCategory,
-  filters: ResourceBoardFilters,
+  budgetIds: string[],
+  scopeWbsId: string | undefined,
   ctx: ServiceContext,
-): Promise<ResourceBoardResult> {
-  if (!isResourceBoardCategory(costCategory)) {
-    throw new ServiceError("VALIDATION", "El tipo de recurso debe ser Mano de obra o Equipos");
-  }
-  if (!canViewProjectCostControlReport(ctx.roles) && !can(ctx.roles, "VIEW", "PROJECTS")) {
-    throw new ServiceError(
-      "FORBIDDEN",
-      `Sin permisos para ver ${RESOURCE_BOARD_LABELS_ES[costCategory].toLowerCase()} del proyecto`,
-    );
-  }
-
-  const gate = await getTenantModuleGate(ctx);
-  if (!gate.isEnabled("BUDGETS") || !gate.isEnabled("PROJECTS")) {
-    throw new ServiceError("FORBIDDEN", "Presupuestos o proyectos deshabilitados");
-  }
-
-  await requireProjectAccess(projectId, ctx);
-
+  gate: TenantModuleGate,
+  warnings: string[],
+) {
   const category = asCostCategory(costCategory);
-
-  // When filtering by WBS without budgetId, resolve the budget that owns that node
-  // (multi-budget projects [D-002] — latest APPROVED alone would miss the item).
-  let budgetIdHint = filters.budgetId;
-  if (!budgetIdHint && filters.wbsNodeId) {
-    const wbs = await prisma.wbsNode.findFirst({
-      where: {
-        id: filters.wbsNodeId,
-        type: "ITEM",
-        budget: { projectId, tenantId: ctx.tenantId, ...companyScopeFilter(ctx), status: { in: ["APPROVED", "CLOSED"] } },
-      },
-      select: { budgetId: true },
-    });
-    budgetIdHint = wbs?.budgetId;
-  }
-
-  const budget = await resolveApprovedBudgetForProject(projectId, budgetIdHint, ctx);
-  if (!budget) return { type: "NO_APPROVED_BUDGETS", costCategory };
-
-  // skipSchedule is qty-only (EDT drilldown); forcing `all` avoids empty schedule ⇒ false "in window".
-  const window = filters.skipSchedule ? "all" : (filters.window ?? "next_14_days");
-  const { start: winStart, end: winEnd } = resolveWindow(window);
-  const warnings: string[] = [];
   const canReadRequests = gate.isEnabled("PROCUREMENT") && canViewPurchaseRequests(ctx.roles);
   const canReadOrders = gate.isEnabled("PROCUREMENT") && canViewProcurementProjectArea(ctx.roles);
   const canReadInvoices = gate.isEnabled("AP") && can(ctx.roles, "VIEW", "AP");
-  const canReadSchedule = gate.isEnabled("SCHEDULE") && canViewProjectScheduleArea(ctx.roles);
   if (!canReadRequests || !canReadOrders) warnings.push("Cobertura de pedidos incompleta: no tenés disponibles todas las fuentes de compras.");
-  if (!canReadSchedule && !filters.skipSchedule) warnings.push("Cronograma no disponible: no se consultan fechas de necesidad.");
-  const scopeWbsId = filters.wbsNodeId;
-
-  const wbsLeaves = await prisma.wbsNode.findMany({
-    where: {
-      budgetId: budget.id,
-      type: "ITEM",
-      ...(scopeWbsId ? { id: scopeWbsId } : {}),
-    },
-    select: { id: true, code: true, name: true },
-    orderBy: { code: "asc" },
-  });
 
   const costItems = await prisma.costItem.findMany({
     where: {
-      budgetId: budget.id,
+      budgetId: { in: budgetIds },
       wbsNode: {
-        budgetId: budget.id,
+        budgetId: { in: budgetIds },
         type: "ITEM",
         ...(scopeWbsId ? { id: scopeWbsId } : {}),
       },
     },
     select: {
+      budgetId: true,
+      wbsNode: { select: { budgetId: true } },
       wbsNodeId: true,
       quantity: true,
       analysisLines: {
-        where: { budgetId: budget.id, category },
+        where: { budgetId: { in: budgetIds }, category },
         select: {
           id: true,
+          budgetId: true,
           description: true,
           coefficient: true,
           totalCost: true,
@@ -276,6 +234,9 @@ export async function getProjectResourceBoard(
   const fallbackCounts = new Map<string, string[]>();
 
   for (const item of costItems) {
+    if (item.wbsNode.budgetId !== item.budgetId || item.analysisLines.some((line) => line.budgetId !== item.budgetId)) {
+      throw new ServiceError("CONFLICT", "La partida y sus recursos pertenecen a distintos presupuestos.");
+    }
     for (const line of item.analysisLines) {
       const needQty = needQtyFromApuLineExact({
         partidaQuantity: line.partidaQuantity,
@@ -366,7 +327,7 @@ export async function getProjectResourceBoard(
     return ensureUnlinked(wbsNodeId, description, unit);
   };
 
-  const [prLines, poLines, invoiceLines, scheduleLinks] = await Promise.all([
+  const [prLines, poLines, invoiceLines] = await Promise.all([
     canReadRequests ? prisma.purchaseRequestLine.findMany({
       where: {
         purchaseRequest: {
@@ -378,7 +339,7 @@ export async function getProjectResourceBoard(
         },
         // Partial awards replace only their own SC line, never the entire request.
         awardedPurchaseOrderId: null,
-        wbsNode: { budgetId: budget.id },
+        wbsNode: { budgetId: { in: budgetIds } },
         wbsNodeId: scopeWbsId ? scopeWbsId : { not: null },
         OR: [
           { costType: category },
@@ -405,7 +366,7 @@ export async function getProjectResourceBoard(
           ...(ctx.companyId ? { companyId: ctx.companyId } : {}),
           status: { not: "CANCELLED" },
         },
-        wbsNode: { budgetId: budget.id },
+        wbsNode: { budgetId: { in: budgetIds } },
         wbsNodeId: scopeWbsId ? scopeWbsId : { not: null },
         OR: [
           { purchaseOrder: { status: { in: [...ORDERED_PO_STATUSES] } } },
@@ -440,10 +401,10 @@ export async function getProjectResourceBoard(
               subcontractCertificationId: null,
             },
             wbsNodeId: scopeWbsId ? scopeWbsId : { not: null },
-            wbsNode: { budgetId: budget.id },
+            wbsNode: { budgetId: { in: budgetIds } },
             OR: [
               { costType: category },
-              { costType: null, costAnalysisLine: { budgetId: budget.id, category } },
+              { costType: null, costAnalysisLine: { budgetId: { in: budgetIds }, category } },
               // Own type/APU takes precedence ([D-110]); inherit OC only if both
               // are absent, so a LABOR PO cannot reclassify an EQUIPMENT invoice.
               {
@@ -473,24 +434,6 @@ export async function getProjectResourceBoard(
               },
             },
             invoice: { select: { id: true, number: true, documentKind: true, companyId: true } },
-          },
-        })
-      : Promise.resolve([]),
-    canReadSchedule && !filters.skipSchedule
-      ? prisma.scheduleItemWbsLink.findMany({
-          where: {
-            tenantId: ctx.tenantId,
-            wbsNode: { budgetId: budget.id },
-            ...(scopeWbsId ? { wbsNodeId: scopeWbsId } : {}),
-            scheduleItem: {
-              tenantId: ctx.tenantId,
-              schedule: { projectId, tenantId: ctx.tenantId },
-              status: { not: "CANCELLED" },
-            },
-          },
-          select: {
-            wbsNodeId: true,
-            scheduleItem: { select: { startDate: true, endDate: true } },
           },
         })
       : Promise.resolve([]),
@@ -604,6 +547,132 @@ export async function getProjectResourceBoard(
     }
   }
 
+  return {
+    map, prIdsByCal, prNumberById, poIdsByCal, poNumberById, invIdsByCal, invNumberById,
+    complete: canReadRequests && canReadOrders && canReadInvoices,
+    canReadOrders, canReadInvoices,
+  };
+}
+
+type ResourceOrderHint = { needQty: string; orderedQty: string; shortfallQty: string | null };
+
+/** Quantity-only hints for SC/OC. Share the board's attribution without loading schedules or exposing invoice data. */
+export async function getResourceOrderHints(
+  projectId: string,
+  categories: ReadonlySet<ResourceBoardCategory>,
+  ctx: ServiceContext,
+): Promise<Map<string, ResourceOrderHint>> {
+  const result = new Map<string, ResourceOrderHint>();
+  if (!categories.size) return result;
+  const gate = await getTenantModuleGate(ctx);
+  if (!gate.isEnabled("PROCUREMENT") || !canViewPurchaseRequests(ctx.roles)) {
+    throw new ServiceError("FORBIDDEN", "Sin acceso a las necesidades de compra.");
+  }
+  const budgets = await listApprovedBudgetsForProject(projectId, ctx);
+  if (!budgets.length) return result;
+  const ids = budgets.map((budget) => budget.id);
+  // Bounded by the two resource types, never by the number of WBS lines or budget versions.
+  const coverages = await Promise.all([...categories].filter(isResourceBoardCategory).map((category) =>
+    loadResourceCoverage(projectId, category, ids, undefined, ctx, gate, []),
+  ));
+  for (const { map, complete } of coverages) {
+    for (const agg of map.values()) {
+      if (!agg.costAnalysisLineId) continue;
+      result.set(agg.costAnalysisLineId, {
+        needQty: agg.needQty.toFixed(4),
+        orderedQty: agg.orderedQty.toFixed(4),
+        // Never suggest an amount that assumes inaccessible AP or order coverage is zero.
+        shortfallQty: complete ? coverageAmounts(agg).shortfall.toFixed(4) : null,
+      });
+    }
+  }
+  return result;
+}
+
+/**
+ * Operational board for APU LABOR / EQUIPMENT lines ([D-099]).
+ * Quantities only — dollars live in EDT. Coverage = max(ordered, net invoiced).
+ */
+export async function getProjectResourceBoard(
+  projectId: string,
+  costCategory: ResourceBoardCategory,
+  filters: ResourceBoardFilters,
+  ctx: ServiceContext,
+): Promise<ResourceBoardResult> {
+  if (!isResourceBoardCategory(costCategory)) {
+    throw new ServiceError("VALIDATION", "El tipo de recurso debe ser Mano de obra o Equipos");
+  }
+  if (!canViewProjectCostControlReport(ctx.roles) && !can(ctx.roles, "VIEW", "PROJECTS")) {
+    throw new ServiceError(
+      "FORBIDDEN",
+      `Sin permisos para ver ${RESOURCE_BOARD_LABELS_ES[costCategory].toLowerCase()} del proyecto`,
+    );
+  }
+
+  const gate = await getTenantModuleGate(ctx);
+  if (!gate.isEnabled("BUDGETS") || !gate.isEnabled("PROJECTS")) {
+    throw new ServiceError("FORBIDDEN", "Presupuestos o proyectos deshabilitados");
+  }
+
+  await requireProjectAccess(projectId, ctx);
+
+  // When filtering by WBS without budgetId, resolve the budget that owns that node
+  // (multi-budget projects [D-002] — latest APPROVED alone would miss the item).
+  let budgetIdHint = filters.budgetId;
+  if (!budgetIdHint && filters.wbsNodeId) {
+    const wbs = await prisma.wbsNode.findFirst({
+      where: {
+        id: filters.wbsNodeId,
+        type: "ITEM",
+        budget: { projectId, tenantId: ctx.tenantId, ...companyScopeFilter(ctx), status: { in: ["APPROVED", "CLOSED"] } },
+      },
+      select: { budgetId: true },
+    });
+    budgetIdHint = wbs?.budgetId;
+  }
+
+  const budget = await resolveApprovedBudgetForProject(projectId, budgetIdHint, ctx);
+  if (!budget) return { type: "NO_APPROVED_BUDGETS", costCategory };
+
+  // skipSchedule is qty-only (EDT drilldown); forcing `all` avoids empty schedule ⇒ false "in window".
+  const window = filters.skipSchedule ? "all" : (filters.window ?? "next_14_days");
+  const { start: winStart, end: winEnd } = resolveWindow(window);
+  const warnings: string[] = [];
+  const canReadSchedule = gate.isEnabled("SCHEDULE") && canViewProjectScheduleArea(ctx.roles);
+  if (!canReadSchedule && !filters.skipSchedule) warnings.push("Cronograma no disponible: no se consultan fechas de necesidad.");
+  const scopeWbsId = filters.wbsNodeId;
+
+  const [coverage, wbsLeaves, scheduleLinks] = await Promise.all([
+    loadResourceCoverage(projectId, costCategory, [budget.id], scopeWbsId, ctx, gate, warnings),
+    prisma.wbsNode.findMany({
+      where: {
+        budgetId: budget.id,
+        type: "ITEM",
+        ...(scopeWbsId ? { id: scopeWbsId } : {}),
+      },
+      select: { id: true, code: true, name: true },
+      orderBy: { code: "asc" },
+    }),
+    canReadSchedule && !filters.skipSchedule
+      ? prisma.scheduleItemWbsLink.findMany({
+          where: {
+            tenantId: ctx.tenantId,
+            wbsNode: { budgetId: budget.id },
+            ...(scopeWbsId ? { wbsNodeId: scopeWbsId } : {}),
+            scheduleItem: {
+              tenantId: ctx.tenantId,
+              schedule: { projectId, tenantId: ctx.tenantId },
+              status: { not: "CANCELLED" },
+            },
+          },
+          select: {
+            wbsNodeId: true,
+            scheduleItem: { select: { startDate: true, endDate: true } },
+          },
+        })
+      : Promise.resolve([]),
+  ]);
+  const { map, prIdsByCal, prNumberById, poIdsByCal, poNumberById, invIdsByCal, invNumberById } = coverage;
   const wbsRequired = new Map<string, { start: Date; end: Date }>();
   const wbsInWindow = new Set<string>();
   const wbsScheduled = new Set<string>();
@@ -677,8 +746,7 @@ export async function getProjectResourceBoard(
       continue;
     }
 
-    const covered = Prisma.Decimal.max(agg.orderedQty, agg.invoicedQty);
-    const shortfall = Prisma.Decimal.max(ZERO, agg.needQty.sub(covered));
+    const { covered, shortfall } = coverageAmounts(agg);
     const required = wbsRequired.get(agg.wbsNodeId);
     const relatedPrId = agg.costAnalysisLineId
       ? uniqueRelatedId(prIdsByCal.get(agg.costAnalysisLineId) ?? [])
@@ -702,8 +770,10 @@ export async function getProjectResourceBoard(
       needQty: agg.needQty.toFixed(4),
       needCost: serializeMoneyDecimal(agg.needCost),
       orderedQty: agg.orderedQty.toFixed(4),
+      ordersAvailable: coverage.canReadOrders,
+      invoicesAvailable: coverage.canReadInvoices,
       invoicedQty: agg.invoicedQty.toFixed(4),
-      shortfallQty: shortfall.toFixed(4),
+      shortfallQty: coverage.complete ? shortfall.toFixed(4) : null,
       // Schedule dates are PostgreSQL DATE values represented at UTC midnight.
       requiredStart: required ? required.start.toISOString().slice(0, 10) : null,
       requiredEnd: required ? required.end.toISOString().slice(0, 10) : null,
@@ -744,7 +814,7 @@ export async function getProjectResourceBoard(
       needCost: serializeMoneyDecimal(totNeed),
       orderedQty: totOrd.toFixed(4),
       invoicedQty: totInv.toFixed(4),
-      shortfallRows: rows.filter((r) => !/^-?0+(\.0+)?$/.test(r.shortfallQty.trim())).length,
+      shortfallRows: coverage.complete ? rows.filter(row => row.shortfallQty != null && new Prisma.Decimal(row.shortfallQty).gt(0)).length : null,
     },
     warnings: [...new Set(warnings)],
   };
@@ -763,8 +833,8 @@ export async function getResourceApuCommitmentsForWbs(
     unit: string;
     needQty: string;
     orderedQty: string;
-    invoicedQty: string;
-    shortfallQty: string;
+    invoicedQty: string | null;
+    shortfallQty: string | null;
     overCommitted: boolean;
   }>
 > {
@@ -784,7 +854,7 @@ export async function getResourceApuCommitmentsForWbs(
       unit: r.unit ?? "",
       needQty: r.needQty,
       orderedQty: r.orderedQty,
-      invoicedQty: r.invoicedQty,
+      invoicedQty: r.invoicesAvailable ? r.invoicedQty : null,
       shortfallQty: r.shortfallQty,
       overCommitted: r.overCommitted,
     }));

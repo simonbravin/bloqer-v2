@@ -5,7 +5,7 @@ import { setImmediate } from "node:timers/promises";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { parseScheduleFieldFilter } from "@bloqer/services/schedule-field";
-import { parseMaterialsFieldFilter } from "@bloqer/services/materials-field";
+import { resolveMaterialsFieldFilter } from "@bloqer/services/materials-field";
 import { PROGRESS_DIMENSION_HINTS } from "../adapters/schedule-progress-values";
 
 type Element = { type: string; props: Record<string, unknown> };
@@ -343,17 +343,24 @@ for (const area of ["schedule", "materials"] as const) {
     const env = environment(); let params = new URLSearchParams("field=all");
     const root = area === "schedule" ? "/proyectos/project/cronograma" : "/proyectos/project/materiales";
     env.dependencies["next/navigation"] = { usePathname: () => root, useSearchParams: () => params };
-    env.dependencies[area === "schedule" ? "@bloqer/services/schedule-field" : "@bloqer/services/materials-field"] = { parseScheduleFieldFilter, parseMaterialsFieldFilter };
+    env.dependencies[area === "schedule" ? "@bloqer/services/schedule-field" : "@bloqer/services/materials-field"] = { parseScheduleFieldFilter, resolveMaterialsFieldFilter };
     env.dependencies[area === "schedule" ? "./schedule-field-item-sheet" : "./material-field-detail-sheet"] = area === "schedule" ? { ScheduleFieldItemSheet: "sheet" } : { MaterialFieldDetailSheet: "sheet" };
     env.dependencies[area === "schedule" ? "./schedule-field-view" : "./materials-field-view"] = area === "schedule" ? { ScheduleFieldView: "view" } : { MaterialsFieldView: "view" };
     const path = area === "schedule" ? "../components/schedule-field-experience.tsx" : "../../materials/materials-field-experience.tsx";
     const component = load<Record<string, (props: unknown) => Element>>(path, env.dependencies, { window: { location: { search: params.toString() }, history: { replaceState() {}, state: null } } })[area === "schedule" ? "ScheduleFieldExperience" : "MaterialsFieldExperience"]!;
-    const props = area === "schedule" ? { projectId: "project", workspace: { items: [{ id: "row" }], canEdit: false } } : { projectId: "project", rows: [{ rowKey: "row" }], canRequest: false };
+    const props = area === "schedule" ? { projectId: "project", workspace: { items: [{ id: "row" }], canEdit: false } } : { projectId: "project", rows: [{ rowKey: "row", shortfallQty: "1.0000" }], canRequest: false };
     const render = () => env.render(() => component(props));
     render(); assert.equal(elements(render(), "view")[0]!.props.fieldParam, "all");
     params = new URLSearchParams(area === "schedule" ? "field=today&itemId=row" : "field=shortfall&rowKey=row");
     render(); assert.equal(elements(render(), "view")[0]!.props.fieldParam, area === "schedule" ? "today" : "shortfall");
     assert.equal(elements(render(), "sheet")[0]!.props.open, true);
+    if (area === "materials") {
+      // Losing access to a source removes the quantity. The old URL must
+      // stop filtering on a shortage we can no longer determine.
+      const limited = () => env.render(() => component({ ...props, rows: [{ rowKey: "row", shortfallQty: null }] }));
+      limited();
+      assert.equal(elements(limited(), "view")[0]!.props.fieldParam, "all");
+    }
     params = new URLSearchParams("field=all"); render();
     assert.equal(elements(render(), "sheet")[0]!.props.open, false);
   });

@@ -32,7 +32,8 @@ function documentStatusLabel(status: string, feminine = false): string {
   return labels[status] ?? status;
 }
 
-function fmtQty(v: string) {
+function fmtQty(v: string | null) {
+  if (v == null) return "Sin verificar";
   return formatQtyFromString(v);
 }
 function fmtPct(v: string | null | undefined): string {
@@ -224,7 +225,7 @@ export function WbsItemDrilldown({ detail, projectId }: Props) {
               <span
                 key={m.costAnalysisLineId}
                 className={
-                  !/^-?0+(\.0+)?$/.test(m.shortfallQty.trim())
+                  m.shortfallQty != null && !/^-?0+(\.0+)?$/.test(m.shortfallQty.trim())
                     ? "font-medium text-amber-700 dark:text-amber-400"
                     : undefined
                 }
@@ -264,7 +265,7 @@ export function WbsItemDrilldown({ detail, projectId }: Props) {
               <span
                 key={m.costAnalysisLineId}
                 className={
-                  !/^-?0+(\.0+)?$/.test(m.shortfallQty.trim())
+                  m.shortfallQty != null && !/^-?0+(\.0+)?$/.test(m.shortfallQty.trim())
                     ? "font-medium text-amber-700 dark:text-amber-400"
                     : undefined
                 }
@@ -304,7 +305,7 @@ export function WbsItemDrilldown({ detail, projectId }: Props) {
               <span
                 key={m.costAnalysisLineId}
                 className={
-                  !/^-?0+(\.0+)?$/.test(m.shortfallQty.trim())
+                  m.shortfallQty != null && !/^-?0+(\.0+)?$/.test(m.shortfallQty.trim())
                     ? "font-medium text-amber-700 dark:text-amber-400"
                     : undefined
                 }

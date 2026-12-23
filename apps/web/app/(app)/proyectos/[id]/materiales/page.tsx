@@ -34,6 +34,7 @@ import { formatDecimalArFromString, formatMoneyAmount, formatMoneyDisplay } from
 import { isMaterialsFieldViewport, parseViewportHint, VIEWPORT_COOKIE } from "@/lib/viewport-hint-cookie";
 
 import { planningReadError } from "@/features/cost-control/lib/planning-read-error";
+import { purchaseEntryBlock } from "@/features/procurement/lib/purchase-entry-access";
 
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -139,10 +140,9 @@ export default async function ProyectoMaterialesPage({ params, searchParams }: P
   const loadField = isMaterialsFieldViewport(hint);
 
   const gate = await getTenantModuleGate(ctx);
-  const canRequest = project.status === "ACTIVE" && gate.isEnabled("PROCUREMENT") && canEditPurchaseRequests(ctx.roles);
-  const showCompras =
-    gate.isEnabled("PROCUREMENT") &&
-    (canViewPurchaseRequests(ctx.roles) || can(ctx.roles, "VIEW", "PROJECTS"));
+  const canStart = project.status === "ACTIVE" && Boolean(ctx.companyId ?? project.companyId) && !purchaseEntryBlock(gate);
+  const canRequest = canStart && canEditPurchaseRequests(ctx.roles);
+  const showCompras = gate.isEnabled("PROJECTS") && gate.isEnabled("PROCUREMENT") && canViewPurchaseRequests(ctx.roles);
   const showConsumos = gate.isEnabled("INVENTORY") && can(ctx.roles, "VIEW", "INVENTORY");
 
   if (loadField) {
@@ -327,8 +327,8 @@ async function OperativoTab({
           label={`Presupuesto MAT (${board.currency})`}
           value={formatMoneyAmount(board.totals.needCost, board.currency)}
         />
-        <KpiStatCard label="Filas con faltante" value={String(board.totals.shortfallRows)} />
-        <KpiStatCard label="Filas con recepción" value={String(board.rows.filter((row) => compareDecimal(row.receivedQty, "0") > 0).length)} />
+        <KpiStatCard label="Filas con faltante" value={board.totals.shortfallRows == null ? "—" : String(board.totals.shortfallRows)} />
+        <KpiStatCard label="Filas con recepción" value={board.totals.shortfallRows == null ? "—" : String(board.rows.filter((row) => compareDecimal(row.receivedQty, "0") > 0).length)} />
         <KpiStatCard label="Filas con consumo" value={String(board.rows.filter((row) => compareDecimal(row.consumedQty, "0") > 0).length)} />
       </KpiStatGrid>
 

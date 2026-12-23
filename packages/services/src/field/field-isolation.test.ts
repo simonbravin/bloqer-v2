@@ -220,41 +220,45 @@ describe("Field project/company isolation", { concurrency: false }, () => {
       supplierContactId: "supplier", currency: "ARS",
     };
     const orders = ["partly-invoiced", "fully-invoiced", "legacy-with-covered-quantity"].map((id, index) => ({
-      ...scope,
-      id,
+      ...scope, id, number: index + 1, totalAmount: money(100),
+      createdAt: new Date("2026-08-01"), createdBy: null, originRequestedByUserId: null,
+      status: "RECEIVED", project: { companyId: null, code: "P1", name: "Proyecto asignado" },
+      supplierContact: { fantasyName: null, legalName: "Proveedor" },
+      receipts: [{ ...scope, receiptDate: new Date("2026-08-02") }],
       lines: [{ id: `${id}-line`, quantity: money(10), receivedQuantity: money(10), lineTotal: money(100) }],
-      supplierInvoices: [{
-        ...scope, subtotal: money(index === 2 ? 80 : 100), taxAmount: money(0),
-        lines: [
-          { purchaseOrderLineId: `${id}-line`, quantity: money(index === 0 ? 4 : 10) },
-          ...(index === 2 ? [{ purchaseOrderLineId: null, quantity: money(1) }] : []),
-        ],
-      }],
     }));
     let coverageReads = 0;
-    let detailReads = 0;
+    let invoiceReads = 0;
     stub(t, prisma.purchaseOrder, "count", async () => 0);
     stub(t, prisma.purchaseOrder, "findMany", async (args: {
-      where: { id?: unknown; companyId?: string };
-      select: { supplierInvoices?: { where: object }; receipts?: unknown };
+      where: { companyId?: string }; select: { lines?: object };
     }) => {
-      if (!args.select.supplierInvoices) return [];
+      if (!args.select.lines) return [];
       assert.equal(args.where.companyId, ctx.companyId);
-      if (!args.select.receipts) {
-        coverageReads++;
-        assert.deepEqual(args.select.supplierInvoices.where, { status: "ISSUED", documentKind: "INVOICE" });
-        return orders;
-      }
-      detailReads++;
-      assert.deepEqual(args.where.id, { in: ["partly-invoiced"] });
-      return [{
-        ...scope, id: "partly-invoiced", number: 1, totalAmount: money(100),
-        createdAt: new Date("2026-08-01"), createdBy: null, originRequestedByUserId: null,
-        status: "RECEIVED", project: { code: "P1", name: "Proyecto asignado" },
-        supplierContact: { fantasyName: null, legalName: "Proveedor" },
-        receipts: [{ ...scope, receiptDate: new Date("2026-08-02") }],
-        supplierInvoices: [{ ...scope, id: "remaining-draft" }],
-      }];
+      coverageReads++;
+      return orders;
+    });
+    stub(t, prisma.supplierInvoice, "findMany", async ({ where }: { where: {
+      tenantId: string; OR: object[]; status: object; documentKind: string;
+    } }) => {
+      assert.equal(where.tenantId, ctx.tenantId);
+      const purchaseOrderId = { in: orders.map(order => order.id) };
+      assert.deepEqual(where.OR, [{ purchaseOrderId }, { orderAllocations: { some: { tenantId: ctx.tenantId, purchaseOrderId } } }]);
+      assert.deepEqual(where.status, { in: ["DRAFT", "ISSUED"] });
+      assert.equal(where.documentKind, "INVOICE");
+      invoiceReads++;
+      return [
+        ...orders.map(({ id }, index) => ({
+          ...scope, id: `${id}-invoice`, purchaseOrderId: id, orderAllocations: [], status: "ISSUED",
+          subtotal: money(index === 2 ? 80 : 100), taxAmount: money(0),
+          lines: [
+            { purchaseOrderLineId: `${id}-line`, quantity: money(index === 0 ? 4 : 10) },
+            ...(index === 2 ? [{ purchaseOrderLineId: null, quantity: money(1) }] : []),
+          ],
+        })),
+        { ...scope, id: "remaining-draft", status: "DRAFT", purchaseOrderId: "partly-invoiced", orderAllocations: [],
+          subtotal: money(60), taxAmount: money(0), lines: [{ purchaseOrderLineId: "partly-invoiced-line", quantity: money(6) }] },
+      ];
     });
     const finance: ServiceContext = { ...ctx, roles: ["FINANCE"] };
     const list = await getMyFieldPendingItems(finance);
@@ -264,7 +268,7 @@ describe("Field project/company isolation", { concurrency: false }, () => {
     assert.equal(counts.counts.purchaseOrdersToInvoice, 1);
     assert.deepEqual(counts.items, []);
     assert.equal(coverageReads, 2);
-    assert.equal(detailReads, 1);
+    assert.equal(invoiceReads, 2);
   });
 
   it("module-off pending sources perform no operational queries", async (t) => {

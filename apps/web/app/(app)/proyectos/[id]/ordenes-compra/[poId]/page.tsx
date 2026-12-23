@@ -1,6 +1,8 @@
 import { PurchaseOrderClosurePanel } from "@/features/procurement/components/purchase-order-closure-panel";
-import { getPurchaseOrderClosureHistory } from "@bloqer/services";
+import { canViewApProjectArea, getPurchaseOrderClosureHistory } from "@bloqer/services";
+import { purchaseEntryBlock } from "@/features/procurement/lib/purchase-entry-access";
 import { IIBB_PERCEPTION_LABEL_ES } from "@bloqer/domain";
+import { procurementDocumentReview } from "@bloqer/validators";
 import { Suspense } from "react";
 import { formatDbDate } from "@/lib/format";
 import {
@@ -43,6 +45,8 @@ import { PurchaseOrderVarianceReadout } from "@/features/procurement/components/
 import { PoLineBudgetRef } from "@/features/procurement/components/po-line-budget-ref";
 import { SupplierInvoiceTable } from "@/features/ap";
 import type { SupplierInvoiceListItem } from "@/features/ap";
+import { receiptQuantitySummary } from "@/features/procurement/lib/receipt-quantities";
+import { receiptReadFailure } from "@/features/procurement/components/receipt-read-failure";
 import type { PurchaseReceiptListItem } from "@/features/procurement";
 import { EntityDocumentsPanel } from "@/features/documents";
 import { getCurrentUser } from "@/lib/auth";
@@ -58,6 +62,7 @@ import {
   getPurchaseOrderBillingSummary,
   getPurchaseOrderById,
   getProjectShellInfo,
+  getTenantModuleGate,
   listEntityDocuments,
   listReceiptsByPurchaseOrder,
   listSupplierInvoicesByPurchaseOrder,
@@ -108,12 +113,18 @@ export default async function OrdenCompraDetailPage({ params, searchParams }: Pa
   } catch (err) {
     if (err instanceof ServiceError && err.code === "NOT_FOUND") notFound();
     if (err instanceof ServiceError && err.code === "FORBIDDEN") redirect("/dashboard");
+    if (err instanceof ServiceError && err.code === "CONFLICT") return receiptReadFailure(err, id);
     throw err;
   }
 
   if (order.projectId !== id) notFound();
   const orderCtx = { ...ctx, companyId: order.companyId };
-  const procurementSettings = await getCompanyProcurementSettingsForProject(id, orderCtx);
+  const [procurementSettings, gate] = await Promise.all([
+    getCompanyProcurementSettingsForProject(id, orderCtx),
+    getTenantModuleGate(orderCtx),
+  ]);
+  const review = procurementDocumentReview(order);
+  const orderSummary = `${order.supplierName} · ${order.currency} ${formatMoneyAmount(order.totalAmount)}`;
 
   // An unreadable AP source is unknown, never an empty billing result.
   billing = {
@@ -136,7 +147,7 @@ export default async function OrdenCompraDetailPage({ params, searchParams }: Pa
   };
   linkedInvoices = [] as Awaited<ReturnType<typeof listSupplierInvoicesByPurchaseOrder>>;
   try {
-    billing = await getPurchaseOrderBillingSummary(poId, orderCtx);
+    billing = await getPurchaseOrderBillingSummary(poId, orderCtx, { includeDraftAction: true });
   } catch (err) {
     if (!(err instanceof ServiceError && ["FORBIDDEN", "VALIDATION", "CONFLICT"].includes(err.code))) throw err;
     billingAvailable = false;
@@ -152,7 +163,10 @@ export default async function OrdenCompraDetailPage({ params, searchParams }: Pa
 
   const poAttachments = await listEntityDocuments("PURCHASE_ORDER", poId, orderCtx, { projectId: id });
   const storageConfigured = isStorageConfigured();
-  const canEditAttachments = canEditPurchaseOrders(current.tenantCtx.roles);
+  const projectActive = project.status === "ACTIVE";
+  const hasOrderEditRole = canEditPurchaseOrders(current.tenantCtx.roles);
+  // Document uploads also support planning in draft projects.
+  const canEditAttachments = (projectActive || project.status === "DRAFT") && hasOrderEditRole;
 
   const isDraft = order.status === "DRAFT";
   const isCancelled = order.status === "CANCELLED";
@@ -160,53 +174,34 @@ export default async function OrdenCompraDetailPage({ params, searchParams }: Pa
   const isApproved = order.status === "APPROVED";
   const closureHistory = await getPurchaseOrderClosureHistory(poId, orderCtx);
   const isReceivable = !order.balanceClosure && ["CONFIRMED", "PARTIALLY_RECEIVED"].includes(order.status);
-  const draftReceipt = receipts.find((r) => r.status === "DRAFT");
-  const canReviewPo = canApprovePurchaseOrders(current.tenantCtx.roles);
-  const approvalAvailability = getPurchaseOrderApprovalAvailability(
-    procurementSettings,
-    {
-      status: order.status,
-      totalAmount: order.totalAmount,
-      currency: order.currency,
-      fxRate: order.fxRate,
-      totalAmountArs: order.totalAmountArs,
-      originRequestedByUserId: order.originRequestedByUserId,
-      lines: order.lines,
-    },
-    ctx,
-  );
-  const canEditPo = canEditPurchaseOrders(current.tenantCtx.roles);
-  const canReceive = canEditPurchaseReceipts(current.tenantCtx.roles);
-  const willAutoConfirmOnApprove = willApproveAutoConfirmPo(procurementSettings, {
-    totalAmount: order.totalAmount,
-    currency: order.currency,
-    fxRate: order.fxRate,
-    totalAmountArs: order.totalAmountArs,
-    lines: order.lines,
-  });
+  // Match the selector and the deep link when a historical order has multiple drafts.
+  const draftReceipt = receipts.filter((r) => r.status === "DRAFT")
+    .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id))[0];
+  const canReviewPo = projectActive && canApprovePurchaseOrders(current.tenantCtx.roles);
+  // D-155 reuses the original approval policy even after the order is confirmed.
+  // D-107 also evaluates this policy before a draft can commit on submission.
+  const approvalAvailability = getPurchaseOrderApprovalAvailability(procurementSettings, { ...order, status: "SUBMITTED" }, ctx);
+  const closureCandidate = projectActive && ctx.roles.some(r => r === "OWNER" || r === "ADMIN") &&
+    (isReceivable || !!order.balanceClosure);
+  const hasApAccess = gate.isEnabled("AP") && canViewApProjectArea(ctx.roles);
+  const canManageClosure = closureCandidate && hasApAccess && approvalAvailability.canApprove;
+  const canEditPo = projectActive && hasOrderEditRole;
+  const editBlock = isDraft && canEditPo ? purchaseEntryBlock(gate) : null;
+  const canReceive = projectActive && canEditPurchaseReceipts(current.tenantCtx.roles);
+  const willAutoConfirm = approvalAvailability.canApprove && willApproveAutoConfirmPo(procurementSettings, order);
+  const approvalReview = { ...review, willAutoConfirm };
   const showAuthorizeAndCommit =
-    canAuthorizeAndCommitPo(
-      procurementSettings,
-      {
-        status: order.status,
-        totalAmount: order.totalAmount,
-        currency: order.currency,
-        fxRate: order.fxRate,
-        totalAmountArs: order.totalAmountArs,
-        originRequestedByUserId: order.originRequestedByUserId,
-        lines: order.lines,
-      },
-      ctx,
-    ) &&
+    projectActive &&
+    canAuthorizeAndCommitPo(procurementSettings, order, ctx) &&
     // Avoid dual CTAs on SUBMITTED when D-107 already turns Aprobar into commit.
-    !(isSubmitted && willAutoConfirmOnApprove);
-  const canEditAp = canRegisterApInvoice(current.tenantCtx.roles);
+    !(isSubmitted && willAutoConfirm);
+  const canEditAp = projectActive && canRegisterApInvoice(current.tenantCtx.roles);
   const showBilling = ["CONFIRMED", "PARTIALLY_RECEIVED", "RECEIVED"].includes(order.status);
   const canInvoiceNow =
     showBilling &&
     !isCancelled &&
     billing.pendingInvoiceLineIds.length > 0;
-  const highlightBilling = canInvoiceNow && sp.siguiente === "facturar";
+  const highlightBilling = projectActive && canInvoiceNow && sp.siguiente === "facturar";
   const billingPanel =
     billingAvailable && showBilling && !isCancelled ? (
       <PoBillingNextStepPanel
@@ -214,6 +209,7 @@ export default async function OrdenCompraDetailPage({ params, searchParams }: Pa
         purchaseOrderId={poId}
         billing={billing}
         hasPendingLines={canInvoiceNow}
+        projectActive={projectActive}
         canEditAp={canEditAp}
         errorReturnPath={`/proyectos/${id}/ordenes-compra/${poId}`}
         highlighted={highlightBilling}
@@ -246,6 +242,7 @@ export default async function OrdenCompraDetailPage({ params, searchParams }: Pa
     id: r.id,
     number: r.number,
     code: r.code,
+    companyName: order.companyName,
     purchaseOrderCode: r.purchaseOrderCode,
     purchaseOrderId: r.purchaseOrderId,
     supplierName: r.supplierName,
@@ -253,7 +250,7 @@ export default async function OrdenCompraDetailPage({ params, searchParams }: Pa
     status: r.status,
     receivedByName: r.receivedByName,
     lineCount: r.lines.length,
-    quantitySummary: r.lines.map((l) => formatQtyFromString(l.quantityReceived)).join(" · "),
+    quantitySummary: receiptQuantitySummary(r.lines),
   }));
 
   const invoiceItems: SupplierInvoiceListItem[] = linkedInvoices.map((inv) => ({
@@ -276,23 +273,28 @@ export default async function OrdenCompraDetailPage({ params, searchParams }: Pa
     <PageShell variant="default" className="space-y-6" breadcrumbLabel={order.code}>
       <div className="flex min-w-0 flex-col gap-4 md:flex-row md:flex-wrap md:items-start md:justify-between">
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-bold tracking-tight">{order.code}</h1>
+          <h1 className="text-2xl font-bold tracking-tight">
+            {order.code}
+            {order.companyName && <span className="block text-sm font-medium text-muted-foreground">{order.companyName}</span>}
+          </h1>
           <PurchaseOrderStatusBadge status={order.status} />
         </div>
-          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:justify-end">
+          <div key={`${poId}:${review.expectedUpdatedAt}:${willAutoConfirm}`} className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:justify-end">
             <PurchaseOrderDocumentActions projectId={id} purchaseOrderId={poId} code={order.code} />
-            {canEditPo && <Button asChild variant="outline" className={actionBtn}><a href={`${poPath}/whatsapp`}>WhatsApp y seguimiento</a></Button>}
+            {hasOrderEditRole && <Button asChild variant="outline" className={actionBtn}><a href={`${poPath}/whatsapp`}>WhatsApp y seguimiento</a></Button>}
             {canEditPo && isSubmitted && <Button asChild variant="outline" className={actionBtn}><a href={`${poPath}/whatsapp/aprobacion`}>Avisar aprobación por WhatsApp</a></Button>}
             {isDraft && canEditPo && (
               <>
-                <Button asChild variant="outline" className={actionBtn}>
-                  <Link href={`/proyectos/${id}/ordenes-compra/${poId}/editar`}>Editar</Link>
-                </Button>
+                {!editBlock && (
+                  <Button asChild variant="outline" className={actionBtn}>
+                    <Link href={`/proyectos/${id}/ordenes-compra/${poId}/editar`}>Editar</Link>
+                  </Button>
+                )}
                 <form
                   className="w-full sm:w-auto"
                   action={async () => {
                     "use server";
-                    const res = await submitPurchaseOrderAction(poId, id);
+                    const res = await submitPurchaseOrderAction(poId, id, approvalReview);
                     if ("error" in res) redirectWithActionError(poPath, res.error);
                     redirect(poPath);
                   }}
@@ -309,26 +311,29 @@ export default async function OrdenCompraDetailPage({ params, searchParams }: Pa
                   <AuthorizeAndCommitPoButton
                     poId={poId}
                     projectId={id}
+                    review={review}
+                    orderSummary={orderSummary}
                     className={actionBtn}
                   />
                 ) : null}
               </>
             )}
-            {isSubmitted && (approvalAvailability.canApprove || approvalAvailability.canReturn) && (
+            {projectActive && isSubmitted && (approvalAvailability.canApprove || approvalAvailability.canReturn) && (
               <PurchaseOrderApprovalActions
                 poId={poId}
                 projectId={id}
-                willAutoConfirm={willAutoConfirmOnApprove}
+                review={approvalReview}
+                orderSummary={orderSummary}
                 approveVariant={showAuthorizeAndCommit ? "outline" : "default"}
                 canApprove={approvalAvailability.canApprove}
                 canReturn={approvalAvailability.canReturn}
               />
             )}
             {isSubmitted && showAuthorizeAndCommit ? (
-              <AuthorizeAndCommitPoButton poId={poId} projectId={id} className={actionBtn} />
+              <AuthorizeAndCommitPoButton poId={poId} projectId={id} review={review} orderSummary={orderSummary} className={actionBtn} />
             ) : null}
             {isApproved && canEditPo && (
-              <ConfirmPurchaseOrderButton poId={poId} projectId={id} currency={order.currency} initialFxRate={order.fxRate} className={actionBtn} />
+              <ConfirmPurchaseOrderButton poId={poId} projectId={id} review={review} orderSummary={orderSummary} currency={order.currency} initialFxRate={order.fxRate} className={actionBtn} />
             )}
             {isReceivable && canReceive && (
               <Button asChild className={actionBtn} data-testid="po-register-receipt">
@@ -344,7 +349,7 @@ export default async function OrdenCompraDetailPage({ params, searchParams }: Pa
               </Button>
             )}
             {canCancel && (
-              <CancelPurchaseOrderButton poId={poId} projectId={id} className={actionBtn} />
+              <CancelPurchaseOrderButton poId={poId} projectId={id} review={review} orderSummary={orderSummary} className={actionBtn} />
             )}
           </div>
       </div>
@@ -376,17 +381,39 @@ export default async function OrdenCompraDetailPage({ params, searchParams }: Pa
         }).filter((step) => billingAvailable || !["invoice", "pay"].includes(step.id))}
       />}
 
-      {!order.balanceClosure && <PurchaseOrderNextStep status={order.status} paymentSettled={fullyPaid && invoiceSettled} />}
-      <PurchaseOrderClosurePanel order={order} history={closureHistory} canManage={ctx.roles.some(r => r === "OWNER" || r === "ADMIN") && (["CONFIRMED", "PARTIALLY_RECEIVED"].includes(order.status) || !!order.balanceClosure)} />
+      {!projectActive && (
+        <p role="status" className="rounded-md border p-3 text-sm text-muted-foreground">
+          La obra no está activa. Podés consultar esta orden de compra.
+        </p>
+      )}
+      {projectActive && !order.balanceClosure && <PurchaseOrderNextStep status={order.status} paymentSettled={fullyPaid && invoiceSettled} />}
+      <PurchaseOrderClosurePanel order={order} history={closureHistory} canManage={canManageClosure} />
+      {closureCandidate && !canManageClosure && (
+        <p className={procurementAmberBannerClass} role="status">
+          {!hasApAccess
+            ? "Para cerrar o reabrir el saldo necesitás acceso a Cuentas por pagar."
+            : approvalAvailability.approvalBlockedReason ?? "La política de aprobación impide cerrar o reabrir este saldo."}
+        </p>
+      )}
 
       <ActionErrorBanner message={sp.actionError} />
       <ActionErrorBanner message={sp.invoiceError} />
+      {isDraft && canEditPo && willAutoConfirm && (
+        <p className={procurementAmberBannerClass} role="status">
+          Al enviar a aprobación, la política actual también confirma la orden y compromete el costo de {order.currency} {formatMoneyAmount(order.totalAmount)}.
+        </p>
+      )}
       {isSubmitted && canReviewPo && approvalAvailability.approvalBlockedReason ? (
         <p className={procurementAmberBannerClass} role="status">
           {approvalAvailability.approvalBlockedReason}
         </p>
       ) : null}
-      {isDraft && canEditPo && linesNeedingJustification.length > 0 ? (
+      {editBlock ? (
+        <p role="status" className={procurementAmberBannerClass}>
+          {editBlock}
+          {linesNeedingJustification.length > 0 && ` Justificación pendiente en ${linesNeedingJustification.join("; ")}.`}
+        </p>
+      ) : isDraft && canEditPo && linesNeedingJustification.length > 0 ? (
         <ProcurementAmberCallout>
           <p>
             Justificación pendiente en{" "}
@@ -583,7 +610,7 @@ export default async function OrdenCompraDetailPage({ params, searchParams }: Pa
       {invoicesAvailable ? <DataTableSection title="Facturas vinculadas">
         <SupplierInvoiceTable
           invoices={invoiceItems}
-          hrefPrefix={`/proyectos/${id}/facturas-proveedor`}
+          hrefPrefix={hasApAccess ? `/proyectos/${id}/facturas-proveedor` : null}
         />
       </DataTableSection> : null}
       {!invoicesAvailable ? <p className={procurementAmberBannerClass} role="status">{invoicesWarning}</p> : null}

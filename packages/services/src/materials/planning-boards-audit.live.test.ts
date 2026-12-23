@@ -3,11 +3,16 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { prisma, type Prisma } from "@bloqer/database";
+import { buildAiExecutionContext } from "../ai/context";
+import { createDefaultBloqerAiToolRegistry } from "../ai/create-default-registry";
+import { resourceBoardPedirHref, resourceFieldPedirHref, toResourceFieldRow } from "../resources/resource-field";
+import { materialsBoardPedirHref, materialsFieldPedirHref } from "./materials-field";
 import { assertAuditDatabaseIdentity } from "../testing/audit-fixture";
 import { clearProjectAccessModeCache } from "../security/access";
 import { ServiceError, type ServiceContext } from "../types";
 import { getProjectResourceBoard, getResourceApuCommitmentsForWbs } from "../resources/project-resource-board.service";
 import { getResourceVarianceReport } from "../resources/resource-variance.service";
+import { listProcurementWbsOptions, listPurchaseRequestWbsOptions } from "../procurement/purchase-order.service";
 import { getProjectMaterialsBoard } from "./project-materials-board.service";
 import { loadMaterialApuCommitments } from "./material-commitment";
 
@@ -16,7 +21,7 @@ const unavailable = (error: unknown) => error instanceof ServiceError && ["FORBI
 
 describe("AG-05 planning boards: isolated SQL scope, coverage and date-only values", { skip: !live, concurrency: false }, () => {
   const tenantId = randomUUID(), companyId = randomUUID(), companyB = randomUUID();
-  const ownerId = randomUUID(), viewerId = randomUUID(), restrictedId = randomUUID(), contactId = randomUUID();
+  const ownerId = randomUUID(), viewerId = randomUUID(), restrictedId = randomUUID(), foremanId = randomUUID(), contactId = randomUUID();
   const projectId = randomUUID(), otherProjectId = randomUUID(), unassignedProjectId = randomUUID();
   const budgetId = randomUUID(), foreignBudgetId = randomUUID(), wbsId = randomUUID(), undatedWbsId = randomUUID();
   const costId = randomUUID(), undatedCostId = randomUUID(), productId = randomUUID();
@@ -35,11 +40,12 @@ describe("AG-05 planning boards: isolated SQL scope, coverage and date-only valu
     await prisma.$transaction(async (tx) => {
       await tx.tenant.create({ data: { id: tenantId, name: "Synthetic AG05 boards", slug: `audit-boards-${tenantId}`, projectAccessMode: "MEMBERSHIP_SCOPED" } });
       await tx.company.createMany({ data: [companyId, companyB].map((id) => ({ id, tenantId, name: "Synthetic board company" })) });
-      await tx.user.createMany({ data: [ownerId, viewerId, restrictedId].map((id) => ({ id, email: `audit-boards-${id}@example.test`, status: "ACTIVE" })) });
+      await tx.user.createMany({ data: [ownerId, viewerId, restrictedId, foremanId].map((id) => ({ id, email: `audit-boards-${id}@example.test`, status: "ACTIVE" })) });
       await tx.userMembership.createMany({ data: [
         { tenantId, companyId, userId: ownerId, roles: ["OWNER"] },
         { tenantId, companyId, userId: viewerId, roles: ["VIEWER"] },
         { tenantId, companyId, userId: restrictedId, roles: ["PROJECT_VIEWER"] },
+        { tenantId, companyId, userId: foremanId, roles: ["SITE_FOREMAN"] },
       ] });
       await tx.contact.create({ data: { id: contactId, tenantId, legalName: "Synthetic board counterparty" } });
       await tx.contactRole.createMany({ data: ["CLIENT", "SUPPLIER"].map((role) => ({ tenantId, contactId, role: role as "CLIENT" | "SUPPLIER" })) });
@@ -48,7 +54,7 @@ describe("AG-05 planning boards: isolated SQL scope, coverage and date-only valu
         { id: otherProjectId, tenantId, companyId: companyB, clientContactId: contactId, name: "Other company project", code: randomUUID(), country: "AR", status: "ACTIVE" },
         { id: unassignedProjectId, tenantId, companyId, clientContactId: contactId, name: "Unassigned synthetic project", code: randomUUID(), country: "AR", status: "ACTIVE" },
       ] });
-      await tx.projectMembership.createMany({ data: [viewerId, restrictedId].map((userId) => ({ tenantId, projectId, userId })) });
+      await tx.projectMembership.createMany({ data: [viewerId, restrictedId, foremanId].map((userId) => ({ tenantId, projectId, userId })) });
       await tx.budget.create({ data: { id: budgetId, tenantId, companyId, projectId, name: "Synthetic board principal", versionNumber: 1, status: "APPROVED" } });
       await tx.budget.create({ data: { id: foreignBudgetId, tenantId, companyId: companyB, projectId, parentBudgetId: budgetId, name: "Hidden company addendum", versionNumber: 2, status: "APPROVED" } });
       await tx.wbsNode.createMany({ data: [
@@ -147,7 +153,7 @@ describe("AG-05 planning boards: isolated SQL scope, coverage and date-only valu
       await tx.tenantModuleSetting.deleteMany({ where: { tenantId } });
       await tx.company.deleteMany({ where: { tenantId } });
       await tx.tenant.deleteMany({ where: { id: tenantId } });
-      await tx.user.deleteMany({ where: { id: { in: [ownerId, viewerId, restrictedId] } } });
+      await tx.user.deleteMany({ where: { id: { in: [ownerId, viewerId, restrictedId, foremanId] } } });
     }, { timeout: 30_000 });
     await prisma.$disconnect();
   });
@@ -179,6 +185,23 @@ describe("AG-05 planning boards: isolated SQL scope, coverage and date-only valu
     assert.equal(bag.needQty, "2.0000"); assert.equal(bag.orderedQty, "0.0000"); assert.equal(bag.unit, "bolsa"); assert.notEqual(kg.rowKey, bag.rowKey);
     const commitments = await loadMaterialApuCommitments(projectId, ctx);
     assert.equal(commitments.find((row) => row.costAnalysisLineId === materialId)?.orderedQty, "3.0000");
+  });
+
+  it("does not expose a different company's material in request links, labels or row keys", async () => {
+    const product = await prisma.product.findUniqueOrThrow({ where: { id: productId } });
+    try {
+      await prisma.product.update({ where: { id: productId }, data: { companyId: companyB } });
+      const board = await getProjectMaterialsBoard(projectId, { window: "all" }, ctx);
+      assert.equal(board.type, "REPORT"); if (board.type !== "REPORT") return;
+      const row = board.rows.find(r => r.costAnalysisLineId === materialId)!;
+      assert.equal(row.productId, null);
+      assert.equal(row.productSku, null);
+      assert.equal(row.shortfallQty, "7.0000");
+      assert.equal(JSON.stringify(board).includes(productId), false);
+      assert.equal(new Set(board.rows.map(r => r.rowKey)).size, board.rows.length);
+    } finally {
+      await prisma.product.update({ where: { id: productId }, data: { companyId: product.companyId } });
+    }
   });
 
   it("preserves SQL DATE labels and flags a linked task without dates as unscheduled", async () => {
@@ -215,6 +238,127 @@ describe("AG-05 planning boards: isolated SQL scope, coverage and date-only valu
     const commitments = await getResourceApuCommitmentsForWbs(projectId, wbsId, "LABOR", ctx);
     assert.equal(commitments.find((row) => row.costAnalysisLineId === laborId)?.invoicedQty, "9.0000");
     assert.equal(commitments.find((row) => row.costAnalysisLineId === laborId)?.shortfallQty, "1.0000");
+    for (const read of [listProcurementWbsOptions, listPurchaseRequestWbsOptions]) {
+      const items = (await read(projectId, ctx)).find((item) => item.id === wbsId)!.apuLines;
+      const hint = items.find((item) => item.id === laborId)!;
+      assert.equal(hint.needQty, labor.needQty);
+      assert.equal(hint.orderedQty, labor.orderedQty);
+      assert.equal(hint.quantity, labor.shortfallQty);
+      assert.equal(hint.shortfallQty, labor.shortfallQty);
+      assert.equal(items.find((item) => item.id === materialId)?.quantity, "7.0000");
+      assert.ok(!JSON.stringify(items).includes(invoiceId));
+    }
+  });
+
+  it("GA-AG-06-051 excludes ten awarded bags from suggestions without giving the foreman access to the order", async () => {
+    const foreman: ServiceContext = { ...ctx, actorUserId: foremanId, roles: ["SITE_FOREMAN"] };
+    const awardedLine = randomUUID(), orderLine = randomUUID();
+    const original = await prisma.costAnalysisLine.findUniqueOrThrow({ where: { id: bagId },
+      select: { coefficient: true, partidaQuantity: true, totalCost: true } });
+    const common = { wbsNodeId: wbsId, costAnalysisLineId: bagId, productId, costType: "MATERIAL" as const,
+      description: "Synthetic cement", unit: "bolsa", quantity: 10 };
+    try {
+      await prisma.costAnalysisLine.update({ where: { id: bagId }, data: { coefficient: 10, partidaQuantity: 10, totalCost: 100 } });
+      await prisma.purchaseRequestLine.create({ data: { ...common, id: awardedLine, purchaseRequestId: requestId, awardedPurchaseOrderId: orderId } });
+      await prisma.purchaseOrderLine.create({ data: { ...common, id: orderLine, purchaseOrderId: orderId,
+        purchaseRequestLineId: awardedLine, isActiveAward: true, unitPrice: 10, lineSubtotal: 100, lineTotal: 100 } });
+      const authorized = await getProjectMaterialsBoard(projectId, { window: "all" }, ctx);
+      assert.equal(authorized.type, "REPORT");
+      const covered = authorized.rows.find(row => row.costAnalysisLineId === bagId)!;
+      assert.deepEqual([covered.needQty, covered.orderedQty, covered.shortfallQty], ["10.0000", "10.0000", "0.0000"]);
+      for (const read of [listProcurementWbsOptions, listPurchaseRequestWbsOptions]) {
+        const apus = (await read(projectId, ctx)).find(item => item.id === wbsId)!.apuLines;
+        assert.equal(apus.find(row => row.id === bagId)?.quantity, "0.0000");
+        assert.equal(apus.find(row => row.id === materialId)?.quantity, "7.0000");
+      }
+      const partial = await getProjectMaterialsBoard(projectId, { window: "all" }, foreman);
+      assert.equal(partial.type, "REPORT");
+      const bag = partial.rows.find(row => row.costAnalysisLineId === bagId)!;
+      assert.equal(bag.shortfallQty, null);
+      assert.equal(bag.pendingReceiptQty, null);
+      assert.equal(partial.totals.shortfallRows, null);
+      assert.equal(bag.relatedPurchaseOrderId, null);
+      for (const link of [materialsBoardPedirHref, materialsFieldPedirHref]) {
+        const params = new URL(link(projectId, bag), "https://example.test").searchParams;
+        assert.equal(params.has("quantity"), false);
+        assert.equal(params.get("costAnalysisLineId"), bagId);
+      }
+      const options = await listPurchaseRequestWbsOptions(projectId, foreman);
+      const hint = options.find(item => item.id === wbsId)!.apuLines.find(apu => apu.id === bagId)!;
+      assert.deepEqual([hint.needQty, hint.shortfallQty, hint.quantity, hint.unitCost], ["10.0000", null, null, ""]);
+      const result = await createDefaultBloqerAiToolRegistry().execute(
+        buildAiExecutionContext({ service: foreman, currentProjectId: projectId }),
+        { id: randomUUID(), name: "get_project_material_shortages", argumentsJson: "{}" });
+      assert.ok(!result.isError, result.content);
+      const data = JSON.parse(result.content).data;
+      assert.equal(data.shortfallRows, null);
+      assert.equal(data.shortages, null);
+      assert.ok(data.warnings.some((warning: string) => warning.includes("incompleta")));
+      for (const id of [orderId, orderLine, foreignBudgetId]) assert.ok(!JSON.stringify([options, partial, data]).includes(id));
+    } finally {
+      await prisma.purchaseOrderLine.deleteMany({ where: { id: orderLine, purchaseOrderId: orderId } });
+      await prisma.purchaseRequestLine.deleteMany({ where: { id: awardedLine, purchaseRequestId: requestId } });
+      await prisma.costAnalysisLine.update({ where: { id: bagId }, data: original });
+    }
+  });
+
+  it("GA-AG-06-051 ten invoiced hours never prefill a request from a partial resource board", async () => {
+    const foreman: ServiceContext = { ...ctx, actorUserId: foremanId, roles: ["SITE_FOREMAN"] };
+    const extra = randomUUID();
+    try {
+      await prisma.$transaction(tx => createInvoice(tx, extra, companyId, "INVOICE", 1, 10));
+      const authorized = await getProjectResourceBoard(projectId, "LABOR", { window: "all" }, ctx);
+      assert.equal(authorized.type, "REPORT");
+      const covered = authorized.rows.find(row => row.costAnalysisLineId === laborId)!;
+      assert.deepEqual([covered.invoicedQty, covered.needQty, covered.shortfallQty], ["10.0000", "10.0000", "0.0000"]);
+      const check = async (actor: ServiceContext) => {
+        const partial = await getProjectResourceBoard(projectId, "LABOR", { window: "all" }, actor);
+        assert.equal(partial.type, "REPORT");
+        const row = partial.rows.find(item => item.costAnalysisLineId === laborId)!;
+        assert.equal(row.shortfallQty, null);
+        assert.equal(partial.totals.shortfallRows, null);
+        const options = await listPurchaseRequestWbsOptions(projectId, actor);
+        const hint = options.find(item => item.id === wbsId)!.apuLines.find(apu => apu.id === laborId)!;
+        assert.equal(hint.quantity, null);
+        for (const link of [resourceBoardPedirHref, resourceFieldPedirHref]) {
+          const params = new URL(link(projectId, toResourceFieldRow(row), "LABOR"), "https://example.test").searchParams;
+          assert.equal(params.get("costAnalysisLineId"), laborId);
+          assert.equal(params.has("quantity"), false);
+        }
+        for (const id of [invoiceId, creditNoteId, debitNoteId, extra, foreignBudgetId]) {
+          assert.ok(!JSON.stringify([partial, options]).includes(id));
+        }
+      };
+      await check(foreman);
+      await prisma.tenantModuleSetting.create({ data: { tenantId, moduleKey: "AP", isEnabled: false } });
+      await check(ctx);
+    } finally {
+      await prisma.tenantModuleSetting.deleteMany({ where: { tenantId, moduleKey: "AP" } });
+      await removeInvoices([extra]);
+    }
+  });
+
+  it("does not prefill labor or equipment from incomplete coverage when AP is unauthorized or disabled", async () => {
+    const foreman: ServiceContext = { ...ctx, actorUserId: foremanId, roles: ["SITE_FOREMAN"] };
+    const check = (options: Awaited<ReturnType<typeof listProcurementWbsOptions>>) => {
+      const items = options.find((item) => item.id === wbsId)!.apuLines;
+      for (const id of [laborId, equipmentId]) {
+        const resource = items.find((item) => item.id === id)!;
+        assert.ok(resource.needQty);
+        assert.equal(resource.shortfallQty, null);
+        assert.equal(resource.quantity, null);
+        assert.equal(Object.hasOwn(resource, "invoicedQty"), false);
+      }
+      assert.ok(!JSON.stringify(items).includes(invoiceId));
+    };
+    check(await listPurchaseRequestWbsOptions(projectId, foreman));
+    try {
+      await prisma.tenantModuleSetting.create({ data: { tenantId, moduleKey: "AP", isEnabled: false } });
+      check(await listProcurementWbsOptions(projectId, ctx));
+      check(await listPurchaseRequestWbsOptions(projectId, ctx));
+    } finally {
+      await prisma.tenantModuleSetting.deleteMany({ where: { tenantId, moduleKey: "AP" } });
+    }
   });
 
   it("preserves a negative net fiscal quantity at four decimals while ordered quantity covers the need", async () => {
@@ -300,6 +444,12 @@ describe("AG-05 planning boards: isolated SQL scope, coverage and date-only valu
       assert.equal(equipment.invoicedQty, "3.5000");
       assert.equal(equipment.shortfallQty, "1.5000");
       assert.equal(equipment.unit, "h");
+      for (const read of [listProcurementWbsOptions, listPurchaseRequestWbsOptions]) {
+        const node = (await read(projectId, ctx)).find((item) => item.id === wbsId)!;
+        const hint = node.apuLines.find((item) => item.id === equipmentId)!;
+        assert.equal(hint.shortfallQty, equipment.shortfallQty);
+        assert.equal(hint.quantity, equipment.shortfallQty);
+      }
     } finally { await removeInvoices(ids); }
   });
 

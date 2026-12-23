@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import type { PurchaseOrderApprovalReview } from "@bloqer/validators";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -36,8 +37,8 @@ import { useProcurementAction } from "../lib/use-procurement-action";
 type Props = {
   poId: string;
   projectId: string;
-  /** [D-107] When true, approving also confirms (Comprometido) under company policy. */
-  willAutoConfirm?: boolean;
+  review: PurchaseOrderApprovalReview;
+  orderSummary: string;
   /**
    * When Autorizar y comprometer is also shown on SUBMITTED, demote Aprobar to outline
    * so there is a single primary CTA.
@@ -50,12 +51,14 @@ type Props = {
 export function PurchaseOrderApprovalActions({
   poId,
   projectId,
-  willAutoConfirm = false,
+  review,
+  orderSummary,
   approveVariant = "default",
   canApprove = true,
   canReturn = true,
 }: Props) {
   const router = useRouter();
+  const { willAutoConfirm } = review;
   const { pending, run: startTransition, isRunning } = useProcurementAction();
   const [approveOpen, setApproveOpen] = useState(false);
   const [returnOpen, setReturnOpen] = useState(false);
@@ -66,7 +69,7 @@ export function PurchaseOrderApprovalActions({
     if (!canApprove) return;
     startTransition(async () => {
       setError(null);
-      const res = await approvePurchaseOrderAction(poId, projectId);
+      const res = await approvePurchaseOrderAction(poId, projectId, review);
       if ("error" in res) {
         setError(res.error);
         setApproveOpen(false);
@@ -86,7 +89,7 @@ export function PurchaseOrderApprovalActions({
     }
     startTransition(async () => {
       setError(null);
-      const res = await returnPurchaseOrderAction(poId, projectId, trimmed);
+      const res = await returnPurchaseOrderAction(poId, projectId, trimmed, review);
       if ("error" in res) {
         setError(res.error);
         return;
@@ -128,6 +131,7 @@ export function PurchaseOrderApprovalActions({
               {willAutoConfirm ? "¿Aprobar y comprometer?" : "¿Aprobar esta orden?"}
             </AlertDialogTitle>
             <AlertDialogDescription>
+              <strong className="block break-words">{orderSummary}</strong>
               {willAutoConfirm
                 ? "Con la política activa, al aprobar la OC queda Confirmada = Comprometido (reserva $ en EDT). Después se puede recibir y facturar."
                 : "La OC queda Aprobada (control interno). Todavía no reserva $. Después hay que Confirmar al proveedor para comprometer el costo en EDT."}

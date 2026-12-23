@@ -12,6 +12,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { PaymentForm } from "./payment-form";
+import type { PaymentAttemptScope } from "../lib/payment-attempt";
 
 interface AccountOption {
   id: string;
@@ -20,7 +21,9 @@ interface AccountOption {
 }
 
 interface Props {
+  paymentContext: Omit<PaymentAttemptScope, "projectId" | "payableId">;
   payableId: string;
+  supplierName: string;
   payableBalance: string;
   payableCurrency: string;
   accounts: AccountOption[];
@@ -28,7 +31,9 @@ interface Props {
 }
 
 export function RegisterCompanyPaymentDialog({
+  paymentContext,
   payableId,
+  supplierName,
   payableBalance,
   payableCurrency,
   accounts,
@@ -102,7 +107,9 @@ export function RegisterCompanyPaymentDialog({
         {open ? (
           <PaymentForm
             companyFinanzas
+            paymentContext={paymentContext}
             payableId={payableId}
+            supplierName={supplierName}
             payableBalance={payableBalance}
             payableCurrency={payableCurrency}
             accounts={accounts}

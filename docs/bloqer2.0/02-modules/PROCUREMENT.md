@@ -38,6 +38,7 @@ Desde `SUBMITTED` se puede **devolver a `DRAFT`** con motivo ([BR-PUR-016]).
 - Registrar recepciones parciales; facturar y pagar. OWNER/ADMIN pueden cerrar todo el saldo pendiente y reabrirlo con revisión, motivo y controles de aprobación ([BR-PUR-013], D-155 / ADR-025).
 
 ## 9. Pantallas y vistas necesarias
+- El [tablero](../../../apps/web/features/procurement/components/procurement-dashboard.tsx) reúne acciones de solicitud, orden, recepción y factura según permisos, empresa y estado de la obra. Conserva los ocho indicadores y reúne los enlaces secundarios en **Consultas y reportes**. Con varios borradores de factura se elige el comprobante por código. La bandeja abre la OC sin seleccionar una factura arbitraria.
 - `/proyectos/[id]/solicitudes-compra` — SC y cotizaciones.
 - `/proyectos/[id]/ordenes-compra` — workflow submit / approve / reject / confirm.
 - Comparativa de cotizaciones (precio, plazo, ref. presupuesto).

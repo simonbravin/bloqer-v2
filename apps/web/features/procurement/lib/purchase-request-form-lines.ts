@@ -93,22 +93,22 @@ export function isPositiveQtyString(raw: string | null | undefined): boolean {
   }
 }
 
+/** Null means incomplete coverage. Only old options that omit shortfallQty use quantity. */
+export function apuQuantityHint(apu: PurchaseRequestApuLine): string | null {
+  return apu.shortfallQty === undefined ? apu.quantity : apu.shortfallQty;
+}
+
 export function apuPrefillQuantity(apu: PurchaseRequestApuLine): string {
-  const raw = apu.shortfallQty ?? apu.quantity;
-  if (raw != null && isPositiveQtyString(raw)) return raw;
-  return "1";
+  const raw = apuQuantityHint(apu);
+  return raw != null && isPositiveQtyString(raw) ? raw : "";
 }
 
 export function apuHasShortfall(apu: PurchaseRequestApuLine): boolean {
-  const raw = apu.shortfallQty ?? apu.quantity;
-  return isPositiveQtyString(raw);
+  return isPositiveQtyString(apuQuantityHint(apu));
 }
 
 /** Line budget estimate = qty × APU unit cost (2 dp). */
-export function computeApuLineEstimatedAmount(
-  quantity: string,
-  unitCost: string | null | undefined,
-): string | null {
+export function computeApuLineEstimatedAmount(quantity: string, unitCost: string | null | undefined): string | null {
   if (unitCost == null || unitCost === "" || !isPositiveQtyString(quantity)) return null;
   try {
     return roundMoney(multiplyDecimal(quantity, unitCost));
@@ -117,7 +117,26 @@ export function computeApuLineEstimatedAmount(
   }
 }
 
-/** Σ monto est. of APU-bound draft lines (matches list Monto est. Presup. logic). */
+/** D-130. Normalize spelling only; a different unit cannot use this price. */
+export function matchesRequestUnit(unit: string, apu: PurchaseRequestApuLine): boolean {
+  return Boolean(unit.trim()) && unit.trim().toLowerCase() === apu.unit.trim().toLowerCase();
+}
+
+/** Keep the manual work but detach the previous budget's references. */
+export function changeRequestWbs(lines: PurchaseRequestLineDraft[], unit: string, fromAudio: boolean) {
+  return lines.map((line) => ({
+    ...line,
+    unit: fromAudio
+      ? line.unit
+      : isBlankPurchaseRequestLine(line) && line.quantity === "1" && !line.unit
+        ? unit
+        : line.unit || "un",
+    costAnalysisLineId: null,
+    productId: null,
+  }));
+}
+
+/** A missing or incompatible reference must not turn a subtotal into a total. */
 export function sumPurchaseRequestApuEstimates(
   lines: PurchaseRequestLineDraft[],
   apuLines: PurchaseRequestApuLine[],
@@ -125,13 +144,14 @@ export function sumPurchaseRequestApuEstimates(
   const apuById = new Map(apuLines.map((a) => [a.id, a]));
   let total: string | null = null;
   for (const line of lines) {
-    if (!line.costAnalysisLineId) continue;
-    const apu = apuById.get(line.costAnalysisLineId);
-    const lineAmt = computeApuLineEstimatedAmount(line.quantity, apu?.unitCost);
-    if (!lineAmt) continue;
-    total = total == null ? lineAmt : addDecimal(total, lineAmt);
+    if (isBlankPurchaseRequestLine(line)) continue;
+    const apu = line.costAnalysisLineId && apuById.get(line.costAnalysisLineId);
+    if (!apu || !matchesRequestUnit(line.unit, apu)) return null;
+    if (!isPositiveQtyString(line.quantity) || !apu.unitCost) return null;
+    const lineAmount = multiplyDecimal(line.quantity, apu.unitCost);
+    total = total == null ? lineAmount : addDecimal(total, lineAmount);
   }
-  return total;
+  return total === null ? null : roundMoney(total);
 }
 
 export function selectedApuIds(lines: PurchaseRequestLineDraft[]): Set<string> {
@@ -142,10 +162,7 @@ export function selectedApuIds(lines: PurchaseRequestLineDraft[]): Set<string> {
   return ids;
 }
 
-export function computeApuCoverage(
-  apuLines: PurchaseRequestApuLine[],
-  lines: PurchaseRequestLineDraft[],
-): ApuCoverage {
+export function computeApuCoverage(apuLines: PurchaseRequestApuLine[], lines: PurchaseRequestLineDraft[]): ApuCoverage {
   const totalApuCount = apuLines.length;
   const selected = selectedApuIds(lines);
   const selectedApuCount = apuLines.filter((a) => selected.has(a.id)).length;
@@ -163,7 +180,7 @@ export function computeApuCoverage(
 
 export function formatApuCoverageHint(coverage: ApuCoverage): string | null {
   if (!coverage.hasApuCatalog) {
-    return "Esta partida no tiene insumos APU comprables (materiales, mano de obra o equipos). Cargá descripción a mano.";
+    return "Sin insumos APU en esta partida. Escribí lo que necesitás.";
   }
   if (coverage.allSelected) {
     return "Están todos los insumos APU de esta partida en la solicitud.";
@@ -180,7 +197,6 @@ export function formatApuCoverageHint(coverage: ApuCoverage): string | null {
 export function applyApuToPurchaseRequestLine(
   line: PurchaseRequestLineDraft,
   apu: PurchaseRequestApuLine | null | undefined,
-  opts?: { keepQuantity?: boolean },
 ): PurchaseRequestLineDraft {
   if (!apu) {
     return {
@@ -192,15 +208,22 @@ export function applyApuToPurchaseRequestLine(
   return {
     ...line,
     costAnalysisLineId: apu.id,
+    costType:
+      apu.category === "LABOR" || apu.category === "EQUIPMENT" || apu.category === "MATERIAL"
+        ? apu.category
+        : line.costType,
     description: apu.description,
     unit: apu.unit,
     productId: apu.productId,
-    quantity: opts?.keepQuantity ? line.quantity : apuPrefillQuantity(apu),
+    quantity: apuPrefillQuantity(apu),
   };
 }
 
 export function isBlankPurchaseRequestLine(line: PurchaseRequestLineDraft): boolean {
-  return !line.costAnalysisLineId && !line.description.trim();
+  // An untouched placeholder starts with one unit. Keep entered quantities and
+  // catalog references for validation even if the description is still missing.
+  const quantity = line.quantity.trim();
+  return !line.costAnalysisLineId && !line.productId && !line.description.trim() && (!quantity || quantity === "1");
 }
 
 export function buildLinesFromApuShortfalls(
@@ -211,9 +234,7 @@ export function buildLinesFromApuShortfalls(
   const used = selectedApuIds(existingLines);
   return apuLines
     .filter((a) => !used.has(a.id) && apuHasShortfall(a))
-    .map((apu) =>
-      applyApuToPurchaseRequestLine(createEmptyPurchaseRequestLine(defaultUnit), apu),
-    );
+    .map((apu) => applyApuToPurchaseRequestLine(createEmptyPurchaseRequestLine(defaultUnit), apu));
 }
 
 /** Append shortfall APUs; drop blank rows unless the user already started non-blank lines. */
@@ -236,9 +257,7 @@ export function availableApuLinesForRow(
 ): PurchaseRequestApuLine[] {
   const current = lines.find((l) => l.rowKey === rowKey)?.costAnalysisLineId ?? null;
   const usedElsewhere = new Set(
-    lines
-      .filter((l) => l.rowKey !== rowKey && l.costAnalysisLineId)
-      .map((l) => l.costAnalysisLineId!),
+    lines.filter((l) => l.rowKey !== rowKey && l.costAnalysisLineId).map((l) => l.costAnalysisLineId!),
   );
   return apuLines.filter((a) => a.id === current || !usedElsewhere.has(a.id));
 }
@@ -256,9 +275,7 @@ export function validatePurchaseRequestLines(lines: PurchaseRequestLineDraft[]):
       return "La cantidad debe ser mayor a cero en cada línea";
     }
   }
-  const apuIds = substantive
-    .map((l) => l.costAnalysisLineId)
-    .filter((id): id is string => Boolean(id));
+  const apuIds = substantive.map((l) => l.costAnalysisLineId).filter((id): id is string => Boolean(id));
   if (new Set(apuIds).size !== apuIds.length) {
     return "No podés repetir el mismo insumo APU en la solicitud";
   }
@@ -316,9 +333,11 @@ export function apuCommitmentHintText(
   formatQty: (raw: string | null | undefined) => string,
   formatUnit: (unit: string) => string,
 ): string {
+  const shortfall = apuQuantityHint(apu);
+  if (shortfall == null) return "Cantidad a definir. Verificá cuánto falta pedir e ingresá la cantidad a mano.";
   const u = formatUnit(apu.unit);
   if (apu.needQty != null || apu.orderedQty != null) {
-    return `Necesidad ${formatQty(apu.needQty)} · Pedido ${formatQty(apu.orderedQty)} · Faltante ${formatQty(apu.shortfallQty ?? apu.quantity)} ${u}`;
+    return `Necesidad ${formatQty(apu.needQty)} · Pedido ${formatQty(apu.orderedQty)} · Faltante ${formatQty(shortfall)} ${u}`;
   }
   return `Ref. APU: ${formatQty(apu.quantity)} ${u}`;
 }

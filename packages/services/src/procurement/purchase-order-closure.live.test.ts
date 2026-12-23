@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import * as XLSX from "xlsx";
 import { prisma } from "@bloqer/database";
-import { createTreasuryAccountSchema } from "@bloqer/validators";
+import { createTreasuryAccountSchema, procurementDocumentReview } from "@bloqer/validators";
 import { getPayableBySupplierInvoiceId } from "../ap/payable.service";
 import { cancelPayment, createPayment, listPaymentsByPayable } from "../ap/payment.service";
 import { prepareSupplierInvoiceReplacement, previewSupplierInvoiceReplacementDraft } from "../ap/supplier-invoice-replacement.service";
@@ -16,7 +16,7 @@ import { createTreasuryAccount } from "../treasury/treasury-account.service";
 import { clearProjectAccessModeCache } from "../security/access";
 import type { ServiceContext } from "../types";
 import { cancelPurchaseOrder, confirmPurchaseOrder, createPurchaseOrder, getPurchaseOrderById, submitPurchaseOrder } from "./purchase-order.service";
-import { createPurchaseReceipt, cancelPurchaseReceipt, confirmPurchaseReceipt, listReceiptsByPurchaseOrder } from "./purchase-receipt.service";
+import { createPurchaseReceipt, cancelPurchaseReceipt, confirmPurchaseReceipt, listReceiptOrderOptions, listReceiptsByPurchaseOrder } from "./purchase-receipt.service";
 import { listProcurementQuotesForRequest } from "./procurement-quote.service";
 import { previewPurchaseOrderClosure, previewPurchaseOrderReopening, closePurchaseOrderBalance, reopenPurchaseOrderBalance, getPurchaseOrderClosureHistory } from "./purchase-order-closure.service";
 import { createSupplierInvoiceDraftFromPurchaseOrder } from "../ap/supplier-invoice-from-po.service";
@@ -47,7 +47,7 @@ describe("D-155 closure on disposable SQL", { skip: process.env.BLOQER_AUDIT_LIV
     await assertAuditDatabaseIdentity(prisma); verified = true; clearProjectAccessModeCache();
     await prisma.tenant.create({ data: { id: tenantId, name: "Synthetic closure", slug: `audit-closure-${tenantId}` } });
     await prisma.company.create({ data: { id: companyId, tenantId, name: "Synthetic closure company", country: "AR" } });
-    await prisma.user.createMany({ data: actors.map(actor => ({ id: actor.actorUserId, name: "Synthetic closure actor", email: `${actor.actorUserId}@example.invalid` })) });
+    await prisma.user.createMany({ data: actors.map(actor => ({ id: actor.actorUserId, name: "Synthetic closure actor", email: `${actor.actorUserId}@example.invalid`, status: "ACTIVE" as const })) });
     await prisma.userMembership.createMany({ data: actors.map(actor => ({ userId: actor.actorUserId, tenantId, companyId, roles: actor.roles, status: "ACTIVE" })) });
     await prisma.contact.create({ data: { id: supplierId, tenantId, legalName: "Synthetic supplier", country: "AR" } });
     await prisma.contactRole.create({ data: { tenantId, contactId: supplierId, role: "SUPPLIER" } });
@@ -59,6 +59,7 @@ describe("D-155 closure on disposable SQL", { skip: process.env.BLOQER_AUDIT_LIV
     try {
       if (!verified) return;
       await prisma.$transaction(async tx => {
+        await tx.emailDeliveryLog.deleteMany({ where: { tenantId } });
         await tx.notification.deleteMany({ where: { tenantId } }); await tx.auditLog.deleteMany({ where: { tenantId } });
         await tx.documentAttachment.deleteMany({ where: { tenantId } });
         await tx.documentFolder.deleteMany({ where: { tenantId } });
@@ -123,9 +124,11 @@ describe("D-155 closure on disposable SQL", { skip: process.env.BLOQER_AUDIT_LIV
     const doc = (await buildPurchaseOrderDocument(po.id, projectId, owner)).document;
     assert.ok(doc.balanceClosure); assert.equal(doc.totalAmount, "1.000,00"); assert.ok(!JSON.stringify(doc).includes("Synthetic remainder"));
     const projection = await loadPurchaseOrderClosureProjection(tenantId, [po.id]); assert.equal(projection.lines.get(po.lines[0]!.id)!.retainedQuantity.toFixed(4), "60.0000");
+    assert.equal((await listReceiptOrderOptions(projectId, owner)).some(row => row.id === po.id), false);
     await assert.rejects(cancelPurchaseReceipt(receipt!.id, owner), { code: "CONFLICT" });
     await assert.rejects(createPurchaseReceipt({ purchaseOrderId: po.id, receiptDate: "2026-11-30", idempotencyKey: randomUUID(), lines: [{ purchaseOrderLineId: po.lines[0]!.id, quantityReceived: "1" }] }, owner), { code: "CONFLICT" });
     await reopen(po.id);
+    assert.equal((await listReceiptOrderOptions(projectId, owner)).some(row => row.id === po.id), true);
     await checkCompanyReport("1000.00", true);
     assert.equal((await getProjectSupplierReport(projectId, { currency: "ARS" }, owner)).totals.expectedExposure, "1000.00");
     await assert.rejects(cancelPurchaseReceipt(receipt!.id, owner), /unidades facturadas sin recepción/);
@@ -214,7 +217,8 @@ describe("D-155 closure on disposable SQL", { skip: process.env.BLOQER_AUDIT_LIV
     assert.match((await previewPurchaseOrderClosure(po.id, owner)).blockedReason!, /borrador/);
     await assert.rejects(closePurchaseOrderBalance(await closeInput(po.id), owner), { code: "CONFLICT" });
     await cancelPurchaseReceipt(draftReceipt!.id, owner); await closePurchaseOrderBalance(await closeInput(po.id), owner);
-    await assert.rejects(cancelPurchaseOrder(po.id, owner), { code: "CONFLICT" });
+    const closedOrder = await getPurchaseOrderById(po.id, owner);
+    await assert.rejects(cancelPurchaseOrder(po.id, owner, procurementDocumentReview(closedOrder)), { code: "CONFLICT" });
     await assert.rejects(createSupplierInvoiceDraftFromPurchaseOrder({ purchaseOrderId: po.id, projectId, basis: "remaining" }, owner), { code: "CONFLICT" });
   });
   it("recovers the same committed closure after reopen and another close, without repeating effects", async () => {
@@ -252,6 +256,30 @@ describe("D-155 closure on disposable SQL", { skip: process.env.BLOQER_AUDIT_LIV
     await prisma.project.update({ where: { id: projectId }, data: { status: "ON_HOLD" } });
     await assert.rejects(previewPurchaseOrderClosure(po.id, owner), { code: "CONFLICT" });
     await prisma.project.update({ where: { id: projectId }, data: { status: "ACTIVE" } });
+  });
+
+  it("D-155 rechecks the actor before closure, reopening and recovery after role revocation", async () => {
+    const { po } = await fixture();
+    const close = await closeInput(po.id);
+    const setRole = (role: "VIEWER" | "OWNER") => prisma.userMembership.update({
+      where: { userId_tenantId: { userId: owner.actorUserId, tenantId } }, data: { roles: [role] },
+    });
+    try {
+      await setRole("VIEWER");
+      await assert.rejects(previewPurchaseOrderClosure(po.id, owner), { code: "FORBIDDEN" });
+      await assert.rejects(closePurchaseOrderBalance(close, owner), { code: "FORBIDDEN" });
+      assert.equal(await prisma.purchaseOrderClosure.count({ where: { purchaseOrderId: po.id } }), 0);
+      await setRole("OWNER");
+      const closed = await closePurchaseOrderBalance(close, owner);
+      const preview = await previewPurchaseOrderReopening(po.id, owner);
+      const open = { ...close, requestKey: randomUUID(), reviewFingerprint: preview.reviewFingerprint, reason: "Restore pending delivery" };
+      await setRole("VIEWER");
+      await assert.rejects(closePurchaseOrderBalance(close, owner), { code: "FORBIDDEN" });
+      await assert.rejects(reopenPurchaseOrderBalance(open, owner), { code: "FORBIDDEN" });
+      assert.equal((await prisma.purchaseOrderClosure.findUniqueOrThrow({ where: { id: closed.operation.id } })).reopenedAt, null);
+      await setRole("OWNER");
+      assert.equal((await reopenPurchaseOrderBalance(open, owner)).activeClosureId, null);
+    } finally { await setRole("OWNER"); }
   });
 
   it("ADMIN closes and reopens while restricted roles cannot mutate or replay either operation", async () => {
@@ -321,7 +349,7 @@ describe("D-155 closure on disposable SQL", { skip: process.env.BLOQER_AUDIT_LIV
     const account = await createTreasuryAccount(createTreasuryAccountSchema.parse({ name: "Caja corrección Q-061", type: "BANK", currency: "ARS", openingBalance: "200" }), treasurer);
     const opening = await prisma.accountMovement.findFirstOrThrow({ where: { tenantId, accountId: account.id, sourceType: "OPENING_BALANCE" } });
     const paymentDate = new Date(Math.max(opening.movementDate.getTime(), original.issueDate.getTime())).toISOString().slice(0, 10);
-    const payment = await createPayment({ payableId: payable!.id, accountId: account.id, amount: "10.01", paymentDate,
+    const payment = await createPayment({ payableId: payable!.id, reviewedBalance: payable!.balanceDue, accountId: account.id, amount: "10.01", paymentDate,
       paymentMethod: "BANK_TRANSFER", reference: "Q061-ERROR", idempotencyKey: randomUUID() }, treasurer, projectId);
     const reviewed = { expectedVersion: original.updatedAt.toISOString(), reason: "Precio transcripto incorrectamente", evidence: `RC-${receipt!.number} y factura de prueba 0001-00610` };
     await withSyntheticStorageObjects(async () => {
@@ -399,8 +427,8 @@ describe("D-155 closure on disposable SQL", { skip: process.env.BLOQER_AUDIT_LIV
       lines: [{ wbsNodeId: item.id, costAnalysisLineId: material.id, productId: product.id, description: product.name, unit: "un", quantity: "100",
         unitPrice: "10", taxRate: "0", discountPct: "0", sortOrder: 0 }],
     }, buyer);
-    await submitPurchaseOrder(po.id, buyer);
-    await confirmPurchaseOrder(po.id, buyer);
+    const approved = await submitPurchaseOrder(po.id, buyer, { ...procurementDocumentReview(po), willAutoConfirm: false });
+    await confirmPurchaseOrder(po.id, buyer, {}, procurementDocumentReview(approved));
     const receipt = await createPurchaseReceipt({
       purchaseOrderId: po.id, warehouseId: depot.id, receiptDate: "2026-11-02",
       idempotencyKey: randomUUID(), lines: [{ purchaseOrderLineId: po.lines[0]!.id, quantityReceived: "60" }],
@@ -442,7 +470,7 @@ describe("D-155 closure on disposable SQL", { skip: process.env.BLOQER_AUDIT_LIV
       dayAfterOpening.setUTCDate(dayAfterOpening.getUTCDate() + 1);
       const paymentDate = new Date(Math.max(dayAfterOpening.getTime(), Date.parse("2026-12-01"))).toISOString().slice(0, 10);
       const payment = await createPayment({
-        payableId, accountId: account.id, amount: "600", paymentDate,
+        payableId, reviewedBalance: due.balanceDue, accountId: account.id, amount: "600", paymentDate,
         paymentMethod: "BANK_TRANSFER", reference: "TRF-PILOTO-600", idempotencyKey: randomUUID(),
       }, treasurer, projectId);
 
@@ -530,7 +558,7 @@ describe("D-155 closure on disposable SQL", { skip: process.env.BLOQER_AUDIT_LIV
           statementLine.match.movement.settlementReference], ["EXT-BANCO-875", new Date(paymentDate), new Date(paymentDate), payments[0]!.reference]);
 
         await assert.rejects(createPayment({
-          payableId, accountId: account.id, amount: "600", paymentDate, paymentMethod: "BANK_TRANSFER",
+          payableId, reviewedBalance: due.balanceDue, accountId: account.id, amount: "600", paymentDate, paymentMethod: "BANK_TRANSFER",
           reference: "TRF-PILOTO-600", idempotencyKey: randomUUID(),
         }, treasurer, projectId), { code: "CONFLICT", message: "La cuenta por pagar ya está totalmente pagada" });
         await checkHandoff("40.0000");

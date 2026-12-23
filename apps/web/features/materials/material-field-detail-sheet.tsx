@@ -53,7 +53,7 @@ export function MaterialFieldDetailSheet({
           <SheetTitle className="pr-8 text-left">{row?.description ?? "Material"}</SheetTitle>
           <SheetDescription className="text-left">
             {row
-              ? `${MATERIALS_FIELD_SUPPLY_LABELS[supply]}${shortage ? " · Faltante" : covered ? " · Cubierto" : ""}`
+              ? row.shortfallQty == null ? "Faltante sin verificar" : `${MATERIALS_FIELD_SUPPLY_LABELS[supply]}${shortage ? " · Faltante" : covered ? " · Cubierto" : ""}`
               : "Detalle de material"}
           </SheetDescription>
         </SheetHeader>
@@ -87,12 +87,12 @@ export function MaterialFieldDetailSheet({
                 </dd>
               </div>
               <div>
-                <dt className="text-xs text-muted-foreground">Pedido</dt>
+                <dt className="text-xs text-muted-foreground">{row.shortfallQty == null ? "Pedido visible" : "Pedido"}</dt>
                 <dd className="tabular-nums">{formatMaterialsFieldQtyWithUnit(row.orderedQty, unit)}</dd>
               </div>
               <div>
                 <dt className="text-xs text-muted-foreground">Recibido</dt>
-                <dd className="tabular-nums">{formatMaterialsFieldQtyWithUnit(row.receivedQty, unit)}</dd>
+                <dd className="tabular-nums">{formatMaterialsFieldQtyWithUnit(row.shortfallQty == null ? null : row.receivedQty, unit)}</dd>
               </div>
               <div>
                 <dt className="text-xs text-muted-foreground">Faltante</dt>

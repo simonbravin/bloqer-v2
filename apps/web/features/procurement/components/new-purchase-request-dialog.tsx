@@ -16,9 +16,14 @@ import { PROCUREMENT_FORM_DIALOG_CLASS } from "@/features/procurement/lib/procur
 import { useHasMounted, useIsMdUp } from "@/lib/media-query";
 import { PurchaseRequestCreateComposer } from "./purchase-request-create-composer";
 import type { WbsOption } from "./purchase-order-lines-editor";
+import type { ProcurementDraftActor } from "../procurement-draft-actions";
 
 interface Props {
+  draftActor: ProcurementDraftActor;
   projectId: string;
+  companyId: string;
+  companyName: string;
+  projectName: string;
   wbsOptions: WbsOption[];
   defaultOpen?: boolean;
   triggerLabel?: string;
@@ -38,7 +43,11 @@ interface Props {
 }
 
 export function NewPurchaseRequestDialog({
+  draftActor,
   projectId,
+  companyId,
+  companyName,
+  projectName,
   wbsOptions,
   defaultOpen = false,
   triggerLabel = "Nueva solicitud",
@@ -51,6 +60,7 @@ export function NewPurchaseRequestDialog({
   const router = useRouter();
   const searchParams = useSearchParams();
   const [open, setOpen] = useState(defaultOpen);
+  const [desktopDraft, setDesktopDraft] = useState(false);
   const submitting = useRef(false);
   const hasMounted = useHasMounted();
   const isMdUp = useIsMdUp();
@@ -75,9 +85,10 @@ export function NewPurchaseRequestDialog({
   }, [defaultOpen]);
 
   useEffect(() => {
-    if (!hasMounted || isMdUp || !defaultOpen) return;
-    router.replace(nuevoHref);
-  }, [hasMounted, isMdUp, defaultOpen, router, nuevoHref]);
+    if (!hasMounted || !open || desktopDraft) return;
+    if (isMdUp) setDesktopDraft(true);
+    else if (defaultOpen) router.replace(nuevoHref);
+  }, [hasMounted, isMdUp, open, desktopDraft, defaultOpen, router, nuevoHref]);
 
   function clearCreateQueryParams() {
     const hasCreate = searchParams.get("create") === "1";
@@ -109,11 +120,13 @@ export function NewPurchaseRequestDialog({
   function closeDialog() {
     if (submitting.current) return;
     setOpen(false);
+    setDesktopDraft(false);
     clearCreateQueryParams();
   }
 
   function handleSuccess() {
     setOpen(false);
+    setDesktopDraft(false);
   }
 
   if (!hasMounted) {
@@ -124,7 +137,7 @@ export function NewPurchaseRequestDialog({
     );
   }
 
-  if (!isMdUp) {
+  if (!isMdUp && !(open && desktopDraft)) {
     return (
       <Button asChild variant={triggerVariant} className="min-h-11">
         <Link href={nuevoHref}>{triggerLabel}</Link>
@@ -138,31 +151,40 @@ export function NewPurchaseRequestDialog({
       onOpenChange={(next) => {
         if (!next && submitting.current) return;
         setOpen(next);
+        setDesktopDraft(next);
         if (!next) clearCreateQueryParams();
       }}
     >
       <DialogTrigger asChild>
         <Button variant={triggerVariant}>{triggerLabel}</Button>
       </DialogTrigger>
-      <DialogContent className={PROCUREMENT_FORM_DIALOG_CLASS}>
-        <DialogHeader className="pr-10">
+      <DialogContent
+        className={`${PROCUREMENT_FORM_DIALOG_CLASS} top-[3dvh] block max-h-[94dvh] translate-y-0 p-0 sm:[scrollbar-gutter:stable]`}
+      >
+        <DialogHeader className="space-y-1 border-b py-4 pl-5 pr-14 text-left">
           <DialogTitle>Nueva solicitud de compra</DialogTitle>
-          <DialogDescription className="sr-only">
-            Completá los datos para crear una solicitud de compra del proyecto.
+          <DialogDescription className="break-words text-xs">
+            {companyName} · {projectName}
           </DialogDescription>
         </DialogHeader>
         {open ? (
-          <PurchaseRequestCreateComposer
-            projectId={projectId}
-            wbsOptions={wbsOptions}
-            initialLine={initialLine}
-            prefilledFromMaterials={prefilledFromMaterials}
-            prefillFrom={prefillFrom}
-            variant="plain"
-            onCancel={closeDialog}
-            onSuccess={handleSuccess}
-            onPendingChange={(pending) => { submitting.current = pending; }}
-          />
+          <div className="p-4 sm:p-5">
+            <PurchaseRequestCreateComposer
+              draftActor={draftActor}
+              companyId={companyId}
+              projectId={projectId}
+              wbsOptions={wbsOptions}
+              initialLine={initialLine}
+              prefilledFromMaterials={prefilledFromMaterials}
+              prefillFrom={prefillFrom}
+              variant="plain"
+              onCancel={closeDialog}
+              onSuccess={handleSuccess}
+              onPendingChange={(pending) => {
+                submitting.current = pending;
+              }}
+            />
+          </div>
         ) : null}
       </DialogContent>
     </Dialog>

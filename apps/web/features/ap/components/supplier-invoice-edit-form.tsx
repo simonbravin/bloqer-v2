@@ -548,8 +548,8 @@ export function SupplierInvoiceEditForm({
                     </div>
                     {apSpendMode === "DIRECT" ? null : filteredPOs.length === 0 ? (
                       <p className="text-xs text-destructive">
-                        No hay OC confirmadas/recibidas para este proveedor. Cambiá el payee o usá
-                        costo directo.
+                        No hay órdenes disponibles para este proveedor en {invoice.currency}.
+                        {!lockedFromPurchaseOrder && " Revisá el proveedor o elegí Costo directo."}
                       </p>
                     ) : (
                       <div className="space-y-1">

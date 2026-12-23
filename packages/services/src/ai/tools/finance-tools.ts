@@ -1,6 +1,5 @@
 import { z } from "zod";
-import { getPayableAgingReport } from "../../aging/aging.service";
-import { getReceivableAgingReport } from "../../aging/aging.service";
+import { getPayableAgingReport, getPayableAgingSnapshot, getReceivableAgingReport } from "../../aging/aging.service";
 import { summarizePayablesByProject } from "../../ap/payable.service";
 import { summarizeReceivablesByProject } from "../../ar/receivable.service";
 import { getTreasuryHubOverview } from "../../treasury/treasury-hub.service";
@@ -28,10 +27,12 @@ function agingToolTotals(report: Awaited<ReturnType<typeof getPayableAgingReport
 function flattenAgingTop(
   report: Awaited<ReturnType<typeof getPayableAgingReport>>,
   limit: number,
+  includeCompany = false,
 ) {
   const items = report.rows.flatMap((r) =>
     r.items.map((it) =>
       minimizeAgingTopItem({
+        companyName: includeCompany ? it.companyName : undefined,
         contactName: r.contactName,
         projectName: it.projectName,
         invoiceNumber: it.invoiceNumber,
@@ -56,7 +57,7 @@ const payablesSchema = z.object({
 export const getPayablesTool = defineBloqerAiTool({
   name: "get_payables",
   description:
-    "Cuentas por pagar: resumen y top obligaciones (aging). Totales separados por moneda; totals es null con varias monedas, nunca sumar ARS con USD. Con projectId limita a la obra; sin proyecto usa vista empresa si el rol lo permite.",
+    "Cuentas por pagar por moneda. Nunca sumar monedas. Con projectId limita a la obra. Sin proyecto, informá el total general y distinguí sin obra (withoutProject) de obras (projects) en balanceByScope. El enlace de Finanzas muestra sólo sin obra. Identificá la empresa en cada obligación del consolidado.",
   risk: "READ",
   requiredModules: ["AP"],
   policy: {
@@ -81,7 +82,7 @@ export const getPayablesTool = defineBloqerAiTool({
     if (projectId) {
       const summary = await summarizePayablesByProject(projectId, ctx.service);
       const aging = await getPayableAgingReport({ projectId }, ctx.service);
-      let top = flattenAgingTop(aging, limit);
+      let top = flattenAgingTop(aging, limit, !ctx.service.companyId);
       if (args.overdueOnly) top = top.filter((i) => i.daysOverdue > 0);
       const href = `/proyectos/${projectId}/cuentas-por-pagar`;
       return {
@@ -114,13 +115,14 @@ export const getPayablesTool = defineBloqerAiTool({
     if (!canViewCompanyAp(ctx.service.roles)) {
       throw new ServiceError("FORBIDDEN", AI_DENY_MESSAGES.COMPANY_AP);
     }
-    const aging = await getPayableAgingReport({}, ctx.service);
-    let top = flattenAgingTop(aging, limit);
+    const { report: aging, balanceByScope } = await getPayableAgingSnapshot({}, ctx.service);
+    let top = flattenAgingTop(aging, limit, !ctx.service.companyId);
     if (args.overdueOnly) top = top.filter((i) => i.daysOverdue > 0);
     const href = "/finanzas/cuentas-por-pagar";
     return {
       data: {
         scope: "company",
+        balanceByScope,
         ...agingToolTotals(aging),
         top,
       },
@@ -129,7 +131,7 @@ export const getPayablesTool = defineBloqerAiTool({
         total: aging.rows.reduce((n, r) => n + r.items.length, 0),
         returned: top.length,
       },
-      ui: { links: [{ label: "Ver CxP", href }], summaryLabel: "Consultando cuentas por pagar…" },
+      ui: { links: [{ label: "Ver cuentas sin obra", href }], summaryLabel: "Cuentas por pagar de obras y sin obra" },
     };
   },
 });

@@ -84,6 +84,14 @@ async function withMemberships(
     let release: (() => void) | undefined;
     const tx = {
       ...delegates(() => staged ?? committed),
+      whatsAppLinkRequest: { findMany: async ({ where }: { where: { tenantId: string } }) => {
+        assert.equal(where.tenantId, TENANT);
+        return [];
+      } },
+      whatsAppUserLink: { findMany: async ({ where }: { where: { tenantId: string } }) => {
+        assert.equal(where.tenantId, TENANT);
+        return [];
+      } },
       $queryRaw: async (_sql: TemplateStringsArray, tenantId: string) => {
         assert.equal(tenantId, TENANT);
         const previous = lockTail;

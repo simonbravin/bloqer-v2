@@ -17,6 +17,7 @@ export type PayableFieldPaymentItem = {
 
 export function PayableFieldDetailView({
   supplierName,
+  companyName,
   invoiceCode,
   invoiceHref,
   projectName,
@@ -35,6 +36,7 @@ export function PayableFieldDetailView({
   paidBanner,
 }: {
   supplierName: string;
+  companyName?: string;
   invoiceCode: string | null;
   invoiceHref: string | null;
   projectName: string | null;
@@ -72,6 +74,7 @@ export function PayableFieldDetailView({
         <div>
           <p className="text-muted-foreground">Proveedor</p>
           <p className="font-medium">{supplierName}</p>
+          {companyName && <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">{companyName}</p>}
         </div>
         {invoiceCode ? (
           <div>

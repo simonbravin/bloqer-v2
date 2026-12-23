@@ -889,3 +889,19 @@ Resuelta el 03/12/2026 en D-161. El Owner exigió una foto o un PDF para cerrar 
 **Abierta · Certificaciones de obra pública · 15/12/2026.** ¿Qué cambia entre las partidas del presupuesto interno y los renglones que acepta el comitente? ¿Solo códigos, orden y presentación, o también agrupaciones, unidades, cantidades o ponderaciones?
 
 La respuesta define si alcanza una salida con el formato requerido o hace falta acordar cómo se relacionan las mediciones. Antes de decidir, comparar dos períodos aceptados de una misma obra según la [prueba propuesta en la auditoría](../08-architecture/platform-audit/2026-12-15-ag-06-flujos-obra-lebane.md#cierro-el-mes-y-tengo-que-presentar-el-certificado). Quedan sin definir reglas de reparto o valuación. Se mantienen D-003, D-116 y D-119.
+
+### Q-104 — Vinculación de WhatsApp para el asistente de Bloqer
+
+**Resuelta para implementación local · 16/12/2026 · [D-165](./DECISION_LOG.md#d-165--vinculación-personal-de-whatsapp-por-empresa).** El Owner aprobó las dos tablas y la intervención de otro administrador o propietario de la empresa para cada alta y cambio. No se permite autoaprobación. El bloqueo inmediato cancela pedidos y revoca el acceso del número anterior. Sin un segundo aprobador, la vinculación queda sin habilitar y la web sigue disponible.
+
+El [diseño](../08-architecture/WHATSAPP_USER_LINK_PROPOSAL.md) distingue identificación de consentimiento. No se aprobó modificar automáticamente los avisos comerciales D-151 al cambiar el número. El administrador revisa por separado los consentimientos y las bajas. La activación del proveedor, los envíos reales y cualquier despliegue quedan fuera de la entrega local.
+
+### Q-105 — Facturas de proveedor recibidas por WhatsApp
+
+**Resuelta · 16/12/2026 · [D-166](./DECISION_LOG.md#d-166--facturas-por-whatsapp-con-confirmación-web).** El paso 4 requiere revisión manual y confirmación en la web. El vínculo personal de D-165 identifica al remitente y la empresa. La obra aún no se conoce. Una entrada de la bandeja de proveedores de D-152 podría exponer contenido privado y un ingreso de D-154 sin obra sería ya un gasto de empresa.
+
+El Owner autorizó una sola raíz adicional, `WhatsAppInvoiceReceipt`, con organización, empresa, conexión, vínculo activo y titular, ID externo único por conexión, huella, tipo y tamaño del archivo, custodia privada y referencia posterior al ingreso. No se infiere el destino de un mensaje. La web vuelve a verificar identidad, permisos y obra antes de la revisión y el alta de un borrador. El evento repetido recupera el mismo ingreso. El Owner confirma el bloqueo de duplicados exactos por empresa y obra en este canal, conservando el comportamiento de los demás flujos. Migración autorizada únicamente sobre la base local de pruebas. Sin cambios en la política financiera de emisión y pago.
+
+### Q-106 — Detalle del aviso de pago para Compras
+
+**Resuelta por el Owner · 17/12/2026.** En [T32](../08-architecture/platform-audit/2026-12-17-ag-06-auditoria-final-compras-ia.md#43-avisos-originales-y-coherencia-entre-pantallas) se pidió precisar el alcance del aviso incluso cuando Compras no puede abrir una cuenta de oficina. El aviso debe mostrar el detalle comercial tradicional, incluido el importe pagado, el proveedor, los ítems y sus cantidades e importes. El nombre de la cuenta de Tesorería queda fuera de ese detalle. Se mantienen los permisos de caja y de consulta del comprobante. Ver [D-167](./DECISION_LOG.md#d-167--detalle-comercial-del-pago-para-compras).

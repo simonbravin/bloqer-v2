@@ -7,7 +7,7 @@ import { assertPeriodOpenUnderCompanyLock } from "../treasury/treasury-write-loc
 import { ServiceError, type ServiceContext } from "../types";
 import { auditAp } from "./ap-audit";
 import { parseApInput } from "./ap-input";
-import { assertApInvoiceLineParents, assertApPayableMatchesInvoice, assertApReadRoot, apInvoiceLineParents, apInvoiceParents } from "./ap-integrity";
+import { assertApDocumentAuthority, assertApInvoiceLineParents, assertApPayableMatchesInvoice, assertApReadRoot, apInvoiceLineParents, apInvoiceParents } from "./ap-integrity";
 import { assertOrderAllocationModules } from "./invoice-order-allocations";
 import { canRegularizeSupplierInvoice, invoiceReplacementLink, replacementLinkSelect } from "./supplier-invoice-replacement-guards";
 import { cancelSupplierInvoice, createSupplierInvoice, getSupplierInvoiceById } from "./supplier-invoice.service";
@@ -71,6 +71,7 @@ export async function prepareSupplierInvoiceReplacement(
       include: correctionInclude,
     });
     if (!original) throw new ServiceError("NOT_FOUND", "No se encontró la factura original en esta obra.");
+    await assertApDocumentAuthority(tx, ctx, original, { procurement: true });
     assertApReadRoot(original, ctx);
     assertApInvoiceLineParents(original, original.lines);
     const previous = original.replacementSupplierInvoice;
@@ -128,7 +129,7 @@ export async function prepareSupplierInvoiceReplacement(
         lines: original.lines.map(line => ({ description: line.description, wbsNodeId: line.wbsNodeId, costAnalysisLineId: line.costAnalysisLineId,
           purchaseOrderLineId: line.purchaseOrderLineId, costType: line.costType, quantity: line.quantity.toFixed(4), unitPrice: line.unitPrice.toFixed(4),
           taxRate: line.taxRate.toFixed(4), discountPct: line.discountPct.toFixed(4), sortOrder: line.sortOrder })),
-      }, ctx, { tx, ...(allocations.length ? { orderAllocations: allocations } : {}) });
+      }, { ...ctx, companyId: original.companyId }, { tx, ...(allocations.length ? { orderAllocations: allocations } : {}) });
     }
     const linked = await tx.supplierInvoice.updateMany({
       where: { id: draft.id, tenantId: ctx.tenantId, projectId, companyId: original.companyId, status: "DRAFT", replacesSupplierInvoiceId: null },
@@ -139,6 +140,8 @@ export async function prepareSupplierInvoiceReplacement(
       before: { originalId, number: original.number, total: original.totalAmount.toFixed(2), currency: original.currency, status: original.status },
       after: { replacementId: draft.id, number: draft.number, reason: data.reason, evidence: data.evidence }, tx,
     });
+    // Linking an existing draft may wait even after the original was cancelled.
+    await assertApDocumentAuthority(tx, ctx, original, { procurement: true });
     return { id: draft.id, number: draft.number };
   }, { maxWait: 10000, timeout: 30000 });
 }

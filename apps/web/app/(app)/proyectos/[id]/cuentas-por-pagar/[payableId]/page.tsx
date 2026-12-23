@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { formatDate } from "@/lib/format";
 import { formatMoneyAmount, isPositiveMoneyAmount } from "@/lib/format-money";
 import Link from "next/link";
+import { supplierAccountHref } from "@/features/ap/lib/supplier-account-links";
 import { notFound, redirect } from "next/navigation";
 import { DataTableSection } from "@/components/ui/data-table-section";
 import { PayableFieldDetailView, PayableStatusBadge, PaymentTable } from "@/features/ap";
@@ -10,6 +11,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { PageShell } from "@/components/layout/page-shell";
 import {
   canRegisterApPayment,
+  canViewProcurementProjectArea,
   getTenantModuleGate,
   getPayableById,
   getProjectShellInfo,
@@ -48,14 +50,17 @@ export default async function PayableDetailPage({ params, searchParams }: PagePr
   let invoice;
   let poCode: string | null = null;
   let projectName: string | null = null;
+  let projectActive = false;
   try {
-    [payable, payments] = await Promise.all([
+    const [debt, recorded, project] = await Promise.all([
       getPayableById(payableId, ctx, id),
       listPaymentsByPayable(payableId, ctx, id),
+      getProjectShellInfo(id, ctx),
     ]);
-    if (loadField) {
-      projectName = (await getProjectShellInfo(id, ctx)).name;
-    }
+    payable = debt;
+    payments = recorded;
+    projectName = project.name;
+    projectActive = project.status === "ACTIVE";
     invoice = await getSupplierInvoiceById(payable.supplierInvoiceId, ctx, id);
     if (!loadField && invoice.purchaseOrderId) {
       poCode = await getPurchaseOrderCodeForApLink(invoice.purchaseOrderId, ctx);
@@ -77,13 +82,16 @@ export default async function PayableDetailPage({ params, searchParams }: PagePr
 
   const canPayStatus =
     payable.status === "OPEN" || payable.status === "PARTIAL" || payable.status === "OVERDUE";
-  const canPay = (await getTenantModuleGate(ctx)).isEnabled("TREASURY") && canPayStatus && canRegisterApPayment(ctx.roles);
+  const gate = await getTenantModuleGate(ctx);
+  const canReadOrders = gate.isEnabled("PROCUREMENT") && canViewProcurementProjectArea(ctx.roles);
+  const canPay = projectActive && gate.isEnabled("TREASURY") && canPayStatus && canRegisterApPayment(ctx.roles);
 
   if (loadField) {
     return (
       <PageShell variant="detail" className="space-y-6" breadcrumbLabel={payable.supplierName}>
         <PayableFieldDetailView
           supplierName={payable.supplierName}
+          companyName={payable.companyName}
           invoiceCode={invoice.code}
           invoiceHref={`/proyectos/${id}/facturas-proveedor/${payable.supplierInvoiceId}`}
           projectName={projectName}
@@ -110,6 +118,7 @@ export default async function PayableDetailPage({ params, searchParams }: PagePr
           payHref={canPay ? `/proyectos/${id}/cuentas-por-pagar/${payableId}/pagar` : null}
           paidBanner={paid === "1"}
         />
+        <Button asChild variant="outline" size="sm" className="min-h-11 md:min-h-9"><Link href={supplierAccountHref(id, payable)}>Cuenta corriente</Link></Button>
       </PageShell>
     );
   }
@@ -130,12 +139,12 @@ export default async function PayableDetailPage({ params, searchParams }: PagePr
       <p className="text-xs text-muted-foreground">
         {invoice.purchaseOrderId ? (
           <>
-            <Link
+            {canReadOrders ? <Link
               href={`/proyectos/${id}/ordenes-compra/${invoice.purchaseOrderId}`}
               className="text-primary hover:underline"
             >
               {poCode ?? "Orden de compra"}
-            </Link>
+            </Link> : <span>{poCode ?? "Orden de compra"}</span>}
             {" → "}
           </>
         ) : null}
@@ -153,6 +162,8 @@ export default async function PayableDetailPage({ params, searchParams }: PagePr
           <div>
             <p className="text-muted-foreground">Proveedor</p>
             <p className="font-medium">{payable.supplierName}</p>
+            {payable.companyName && <p className="text-sm text-muted-foreground">{payable.companyName}</p>}
+            <Link className="inline-flex min-h-9 items-center text-sm text-primary underline" href={supplierAccountHref(id, payable)}>Ver cuenta corriente</Link>
           </div>
           <div>
             <p className="text-muted-foreground">Moneda</p>

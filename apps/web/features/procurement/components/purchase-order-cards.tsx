@@ -33,6 +33,7 @@ export function PurchaseOrderCards({
               <PurchaseOrderStatusBadge status={order.status} />
             </span>
           </div>
+          {order.companyName && <p className="mt-1 break-words text-xs text-muted-foreground">{order.companyName}</p>}
           <p className="mt-2 truncate font-semibold" title={order.supplierName}>
             {order.supplierName}
           </p>

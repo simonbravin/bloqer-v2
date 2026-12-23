@@ -36,6 +36,8 @@ function fakeDependencies() {
       return { id, tenantId: ctx.tenantId, companyId: ctx.companyId, country: "AR", status: "ACTIVE" as const };
     },
     resolveCompany: async () => { calls.push("company"); return ctx.companyId!; },
+    assertReader: async (_actor: ServiceContext, _site: string | null, review: boolean) => { calls.push(review ? "review" : "reader"); },
+    canMatchIssuer: async () => true,
     provider: () => { calls.push("provider"); return provider; },
     config: () => ({ enabled: true, providerId: "fake", model: "fake", timeoutMs: 1_000, maxToolCalls: 1, maxAgentTurns: 1, maxOutputTokens: 1_000 }),
   };
@@ -152,9 +154,72 @@ describe("invoice preview authorization and file boundary (fake only)", () => {
   it("authorizes project and company before calling provider, returns no persistent id", async () => {
     const dependencies = fakeDependencies();
     const preview = await previewSupplierInvoiceDocument({ ...input, projectId }, ctx, dependencies);
-    assert.deepEqual(dependencies.calls, ["module", "project", "company", "provider", "generate"]);
+    assert.deepEqual(dependencies.calls, ["module", "project", "company", "reader", "reader", "provider", "generate", "reader"]);
     assert.equal(preview.canApply, true);
     assert.equal("id" in preview, false);
+  });
+
+  it("matches only after structured extraction and leaves manual review possible if the directory fails", async () => {
+    const d = fakeDependencies();
+    const matched = await previewSupplierInvoiceDocument(input, ctx, { ...d, matchIssuer: async (source, project, scope) => {
+      assert.deepEqual(d.calls.slice(-2), ["generate", "reader"]);
+      assert.equal(source.supplierName, document.supplierName);
+      assert.equal(scope, ctx);
+      assert.equal(project, null);
+      return { decision: "select", candidates: [{ id: "verified", basis: "legal" }] };
+    } });
+    assert.equal(matched.supplierMatch?.candidates[0]?.id, "verified");
+    assert.equal(d.calls.at(-1), "reader");
+    const fallback = await previewSupplierInvoiceDocument(input, ctx, {
+      ...fakeDependencies(), matchIssuer: async () => { throw new Error("Synthetic failure"); },
+    });
+    assert.equal(fallback.supplierMatch, undefined);
+    assert.equal(fallback.canApply, true);
+    assert.ok(fallback.reviewReasons.some(message => message.includes("Directorio")));
+  });
+
+  it("T33 stops reading on a stale company or revocation before the provider, before matching or before release", async () => {
+    const mismatch = fakeDependencies();
+    mismatch.resolveCompany = async () => "another-company";
+    await assert.rejects(previewSupplierInvoiceDocument(input, ctx, mismatch), { code: "CONFLICT" });
+    assert.equal(mismatch.calls.includes("provider"), false);
+    for (const failAt of [1, 2, 3, 4]) {
+      const d = fakeDependencies();
+      let checks = 0, matches = 0;
+      d.assertReader = async (actor, site, review) => {
+        assert.equal(actor, ctx);
+        assert.equal(site, projectId);
+        assert.equal(review, false);
+        if (++checks === failAt) throw new ServiceError("FORBIDDEN", "Sin acceso");
+      };
+      await assert.rejects(previewSupplierInvoiceDocument({ ...input, projectId }, ctx, { ...d,
+        matchIssuer: async () => {
+          matches++;
+          return { decision: "select", candidates: [{ id: "verified", basis: "legal" }] };
+        },
+      }), { code: "FORBIDDEN" });
+      assert.equal(d.calls.includes("generate"), failAt > 2);
+      assert.equal(matches, failAt === 4 ? 1 : 0);
+    }
+  });
+
+  it("T33 keeps direct AP available without Directory candidates and checks chat review sources throughout", async () => {
+    for (const forChat of [false, true]) {
+      const d = fakeDependencies();
+      const preview = await previewSupplierInvoiceDocument({ ...input, forChat }, ctx, { ...d, matchIssuer: async () => undefined });
+      assert.equal(preview.supplierMatch, undefined);
+      assert.equal(d.calls.filter(call => call === (forChat ? "review" : "reader")).length, 4);
+      assert.equal(preview.canApply, true);
+    }
+    const direct = await previewSupplierInvoiceDocument({ ...input, projectId }, ctx, {
+      ...fakeDependencies(), canMatchIssuer: async () => false,
+      matchIssuer: async () => ({ decision: "select", candidates: [{ id: "hidden", basis: "tax" }] }),
+    });
+    assert.equal(direct.canApply, true);
+    assert.equal(direct.supplierMatch, undefined);
+    await assert.rejects(previewSupplierInvoiceDocument(input, ctx, {
+      ...fakeDependencies(), matchIssuer: async () => { throw new ServiceError("FORBIDDEN", "Cambio de permisos"); },
+    }), { code: "FORBIDDEN" });
   });
 
   it("stops before authorization/provider if disabled or scope is malformed", async () => {

@@ -252,7 +252,8 @@ Leer en este orden:
 | [`SECURITY_ARCHITECTURE.md`](./08-architecture/SECURITY_ARCHITECTURE.md) | Amenazas y controles |
 | [`ARCHITECTURE_DECISION_RECORDS.md`](./08-architecture/ARCHITECTURE_DECISION_RECORDS.md) | ADRs técnicos |
 | [`WHATSAPP_DELIVERY_CONTRACT.md`](./08-architecture/WHATSAPP_DELIVERY_CONTRACT.md) | Contrato B2/B3 por empresa aprobado D-151 (ADR-022); activación pendiente |
-| [`WHATSAPP_INBOUND_CONTRACT.md`](./08-architecture/WHATSAPP_INBOUND_CONTRACT.md) | Propuesta B4 de respuestas, revisión y baja (ADR-023/Q-100); ampliación pendiente de aprobación |
+| [`WHATSAPP_INBOUND_CONTRACT.md`](./08-architecture/WHATSAPP_INBOUND_CONTRACT.md) | B4 de respuestas, revisión y baja aprobado por D-152 (ADR-023/Q-100) |
+| [`BLOQER_AI_INVOICE_CHAT_PROPOSAL.md`](./08-architecture/BLOQER_AI_INVOICE_CHAT_PROPOSAL.md) | Propuesta de carga de facturas desde el chat web y vinculación futura de WhatsApp (Q-104) |
 | [`TECHNICAL_ERD.md`](./08-architecture/TECHNICAL_ERD.md) | ERD técnico (Mermaid), relaciones críticas |
 | [`DATA_MODEL_OVERVIEW.md`](./08-architecture/DATA_MODEL_OVERVIEW.md) | Dominios y tablas conceptuales; tenant/company |
 | [`DATABASE_CONVENTIONS.md`](./08-architecture/DATABASE_CONVENTIONS.md) | Convenciones SQL / tipos |
@@ -297,6 +298,7 @@ Leer en este orden:
 - [Conciliación del programa de automatización](./08-architecture/platform-audit/2026-11-28-automation-scope-reconciliation.md): código publicado frente a diferencias locales, brechas de las diez categorías y evidencia del plan integral de cierre.
 - [Plan de auditoría de plataforma](./08-architecture/PLATFORM_AUDIT_PLAN.md): etapas AG-00–AG-14, cobertura y dependencias para revisar la plataforma o una sola área.
 - [Procedimiento reutilizable](./08-architecture/PLATFORM_AUDIT_RUNBOOK.md): diagnóstico, corrección autorizada, agentes especializados y verificación con evidencia.
+- [Compras e IA · revisión previa al commit del 19/12/2026](./08-architecture/platform-audit/2026-12-19-ag-06-revision-previa-commit.md). Hallazgos clasificados y corregidos en permisos, facturas, pagos, avisos, chat y WhatsApp con pruebas locales.
 - [Registro de auditorías](./08-architecture/platform-audit/README.md) y [plantilla de informe](./08-architecture/platform-audit/REPORT_TEMPLATE.md): avance, hallazgos, pruebas y revalidaciones por revisión.
 - [Auditoría de accesos y operaciones entre obras del 11/12/2026](./08-architecture/platform-audit/2026-12-11-navegacion-multiobra.md) con los hallazgos y la verificación local de permisos, caja, cobranzas, Campo y Ayuda.
 - [Auditoría de Seguimiento técnico del 11/12/2026](./08-architecture/platform-audit/2026-12-11-seguimiento-tecnico.md) con los controles de acceso por empresa y las correcciones de consultas, órdenes de cambio y adendas.
@@ -356,10 +358,14 @@ Glosario completo: [`00-product/GLOSSARY.md`](./00-product/GLOSSARY.md).
 
 - [Ingreso documental AP y recuperación A1/A4 (D-154 / ADR-024)](./08-architecture/DOCUMENT_INTAKE_RECOVERY_CONTRACT.md).
 
-- [Cierre de saldo de OC — contrato propuesto pendiente de aprobación (D-128 / Q-076 / ADR-025)](./08-architecture/PURCHASE_ORDER_PARTIAL_CLOSE_CONTRACT.md).
+- [Cierre de todo el saldo de OC y reapertura — contrato aprobado (D-155 / ADR-025)](./08-architecture/PURCHASE_ORDER_PARTIAL_CLOSE_CONTRACT.md).
 
 - [Factura para dos OC — simulación de percepción por orden y propuesta de persistencia (Q-062)](./08-architecture/SUPPLIER_INVOICE_MULTI_PO_PROPOSAL.md).
 
 ## Hallazgo — Cierre del saldo de OC · 15/12/2026
 
-La entrada «Cierre de saldo de OC» del índice conserva la situación histórica de D-128. [D-155](./00-product/DECISION_LOG.md#d-155--cierre-completo-de-saldo-de-oc-y-reapertura-auditada) aprobó el cierre de todo el saldo pendiente y la reapertura. La [revisión de recorridos](./08-architecture/platform-audit/2026-12-15-ag-06-flujos-obra-lebane.md#5-hallazgos-para-reproducir-en-bloqer) identifica las referencias desactualizadas y la diferencia en el consolidado.
+La entrada «Cierre de saldo de OC» del índice se actualizó el 16/12/2026. [D-155](./00-product/DECISION_LOG.md#d-155--cierre-completo-de-saldo-de-oc-y-reapertura-auditada) aprobó el cierre de todo el saldo pendiente y la reapertura. La [revisión de recorridos](./08-architecture/platform-audit/2026-12-15-ag-06-flujos-obra-lebane.md#5-hallazgos-para-reproducir-en-bloqer) identifica las referencias desactualizadas y la diferencia en el consolidado.
+
+## Hallazgo — Alcance de WhatsApp B4 · 16/12/2026
+
+El índice todavía marcaba como pendiente la recepción de respuestas y bajas, aprobada en [D-152](./00-product/DECISION_LOG.md#d-152--respuestas-whatsapp-con-revisión-interna-y-baja-automática). Se corrigió esa referencia. El alcance aprobado excluye la descarga de adjuntos, la consulta a IA y las respuestas automáticas. El piloto real se verifica aparte.

@@ -38,6 +38,8 @@ import { formatMoneyAmount } from "@/lib/format-money";
 import { isMaterialsFieldViewport, parseViewportHint, VIEWPORT_COOKIE } from "@/lib/viewport-hint-cookie";
 
 import { planningReadError } from "@/features/cost-control/lib/planning-read-error";
+import { canChooseProjectInvoiceSources } from "@/features/ap/lib/project-invoice-sources";
+import { purchaseEntryBlock } from "@/features/procurement/lib/purchase-entry-access";
 
 const WINDOWS: ResourceBoardWindow[] = ["this_week", "next_14_days", "month", "all"];
 
@@ -125,11 +127,10 @@ export async function ResourceBoardPage({
   const loadField = isMaterialsFieldViewport(hint);
 
   const gate = await getTenantModuleGate(ctx);
-  const canRequest = project.status === "ACTIVE" && gate.isEnabled("PROCUREMENT") && canEditPurchaseRequests(ctx.roles);
-  const showCompras =
-    gate.isEnabled("PROCUREMENT") &&
-    (canViewPurchaseRequests(ctx.roles) || can(ctx.roles, "VIEW", "PROJECTS"));
-  const canInvoice = project.status === "ACTIVE" && gate.isEnabled("AP") && can(ctx.roles, "EDIT", "AP");
+  const canStart = project.status === "ACTIVE" && Boolean(ctx.companyId ?? project.companyId) && !purchaseEntryBlock(gate);
+  const canRequest = canStart && canEditPurchaseRequests(ctx.roles);
+  const showCompras = gate.isEnabled("PROJECTS") && gate.isEnabled("PROCUREMENT") && canViewPurchaseRequests(ctx.roles);
+  const canInvoice = canStart && gate.isEnabled("AP") && can(ctx.roles, "EDIT", "AP") && canChooseProjectInvoiceSources(ctx.roles, gate);
   const showInvoices = gate.isEnabled("AP") && can(ctx.roles, "VIEW", "AP");
   const root = basePath(projectId, costCategory);
 
@@ -331,9 +332,9 @@ async function OperativoTab({
           label={`Presupuesto ${costCategory === "LABOR" ? "MO" : "EQ"} (${board.currency})`}
           value={formatMoneyAmount(board.totals.needCost, board.currency)}
         />
-        <KpiStatCard label="Filas con faltante" value={String(board.totals.shortfallRows)} />
-        <KpiStatCard label="Filas con pedido" value={String(board.rows.filter((row) => compareDecimal(row.orderedQty, "0") > 0).length)} />
-        <KpiStatCard label="Filas con facturación neta" value={String(board.rows.filter((row) => compareDecimal(row.invoicedQty, "0") !== 0).length)} />
+        <KpiStatCard label="Filas con faltante" value={board.totals.shortfallRows == null ? "—" : String(board.totals.shortfallRows)} />
+        <KpiStatCard label={board.rows.some(row => !row.ordersAvailable) ? "Filas con pedido visible" : "Filas con pedido"} value={String(board.rows.filter((row) => compareDecimal(row.orderedQty, "0") > 0).length)} />
+        <KpiStatCard label="Filas con facturación neta" value={board.rows.some(row => !row.invoicesAvailable) ? "—" : String(board.rows.filter((row) => compareDecimal(row.invoicedQty, "0") !== 0).length)} />
       </KpiStatGrid>
 
       <Card data-testid="resource-desktop-view">

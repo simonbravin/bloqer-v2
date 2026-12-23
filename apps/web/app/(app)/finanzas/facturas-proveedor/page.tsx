@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { supplierAccountHref } from "@/features/ap/lib/supplier-account-links";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { Button } from "@/components/ui/button";
@@ -15,13 +16,15 @@ import {
 } from "@/features/ap";
 import { ReportExportActions } from "@/features/reports";
 import { getCurrentUser } from "@/lib/auth";
-import { can, isFiscalDocumentKind } from "@bloqer/domain";
+import { isFiscalDocumentKind } from "@bloqer/domain";
+import { invoiceExampleAvailable } from "@/features/ap/lib/invoice-example-available";
 import { isStorageConfigured } from "@bloqer/config";
-import { listCompanySupplierInvoices, listAllContacts, getCompanyFiscalContext, canRegisterApPayment, ServiceError } from "@bloqer/services";
+import { canEditCompanyAp, listCompanySupplierInvoices, listAllContacts, getCompanyFiscalContext, canRegisterApPayment, ServiceError } from "@bloqer/services";
 import { Pagination } from "@/components/ui/pagination";
 import { PageShell } from "@/components/layout/page-shell";
 import { parsePage } from "@/lib/parse-page";
 import { fiscalDocumentListEmptyCopy } from "@/features/finance/lib/fiscal-document-list-empty";
+import { supplierNoteDialogIdentity } from "@/features/ap/lib/supplier-invoice-draft-creation";
 import { NewFiscalNoteDialog } from "@/features/finance/components/new-fiscal-note-dialog";
 
 const PAGE_SIZE = 20;
@@ -61,7 +64,7 @@ export default async function FinanzasFacturasProveedorPage({ searchParams }: Pa
     companyId: current.tenantCtx.companyId,
     roles: current.tenantCtx.roles,
   };
-  const canCreateInvoice = can(ctx.roles, "EDIT", "AP");
+  const canCreateInvoice = canEditCompanyAp(ctx.roles);
   const canRegisterPayment = canRegisterApPayment(ctx.roles);
 
   let result;
@@ -83,7 +86,7 @@ export default async function FinanzasFacturasProveedorPage({ searchParams }: Pa
     throw err;
   }
 
-  if (canCreateInvoice) {
+  if (canCreateInvoice && ctx.companyId) {
     try {
       suppliersResult = await listAllContacts(LIST_AP_DIRECT_PAYEES, ctx);
     } catch (err) {
@@ -94,6 +97,7 @@ export default async function FinanzasFacturasProveedorPage({ searchParams }: Pa
   const items: SupplierInvoiceListItem[] = result.data.map((inv) => ({
     id: inv.id,
     code: inv.code,
+    companyName: ctx.companyId ? undefined : inv.companyName,
     supplierName: inv.supplierName,
     issueDate: inv.issueDate,
     dueDate: inv.dueDate,
@@ -110,11 +114,13 @@ export default async function FinanzasFacturasProveedorPage({ searchParams }: Pa
   }));
   const suppliers: SupplierOption[] = (suppliersResult ?? []).map(toApPayeeOption);
 
+  let companyName: string | undefined;
   let companyCountry: string | null = null;
   let companyIvaCondition: string | null = null;
   try {
     const fiscal = await getCompanyFiscalContext(ctx);
     if (fiscal) {
+      companyName = fiscal.companyName;
       companyCountry = fiscal.country;
       companyIvaCondition = fiscal.ivaCondition;
     }
@@ -142,42 +148,55 @@ export default async function FinanzasFacturasProveedorPage({ searchParams }: Pa
     status,
   });
 
+  const noteDialog = supplierNoteDialogIdentity(ctx, ctx.companyId, null, null);
   return (
     <PageShell variant="default" className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Facturas y gastos</h1>
+          {!ctx.companyId && <p className="text-sm text-muted-foreground">Consolidado de empresas</p>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Button asChild variant="outline" size="sm" className="min-h-11 md:min-h-9"><Link href={supplierAccountHref()}>Cuenta corriente</Link></Button>
           <Suspense fallback={null}>
             <ListViewToggle storageKey="finanzas-facturas-proveedor" />
           </Suspense>
           <ReportExportActions
             exportPath="/api/reports/finanzas/facturas-proveedor-corporativo.csv"
-            params={{ status: status ?? "ACTIVE", from: sp.from, to: sp.to, class: sp.class, kind: sp.kind }}
+            params={{ status: status ?? "ACTIVE", from: sp.from, to: sp.to, class: sp.class, kind: sp.kind, search: sp.search, dir: sp.dir }}
             pdf
             xlsx
             label="Exportar"
           />
           {canCreateInvoice ? (
             <>
-              <Button asChild variant="outline"><Link href={"/ingreso-documental"}>Ingreso documental</Link></Button>
-              <NewFiscalNoteDialog kind="CREDIT_NOTE" scope="company-ap" />
-              <NewFiscalNoteDialog kind="DEBIT_NOTE" scope="company-ap" />
-              <Suspense fallback={null}>
+              {ctx.companyId && <Button asChild variant="outline"><Link href={"/ingreso-documental"}>Ingreso documental</Link></Button>}
+              <NewFiscalNoteDialog key={noteDialog.keyFor("CREDIT_NOTE")}
+                kind="CREDIT_NOTE" scope="company-ap" supplierActor={noteDialog.actor} />
+              <NewFiscalNoteDialog key={noteDialog.keyFor("DEBIT_NOTE")}
+                kind="DEBIT_NOTE" scope="company-ap" supplierActor={noteDialog.actor} />
+              {ctx.companyId && <Suspense fallback={null}>
                 <NewCompanySupplierInvoiceDialog
+                  key={`${ctx.tenantId}:${ctx.companyId}:${ctx.actorUserId}`}
+                  companyName={companyName}
                   suppliers={suppliers}
                   companyCountry={companyCountry}
                   companyIvaCondition={companyIvaCondition}
                   defaultOpen={sp.create === "1"}
                   storageConfigured={isStorageConfigured()}
+                  allowExample={!isStorageConfigured() && invoiceExampleAvailable()}
+                  captureScope={{ tenantId: ctx.tenantId, actorUserId: ctx.actorUserId, activeCompanyId: ctx.companyId ?? null,
+                    companyId: ctx.companyId, projectId: null }}
                 />
-              </Suspense>
+              </Suspense>}
             </>
           ) : null}
         </div>
       </div>
 
+      {canCreateInvoice && !ctx.companyId && (
+        <p role="status" className="text-sm text-muted-foreground">Para cargar una factura de gasto, ingresá con un acceso asociado a la empresa correspondiente.</p>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-xs text-muted-foreground mr-1">Estado:</span>
         <Button asChild variant={!status ? "secondary" : "outline"} size="sm">

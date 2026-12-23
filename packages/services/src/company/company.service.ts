@@ -160,9 +160,9 @@ export async function resolveActiveCompanyId(
 export async function getCompanyFiscalContext(
   ctx: ServiceContext,
   preferredCompanyId?: string | null,
-): Promise<{ country: string; ivaCondition: Company["ivaCondition"] } | null> {
+): Promise<{ companyName: string; country: string; ivaCondition: Company["ivaCondition"] } | null> {
   const resolvedId = await resolveActiveCompanyId(ctx, preferredCompanyId);
   if (!resolvedId) return null;
   const company = await getCompanyById(resolvedId, ctx);
-  return { country: company.country, ivaCondition: company.ivaCondition };
+  return { companyName: company.legalName?.trim() || company.name, country: company.country, ivaCondition: company.ivaCondition };
 }

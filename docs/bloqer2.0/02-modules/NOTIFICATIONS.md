@@ -46,6 +46,7 @@ Errores por desconocimiento de estado del sistema y cuellos de botella de aproba
     - `PURCHASE_ORDER_DELIVERY_OVERDUE` — OC `CONFIRMED/PARTIALLY_RECEIVED` con `expectedDeliveryDate` vencida. Audiencia: `EDIT PROCUREMENT|PURCHASE_ORDERS|INVENTORY` + CC OWNER/ADMIN. Deep-link al form de recepción. [BR-PUR-018].
     - `PURCHASE_REQUEST_NEEDED_BY_OVERDUE` — SC `SUBMITTED/QUOTE_SELECTED` con `neededByDate` vencida y sin OC confirmada. Audiencia: aprobadores SC/OC + CC OWNER/ADMIN. [BR-PUR-019].
     - `PURCHASE_ORDER_RECEIVED_WITHOUT_INVOICE` — OC `PARTIALLY_RECEIVED/RECEIVED` con primera recepción confirmada hace ≥ `receiptToInvoiceSlaDays` (default 5) sin `SupplierInvoice` en `ISSUED`. Audiencia: `EDIT|APPROVE AP` + CC OWNER/ADMIN. [BR-PUR-020].
+- **Pago confirmado a Compras ([D-069], [D-070], [D-167]).** La campana y, cuando corresponda, el correo muestran proveedor, pago y comprobante con sus renglones. Se distingue el importe efectivamente pagado de los importes facturados. Si Compras no puede abrir la factura, puede leer el aviso completo en la bandeja sin enlace al comprobante ni datos bancarios.
 - **Libro de obra ([D-091]):** in-app + email en `JOBSITE_LOG_SUBMITTED` (OWNER/ADMIN ∪ equipo de obra ∩ `canSuperviseJobsiteLog`), `JOBSITE_LOG_RETURNED` y `JOBSITE_LOG_APPROVED` (`createdBy` ∪ OWNER/ADMIN). Roster = `ProjectTeamMember` (no es RBAC). Fallo de email = best-effort.
 - **Título identificable:** el título in-app (y el Subject del mail) es `{evento} · {identificador}` — p. ej. `Documento listo · Factura FP-00005`, `Listo para pagar · FP-00005`, `Parte pendiente · 24/08/2026`, `Parte devuelto · 24/08/2026`, `Nueva solicitud · SC-003`. El cuerpo conserva archivo, montos y notas. Helper: `packages/services/src/notifications/notification-copy.ts`. Las filas ya persistidas no se reescriben.
 
@@ -117,3 +118,11 @@ La proyección se actualiza al abrir o recargar el inbox y con el polling existe
 ## Recuperación del resumen diario — D-153
 
 Un resumen sin confirmación no se repite para la misma fecha local, incluso al ejecutar manualmente o pasar más de 15 minutos. El historial muestra **Sin confirmar**; después de 15 minutos señala que requiere revisión. Los FAILED históricos sin rechazo comprobado se presentan igualmente como inciertos. **Pendiente de registro** significa que ya existe un identificador de aceptación: la ejecución vigente completa el registro local sin reenviar. **Enviado** acredita aceptación, no entrega ni lectura. El día siguiente conserva su programación. No hay botón de desbloqueo o reenvío forzado.
+
+## Identidad privada de WhatsApp · D-165
+
+La plantilla de autenticación y su constancia se procesan aparte de las entregas de compra. El código se introduce sólo en la web. La verificación, los mensajes internos y las respuestas a autenticación se excluyen antes de la bandeja de proveedores. Una cita comercial comprobada del mismo remitente puede conservar su curso. Se mantienen BAJA/STOP de D-152 y el consentimiento independiente para avisos. Pedidos, decisiones y bloqueos manuales procuran avisar por correo al titular verificado si el servicio está configurado. La entrega de ese aviso no decide el cambio. El asistente por WhatsApp sigue apagado.
+
+## D-166 · Recepción personal
+
+Con el canal habilitado, el webhook firmado deriva originales privados de titulares autorizados a Ingreso documental. Se conservan las bajas, los comprobantes de autenticación y las respuestas comerciales de D-152. La recepción no despacha respuestas, resúmenes ni avisos a terceros.

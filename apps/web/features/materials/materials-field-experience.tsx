@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import type { MaterialsFieldRow } from "@bloqer/services/materials-field";
 import {
-  parseMaterialsFieldFilter,
+  resolveMaterialsFieldFilter,
   type MaterialsFieldFilterId,
 } from "@bloqer/services/materials-field";
 import { MaterialFieldDetailSheet } from "./material-field-detail-sheet";
@@ -27,8 +27,9 @@ export function MaterialsFieldExperience({
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const complete = rows.every(row => row.shortfallQty != null);
   const [fieldFilter, setFieldFilterState] = useState<MaterialsFieldFilterId>(
-    () => parseMaterialsFieldFilter(searchParams.get("field")) ?? "shortfall",
+    () => resolveMaterialsFieldFilter(fieldParam, complete),
   );
 
   function replaceParamsShallow(mutate: (params: URLSearchParams) => void) {
@@ -86,19 +87,16 @@ export function MaterialsFieldExperience({
   }, [rowKeyParam, rows]);
 
   useEffect(() => {
-    const next = parseMaterialsFieldFilter(fieldParam);
-    if (next) {
-      setFieldFilterState(next);
-      return;
-    }
-    setFieldFilterState("shortfall");
+    const next = resolveMaterialsFieldFilter(fieldParam, complete);
+    setFieldFilterState(next);
+    if (fieldParam === next) return;
     replaceParamsShallow((params) => {
-      params.set("field", "shortfall");
+      params.set("field", next);
       params.delete("window");
       params.delete("tab");
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fieldParam]);
+  }, [fieldParam, complete]);
 
   const selectedRow = selectedKey ? (rows.find((r) => r.rowKey === selectedKey) ?? null) : null;
 

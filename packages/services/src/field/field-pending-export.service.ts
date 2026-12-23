@@ -29,13 +29,16 @@ export async function buildFieldPendingExport(sp: PendingExportParams, ctx: Serv
 
 export async function exportFieldPendingData(format: "csv" | "xlsx", sp: PendingExportParams, ctx: ServiceContext) {
   const table = await buildFieldPendingExport(sp, ctx);
-  const headers = PENDING_EXPORT_COLUMNS.map(([, label]) => label);
-  const rows = table.rows.map((row) => PENDING_EXPORT_COLUMNS.map(([key]) => row[key] ?? ""));
+  // Keep the original 14 columns, including the path, at their existing indexes.
+  const withCompany = !ctx.companyId && table.rows.some(row => row.company);
+  const columns = withCompany ? [...PENDING_EXPORT_COLUMNS, ["company", "Empresa"] as const] : PENDING_EXPORT_COLUMNS;
+  const headers = columns.map(([, label]) => label);
+  const rows = table.rows.map((row) => columns.map(([key]) => row[key] ?? ""));
   const filename = safeReportFilename("pendientes", format);
   if (format === "csv") return { filename, content: buildCsv(headers, rows) };
   return { filename, buffer: buildXlsxWorkbook([{
     sheetName: "Pendientes", headers, rows,
-    colWidths: [20, 22, 32, 24, 20, 36, 34, 26, 26, 28, 22, 12, 22, 65],
+    colWidths: [20, 22, 32, 24, 20, 36, 34, 26, 26, 28, 22, 12, 22, 65, ...(withCompany ? [48] : [])],
     preamble: [["Pendientes"], [table.filterLine], [`Generado (UTC): ${table.generatedAt}`],
       [`Organización: ${ctx.tenantId}`, `Empresa: ${ctx.companyId ?? "Todas las autorizadas"}`, `Usuario: ${ctx.actorUserId}`],
       [`${rows.length} acciones. Montos del documento, no saldos a pagar. No sumar monedas ni acciones de una misma OC.`]],

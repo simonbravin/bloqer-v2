@@ -10,6 +10,7 @@ function agingFiltersLine(f: AgingFilters): string {
   if (f.bucket) parts.push(`Bucket: ${f.bucket}`);
   if (f.search) parts.push(`Búsqueda: ${truncateText(f.search, 80)}`);
   if (f.projectId) parts.push("Proyecto: (filtro activo)");
+  if (f.corporateOnly) parts.push("Sin obra");
   if (f.contactId) parts.push("Contacto: (filtro activo)");
   if (f.companyId) parts.push("Empresa: (filtro activo)");
   if (f.includePaid) parts.push("Incluye facturas pagadas");
@@ -21,6 +22,7 @@ type Props = {
   report: AgingReport;
   filters: AgingFilters;
   branding: PdfReportBranding;
+  showCompany?: boolean;
 };
 
 export function AgingReportPdfDocument(props: Props) {
@@ -43,7 +45,8 @@ export function AgingReportPdfDocument(props: Props) {
       totalItems++;
       if (rows.length < MAX_AGING_PDF_LINE_ITEMS) {
         rows.push({
-          contact: truncateText(g.contactName, 28),
+          contact: [truncateText(g.contactName, 28), props.showCompany ? it.companyName : null]
+            .filter(Boolean).join("\n"),
           cur: g.currency,
           inv: String(it.invoiceNumber),
           project: truncateText(it.projectName, 22),
@@ -88,7 +91,7 @@ export function AgingReportPdfDocument(props: Props) {
           Detalle ({truncated ? `primeras ${MAX_AGING_PDF_LINE_ITEMS} filas` : `${rows.length} filas`})
         </Text>
         <View style={reportPdfStyles.headerRow}>
-          <Text style={[reportPdfStyles.cell, flexContact]}>Cliente / Proveedor</Text>
+          <Text style={[reportPdfStyles.cell, flexContact]}>{props.showCompany ? "Proveedor / Empresa" : "Cliente / Proveedor"}</Text>
           <Text style={[reportPdfStyles.cell, flexSm]}>Mon.</Text>
           <Text style={[reportPdfStyles.cell, flexSm]}>Nº</Text>
           <Text style={[reportPdfStyles.cell, flexMd]}>Proyecto</Text>

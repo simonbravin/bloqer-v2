@@ -3,6 +3,7 @@ import { getUserById } from "@bloqer/services";
 import { getCurrentUser } from "@/lib/auth";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { UserProfileForm } from "@/components/configuracion/user-profile-form";
+import { WhatsAppLinkSection } from "@/features/communications/whatsapp-link-section";
 import { PageShell } from "@/components/layout/page-shell";
 import { PageListHeader } from "@/components/ui/page-list-header";
 
@@ -29,6 +30,7 @@ export default async function ConfiguracionPerfilPage() {
           <UserProfileForm key={user.id} userId={user.id} defaultName={user.name} email={user.email} />
         </CardContent>
       </Card>
+      <WhatsAppLinkSection />
     </PageShell>
   );
 }

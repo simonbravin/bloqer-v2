@@ -63,6 +63,7 @@ export function PayableCards({
           <h3 className="mt-2 truncate font-semibold leading-snug" title={p.supplierName}>
             {p.supplierName}
           </h3>
+          {p.companyName && <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{p.companyName}</p>}
           {p.supplierInvoiceCode && p.supplierInvoiceId && supplierInvoiceHrefPrefix ? (
             <p className="mt-1 text-xs text-muted-foreground">{p.supplierInvoiceCode}</p>
           ) : null}

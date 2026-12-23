@@ -1,6 +1,7 @@
 export type PayableListItem = {
   id: string;
   supplierName: string;
+  companyName?: string;
   dueDate: Date;
   status: string;
   originalAmount: string;

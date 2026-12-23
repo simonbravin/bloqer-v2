@@ -1140,6 +1140,12 @@ describe(
     });
 
     async function draftReceipt() {
+      // Receipt confirmation checks the active membership inside the write transaction.
+      await prisma.userMembership.upsert({
+        where: { userId_tenantId: { tenantId, userId: actorId } },
+        create: { tenantId, companyId, userId: actorId, roles: ["OWNER"], status: "ACTIVE" },
+        update: { companyId, roles: ["OWNER"], status: "ACTIVE" },
+      });
       await prisma.project.update({ where: { id: projectId }, data: { companyId } });
       const po = await prisma.purchaseOrder.create({
         data: {

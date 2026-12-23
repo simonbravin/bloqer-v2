@@ -132,6 +132,10 @@ function setup(t: TestContext, lockedStatus: ProjectStatus = "CANCELLED") {
     throw checkpoint;
   };
   const tx = {
+    tenantModuleSetting: { findMany: async () => {
+      assert.equal(state.projectChecked, true, "Recheck invoice source modules after locking the project");
+      return [];
+    } },
     $executeRaw: async () => reachDocument(),
     $queryRaw: async (parts: TemplateStringsArray) => {
       const sql = parts.join("?");
@@ -172,7 +176,7 @@ const operations: Operation[] = [
   { name: "AP invoice cancellation", run: () => cancelSupplierInvoice(documentId, ctx, undefined, "Synthetic lifecycle correction") },
   { name: "PO invoice", run: () => createSupplierInvoiceDraftFromPurchaseOrder({ projectId, purchaseOrderId: documentId, basis: "received" }, ctx) },
   { name: "AP quick register", run: () => registerApExpense(registerApExpenseSchema.parse({ ...expenseInput, idempotencyKey }), ctx) },
-  { name: "payment", run: () => createPayment({ payableId: documentId, accountId: companyId, paymentDate: date, amount: "10", idempotencyKey, reference: null }, ctx) },
+  { name: "payment", run: () => createPayment({ payableId: documentId, reviewedBalance: "10", accountId: companyId, paymentDate: date, amount: "10", idempotencyKey, reference: null }, ctx) },
   { name: "collection", run: () => createCollection({ receivableId: documentId, accountId: companyId, collectionDate: date, amount: "10", idempotencyKey, reference: null }, ctx) },
   { name: "AR credit draft", issuedParent: true, run: () => createSalesCreditNoteFromInvoice({ parentSalesInvoiceId: documentId }, ctx) },
   { name: "AR debit draft", issuedParent: true, run: () => createSalesDebitNoteFromInvoice({ parentSalesInvoiceId: documentId }, ctx) },

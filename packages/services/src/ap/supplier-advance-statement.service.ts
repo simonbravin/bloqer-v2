@@ -2,9 +2,16 @@ import { Prisma, prisma } from "@bloqer/database";
 import { can } from "@bloqer/domain";
 import { PO_INVOICE_LINKABLE_STATUSES } from "../procurement/procurement-constants";
 import { assertProjectAllowsOperationalMutation } from "../project/project-operational-guard";
-import { requireProjectAccess, projectIdWhereForScope, resolveAccessibleProjectScope } from "../security/access";
+import { projectIdWhereForScope, resolveAccessibleProjectScope } from "../security/access";
 import { getTenantModuleGate, assertTenantModuleEnabledWithGate } from "../tenant-modules/tenant-module.service";
 import { ServiceError, type ServiceContext } from "../types";
+import { requireApProjectReadScope } from "./ap-integrity";
+import {
+  advanceAmounts,
+  readAdvanceMovements,
+  readApprovedScopeAdvances,
+  type AdvanceRead,
+} from "./supplier-advance-read";
 import { canRegisterApPayment, canViewApProjectArea, canViewCompanyAp } from "./ap-access";
 
 /** D-157. Only the fields needed to identify the order and match the source account. */
@@ -20,95 +27,142 @@ export async function listSupplierAdvanceOrders(projectId: string, ctx: ServiceC
   const companyId = project.companyId ?? ctx.companyId;
   const orders = await prisma.purchaseOrder.findMany({
     where: {
-      tenantId: ctx.tenantId, projectId,
+      tenantId: ctx.tenantId,
+      projectId,
       ...(companyId ? { companyId } : {}),
       company: { tenantId: ctx.tenantId },
       supplierContact: { tenantId: ctx.tenantId },
       status: { in: [...PO_INVOICE_LINKABLE_STATUSES] },
     },
     select: {
-      id: true, number: true, companyId: true, currency: true, supplierContactId: true,
+      id: true,
+      number: true,
+      companyId: true,
+      currency: true,
+      supplierContactId: true,
+      company: { select: { name: true, legalName: true } },
       supplierContact: { select: { legalName: true } },
     },
     orderBy: [{ number: "asc" }, { id: "asc" }],
   });
-  return orders.map(({ number, supplierContact, ...order }) => ({
-    ...order, code: `OC-${String(number).padStart(3, "0")}`, supplierName: supplierContact.legalName,
+  return orders.map(({ number, supplierContact, company, ...order }) => ({
+    companyName: company.legalName?.trim() || company.name,
+    ...order,
+    code: `OC-${String(number).padStart(3, "0")}`,
+    supplierName: supplierContact.legalName,
   }));
 }
 
-function amounts(amount: Prisma.Decimal, applied: Prisma.Decimal, refunded: Prisma.Decimal) {
-  return { amount: amount.toFixed(2), applied: applied.toFixed(2), refunded: refunded.toFixed(2),
-    available: amount.minus(applied).minus(refunded).toFixed(2) };
-}
-
-export async function getSupplierAdvanceStatement(ctx: ServiceContext,
-  filters: { projectId?: string; supplierContactId?: string; page?: number } = {}) {
+export async function getSupplierAdvanceStatement(
+  ctx: ServiceContext,
+  filters: { projectId?: string; supplierContactId?: string; advanceId?: string; page?: number } = {},
+) {
   const gate = await getTenantModuleGate(ctx);
   assertTenantModuleEnabledWithGate(gate, "AP");
-  if (filters.projectId ? !can(ctx.roles, "VIEW", "AP") : !canViewCompanyAp(ctx.roles)) {
+  if (filters.projectId ? !canViewApProjectArea(ctx.roles) : !canViewCompanyAp(ctx.roles)) {
     throw new ServiceError("FORBIDDEN", "Sin permiso para consultar el estado de anticipos.");
   }
-  const scope = filters.projectId ? { projectId: (await requireProjectAccess(filters.projectId, ctx)).id } :
-    projectIdWhereForScope(await resolveAccessibleProjectScope(ctx));
-  const base: Prisma.SupplierAdvanceWhereInput = { ...scope, tenantId: ctx.tenantId,
-    ...(ctx.companyId ? { companyId: ctx.companyId } : {}), company: { tenantId: ctx.tenantId },
-    project: { tenantId: ctx.tenantId }, supplierContact: { tenantId: ctx.tenantId },
-    purchaseOrder: { tenantId: ctx.tenantId }, account: { tenantId: ctx.tenantId } };
-  const where = { ...base, ...(filters.supplierContactId ? { supplierContactId: filters.supplierContactId } : {}) };
+  const scope = filters.projectId
+    ? await requireApProjectReadScope(filters.projectId, ctx)
+    : projectIdWhereForScope(await resolveAccessibleProjectScope(ctx));
   const pageSize = 25;
-  const page = Number.isSafeInteger(filters.page) && filters.page! > 0 ? Math.min(filters.page!, 1000000) : 1;
-  const { count, rows, groups, namedSuppliers, movements, companies } = await prisma.$transaction(async tx => {
-    const totalsQuery = tx.supplierAdvance.groupBy({
-      where: { ...where, cancelledAt: null },
-      by: ["companyId", "supplierContactId", "currency"],
-      orderBy: [{ companyId: "asc" }, { supplierContactId: "asc" }, { currency: "asc" }],
-      _sum: { amount: true, appliedAmount: true, refundedAmount: true },
-    });
-    const [count, rows, groups, namedSuppliers] = await Promise.all([
-      tx.supplierAdvance.count({ where }),
-      tx.supplierAdvance.findMany({
-        where, skip: (page - 1) * pageSize, take: pageSize, orderBy: [{ paymentDate: "desc" }, { id: "desc" }],
-        include: {
-          purchaseOrder: { select: { number: true } }, project: { select: { name: true } },
-          applications: {
-            where: { tenantId: ctx.tenantId, payable: { tenantId: ctx.tenantId } },
-            select: { id: true, amount: true, reversedAt: true,
-              payable: { select: { supplierInvoice: { select: { id: true, number: true } } } } },
-          },
-        },
-      }),
-      totalsQuery,
-      tx.contact.findMany({ where: { tenantId: ctx.tenantId, supplierAdvances: { some: base } },
-        select: { id: true, legalName: true }, orderBy: { legalName: "asc" } }),
-    ]);
-    const [movements, companies] = await Promise.all([
-      gate.isEnabled("TREASURY") && can(ctx.roles, "VIEW", "TREASURY") && rows.length > 0
-        ? tx.accountMovement.findMany({
-          where: { tenantId: ctx.tenantId, sourceType: "SUPPLIER_ADVANCE",
-            OR: rows.map(row => ({ sourceId: row.id, projectId: row.projectId, companyId: row.companyId, accountId: row.accountId, currency: row.currency })) },
-          select: { id: true, sourceId: true, type: true, status: true, amount: true, movementDate: true, description: true },
-          orderBy: [{ movementDate: "desc" }, { id: "asc" }],
-        }) : [],
-      tx.company.findMany({ where: { tenantId: ctx.tenantId, id: { in: [...new Set(groups.map(g => g.companyId))] } },
-        select: { id: true, name: true } }),
-    ]);
-    return { count, rows, groups, namedSuppliers, movements, companies };
-  }, { isolationLevel: "RepeatableRead", maxWait: 10_000, timeout: 20_000 });
-  const zero = new Prisma.Decimal(0);
-  const names = new Map(namedSuppliers.map(s => [s.id, s.legalName]));
-  const companyNames = new Map(companies.map(c => [c.id, c.name]));
-  return { count, page, pageSize, suppliers: namedSuppliers,
-    totals: groups.map(g => ({ companyId: g.companyId, company: companyNames.get(g.companyId) ?? "", supplierContactId: g.supplierContactId,
-      supplier: names.get(g.supplierContactId) ?? "", currency: g.currency, ...amounts(g._sum.amount ?? zero, g._sum.appliedAmount ?? zero, g._sum.refundedAmount ?? zero) })),
-    rows: rows.map(row => ({ id: row.id, projectId: row.projectId, project: row.project.name, supplierContactId: row.supplierContactId,
-      supplier: names.get(row.supplierContactId) ?? "", order: `OC-${String(row.purchaseOrder.number).padStart(3, "0")}`,
-      currency: row.currency, date: row.paymentDate.toISOString().slice(0, 10), cancelled: Boolean(row.cancelledAt),
-      ...amounts(row.amount, row.appliedAmount, row.refundedAmount),
-      applications: row.applications.map(a => ({ id: a.id, amount: a.amount.toFixed(2), reversed: !!a.reversedAt,
-        invoiceId: a.payable.supplierInvoice.id, invoiceCode: `FP-${String(a.payable.supplierInvoice.number).padStart(5, "0")}` })),
-      movements: movements.filter(m => m.sourceId === row.id).map(m => ({ id: m.id, type: m.type, status: m.status,
-        amount: m.amount.toFixed(2), date: m.movementDate.toISOString().slice(0, 10), description: m.description })),
-    })),
-  };
+  const requestedPage = Number.isSafeInteger(filters.page) && filters.page! > 0 ? filters.page! : 1;
+  const canSeeCash = gate.isEnabled("TREASURY") && can(ctx.roles, "VIEW", "TREASURY");
+  return prisma.$transaction(
+    async (tx) => {
+      const all = await readApprovedScopeAdvances(tx, ctx, {
+        ...scope,
+        ...(filters.advanceId ? { id: filters.advanceId, supplierContactId: filters.supplierContactId } : {}),
+      });
+      const suppliers = filters.advanceId
+        ? []
+        : [
+            ...new Map(
+              all.map((row) => [
+                row.supplierContactId,
+                {
+                  id: row.supplierContactId,
+                  legalName: row.supplierContact.legalName,
+                },
+              ]),
+            ).values(),
+          ].sort((a, b) => a.legalName.localeCompare(b.legalName, "es"));
+      const selected = filters.supplierContactId
+        ? all.filter((row) => row.supplierContactId === filters.supplierContactId)
+        : all;
+      const groups = new Map<
+        string,
+        Pick<AdvanceRead, "amount" | "appliedAmount" | "refundedAmount"> & {
+          companyId: string;
+          company: string;
+          supplierContactId: string;
+          supplier: string;
+          currency: string;
+        }
+      >();
+      for (const row of selected) {
+        if (row.cancelledAt) continue;
+        const key = JSON.stringify([row.companyId, row.supplierContactId, row.currency]);
+        const group = groups.get(key) ?? {
+          companyId: row.companyId,
+          company: row.company.legalName?.trim() || row.company.name,
+          supplierContactId: row.supplierContactId,
+          supplier: row.supplierContact.legalName,
+          currency: row.currency,
+          amount: new Prisma.Decimal(0),
+          appliedAmount: new Prisma.Decimal(0),
+          refundedAmount: new Prisma.Decimal(0),
+        };
+        group.amount = group.amount.plus(row.amount);
+        group.appliedAmount = group.appliedAmount.plus(row.appliedAmount);
+        group.refundedAmount = group.refundedAmount.plus(row.refundedAmount);
+        groups.set(key, group);
+      }
+      const page = Math.min(requestedPage, Math.max(1, Math.ceil(selected.length / pageSize)));
+      const rows = selected.slice((page - 1) * pageSize, page * pageSize);
+      const movements = canSeeCash ? await readAdvanceMovements(tx, ctx, rows) : [];
+      return {
+        count: selected.length,
+        page,
+        pageSize,
+        suppliers,
+        totals: [...groups.values()].map((group) => {
+          const { companyId, company, supplierContactId, supplier, currency } = group;
+          return { companyId, company, supplierContactId, supplier, currency, ...advanceAmounts(group) };
+        }),
+        rows: rows.map((row) => ({
+          id: row.id,
+          projectId: row.projectId,
+          project: row.project.name,
+          supplierContactId: row.supplierContactId,
+          companyId: row.companyId,
+          company: row.company.legalName?.trim() || row.company.name,
+          supplier: row.supplierContact.legalName,
+          order: `OC-${String(row.purchaseOrder.number).padStart(3, "0")}`,
+          currency: row.currency,
+          date: row.paymentDate.toISOString().slice(0, 10),
+          cancelled: Boolean(row.cancelledAt),
+          ...advanceAmounts(row),
+          applications: row.applications.map((a) => ({
+            id: a.id,
+            amount: a.amount.toFixed(2),
+            reversed: !!a.reversedAt,
+            invoiceId: a.payable.supplierInvoice.id,
+            invoiceCode: `FP-${String(a.payable.supplierInvoice.number).padStart(5, "0")}`,
+          })),
+          movements: movements
+            .filter((m) => m.sourceId === row.id)
+            .map((m) => ({
+              id: m.id,
+              type: m.type,
+              status: m.status,
+              amount: m.amount.toFixed(2),
+              date: m.movementDate.toISOString().slice(0, 10),
+              description: m.description,
+            })),
+        })),
+      };
+    },
+    { isolationLevel: "RepeatableRead", maxWait: 10_000, timeout: 20_000 },
+  );
 }

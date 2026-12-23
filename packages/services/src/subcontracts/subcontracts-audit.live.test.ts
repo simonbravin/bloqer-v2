@@ -110,6 +110,7 @@ describe("AG-08 subcontracts on isolated SQL", { skip: !live, concurrency: false
         await tx.user.createMany({
           data: [actorId, otherActorId, globalActorId, pmId].map((id) => ({
             id,
+            status: "ACTIVE" as const,
             email: "audit-subcontracts-" + id + "@example.test",
           })),
         });
@@ -971,6 +972,7 @@ describe("AG-08 subcontracts on isolated SQL", { skip: !live, concurrency: false
     const payment = await createPayment(
       {
         payableId: payable.id,
+        reviewedBalance: payable.originalAmount.toFixed(2),
         accountId,
         paymentDate: day,
         amount: "20",
@@ -988,6 +990,7 @@ describe("AG-08 subcontracts on isolated SQL", { skip: !live, concurrency: false
     const final = await createPayment(
       {
         payableId: payable.id,
+        reviewedBalance: payable.originalAmount.minus("20").toFixed(2),
         accountId,
         paymentDate: day,
         payFullBalance: true,
@@ -1238,6 +1241,7 @@ describe("AG-08 subcontracts on isolated SQL", { skip: !live, concurrency: false
     await createPayment(
       {
         payableId: original.id,
+        reviewedBalance: original.originalAmount.toFixed(2),
         accountId,
         paymentDate: day,
         payFullBalance: true,
@@ -1287,6 +1291,7 @@ describe("AG-08 subcontracts on isolated SQL", { skip: !live, concurrency: false
     await createPayment(
       {
         payableId: debt.id,
+        reviewedBalance: debt.originalAmount.toFixed(2),
         accountId,
         paymentDate: day,
         amount: "5",
@@ -1304,6 +1309,7 @@ describe("AG-08 subcontracts on isolated SQL", { skip: !live, concurrency: false
     const final = await createPayment(
       {
         payableId: debt.id,
+        reviewedBalance: debt.originalAmount.minus("5").toFixed(2),
         accountId,
         paymentDate: day,
         payFullBalance: true,
@@ -1384,6 +1390,7 @@ describe("AG-08 subcontracts on isolated SQL", { skip: !live, concurrency: false
     await createPayment(
       {
         payableId: debt.id,
+        reviewedBalance: debt.originalAmount.toFixed(2),
         accountId,
         paymentDate: day,
         payFullBalance: true,
@@ -1563,6 +1570,7 @@ describe("AG-08 subcontracts on isolated SQL", { skip: !live, concurrency: false
     await createPayment(
       {
         payableId: payable.id,
+        reviewedBalance: payable.originalAmount.toFixed(2),
         accountId,
         paymentDate: day,
         payFullBalance: true,

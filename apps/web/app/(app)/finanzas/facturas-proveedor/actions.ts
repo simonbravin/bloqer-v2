@@ -2,8 +2,12 @@
 
 import {
   createSupplierInvoice,
+  recoverSupplierInvoiceAttempt,
+  supplierInvoiceCaptureContext,
+  type SupplierInvoiceCaptureScope,
   listCompanySupplierInvoices,
   getCompanySupplierInvoiceById,
+  getSupplierInvoiceById,
   issueSupplierInvoice,
   cancelSupplierInvoice,
   updateSupplierInvoice,
@@ -13,17 +17,21 @@ import {
   issueSupplierDebitNote,
   cancelSupplierCreditNote,
   ServiceError,
+  canEditCompanyAp,
 } from "@bloqer/services";
-import { can } from "@bloqer/domain";
 import {
-  createSupplierInvoiceSchema,
+  createManualSupplierInvoiceSchema,
   updateSupplierInvoiceSchema,
-  type CreateSupplierInvoiceInput,
+  type CreateManualSupplierInvoiceInput,
+  type SupplierFiscalNoteAttempt,
+  type RecoverSupplierInvoiceAttempt,
   type UpdateSupplierInvoiceInput,
 } from "@bloqer/validators";
 import { getCurrentUser } from "@/lib/auth";
 import {
   resolveSupplierInvoiceDraftCreation,
+  supplierNoteContext,
+  supplierNoteScopeChanged,
   type SupplierInvoiceDraftCreationResult,
 } from "@/features/ap/lib/supplier-invoice-draft-creation";
 import { redirect } from "next/navigation";
@@ -59,7 +67,7 @@ function revalidateCompanyApPaths(invoiceId?: string, extra?: string[]) {
 
 export async function listCompanySupplierNoteParentsAction(search: string, page = 1) {
   const ctx = await getCtx();
-  if (!can(ctx.roles, "EDIT", "AP")) return { error: "Sin permisos para crear notas de crédito/débito" };
+  if (!canEditCompanyAp(ctx.roles)) return { error: "Sin permisos para crear notas de crédito/débito" };
   try {
     const result = await listCompanySupplierInvoices(ctx, {
       status: "ISSUED",
@@ -73,6 +81,8 @@ export async function listCompanySupplierNoteParentsAction(search: string, page 
         id: invoice.id,
         code: invoice.code,
         contactName: invoice.supplierName,
+        companyId: invoice.companyId,
+        companyName: ctx.companyId ? undefined : invoice.companyName,
         currency: invoice.currency,
         balanceDue: invoice.payable?.balanceDue ?? "0.00",
       })),
@@ -83,12 +93,26 @@ export async function listCompanySupplierNoteParentsAction(search: string, page 
   }
 }
 
+export async function recoverSupplierInvoiceAttemptAction(
+  projectId: string | null, attempt: RecoverSupplierInvoiceAttempt, expected: SupplierInvoiceCaptureScope,
+) {
+  const session = await getCtx();
+  try {
+    const ctx = await supplierInvoiceCaptureContext(session, expected, projectId);
+    return await recoverSupplierInvoiceAttempt(projectId, attempt, ctx);
+  } catch (error) { return handle(error); }
+}
+
 export async function createCompanySupplierInvoiceAction(
-  data: Omit<CreateSupplierInvoiceInput, "projectId">,
+  data: Omit<CreateManualSupplierInvoiceInput, "projectId">,
+  expected: SupplierInvoiceCaptureScope,
 ): Promise<SupplierInvoiceDraftCreationResult> {
-  const ctx = await getCtx();
-  const payload: CreateSupplierInvoiceInput = { ...data, projectId: null, purchaseOrderId: null };
-  const parsed = createSupplierInvoiceSchema.safeParse(payload);
+  const session = await getCtx();
+  let ctx;
+  try {
+    ctx = await supplierInvoiceCaptureContext(session, expected, null);
+  } catch (error) { return handle(error); }
+  const parsed = createManualSupplierInvoiceSchema.safeParse({ ...data, projectId: null, purchaseOrderId: null });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
   return resolveSupplierInvoiceDraftCreation({
     create: () => createSupplierInvoice(parsed.data, ctx),
@@ -145,54 +169,58 @@ export async function cancelCompanySupplierInvoiceAction(
   }
 }
 
+export async function verifySupplierNoteAction(attempt: SupplierFiscalNoteAttempt): Promise<{ id: string } | { error: string }> {
+  const session = await getCtx();
+  const ctx = supplierNoteContext(session, attempt, attempt?.parentSupplierInvoiceId, attempt?.projectId, attempt?.kind);
+  if (!ctx) return { error: supplierNoteScopeChanged };
+  try {
+    const id = attempt.idempotencyKey.toLowerCase();
+    const note = attempt.projectId === null
+      ? await getCompanySupplierInvoiceById(id, ctx)
+      : await getSupplierInvoiceById(id, ctx, attempt.projectId);
+    if (note.companyId === attempt.companyId && note.projectId === attempt.projectId &&
+        note.documentKind === attempt.kind && note.referencedSupplierInvoiceId === attempt.parentSupplierInvoiceId &&
+        note.createdBy === ctx.actorUserId && note.idempotencyKey === null) return { id: note.id };
+  } catch (err) {
+    if (!(err instanceof ServiceError)) throw err;
+  }
+  return { error: "No encontramos la nota con tu acceso actual. Revisá la factura antes de volver a guardar." };
+}
+
 export async function createCompanySupplierCreditNoteFromInvoiceAction(
   parentInvoiceId: string,
-  options?: { amount?: string },
-): Promise<{ id: string } | { error: string }> {
-  const ctx = await getCtx();
-  try {
-    await getCompanySupplierInvoiceById(parentInvoiceId, ctx);
-    const note = await createSupplierCreditNoteFromInvoice(
-      {
+  options: { amount: string; attempt: SupplierFiscalNoteAttempt },
+): Promise<SupplierInvoiceDraftCreationResult> {
+  const ctx = supplierNoteContext(await getCtx(), options?.attempt, parentInvoiceId, null, "CREDIT_NOTE");
+  if (!ctx || !options.amount) return { error: supplierNoteScopeChanged };
+  return resolveSupplierInvoiceDraftCreation({
+    create: async () => {
+      await getCompanySupplierInvoiceById(parentInvoiceId, ctx);
+      return createSupplierCreditNoteFromInvoice({
         parentSupplierInvoiceId: parentInvoiceId,
-        ...(options?.amount
-          ? {
-              lines: [
-                {
-                  description: "Nota de crédito",
-                  quantity: "1",
-                  unitPrice: options.amount,
-                  taxRate: "0",
-                  discountPct: "0",
-                },
-              ],
-            }
-          : {}),
-      },
-      ctx,
-    );
-    revalidateCompanyApPaths(parentInvoiceId, [`${FIN_LIST}/${note.id}`]);
-    return { id: note.id };
-  } catch (err) {
-    return handle(err);
-  }
+        idempotencyKey: options.attempt.idempotencyKey,
+        lines: [{ description: "Nota de crédito", quantity: "1", unitPrice: options.amount, taxRate: "0", discountPct: "0" }],
+      }, ctx);
+    },
+    rejectionMessage: err => err instanceof ServiceError ? err.message : null,
+    revalidate: id => revalidateCompanyApPaths(parentInvoiceId, [`${FIN_LIST}/${id}`]),
+  });
 }
 
 export async function createCompanySupplierDebitNoteFromInvoiceAction(
   parentInvoiceId: string,
-): Promise<{ id: string } | { error: string }> {
-  const ctx = await getCtx();
-  try {
-    await getCompanySupplierInvoiceById(parentInvoiceId, ctx);
-    const note = await createSupplierDebitNoteFromInvoice(
-      { parentSupplierInvoiceId: parentInvoiceId },
-      ctx,
-    );
-    revalidateCompanyApPaths(parentInvoiceId, [`${FIN_LIST}/${note.id}`]);
-    return { id: note.id };
-  } catch (err) {
-    return handle(err);
-  }
+  attempt: SupplierFiscalNoteAttempt,
+): Promise<SupplierInvoiceDraftCreationResult> {
+  const ctx = supplierNoteContext(await getCtx(), attempt, parentInvoiceId, null, "DEBIT_NOTE");
+  if (!ctx) return { error: supplierNoteScopeChanged };
+  return resolveSupplierInvoiceDraftCreation({
+    create: async () => {
+      await getCompanySupplierInvoiceById(parentInvoiceId, ctx);
+      return createSupplierDebitNoteFromInvoice({ parentSupplierInvoiceId: parentInvoiceId, idempotencyKey: attempt.idempotencyKey }, ctx);
+    },
+    rejectionMessage: err => err instanceof ServiceError ? err.message : null,
+    revalidate: id => revalidateCompanyApPaths(parentInvoiceId, [`${FIN_LIST}/${id}`]),
+  });
 }
 
 export async function issueCompanySupplierCreditNoteAction(

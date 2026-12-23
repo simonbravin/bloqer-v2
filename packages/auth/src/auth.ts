@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { prisma } from "@bloqer/database";
 import {
   authenticateWithPassword,
@@ -9,6 +10,7 @@ import Credentials from "next-auth/providers/credentials";
 import { authConfig } from "./auth.config";
 import { BloqerPrismaAdapter } from "./bloqer-prisma-adapter";
 import { withGoogleEmailVerification } from "./google-email-verification";
+import { recentAuthentication } from "./recent-authentication";
 import { resolveSignInPasswordEpoch } from "./session-password-epoch";
 import type { BloqerJwtToken } from "./types";
 
@@ -103,6 +105,9 @@ const nodeConfig = {
       const token = baseResult as typeof params.token & BloqerJwtToken;
 
       if ((params.trigger === "signIn" || params.trigger === "signUp") && params.user?.id) {
+        // Never infer a recent reauthentication from an idle refresh or an update from the browser.
+        token.loginInstance = randomUUID();
+        token.verifiedLoginAt = recentAuthentication(params.account?.provider, params.profile?.auth_time, Date.now());
         try {
           token.pwdAt = await resolveSignInPasswordEpoch(
             params.account?.provider,

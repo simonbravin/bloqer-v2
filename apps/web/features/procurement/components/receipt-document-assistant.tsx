@@ -11,10 +11,11 @@ import { procurementActionBtnClass } from "../lib/procurement-ui";
 import { mapReceiptDocumentLines, type ReceiptDocumentPrefill, type ReceiptOrderLine } from "../lib/receipt-document-mapping";
 
 const endpoint = "/api/ai/purchase-receipt-preview";
-export function ReceiptDocumentAssistant({ projectId, purchaseOrderId, lines, disabled, onApply, onKeepOriginal }: {
+export function ReceiptDocumentAssistant({ projectId, purchaseOrderId, lines, disabled, onApply, onKeepOriginal, onPendingFileChange }: {
   projectId: string; purchaseOrderId: string; lines: ReceiptOrderLine[]; disabled: boolean;
   onApply(value: ReceiptDocumentPrefill, file: File): void;
   onKeepOriginal(file: File): void;
+  onPendingFileChange(pending: boolean): void;
 }) {
   const quota = useAiQuotaCooldown();
   const [enabled, setEnabled] = useState(false), [open, setOpen] = useState(false);
@@ -54,17 +55,17 @@ export function ReceiptDocumentAssistant({ projectId, purchaseOrderId, lines, di
   }
   if (!enabled) return null;
   const mapping = preview ? mapReceiptDocumentLines(preview, lines, choices) : null;
-  return <section className="form-section min-w-0 space-y-4 p-3 sm:p-4 [&_button]:h-auto [&_button]:min-h-11 [&_button]:max-w-full [&_button]:whitespace-normal [&_button]:py-2 md:[&_button]:min-h-10">
-    <Button type="button" variant="outline" className={procurementActionBtnClass} disabled={disabled} onClick={() => { clear(); setFile(null); setOpen(!open); }}>{open ? "Cerrar lectura de remito" : "Leer remito desde archivo"}</Button>
+  return <section className="min-w-0 space-y-4 [&_button]:h-auto [&_button]:min-h-11 [&_button]:max-w-full [&_button]:whitespace-normal [&_button]:py-2 md:[&_button]:min-h-10">
+    <Button type="button" variant="outline" className={procurementActionBtnClass} disabled={disabled} onClick={() => { clear(); setFile(null); onPendingFileChange(false); setOpen(!open); }}>{open ? "Cerrar lectura de remito" : "Leer remito desde archivo"}</Button>
     {open ? <div className="space-y-3">
-      <p className="text-sm text-muted-foreground">Al leer, se envía el archivo al proveedor de IA configurado. Revisá cada dato: aplicar reemplaza la fecha y las cantidades del formulario. Los ítems sin vincular quedan en cero. El original se agrega a Foto / remito y se sube al guardar el borrador.</p>
+      <p className="text-sm text-muted-foreground">Al leer, se envía el archivo al proveedor de IA configurado. Revisá cada dato antes de aplicar. Se reemplazan la fecha y las cantidades del formulario. Los ítems sin vincular quedan en cero. El original se agrega a Foto / remito y se sube al guardar el borrador.</p>
       <Label htmlFor={`receipt-file-${purchaseOrderId}`}>Archivo de remito</Label>
-      <Input id={`receipt-file-${purchaseOrderId}`} type="file" accept="application/pdf,image/jpeg,image/png,image/webp" disabled={disabled || busy} onChange={event => { clear(); setFile(event.target.files?.[0] ?? null); }} />
+      <Input id={`receipt-file-${purchaseOrderId}`} type="file" accept="application/pdf,image/jpeg,image/png,image/webp" disabled={disabled || busy} onChange={event => { clear(); const selected = event.target.files?.[0] ?? null; setFile(selected); onPendingFileChange(Boolean(selected)); }} />
       {fileUrl ? <a href={fileUrl} target="_blank" rel="noopener noreferrer" className="block text-sm underline">Abrir original seleccionado</a> : null}
       <Button type="button" disabled={quota.blocked || disabled || busy || !file} onClick={() => void read()}>{busy ? "Leyendo remito…" : "Leer remito"}</Button>
       {busy ? <Button type="button" variant="outline" onClick={clear}>Cancelar lectura</Button> : null}
       {file ? <Button type="button" variant="outline" disabled={disabled} onClick={() => {
-        clear(); onKeepOriginal(file); setFile(null); setOpen(false);
+        clear(); onKeepOriginal(file); setFile(null); onPendingFileChange(false); setOpen(false);
       }}>Usar carga manual y adjuntar original</Button> : null}
       {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
       {preview ? <div className="space-y-3">
@@ -85,7 +86,7 @@ export function ReceiptDocumentAssistant({ projectId, purchaseOrderId, lines, di
         <label className="flex gap-2 text-sm"><input type="checkbox" checked={reviewed} disabled={disabled || !mapping?.value} onChange={event => setReviewed(event.target.checked)} />Revisé el original, las unidades, correspondencias y exclusiones.</label>
         <Button type="button" disabled={disabled || !reviewed || !mapping?.value} onClick={() => {
           if (!reviewed || !mapping?.value || !file) return;
-          onApply(mapping.value, file); clear(); setFile(null); setOpen(false);
+          onApply(mapping.value, file); clear(); setFile(null); onPendingFileChange(false); setOpen(false);
         }}>Aplicar remito al formulario</Button>
       </div> : null}
     </div> : null}

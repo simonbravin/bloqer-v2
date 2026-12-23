@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { listJobsiteLogsByProject } from "../../jobsite-log/jobsite-log.service";
 import { getFieldHome } from "../../field/field-home.service";
-import { getMyFieldPendingCounts } from "../../field/field-pending.service";
 import { listCertificationsByProject } from "../../certification/certification.service";
 import { resolveAiProjectId } from "../context";
 import { defineBloqerAiTool, nowIso } from "../types";
@@ -82,11 +81,13 @@ export const getProjectFieldSummaryTool = defineBloqerAiTool({
   statusLabel: "Consultando Field…",
   async execute(ctx, args) {
     const projectId = await resolveAiProjectId(ctx, args.projectId);
-    const pending = await getMyFieldPendingCounts(ctx.service, projectId ? { projectId } : undefined);
-    const home = await getFieldHome(ctx.service, { preferredProjectId: projectId, pendingCounts: pending });
+    if (ctx.currentProjectId && projectId !== ctx.currentProjectId) {
+      throw new ServiceError("FORBIDDEN", "Abrí la obra que querés consultar.");
+    }
+    const home = await getFieldHome(ctx.service, { requiredProjectId: projectId ?? undefined });
     return {
       data: {
-        pendingCounts: pending,
+        pendingCounts: home.pendingCounts,
         featuredProject: home.featuredProject,
         todayItems: home.todayItems.slice(0, 10),
         actions: home.actions,

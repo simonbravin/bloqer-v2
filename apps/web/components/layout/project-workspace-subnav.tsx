@@ -11,6 +11,13 @@ import { isFieldImmersivePath } from "@/lib/field-immersive-routes";
 import { ModuleSubnav } from "./module-subnav";
 import { SectionSubnavLayout } from "./section-subnav-layout";
 
+const purchaseTabs: Record<string, string> = {
+  compras: "Tablero",
+  "solicitudes-compra": "Solicitudes",
+  "ordenes-compra": "Órdenes",
+  recepciones: "Recepciones",
+};
+
 export function ProjectWorkspaceSubnav({
   groups, children,
 }: {
@@ -27,7 +34,9 @@ export function ProjectWorkspaceSubnav({
       subnavClassName={isFieldImmersivePath(pathname) ? "hidden md:block" : undefined}
       subnav={
         <div className="space-y-2">
-          {rows.map((row) => <ModuleSubnav key={row.label} ariaLabel={row.label} links={row.links} />)}
+          {rows.map((row) => <ModuleSubnav key={row.label} ariaLabel={row.label} links={row.links.map(link => ({
+            ...link, mobileLabel: purchaseTabs[link.href.split("/").at(-1) ?? ""],
+          }))} />)}
         </div>
       }
     >

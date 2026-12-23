@@ -1,5 +1,7 @@
+import { prisma } from "@bloqer/database";
 import { fiscalDocumentKindLabel, isFiscalDocumentKind } from "@bloqer/domain";
 import { getProjectShellInfo } from "../project/project.service";
+import { listCompanyPayables, type CompanyPayableListFilters } from "../ap/payable.service";
 import {
   listSupplierInvoicesByProject,
   listCompanySupplierInvoices,
@@ -11,7 +13,7 @@ import { listPurchaseRequestsByProject } from "../procurement/purchase-request.s
 import { listReceiptsByProject } from "../procurement/purchase-receipt.service";
 import { listPaymentsByProject } from "../ap/payment.service";
 import { listCollectionsByProject } from "../treasury/collection.service";
-import type { ServiceContext } from "../types";
+import { ServiceError, type ServiceContext } from "../types";
 import {
   assertOperationalExportLimit,
   collectOperationalExportPages,
@@ -35,6 +37,8 @@ export type OperationalListExportTable = {
   title: string;
   filenameBase: string;
   projectLabel: string;
+  /** For purchasing, null means a shared project with a consolidated session. */
+  companyDisplayName?: string | null;
   filterLine: string;
   columns: { key: string; label: string; flex?: number }[];
   rows: Record<string, string>[];
@@ -98,6 +102,47 @@ function columns(items: [string, string, number?][]): OperationalListExportTable
   return items.map(([key, label, flex]) => ({ key, label, flex }));
 }
 
+type PurchaseDocument = {
+  tenantId: string;
+  projectId: string | null;
+  companyId: string;
+  companyName?: string | null;
+};
+
+/** The scope is determined by the authorized session and project, even if the
+ * filter happens to return a single company or no rows at all. */
+async function identifyPurchaseCompanies(
+  ctx: ServiceContext,
+  project: { id: string; companyId: string | null },
+  documents: PurchaseDocument[],
+  rows: OperationalListExportTable["rows"],
+) {
+  const companyId = ctx.companyId ?? project.companyId;
+  const conflict = () => new ServiceError("CONFLICT", "No se pudo verificar la empresa y obra del listado. Volvé a descargarlo.");
+  if (ctx.companyId && project.companyId && ctx.companyId !== project.companyId) throw conflict();
+  const names = new Map<string, string>();
+  const ids = new Set<string>(companyId ? [companyId] : []);
+  for (const doc of documents) {
+    if (doc.tenantId !== ctx.tenantId || doc.projectId !== project.id || !doc.companyId ||
+        (companyId && doc.companyId !== companyId)) throw conflict();
+    ids.add(doc.companyId);
+    if (doc.companyName) names.set(doc.companyId, doc.companyName);
+  }
+  // Some list readers omit the name for scoped sessions. Resolve only the
+  // missing labels, never a default company or a company supplied by URL.
+  const missing = [...ids].filter(id => !names.has(id));
+  if (missing.length) {
+    const companies = await prisma.company.findMany({
+      where: { tenantId: ctx.tenantId, id: { in: missing } },
+      select: { id: true, name: true, legalName: true },
+    });
+    for (const company of companies) names.set(company.id, company.legalName?.trim() || company.name);
+  }
+  if ([...ids].some(id => !names.get(id))) throw conflict();
+  documents.forEach((doc, index) => { rows[index]!.company = names.get(doc.companyId)!; });
+  return companyId ? names.get(companyId)! : null;
+}
+
 /** Existing services enforce module, role, tenant, company, project access and parent integrity. */
 export async function buildProjectOperationalListExport(
   projectId: string,
@@ -108,9 +153,10 @@ export async function buildProjectOperationalListExport(
   const [title, filename] = TITLES[kind];
   let tableColumns: OperationalListExportTable["columns"];
   let rows: OperationalListExportTable["rows"];
+  let purchaseDocuments: PurchaseDocument[] | undefined;
   const filters: string[] = [];
   const search = sp.search?.trim();
-  if (search && kind !== "purchase-receipts" && kind !== "payments" && kind !== "collections")
+  if (search && kind !== "payments" && kind !== "collections")
     filters.push(`Búsqueda: ${search}`);
 
   if (kind === "supplier-invoices" || kind === "sales-invoices") {
@@ -142,6 +188,7 @@ export async function buildProjectOperationalListExport(
         }),
       );
       tableColumns.push({ key: "paymentStatus", label: "Estado de pago", flex: 0.8 });
+      purchaseDocuments = data;
       rows = data.map((inv) => ({
         code: inv.code,
         letter: inv.invoiceLetter ?? "",
@@ -196,6 +243,7 @@ export async function buildProjectOperationalListExport(
       ["currency", "Moneda", 0.5],
       ["total", "Total", 0.9],
     ]);
+    purchaseDocuments = data;
     rows = data.map((order) => ({
       code: order.code,
       supplier: order.supplierName,
@@ -239,6 +287,7 @@ export async function buildProjectOperationalListExport(
       ["requestedBy", "Solicitante", 1],
       ["neededBy", "Necesaria para", 0.8],
     ]);
+    purchaseDocuments = data;
     rows = data.map((request) => ({
       code: request.code,
       status: label(request.status),
@@ -259,7 +308,9 @@ export async function buildProjectOperationalListExport(
       neededBy: date(request.neededByDate),
     }));
   } else if (kind === "purchase-receipts") {
-    const data = await listReceiptsByProject(projectId, ctx);
+    const status = selectedStatus(sp.status, ["DRAFT", "CONFIRMED", "CANCELLED"] as const);
+    if (status) filters.push(`Estado: ${label(status)}`);
+    const data = await listReceiptsByProject(projectId, ctx, { search, status });
     assertOperationalExportLimit(data.length);
     tableColumns = columns([
       ["code", "Código", 1.5],
@@ -270,6 +321,7 @@ export async function buildProjectOperationalListExport(
       ["receivedBy", "Recibido por", 1],
       ["lines", "Ítems", 0.4],
     ]);
+    purchaseDocuments = data;
     rows = data.map((receipt) => ({
       code: receipt.code,
       order: receipt.purchaseOrderCode,
@@ -293,6 +345,7 @@ export async function buildProjectOperationalListExport(
       const data = await collectOperationalExportPages((pagination) =>
         listPaymentsByProject(projectId, ctx, pagination),
       );
+      purchaseDocuments = data;
       rows = data.map((payment) => ({
         id: payment.id,
         date: date(payment.paymentDate),
@@ -318,10 +371,18 @@ export async function buildProjectOperationalListExport(
     }
   }
   const project = await getProjectShellInfo(projectId, ctx);
+  const companyDisplayName = purchaseDocuments
+    ? await identifyPurchaseCompanies(ctx, project, purchaseDocuments, rows)
+    : undefined;
+  if (companyDisplayName === null) {
+    tableColumns.splice(1, 0, { key: "company", label: "Empresa", flex: 1.1 });
+    filters.unshift("Consolidado de empresas");
+  }
   return {
     title,
     filenameBase: `${filename}_${project.code}`,
     projectLabel: `${project.code} · ${project.name}`,
+    companyDisplayName,
     filterLine: filters.join(" · "),
     columns: tableColumns,
     rows,
@@ -344,6 +405,7 @@ export async function exportProjectOperationalListXlsx(
         preamble: [
           [table.title],
           [table.projectLabel],
+          ...(table.companyDisplayName ? [[`Empresa: ${table.companyDisplayName}`]] : []),
           [table.filterLine],
           [`${table.rows.length} registros`],
         ],
@@ -353,11 +415,41 @@ export async function exportProjectOperationalListXlsx(
   };
 }
 
+/** A change between pages can repeat a document even if the row count is unchanged.
+ * Invoice numbers are not unique across companies, so check the actual row ID. */
+async function readCorporateApPages<T extends PurchaseDocument & { id: string }>(
+  ctx: ServiceContext,
+  loadPage: (pagination: { page: number; pageSize: number }) => Promise<{ data: T[]; total: number }>,
+) {
+  const rows = await collectOperationalExportPages(loadPage);
+  const seen = new Set<string>();
+  for (const row of rows) {
+    if (row.tenantId !== ctx.tenantId || row.projectId !== null || !row.companyId ||
+        (ctx.companyId ? row.companyId !== ctx.companyId : !row.companyName?.trim())) {
+      throw new ServiceError("CONFLICT", "No se pudo verificar la empresa y obra del listado. Volvé a descargarlo.");
+    }
+    if (seen.has(row.id)) {
+      throw new ServiceError("CONFLICT", "El listado cambió mientras se exportaba. Volvé a descargarlo.");
+    }
+    seen.add(row.id);
+  }
+  return rows;
+}
+
+export function readCompanyPayablesForExport(
+  filters: CompanyPayableListFilters,
+  ctx: ServiceContext,
+) {
+  return readCorporateApPages(ctx, (pagination) =>
+    listCompanyPayables(ctx, { ...filters, ...pagination }),
+  );
+}
+
 export function readCompanySupplierInvoicesForExport(
   filters: CompanySupplierInvoiceListFilters,
   ctx: ServiceContext,
 ) {
-  return collectOperationalExportPages((pagination) =>
+  return readCorporateApPages(ctx, (pagination) =>
     listCompanySupplierInvoices(ctx, { ...filters, ...pagination }),
   );
 }

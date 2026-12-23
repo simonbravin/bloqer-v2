@@ -2,6 +2,7 @@ import { prisma } from "@bloqer/database";
 import type { MembershipStatus, UserRole as PrismaUserRole } from "@bloqer/database";
 import { updateTenantMemberRolesInputSchema, updateTenantMemberStatusInputSchema } from "@bloqer/validators";
 import type { UserRole } from "@bloqer/domain";
+import { closeLinks } from "../communications/whatsapp-link-policy";
 import { log } from "../audit/audit.service";
 import { companyScopeFilter } from "../company-scope";
 import { ServiceContext, ServiceError } from "../types";
@@ -178,6 +179,9 @@ export async function updateTenantMemberStatus(
     }
 
     const beforeStatus = existing.status;
+    if (parsed.data.status === "INACTIVE") {
+      await closeLinks(tx, { tenantId: ctx.tenantId, userId: existing.userId }, ctx.actorUserId, "MEMBERSHIP");
+    }
 
     await tx.userMembership.update({
       where: { id: existing.id },

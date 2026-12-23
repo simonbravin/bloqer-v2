@@ -1,3 +1,6 @@
+import Link from "next/link";
+import { Button } from "@/components/ui/button";
+import { supplierAccountHref } from "@/features/ap/lib/supplier-account-links";
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
@@ -38,6 +41,8 @@ const RELATED_PAGE_SIZE = 5;
 interface PageProps {
   params: Promise<{ id: string }>;
   searchParams: Promise<{
+    field?: string;
+    fieldPage?: string;
     page?: string;
     search?: string;
     currency?: string;
@@ -77,7 +82,9 @@ export default async function CuentasPorPagarPage({ params, searchParams }: Page
     const started = Date.now();
     let board;
     try {
-      board = await listPayablesFieldBoard(ctx, { projectId: id });
+      board = await listPayablesFieldBoard(ctx, { projectId: id }, {
+        field: sp.field, search: sp.search, page: parsePage(sp.fieldPage),
+      });
     } catch (err) {
       if (err instanceof ServiceError && (err.code === "NOT_FOUND" || err.code === "FORBIDDEN")) notFound();
       if (err instanceof ServiceError && err.code === "FORBIDDEN") redirect(`/proyectos/${id}`);
@@ -89,9 +96,10 @@ export default async function CuentasPorPagarPage({ params, searchParams }: Page
         <ProjectPageHeader
           title="Cuentas por pagar"
           subtitle={`${board.total} ${board.total === 1 ? "cuenta" : "cuentas"}`}
+          actions={<Button asChild variant="outline" size="sm" className="min-h-11"><Link href={supplierAccountHref(id)}>Cuenta corriente</Link></Button>}
         />
         <PayablesFieldExperience
-          rows={board.rows}
+          board={board}
           hrefPrefix={`/proyectos/${id}/cuentas-por-pagar`}
           queryMs={queryMs}
         />
@@ -127,6 +135,7 @@ export default async function CuentasPorPagarPage({ params, searchParams }: Page
   const items: PayableListItem[] = payables.map((p) => ({
     id: p.id,
     supplierName: p.supplierName,
+    companyName: ctx.companyId ? undefined : p.companyName,
     supplierInvoiceId: p.supplierInvoiceId,
     supplierInvoiceCode: p.supplierInvoiceCode,
     dueDate: p.dueDate,
@@ -141,6 +150,7 @@ export default async function CuentasPorPagarPage({ params, searchParams }: Page
   const supplierInvoices: SupplierInvoiceListItem[] = supplierInvoicesResult.data.map((inv) => ({
     id: inv.id,
     code: inv.code,
+    companyName: ctx.companyId ? undefined : inv.companyName,
     supplierName: inv.supplierName,
     issueDate: inv.issueDate,
     dueDate: inv.dueDate,
@@ -169,9 +179,12 @@ export default async function CuentasPorPagarPage({ params, searchParams }: Page
         title="Cuentas por pagar"
         subtitle={`${payablesTotal} ${payablesTotal === 1 ? "cuenta" : "cuentas"}`}
         actions={
+          <>
+          <Button asChild variant="outline" size="sm" className="min-h-11 md:min-h-9"><Link href={supplierAccountHref(id)}>Cuenta corriente</Link></Button>
           <Suspense fallback={null}>
             <ListViewToggle storageKey={`cuentas-por-pagar-${id}`} />
           </Suspense>
+          </>
         }
       />
 
@@ -179,9 +192,9 @@ export default async function CuentasPorPagarPage({ params, searchParams }: Page
 
       <h2 className="text-lg font-semibold">Antigüedad de saldos</h2>
       <p className="text-xs text-muted-foreground">Estos filtros se aplican al resumen y detalle de antigüedad. El listado de cuentas y las transacciones recientes conservan su alcance.</p>
-      <AgingFilters />
+      <AgingFilters supplierMode />
       <AgingSummaryCards report={agingReport} currency={sp.currency} />
-      <AgingTable report={agingReport} />
+      <AgingTable report={agingReport} payableBase={`/proyectos/${id}`} />
 
       <Card>
         <CardHeader className="pb-2">

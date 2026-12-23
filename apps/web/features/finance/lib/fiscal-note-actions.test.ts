@@ -35,11 +35,39 @@ function load<T>(path: string, dependencies: Record<string, unknown>, globals: R
   return exports as T;
 }
 class ServiceError extends Error { constructor(readonly code: string, message: string) { super(message); } }
+const actor = { actorUserId: "actor", tenantId: "tenant", activeCompanyId: "company" };
+const key = "1122aaaa-0011-4111-8111-aaaaaaaaaaaa";
+const creditAttempt = { ...actor, companyId: "company", projectId: null, parentSupplierInvoiceId: "parent",
+  kind: "CREDIT_NOTE", idempotencyKey: key };
+
+test("T40 remounts the supplier note picker and amount when session, company, project, parent or kind changes", () => {
+  const ctx = { actorUserId: "actor", tenantId: "tenant", companyId: "company" };
+  const identity = draftCreation.supplierNoteDialogIdentity;
+  const original = identity(ctx, "company", "project", "parent");
+  assert.deepEqual(original.actor, actor);
+  const first = original.keyFor("CREDIT_NOTE");
+  assert.equal(first, identity({ ...ctx }, "company", "project", "parent").keyFor("CREDIT_NOTE"));
+  const keys = [
+    first,
+    original.keyFor("DEBIT_NOTE"),
+    identity({ ...ctx, actorUserId: "other" }, "company", "project", "parent").keyFor("CREDIT_NOTE"),
+    identity({ ...ctx, tenantId: "other" }, "company", "project", "parent").keyFor("CREDIT_NOTE"),
+    identity({ ...ctx, companyId: null }, "company", "project", "parent").keyFor("CREDIT_NOTE"),
+    identity({ ...ctx, companyId: null }, "other", "project", "parent").keyFor("CREDIT_NOTE"),
+    identity(ctx, "company", null, "parent").keyFor("CREDIT_NOTE"),
+    identity(ctx, "company", "other", "parent").keyFor("CREDIT_NOTE"),
+    identity(ctx, "company", "project", "other").keyFor("CREDIT_NOTE"),
+    identity(ctx, "company", "project", null).keyFor("CREDIT_NOTE"),
+    identity(ctx, "company", null, null).keyFor("CREDIT_NOTE"),
+  ];
+  assert.equal(new Set(keys).size, keys.length);
+});
+
 function actionEnvironment(services: Record<string, unknown>) {
   const invalidated: string[] = [];
   const ctx = { actorUserId: "actor", tenantId: "tenant", companyId: "company", roles: ["OWNER"] };
   const dependencies: Record<string, unknown> = {
-    "@bloqer/services": { ServiceError, ...services },
+    "@bloqer/services": { ServiceError, canEditCompanyAp: (roles: string[]) => roles.includes("OWNER"), ...services },
     "@bloqer/domain": domain,
     "@bloqer/validators": validators,
     "@/features/ap/lib/supplier-invoice-draft-creation": draftCreation,
@@ -84,10 +112,12 @@ for (const area of ["Sales", "Supplier"] as const) {
       [`create${area}CreditNoteFromInvoice`]: async (...args: unknown[]) => { calls.push(args); return note; },
     });
     const actions = load<Record<string, Action>>(actionsPath, env.dependencies);
-    const result = await actions[`createCompany${area}CreditNoteFromInvoiceAction`]!("parent", { amount: "12.34" });
+    const result = await actions[`createCompany${area}CreditNoteFromInvoiceAction`]!("parent",
+      { amount: "12.34", ...(area === "Supplier" ? { attempt: creditAttempt } : {}) });
     assert.equal(result.id, "note");
     const input = calls[0]![0] as { lines: { unitPrice: string }[] };
     assert.equal(input.lines[0]!.unitPrice, "12.34");
+    if (area === "Supplier") assert.equal((calls[0]![0] as { idempotencyKey: string }).idempotencyKey, key);
     assert.deepEqual(JSON.parse(JSON.stringify(calls[0]![1])), env.ctx);
     for (const path of [`/finanzas/${route}/parent`, `/finanzas/${route}/note`, "/finanzas"]) assert.ok(env.invalidated.includes(path), path);
   });
@@ -116,7 +146,8 @@ for (const area of ["Sales", "Supplier"] as const) {
       [`create${area}CreditNoteFromInvoice`]: async () => { writes++; return note; },
     });
     const actions = load<Record<string, Action>>(actionsPath, env.dependencies);
-    const result = await actions[`createCompany${area}CreditNoteFromInvoiceAction`]!("project-invoice", { amount: "10.00" });
+    const result = await actions[`createCompany${area}CreditNoteFromInvoiceAction`]!("project-invoice", { amount: "10.00",
+      ...(area === "Supplier" ? { attempt: { ...creditAttempt, parentSupplierInvoiceId: "project-invoice" } } : {}) });
     assert.equal(result.error, "Empresa únicamente");
     assert.equal(writes, 0);
     assert.deepEqual(env.invalidated, []);
@@ -136,7 +167,8 @@ for (const area of ["Sales", "Supplier"] as const) {
       },
     });
     const actions = load<Record<string, Action>>(actionsPath, env.dependencies);
-    assert.equal((await actions[`createCompany${area}DebitNoteFromInvoiceAction`]!("parent")).id, "note");
+    assert.equal((await actions[`createCompany${area}DebitNoteFromInvoiceAction`]!("parent",
+      ...(area === "Supplier" ? [{ ...creditAttempt, kind: "DEBIT_NOTE" }] : []))).id, "note");
     assert.equal((await actions[`issueCompany${area}DebitNoteAction`]!("note")).ok, true);
     assert.ok(env.invalidated.includes(`/finanzas/${route}/parent`));
   });
@@ -196,7 +228,7 @@ for (const operation of ["issueSupplierCreditNote", "issueSupplierDebitNote", "c
   });
 }
 
-function uiEnvironment() {
+function uiEnvironment(stored = new Map<string, string>()) {
   const slots: unknown[] = [], effects: (() => void)[] = [], transitions: Promise<unknown>[] = [];
   const timers = new Map<number, () => void>(), navigation: string[] = [];
   let index = 0, timerId = 0;
@@ -207,6 +239,12 @@ function uiEnvironment() {
     },
     useRef(initial: unknown) { const i = index++; if (!(i in slots)) slots[i] = { current: initial }; return slots[i]; },
     useId: () => `test-${index++}`,
+    useMemo(factory: () => unknown, deps: unknown[]) {
+      const i = index++, old = slots[i] as { deps: unknown[]; result: unknown } | undefined;
+      if (old && deps.every((value, position) => Object.is(value, old.deps[position]))) return old.result;
+      const result = factory(); slots[i] = { deps, result }; return result;
+    },
+    useSyncExternalStore(_subscribe: unknown, snapshot: () => unknown) { return snapshot(); },
     useCallback: (callback: unknown) => callback,
     useEffect(callback: () => (() => void) | void, deps: unknown[]) {
       const i = index++, old = slots[i] as { deps: unknown[]; cleanup?: () => void } | undefined;
@@ -227,6 +265,17 @@ function uiEnvironment() {
     sonner: { toast: { error() {} } },
   };
   dependencies["@/hooks/use-operational-action"] = load("../../../hooks/use-operational-action.ts", dependencies);
+  const manual = load("../../../lib/manual-draft-attempt.ts", {}, {
+    crypto: { randomUUID: () => key },
+    window: { localStorage: {
+      getItem: (k: string) => stored.get(k) ?? null,
+      setItem: (k: string, v: string) => stored.set(k, v),
+      removeItem: (k: string) => stored.delete(k),
+    } },
+  });
+  dependencies["@/lib/use-manual-draft-attempt"] = load("../../../lib/use-manual-draft-attempt.ts", {
+    react, "./manual-draft-attempt": manual,
+  });
   const globals = {
     setTimeout: (callback: () => void) => { const id = ++timerId; timers.set(id, callback); return id; },
     clearTimeout: (id: number) => timers.delete(id),
@@ -282,7 +331,9 @@ for (const scope of ["company-ar", "company-ap", "project-ar", "project-ap"] as 
     env.dependencies["@/app/(app)/finanzas/facturas/actions"] = { createCompanySalesCreditNoteFromInvoiceAction: create };
     env.dependencies["@/app/(app)/finanzas/facturas-proveedor/actions"] = { createCompanySupplierCreditNoteFromInvoiceAction: create };
     const { CreateFiscalNoteDialog } = load<{ CreateFiscalNoteDialog: (props: unknown) => Element }>("../components/create-fiscal-note-dialog.tsx", env.dependencies);
-    const props = { kind: "CREDIT_NOTE", parentInvoiceId: "", parentCode: "FAC", currency: "ARS", openBalance: "30.25", scope: { type: scope, ...(isProject ? { projectId: "project" } : {}) } };
+    const props = { kind: "CREDIT_NOTE", parentInvoiceId: "", parentCode: "FAC", currency: "ARS", openBalance: "30.25",
+      ...(scope.endsWith("-ap") ? { supplierActor: actor, supplierCompanyId: "company" } : {}),
+      scope: { type: scope, ...(isProject ? { projectId: "project" } : {}) } };
     const render = () => env.render(() => CreateFiscalNoteDialog(props));
     const submit = () => { (elements(render(), "form")[0]!.props.onSubmit as (event: unknown) => void)({ preventDefault() {} }); };
     (elements(render(), "Dialog")[0]!.props.onOpenChange as (next: boolean) => void)(true);
@@ -291,12 +342,97 @@ for (const scope of ["company-ar", "company-ap", "project-ar", "project-ap"] as 
     const setAmount = (value: string) => { (elements(render(), "DecimalInput")[0]!.props.onValueChange as (value: string) => void)(value); };
     setAmount("30.26"); submit(); assert.equal(calls.length, 0);
     setAmount("12.34"); submit(); submit();
+    await setImmediate();
     assert.equal(calls.length, 1);
-    assert.deepEqual(JSON.parse(JSON.stringify(calls[0])), isProject ? ["parent", "project", { amount: "12.34" }] : ["parent", { amount: "12.34" }]);
+    const payload = { amount: "12.34", ...(scope.endsWith("-ap")
+      ? { attempt: { ...creditAttempt, projectId: isProject ? "project" : null } } : {}) };
+    assert.deepEqual(JSON.parse(JSON.stringify(calls[0])), isProject ? ["parent", "project", payload] : ["parent", payload]);
     assert.equal(elements(render(), "fieldset")[0]!.props.disabled, true);
     (elements(render(), "Dialog")[0]!.props.onOpenChange as (next: boolean) => void)(false);
     assert.equal(elements(render(), "Dialog")[0]!.props.open, true);
     finish({ id: "note" }); await env.settle();
     assert.deepEqual(env.navigation, [`${isProject ? "/proyectos/project" : "/finanzas"}/${scope.endsWith("-ap") ? "facturas-proveedor" : "facturas"}/note`]);
   });
+}
+
+for (const projectId of [null, "project"]) {
+  const actionPath = projectId ? "../../../app/(app)/proyectos/[id]/facturas-proveedor/actions.ts"
+    : "../../../app/(app)/finanzas/facturas-proveedor/actions.ts";
+  const prefix = projectId ? "" : "Company";
+
+  test(`T40 supplier notes bind the current actor, company, parent and project · ${prefix || "Project"}`, async () => {
+    const calls: unknown[] = [];
+    const attempt = { ...creditAttempt, projectId };
+    const saved = { id: key, companyId: "company", projectId, documentKind: "CREDIT_NOTE",
+      referencedSupplierInvoiceId: "parent", createdBy: "actor", idempotencyKey: null };
+    const env = actionEnvironment({
+      [`get${prefix}SupplierInvoiceById`]: async (id: string) => id === key ? saved : { id: "parent" },
+      createSupplierCreditNoteFromInvoice: async (input: unknown) => { calls.push(input); return saved; },
+    });
+    const create = load<Record<string, Action>>(actionPath, env.dependencies)[`create${prefix}SupplierCreditNoteFromInvoiceAction`]!;
+    const { verifySupplierNoteAction: verify } = load<{ verifySupplierNoteAction: Action }>(
+      "../../../app/(app)/finanzas/facturas-proveedor/actions.ts", env.dependencies);
+    const send = (data: unknown) => create("parent", ...(projectId ? [projectId] : []), { amount: "12.34", attempt: data });
+    for (const invalid of [undefined, ...["actorUserId", "tenantId", "companyId", "activeCompanyId", "projectId", "kind", "parentSupplierInvoiceId",
+      "idempotencyKey"].map(field => ({ ...attempt, [field]: "changed" }))]) {
+      assert.ok((await send(invalid)).error);
+    }
+    assert.equal(calls.length, 0);
+    assert.equal((await send(attempt)).id, key);
+    assert.equal((await verify({ ...attempt, idempotencyKey: key.toUpperCase() })).id, key);
+    assert.ok((await verify({ ...attempt, actorUserId: "other" })).error);
+    assert.ok((await verify({ ...attempt, parentSupplierInvoiceId: "other" })).error);
+    saved.createdBy = "other";
+    assert.ok((await verify(attempt)).error);
+    assert.equal(calls.length, 1);
+  });
+
+  for (const kind of ["CREDIT_NOTE", "DEBIT_NOTE"]) {
+    test(`T40 ${kind} recovers a lost response after reload without submitting again · ${prefix || "Project"}`, async () => {
+      const stored = new Map<string, string>();
+      const calls: unknown[] = [], checks: unknown[] = [];
+      const expected = { ...creditAttempt, kind, projectId };
+      const create = async (...args: unknown[]) => {
+        calls.push(args.at(-1)); throw new Error("Offline");
+      };
+      const verify = async (attempt: unknown) => { checks.push(attempt); return { id: key }; };
+      const mount = () => {
+        const env = uiEnvironment(stored);
+        for (const root of ["finanzas", "proyectos/[id]"]) {
+          env.dependencies[`@/app/(app)/${root}/facturas/actions`] = {};
+          env.dependencies[`@/app/(app)/${root}/facturas-proveedor/actions`] = {
+            [`create${prefix}SupplierCreditNoteFromInvoiceAction`]: create,
+            [`create${prefix}SupplierDebitNoteFromInvoiceAction`]: create,
+            verifySupplierNoteAction: verify,
+          };
+        }
+        const { CreateFiscalNoteDialog } = load<{ CreateFiscalNoteDialog: (props: unknown) => Element }>(
+          "../components/create-fiscal-note-dialog.tsx", env.dependencies);
+        const props = { kind, supplierActor: actor, supplierCompanyId: "company", parentInvoiceId: "parent", parentCode: "FP-001",
+          currency: "ARS", openBalance: "30.25", scope: projectId ? { type: "project-ap", projectId } : { type: "company-ap" } };
+        const render = () => env.render(() => CreateFiscalNoteDialog(props));
+        (render().props.onOpenChange as (open: boolean) => void)(true);
+        const check = () => elements(render(), "Button").find(b => b.props.children === "Verificar nota");
+        return { env, props, check, submit: () => (elements(render(), "form")[0]!.props.onSubmit as (e: unknown) => void)({ preventDefault() {} }) };
+      };
+      const initial = mount();
+      initial.submit(); await initial.env.settle();
+      assert.ok(initial.check());
+      assert.deepEqual([...stored.values()], [key]);
+      const retry = mount();
+      retry.props.parentInvoiceId = "other";
+      assert.equal(retry.check(), undefined);
+      retry.props.parentInvoiceId = "parent";
+      retry.submit(); await retry.env.settle();
+      const payload = kind === "CREDIT_NOTE" ? { amount: "30.25", attempt: expected } : expected;
+      assert.deepEqual(JSON.parse(JSON.stringify(calls)), [payload, payload]);
+      const restored = mount();
+      (restored.check()!.props.onClick as () => void)();
+      await restored.env.settle();
+      assert.equal(calls.length, 2);
+      assert.deepEqual(JSON.parse(JSON.stringify(checks)), [expected]);
+      assert.equal(stored.size, 0);
+      assert.deepEqual(restored.env.navigation, [`${projectId ? "/proyectos/project" : "/finanzas"}/facturas-proveedor/${key}`]);
+    });
+  }
 }

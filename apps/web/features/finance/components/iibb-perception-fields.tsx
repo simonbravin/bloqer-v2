@@ -78,6 +78,8 @@ export type DocumentTaxTotalsFooterProps = {
   /** Incomplete assisted evidence must not look like a calculated zero. */
   incomplete?: boolean;
   preserveEmptyRate?: boolean;
+  /** Invoice creation summary with an explicit currency and editable rate. */
+  compactCurrency?: string;
 };
 
 /**
@@ -95,6 +97,7 @@ export function DocumentTaxTotalsFooter({
   className,
   incomplete = false,
   preserveEmptyRate = false,
+  compactCurrency,
 }: DocumentTaxTotalsFooterProps) {
   const showIibb = iibbPerceptionRate != null;
   const canEditRate =
@@ -117,6 +120,7 @@ export function DocumentTaxTotalsFooter({
     <div
       className={cn(
         "flex flex-wrap items-end justify-end gap-x-8 gap-y-2 border-t pt-3 text-sm",
+        compactCurrency && "grid grid-cols-2 items-center gap-x-4 gap-y-3 rounded-lg border bg-muted/30 px-3 py-3 sm:flex sm:justify-between sm:gap-3 sm:px-4",
         className,
       )}
     >
@@ -162,9 +166,9 @@ export function DocumentTaxTotalsFooter({
           </p>
         </div>
       ) : null}
-      <div className="text-right">
-        <p className="text-xs text-muted-foreground font-semibold">{totalLabel}</p>
-        <p className="flex h-9 items-center justify-end tabular-nums font-semibold">
+      <div className={cn("text-right", compactCurrency && "col-span-2 flex items-center justify-between gap-3 border-t pt-2 sm:block sm:border-l sm:border-t-0 sm:pl-5 sm:pt-0")}>
+        <p className="text-xs font-semibold text-muted-foreground">{compactCurrency ? `Total ${compactCurrency}` : totalLabel}</p>
+        <p className={cn("flex h-9 items-center justify-end tabular-nums font-semibold", compactCurrency && "text-xl tracking-tight")}>
           {incomplete ? "Por completar" : formatDecimalArFromString(total)}
         </p>
       </div>

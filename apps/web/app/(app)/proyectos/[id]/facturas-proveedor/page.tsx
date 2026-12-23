@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { supplierAccountHref } from "@/features/ap/lib/supplier-account-links";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { Button } from "@/components/ui/button";
@@ -6,6 +7,7 @@ import { Pagination } from "@/components/ui/pagination";
 import { ListSectionSkeleton } from "@/components/ui/list-section-skeleton";
 import { ProjectPageHeader } from "@/components/layout/project-page-header";
 import { ProjectFinanceListHeaderActions } from "@/features/projects/components/project-finance-list-header-actions";
+import { supplierNoteDialogIdentity } from "@/features/ap/lib/supplier-invoice-draft-creation";
 import { NewFiscalNoteDialog } from "@/features/finance/components/new-fiscal-note-dialog";
 import { ReportExportActions } from "@/features/reports/report-export-actions";
 import {
@@ -23,6 +25,7 @@ import {
 import { canChooseProjectInvoiceSources } from "@/features/ap/lib/project-invoice-sources";
 import { getCurrentUser } from "@/lib/auth";
 import { can, isFiscalDocumentKind } from "@bloqer/domain";
+import { invoiceExampleAvailable } from "@/features/ap/lib/invoice-example-available";
 import { isStorageConfigured } from "@bloqer/config";
 import {
   getCompanyFiscalContext,
@@ -112,9 +115,12 @@ export default async function FacturasProveedorPage({ params, searchParams }: Pa
   const invoices = invoicesResult.data;
   const invoicesTotal = invoicesResult.total;
 
+  // A global membership can read more than one company on a shared project.
+  const invoiceCompanyId = ctx.companyId ?? shell.companyId;
   const items: SupplierInvoiceListItem[] = invoices.map((inv) => ({
     id: inv.id,
     code: inv.code,
+    companyName: invoiceCompanyId ? undefined : inv.companyName,
     supplierName: inv.supplierName,
     issueDate: inv.issueDate,
     dueDate: inv.dueDate,
@@ -130,28 +136,35 @@ export default async function FacturasProveedorPage({ params, searchParams }: Pa
     classFamily: inv.classFamily,
   }));
 
-  const canCreateInvoice = can(ctx.roles, "EDIT", "AP");
-  const gate = canCreateInvoice ? await getTenantModuleGate(ctx) : null;
-  const canChooseInvoiceSources = gate !== null && canChooseProjectInvoiceSources(ctx.roles, gate);
+  const projectActive = shell.status === "ACTIVE";
+  const canEditAp = can(ctx.roles, "EDIT", "AP");
+  const canCreateInvoice = projectActive && canEditAp;
+  const canPay = projectActive && canRegisterApPayment(ctx.roles);
+  const gate = canCreateInvoice || canPay ? await getTenantModuleGate(ctx) : null;
+  const canChooseInvoiceSources = canCreateInvoice && gate !== null && canChooseProjectInvoiceSources(ctx.roles, gate);
+  let companyName: string | undefined;
   let suppliers: SupplierOption[] = [];
   let poOptions: POOption[] = [];
   let wbsOptions: InvoiceWbsOption[] = [];
   let treasuryAccounts: TreasuryAccountOption[] = [];
-  const canPayNow = Boolean(gate?.isEnabled("TREASURY") && canRegisterApPayment(ctx.roles));
+  const canPayNow = canPay && Boolean(gate?.isEnabled("TREASURY"));
   let companyCountry: string | null = null;
   let companyIvaCondition: string | null = null;
 
-  if (canChooseInvoiceSources) {
+  if (canChooseInvoiceSources && invoiceCompanyId) {
+    const invoiceCtx = { ...ctx, companyId: invoiceCompanyId };
     try {
       const [suppliersResult, linkablePOs, wbsNodes] = await Promise.all([
         listAllContacts(LIST_AP_DIRECT_PAYEES, ctx),
-        listLinkablePurchaseOrders(id, ctx),
-        listProcurementWbsOptions(id, ctx),
+        listLinkablePurchaseOrders(id, invoiceCtx, { invoicePicker: true }),
+        listProcurementWbsOptions(id, invoiceCtx),
       ]);
       suppliers = suppliersResult.map(toApPayeeOption);
-      poOptions = linkablePOs.map((po) => ({
+      poOptions = linkablePOs.filter(po => po.companyId === invoiceCompanyId && po.currency === "ARS").map((po) => ({
         id: po.id,
         code: po.code, balanceClosed: po.balanceClosed,
+        firstConcept: po.firstConcept,
+        totalAmount: po.totalAmount,
         supplierContactId: po.supplierContactId,
         currency: po.currency,
       }));
@@ -165,6 +178,7 @@ export default async function FacturasProveedorPage({ params, searchParams }: Pa
       try {
         const fiscal = await getCompanyFiscalContext(ctx, shell.companyId);
         if (fiscal) {
+          companyName = fiscal.companyName;
           companyCountry = fiscal.country;
           companyIvaCondition = fiscal.ivaCondition;
         }
@@ -181,7 +195,7 @@ export default async function FacturasProveedorPage({ params, searchParams }: Pa
           .filter(
             (a) =>
               a.status === "ACTIVE" &&
-              (!ctx.companyId || !a.companyId || a.companyId === ctx.companyId),
+              a.currency === "ARS" && (!a.companyId || a.companyId === invoiceCompanyId),
           )
           .map((a) => ({ id: a.id, label: a.name, currency: a.currency }));
       } catch {
@@ -209,12 +223,16 @@ export default async function FacturasProveedorPage({ params, searchParams }: Pa
     hasExtraFilters,
     status,
   });
+  const intakeLink = canEditAp && ctx.companyId ? (
+    <Button asChild variant="outline"><Link href={`/ingreso-documental?projectId=${id}`}>Ingreso documental</Link></Button>
+  ) : null;
 
+  const noteDialog = supplierNoteDialogIdentity(ctx, invoiceCompanyId ?? null, id, null);
   return (
     <PageShell variant="default" className="space-y-6">
       <ProjectPageHeader
         title="Facturas proveedor"
-        subtitle={`${invoicesTotal} ${invoicesTotal === 1 ? "factura" : "facturas"}`}
+        subtitle={`${invoiceCompanyId ? "" : "Consolidado de empresas · "}${invoicesTotal} ${invoicesTotal === 1 ? "factura" : "facturas"}`}
         actions={
           <ProjectFinanceListHeaderActions
             listViewStorageKey={`facturas-proveedor-${id}`}
@@ -231,11 +249,16 @@ export default async function FacturasProveedorPage({ params, searchParams }: Pa
             primarySlot={
               canCreateInvoice ? (
                 <Suspense fallback={<Button size="sm" disabled>Nueva factura</Button>}>
-                  <Button asChild variant="outline"><Link href={`/ingreso-documental?projectId=${id}`}>Ingreso documental</Link></Button>
-                  <NewFiscalNoteDialog kind="CREDIT_NOTE" scope="project-ap" projectId={id} />
-                  <NewFiscalNoteDialog kind="DEBIT_NOTE" scope="project-ap" projectId={id} />
-                  {canChooseInvoiceSources && <NewProjectSupplierInvoiceDialog
+                  {intakeLink}
+                  <NewFiscalNoteDialog key={noteDialog.keyFor("CREDIT_NOTE")}
+                    kind="CREDIT_NOTE" scope="project-ap" projectId={id} supplierActor={noteDialog.actor} />
+                  <NewFiscalNoteDialog key={noteDialog.keyFor("DEBIT_NOTE")}
+                    kind="DEBIT_NOTE" scope="project-ap" projectId={id} supplierActor={noteDialog.actor} />
+                  {canChooseInvoiceSources && invoiceCompanyId && <NewProjectSupplierInvoiceDialog
+                    key={`${ctx.tenantId}:${invoiceCompanyId}:${id}:${ctx.actorUserId}`}
                     projectId={id}
+                    projectName={shell.name}
+                    companyName={companyName}
                     suppliers={suppliers}
                     companyCountry={companyCountry}
                     companyIvaCondition={companyIvaCondition}
@@ -244,6 +267,9 @@ export default async function FacturasProveedorPage({ params, searchParams }: Pa
                     treasuryAccounts={treasuryAccounts}
                     canPayNow={canPayNow}
                     storageConfigured={isStorageConfigured()}
+                  allowExample={!isStorageConfigured() && invoiceExampleAvailable()}
+                  captureScope={{ tenantId: ctx.tenantId, actorUserId: ctx.actorUserId, activeCompanyId: ctx.companyId ?? null,
+                    companyId: invoiceCompanyId, projectId: id }}
                     defaultOpen={sp.create === "1"}
                     initialLine={{
                       wbsNodeId: sp.wbsNodeId,
@@ -255,13 +281,29 @@ export default async function FacturasProveedorPage({ params, searchParams }: Pa
                     }}
                   />}
                 </Suspense>
-              ) : null
+              ) : intakeLink
             }
           />
         }
       />
 
-      <Button asChild variant="outline" size="sm"><Link href={`/proyectos/${id}/anticipos-proveedor`}>Anticipos a proveedores</Link></Button>
+      {!projectActive && (
+        <p role="status" className="rounded-md border p-3 text-sm text-muted-foreground">
+          La obra no está activa. Podés consultar las facturas y los pagos registrados.
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <Button asChild variant="outline" size="sm" className="min-h-11 md:min-h-9"><Link href={supplierAccountHref(id)}>Cuenta corriente</Link></Button>
+        <Button asChild variant="outline" size="sm" className="min-h-11 md:min-h-9"><Link href={`/proyectos/${id}/anticipos-proveedor`}>Anticipos a proveedores</Link></Button>
+      </div>
+      {canCreateInvoice && sp.create === "1" && !canChooseInvoiceSources && (
+        <p role="status" className="rounded-md border p-3 text-sm text-muted-foreground">
+          Para cargar una factura, revisá con administración el acceso a Directorio, Compras, Proyectos y Presupuestos.
+        </p>
+      )}
+      {canChooseInvoiceSources && !invoiceCompanyId && (
+        <p role="status" className="text-sm text-muted-foreground">Para cargar una factura en esta obra compartida, ingresá con un acceso asociado a la empresa correspondiente.</p>
+      )}
       {sp.error ? (
         <div className="rounded-lg border border-destructive/50 bg-destructive/10 px-4 py-3 text-sm text-destructive">
           {sp.error}
@@ -316,7 +358,7 @@ export default async function FacturasProveedorPage({ params, searchParams }: Pa
             invoices={items}
             hrefPrefix={`/proyectos/${id}/facturas-proveedor`}
             payableHrefPrefix={`/proyectos/${id}/cuentas-por-pagar`}
-            canRegisterPayment={canRegisterApPayment(ctx.roles)}
+            canRegisterPayment={canPayNow}
           />
         </Suspense>
       )}

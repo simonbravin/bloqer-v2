@@ -1,13 +1,14 @@
+import { checkProcurementGuard, type ProcurementChatGuard } from "./procurement-chat-access";
 import { Prisma, prisma, type PurchaseRequest, type CostCategory } from "@bloqer/database";
-import {
-  assertProductUnitCompatible,
-  lockProductsForUnitReferences,
-} from "../inventory/product-unit";
-import type { CreatePurchaseRequestInput, UpdatePurchaseRequestInput } from "@bloqer/validators";
+import { assertProcurementProducts } from "./procurement-products";
+import type { CreatePurchaseRequestInput, ProcurementDocumentReview, UpdatePurchaseRequestInput } from "@bloqer/validators";
 import { auditProcurement, requestQuoteAuditFilter } from "./procurement-audit";
+import { findProcurementDraftReplay, procurementDraftIntent, rejectDraftCollision } from "./procurement-draft";
+import { assertProcurementDocumentReview, nextProcurementRevision } from "./procurement-document-review";
+import { assertCurrentProcurementAccess, lockProcurementDocumentSettings } from "./company-procurement-settings.service";
 import { assertProcurementTenantModule } from "../tenant-modules/tenant-module-enforcement";
 import { ServiceContext, ServiceError } from "../types";
-import { canEditPurchaseRequests, canViewPurchaseRequests } from "./procurement-access";
+import { canEditPurchaseRequests, canViewProcurementProjectArea, canViewPurchaseRequests } from "./procurement-access";
 import { assertOptimisticRowUpdate } from "../finance/optimistic-lock";
 import {
   assertProjectAllowsOperationalMutation,
@@ -16,6 +17,7 @@ import {
 import { requireProjectAccess } from "../security/access";
 import { isCrossCompany } from "../company-scope";
 import { assertPurchaseRequestScope } from "./purchase-request-scope";
+import { procurementCompany, procurementCompanyName, procurementDocumentScope } from "./procurement-company";
 import {
   assertCostAnalysisLineForWbs,
   assertWbsLineForProject,
@@ -82,8 +84,11 @@ export type { PurchaseRequestEstimatedAmountSource };
 
 export type PurchaseRequestView = Omit<PurchaseRequest, never> & {
   code: string;
+  companyName?: string | null;
   requestedByName: string | null;
   selectedSupplierName: string | null;
+  /** Received or selected offers, independent of the minimum per line. */
+  receivedQuoteCount?: number;
   lines: PurchaseRequestLineView[];
   /** Σ qty × ref. APU (insumos ligados) or selected quote total when available. */
   estimatedAmount: string | null;
@@ -117,7 +122,7 @@ async function resolveCompanyId(
     );
   }
   const company = await db.company.findFirst({
-    where: { id: companyId, tenantId: ctx.tenantId },
+    where: { id: companyId, tenantId: ctx.tenantId, status: "ACTIVE" },
     select: { id: true },
   });
   if (!company) throw new ServiceError("NOT_FOUND", "Empresa no encontrada");
@@ -129,8 +134,6 @@ async function nextDocumentNumber(
   tenantId: string,
   companyId: string,
 ): Promise<number> {
-  // Numeration is company-wide, including requests created in different projects.
-  await lockProcurementCompanyForNumbering(tx, companyId, tenantId);
   const max = await tx.purchaseRequest.aggregate({
     where: { tenantId, companyId },
     _max: { number: true },
@@ -143,43 +146,36 @@ type SelectedQuoteForList = {
   currency: string;
 };
 
+/** One projection for list, search, detail and mutation responses. SC access alone
+ * permits physical progress, but not unit prices, suppliers or award amounts. */
 function serialize(
-  pr: PurchaseRequest & { lines: PurchaseRequestLineView[] },
-  requestedByName: string | null = null,
-  selectedSupplierName: string | null = null,
-  selectedQuote: SelectedQuoteForList | null = null,
-  activeOrderTotalsArs: string[] | null = null,
-  lineBudgetCurrencies: ReadonlyMap<string, string> = new Map(),
+  { company, quotes, purchaseOrders, _count, lines, ...pr }: RequestReadRow,
+  ctx: ServiceContext,
+  requestedByName: string | null,
+  comparableLineIds: ReadonlySet<string>,
 ): PurchaseRequestView {
-  const summaries = computeLineSummaries(pr.lines);
-  const estimated = computeEstimatedAmount(
-    pr,
-    pr.lines.map((l) => ({
-      wbsNodeId: l.wbsNodeId,
-      wbsNodeCode: l.wbsNodeCode,
-      wbsNodeName: l.wbsNodeName,
-      costAnalysisLineId: l.costAnalysisLineId,
-      description: l.description,
-      quantity: l.quantity,
-      budgetUnitCostSnapshot: l.budgetUnitCostSnapshot,
-      apuUnitCost: l.apuUnitCost,
-      budgetCurrency: lineBudgetCurrencies.get(l.id) ?? null,
-    })),
-    selectedQuote
-      ? {
-          totalAmount: serializeMoneyDecimal(selectedQuote.totalAmount),
-          currency: selectedQuote.currency,
-        }
-      : null,
-    activeOrderTotalsArs,
-  );
+  const canViewPrices = canViewProcurementProjectArea(ctx.roles);
+  const requestLines = mapPrLines(lines, comparableLineIds, canViewPrices);
+  const selected = canViewPrices ? selectedQuoteFromRows(quotes) : null;
+  const estimated = canViewPrices
+    ? computeEstimatedAmount(
+        pr,
+        requestLines,
+        selected?.quote
+          ? { totalAmount: serializeMoneyDecimal(selected.quote.totalAmount), currency: selected.quote.currency }
+          : null,
+        purchaseOrders.map((po) => serializeMoneyDecimal(po.totalAmountArs)),
+      )
+    : { estimatedAmount: null, estimatedAmountCurrency: null, estimatedAmountSource: null };
   return {
     ...pr,
     code: `SC-${String(pr.number).padStart(3, "0")}`,
+    companyName: procurementCompanyName(company, ctx),
     requestedByName,
-    selectedSupplierName,
-    lines: pr.lines,
-    ...summaries,
+    receivedQuoteCount: _count.quotes,
+    selectedSupplierName: canViewPrices ? supplierNameFromOrders(purchaseOrders) ?? selected?.supplierName ?? null : null,
+    lines: requestLines,
+    ...computeLineSummaries(requestLines),
     ...estimated,
   };
 }
@@ -235,13 +231,17 @@ const activePoForEstimateInclude = {
   },
 };
 
-type RequestReadRow = Prisma.PurchaseRequestGetPayload<{
-  include: {
-    lines: typeof prLineInclude;
-    quotes: typeof selectedQuoteInclude;
-    purchaseOrders: typeof activePoForEstimateInclude;
-  };
-}>;
+function requestReadInclude(tenantId: string) {
+  return {
+    company: procurementCompany,
+    _count: { select: { quotes: { where: { tenantId, status: { in: ["RECEIVED", "SELECTED"] } } } } },
+    lines: prLineInclude,
+    quotes: selectedQuoteInclude,
+    purchaseOrders: activePoForEstimateInclude,
+  } satisfies Prisma.PurchaseRequestInclude;
+}
+
+type RequestReadRow = Prisma.PurchaseRequestGetPayload<{ include: ReturnType<typeof requestReadInclude> }>;
 
 /** Guard every joined source before exposing names, APU references or estimates. */
 function assertRequestReadRelations(request: RequestReadRow): void {
@@ -320,6 +320,7 @@ function mapPrLines(
     costAnalysisLine: { unit: string; unitCost: Prisma.Decimal } | null;
   }>,
   comparableLineIds: ReadonlySet<string>,
+  canViewPrices: boolean,
 ): PurchaseRequestLineView[] {
   return lines.map((l) => {
     const comparableUnit = comparableLineIds.has(l.id);
@@ -336,12 +337,12 @@ function mapPrLines(
       unit: l.unit,
       quantity: serializeQtyDecimal(l.quantity),
       budgetUnitCostSnapshot:
-        comparableUnit && l.budgetUnitCostSnapshot != null
+        canViewPrices && comparableUnit && l.budgetUnitCostSnapshot != null
           ? serializeUnitPriceDecimal(l.budgetUnitCostSnapshot)
           : null,
-      budgetCurrency: l.wbsNode?.budget.currency ?? null,
+      budgetCurrency: canViewPrices ? l.wbsNode?.budget.currency ?? null : null,
       apuUnitCost:
-        l.costAnalysisLine && samePurchaseUnit(l.unit, l.costAnalysisLine.unit)
+        canViewPrices && l.costAnalysisLine && samePurchaseUnit(l.unit, l.costAnalysisLine.unit)
           ? serializeUnitPriceDecimal(l.costAnalysisLine.unitCost)
           : null,
       awardedPurchaseOrderId: l.awardedPurchaseOrderId ?? null,
@@ -425,7 +426,7 @@ async function validateRequestLines(
   projectId: string,
   ctx: ServiceContext,
   db: Prisma.TransactionClient,
-  checkProductUnits = true,
+  replacingLines = true,
 ): Promise<Map<number, CostCategory>> {
   if (lines.length === 0) throw new ServiceError("VALIDATION", "Debe tener al menos una línea");
   assertWbsRequiredOnLines(lines);
@@ -455,32 +456,9 @@ async function validateRequestLines(
       categories.set(i, category);
     }
   }
-  const productIds = [
-    ...new Set(lines.map((line) => line.productId).filter((id): id is string => Boolean(id))),
-  ];
-  if (productIds.length > 0) {
-    if (ctx.companyId)
-      await db.$queryRaw`SELECT id FROM companies WHERE id = ${ctx.companyId} AND "tenantId" = ${ctx.tenantId} FOR KEY SHARE`;
-    await lockProductsForUnitReferences(db, productIds, ctx.tenantId);
-    const products = await db.product.findMany({
-      where: { id: { in: productIds }, tenantId: ctx.tenantId },
-      select: { id: true, companyId: true, unit: true },
-    });
-    if (
-      products.length !== productIds.length ||
-      products.some((product) => isCrossCompany(product.companyId, ctx))
-    ) {
-      throw new ServiceError(
-        "CONFLICT",
-        "Uno o más productos no pertenecen al alcance de la solicitud",
-      );
-    }
-    const byId = new Map(products.map((product) => [product.id, product]));
-    if (checkProductUnits)
-      for (const line of lines)
-        if (line.productId)
-          assertProductUnitCompatible(byId.get(line.productId)!.unit, line.unit ?? "");
-  }
+  // Re-submitting a saved request does not add catalog links. D-126 preserves
+  // the existing evidence, including older units. Adjudication checks anew.
+  await assertProcurementProducts(db, ctx, lines, replacingLines ? {} : { retained: () => true, checkUnits: false });
   return categories;
 }
 
@@ -532,23 +510,18 @@ async function readPurchaseRequestsByProject(
   if (!canViewPurchaseRequests(ctx.roles)) {
     throw new ServiceError("FORBIDDEN", "Sin permisos");
   }
-  await requireProjectAccess(projectId, ctx);
+  const project = await requireProjectAccess(projectId, ctx);
   const take = search ? procurementSearchLimit(search.limit) : undefined;
   const statuses = search ? purchaseRequestSearchStatuses(search.status) : undefined;
   if (statuses?.length === 0) return { requests: [], total: 0 };
   const where = {
-    projectId,
-    tenantId: ctx.tenantId,
-    ...(ctx.companyId ? { companyId: ctx.companyId } : {}), // companyId NOT NULL
+    ...procurementDocumentScope(projectId, ctx, project.companyId),
     ...(statuses ? { status: { in: statuses } } : {}),
+    ...(search?.number !== undefined ? { number: search.number } : {}),
   } satisfies Prisma.PurchaseRequestWhereInput;
   const query = {
     where,
-    include: {
-      lines: prLineInclude,
-      quotes: selectedQuoteInclude,
-      purchaseOrders: activePoForEstimateInclude,
-    },
+    include: requestReadInclude(ctx.tenantId),
     orderBy: { number: "desc" },
     ...(take !== undefined ? { take } : {}),
   } satisfies Prisma.PurchaseRequestFindManyArgs;
@@ -562,28 +535,13 @@ async function readPurchaseRequestsByProject(
   rows.forEach(assertRequestReadRelations);
   const [nameById, comparableLineIds] = await Promise.all([
     resolveUserDisplayNames(rows.map((r) => r.requestedByUserId)),
-    comparableRequestLineIds(rows.flatMap(r => r.lines), ctx.tenantId),
+    canViewProcurementProjectArea(ctx.roles)
+      ? comparableRequestLineIds(rows.flatMap((row) => row.lines), ctx.tenantId)
+      : new Set<string>(),
   ]);
-  const requests = rows.map((r) => {
-    const { quotes, purchaseOrders, ...request } = r;
-    const selected = selectedQuoteFromRows(quotes);
-    const fromOrders = supplierNameFromOrders(purchaseOrders);
-    return serialize(
-      {
-        ...request,
-        lines: mapPrLines(r.lines, comparableLineIds),
-      },
-      userDisplayNameFromMap(nameById, r.requestedByUserId),
-      fromOrders ?? selected?.supplierName ?? null,
-      selected?.quote ?? null,
-      purchaseOrders.map((po) => serializeMoneyDecimal(po.totalAmountArs)),
-      new Map(
-        r.lines.flatMap((line) =>
-          line.wbsNode ? [[line.id, line.wbsNode.budget.currency] as const] : [],
-        ),
-      ),
-    );
-  });
+  const requests = rows.map((row) =>
+    serialize(row, ctx, userDisplayNameFromMap(nameById, row.requestedByUserId), comparableLineIds),
+  );
   return { requests, total };
 }
 
@@ -597,11 +555,7 @@ export async function getPurchaseRequestById(
   }
   const pr = await prisma.purchaseRequest.findUnique({
     where: { id },
-    include: {
-      lines: prLineInclude,
-      quotes: selectedQuoteInclude,
-      purchaseOrders: activePoForEstimateInclude,
-    },
+    include: requestReadInclude(ctx.tenantId),
   });
   if (!pr || pr.tenantId !== ctx.tenantId)
     throw new ServiceError("NOT_FOUND", "Solicitud no encontrada");
@@ -609,33 +563,18 @@ export async function getPurchaseRequestById(
   assertRequestReadRelations(pr);
   const [nameById, comparableLineIds, hasQuoteHistory] = await Promise.all([
     resolveUserDisplayNames([pr.requestedByUserId]),
-    comparableRequestLineIds(pr.lines, ctx.tenantId),
+    canViewProcurementProjectArea(ctx.roles) ? comparableRequestLineIds(pr.lines, ctx.tenantId) : new Set<string>(),
     requestHasQuoteHistory(pr),
   ]);
-  const { quotes, purchaseOrders, ...request } = pr;
-  const selected = selectedQuoteFromRows(quotes);
-  const fromOrders = supplierNameFromOrders(purchaseOrders);
-  const view = serialize(
-    {
-      ...request,
-      lines: mapPrLines(pr.lines, comparableLineIds),
-    },
-    userDisplayNameFromMap(nameById, pr.requestedByUserId),
-    fromOrders ?? selected?.supplierName ?? null,
-    selected?.quote ?? null,
-    purchaseOrders.map((po) => serializeMoneyDecimal(po.totalAmountArs)),
-    new Map(
-      pr.lines.flatMap((line) =>
-        line.wbsNode ? [[line.id, line.wbsNode.budget.currency] as const] : [],
-      ),
-    ),
-  );
+  const view = serialize(pr, ctx, userDisplayNameFromMap(nameById, pr.requestedByUserId), comparableLineIds);
   return { ...view, hasQuoteHistory };
 }
 
 export async function createPurchaseRequest(
   input: CreatePurchaseRequestInput,
   ctx: ServiceContext,
+  expectedCompanyId?: string,
+  chat?: ProcurementChatGuard,
 ): Promise<PurchaseRequestView> {
   await assertProcurementTenantModule(ctx);
   if (!canEditPurchaseRequests(ctx.roles)) {
@@ -643,15 +582,40 @@ export async function createPurchaseRequest(
   }
   await assertProjectAllowsOperationalMutation(input.projectId, ctx);
   const companyId = await resolveCompanyId(input.projectId, ctx);
+  if (expectedCompanyId !== undefined && expectedCompanyId !== companyId) {
+    throw new ServiceError("CONFLICT", "Cambió la empresa. Volvé a abrir la solicitud y revisá la obra antes de continuar.");
+  }
+  const intent = chat ? null : procurementDraftIntent(input);
 
   const pr = await prisma.$transaction(
     async (tx) => {
       await lockProjectForOperationalMutation(tx, input.projectId, ctx);
+      // Serialize company changes with the active-company recheck and assignment of the next number.
+      await lockProcurementCompanyForNumbering(tx, companyId, ctx.tenantId);
       if ((await resolveCompanyId(input.projectId, ctx, tx)) !== companyId) {
         throw new ServiceError(
           "CONFLICT",
           "La empresa de la obra cambió. Recargá e intentá de nuevo.",
         );
+      }
+      if (chat) {
+        await checkProcurementGuard(tx, chat, "request", ctx, input.projectId, companyId);
+        // A signed preview owns one server-generated UUID. Retry only after the project/company locks.
+        const existing = await tx.purchaseRequest.findFirst({ where: { id: chat.key, tenantId: ctx.tenantId,
+          companyId, projectId: input.projectId, createdBy: ctx.actorUserId }, select: { id: true } });
+        if (existing) {
+          const fromChat = await tx.auditLog.findFirst({
+            where: { tenantId: ctx.tenantId, companyId, projectId: input.projectId, actorUserId: ctx.actorUserId,
+              entityType: "PurchaseRequest", entityId: existing.id, action: "purchase_request.created",
+              after: { path: ["source"], equals: "procurement_chat" } },
+            select: { id: true },
+          });
+          if (!fromChat) throw new ServiceError("CONFLICT", "No se pudo confirmar esta revisión. Revisá el listado de solicitudes.");
+          return existing;
+        }
+      } else if (intent) {
+        const saved = await findProcurementDraftReplay(tx, ctx, { companyId, projectId: input.projectId }, "PurchaseRequest", intent);
+        if (saved) return saved;
       }
       const number = await nextDocumentNumber(tx, ctx.tenantId, companyId);
       const lineCtx = { ...ctx, companyId };
@@ -665,6 +629,7 @@ export async function createPurchaseRequest(
       const wbsDominant = await loadWbsDominantCostTypes(wbsIds, ctx.tenantId, tx);
       const created = await tx.purchaseRequest.create({
         data: {
+          id: chat?.key ?? intent?.id,
           tenantId: ctx.tenantId,
           companyId,
           projectId: input.projectId,
@@ -702,15 +667,18 @@ export async function createPurchaseRequest(
           },
         },
         include: { lines: { orderBy: { sortOrder: "asc" } } },
-      });
+      }).catch(rejectDraftCollision);
       await auditProcurement(
         ctx,
         "purchase_request.created",
         "PurchaseRequest",
         created.id,
         { projectId: created.projectId, companyId: created.companyId },
-        { after: { number: created.number }, tx },
+        { after: { number: created.number, ...(chat ? { source: "procurement_chat" } : {}),
+          ...(intent ? { requestHash: intent.requestHash } : {}) }, tx },
       );
+      if (chat) await checkProcurementGuard(tx, chat, "request", ctx, input.projectId, companyId);
+      else await assertCurrentProcurementAccess(tx, created, ctx, { budget: true, inventory: input.lines.some(line => !!line.productId) });
       return created;
     },
     { maxWait: 10_000, timeout: 30_000 },
@@ -719,10 +687,27 @@ export async function createPurchaseRequest(
   return getPurchaseRequestById(pr.id, ctx);
 }
 
+async function lockReviewedRequest(
+  tx: Prisma.TransactionClient,
+  request: Pick<PurchaseRequest, "id" | "tenantId" | "projectId" | "companyId">,
+  ctx: ServiceContext,
+  review: ProcurementDocumentReview,
+) {
+  await lockProcurementDocumentSettings(tx, request, ctx);
+  const [locked] = await tx.$queryRaw<{ updatedAt: Date }[]>`SELECT "updatedAt" FROM purchase_requests
+    WHERE id = ${request.id} AND "tenantId" = ${ctx.tenantId}
+      AND "projectId" = ${request.projectId} AND "companyId" = ${request.companyId}
+    FOR UPDATE`;
+  if (!locked) throw new ServiceError("CONFLICT", "La solicitud cambió de empresa u obra. Volvé a abrirla.");
+  await assertCurrentProcurementAccess(tx, request, ctx);
+  assertProcurementDocumentReview({ ...request, updatedAt: locked.updatedAt }, review);
+}
+
 export async function updatePurchaseRequest(
   id: string,
   input: UpdatePurchaseRequestInput,
   ctx: ServiceContext,
+  review: ProcurementDocumentReview,
 ): Promise<PurchaseRequestView> {
   await assertProcurementTenantModule(ctx);
   if (!canEditPurchaseRequests(ctx.roles)) {
@@ -742,8 +727,7 @@ export async function updatePurchaseRequest(
 
   await prisma.$transaction(
     async (tx) => {
-      await lockProjectForOperationalMutation(tx, existing.projectId, ctx);
-      await tx.$queryRaw`SELECT id FROM purchase_requests WHERE id = ${id} AND "tenantId" = ${ctx.tenantId} FOR UPDATE`;
+      await lockReviewedRequest(tx, existing, ctx, review);
       const current = await tx.purchaseRequest.findUniqueOrThrow({
         where: { id },
         include: { lines: { orderBy: { sortOrder: "asc" } } },
@@ -781,6 +765,7 @@ export async function updatePurchaseRequest(
             ? { neededByDate: new Date(input.neededByDate) }
             : {}),
           ...(input.notes !== undefined ? { notes: input.notes } : {}),
+          updatedAt: nextProcurementRevision(current.updatedAt),
           updatedBy: ctx.actorUserId,
         },
       });
@@ -828,6 +813,9 @@ export async function updatePurchaseRequest(
         { projectId: existing.projectId, companyId: existing.companyId },
         { after: { linesCount: replaceLines?.length ?? current.lines.length }, tx },
       );
+      await assertCurrentProcurementAccess(tx, current, ctx, {
+        budget: !!replaceLines, inventory: replaceLines?.some(line => !!line.productId),
+      });
     },
     { maxWait: 10_000, timeout: 30_000 },
   );
@@ -838,6 +826,7 @@ export async function updatePurchaseRequest(
 export async function submitPurchaseRequest(
   id: string,
   ctx: ServiceContext,
+  review: ProcurementDocumentReview,
 ): Promise<PurchaseRequestView> {
   await assertProcurementTenantModule(ctx);
   if (!canEditPurchaseRequests(ctx.roles)) {
@@ -854,8 +843,7 @@ export async function submitPurchaseRequest(
 
   await prisma.$transaction(
     async (tx) => {
-      await lockProjectForOperationalMutation(tx, existing.projectId, ctx);
-      await tx.$queryRaw`SELECT id FROM purchase_requests WHERE id = ${id} AND "tenantId" = ${ctx.tenantId} FOR UPDATE`;
+      await lockReviewedRequest(tx, existing, ctx, review);
       const current = await tx.purchaseRequest.findUniqueOrThrow({
         where: { id },
         include: { lines: true },
@@ -921,6 +909,7 @@ export async function submitPurchaseRequest(
         { projectId: existing.projectId, companyId: existing.companyId },
         { after: { status: "SUBMITTED" }, tx },
       );
+      await assertCurrentProcurementAccess(tx, current, ctx);
     },
     { maxWait: 10_000, timeout: 30_000 },
   );
@@ -941,6 +930,7 @@ export async function returnPurchaseRequest(
   id: string,
   reason: string,
   ctx: ServiceContext,
+  review: ProcurementDocumentReview,
 ): Promise<PurchaseRequestView> {
   await assertProcurementTenantModule(ctx);
   if (!canEditPurchaseRequests(ctx.roles)) {
@@ -984,8 +974,7 @@ export async function returnPurchaseRequest(
 
   await prisma.$transaction(
     async (tx) => {
-      await lockProjectForOperationalMutation(tx, existing.projectId, ctx);
-      await tx.$queryRaw`SELECT id FROM purchase_requests WHERE id = ${id} AND "tenantId" = ${ctx.tenantId} FOR UPDATE`;
+      await lockReviewedRequest(tx, existing, ctx, review);
       const current = await tx.purchaseRequest.findUniqueOrThrow({
         where: { id },
         include: { lines: { select: { awardedPurchaseOrderId: true } } },
@@ -1077,6 +1066,9 @@ export async function getPurchaseRequestPoLinks(
   } | null;
   activeOrders: Array<{
     id: string;
+    supplierName?: string;
+    totalAmount?: string;
+    currency?: string;
     code: string;
     status: string;
     balanceClosed: boolean;
@@ -1095,6 +1087,7 @@ export async function getPurchaseRequestPoLinks(
   const request = await prisma.purchaseRequest.findUnique({ where: { id: purchaseRequestId } });
   if (!request) throw new ServiceError("NOT_FOUND", "Solicitud no encontrada");
   await assertPurchaseRequestScope(request, ctx, "read");
+  const canSeeOrder = canViewProcurementProjectArea(ctx.roles);
   const [orders, lines] = await Promise.all([
     prisma.purchaseOrder.findMany({
       where: { purchaseRequestId },
@@ -1104,6 +1097,9 @@ export async function getPurchaseRequestPoLinks(
         tenantId: true,
         companyId: true,
         number: true,
+        totalAmount: true,
+        currency: true,
+        supplierContact: { select: { tenantId: true, legalName: true, fantasyName: true } },
         status: true,
         projectId: true,
         selectedProcurementQuoteId: true,
@@ -1120,6 +1116,7 @@ export async function getPurchaseRequestPoLinks(
     orders.some(
       (order) =>
         order.tenantId !== request.tenantId ||
+        order.supplierContact.tenantId !== request.tenantId ||
         order.companyId !== request.companyId ||
         order.projectId !== request.projectId ||
         (order.selectedProcurementQuoteId &&
@@ -1143,7 +1140,12 @@ export async function getPurchaseRequestPoLinks(
     status: row.status,
     balanceClosed: row.closures.length > 0,
     projectId: row.projectId,
-    selectedProcurementQuoteId: row.selectedProcurementQuoteId,
+    selectedProcurementQuoteId: canSeeOrder ? row.selectedProcurementQuoteId : null,
+    ...(canSeeOrder ? {
+      supplierName: row.supplierContact.fantasyName ?? row.supplierContact.legalName,
+      totalAmount: serializeMoneyDecimal(row.totalAmount),
+      currency: row.currency,
+    } : {}),
   }));
   const activeIds = new Set(activeOrders.map((o) => o.id));
   const totalLineCount = lines.length;
@@ -1172,6 +1174,7 @@ export async function purchaseRequestHasAnyPurchaseOrder(
 export async function cancelPurchaseRequest(
   id: string,
   ctx: ServiceContext,
+  review: ProcurementDocumentReview,
 ): Promise<PurchaseRequestView> {
   await assertProcurementTenantModule(ctx);
   if (!canEditPurchaseRequests(ctx.roles)) {
@@ -1187,8 +1190,7 @@ export async function cancelPurchaseRequest(
 
   await prisma.$transaction(
     async (tx) => {
-      await lockProjectForOperationalMutation(tx, existing.projectId, ctx);
-      await tx.$queryRaw`SELECT id FROM purchase_requests WHERE id = ${id} AND "tenantId" = ${ctx.tenantId} FOR UPDATE`;
+      await lockReviewedRequest(tx, existing, ctx, review);
       const current = await tx.purchaseRequest.findUniqueOrThrow({ where: { id } });
       await assertPurchaseRequestScope(current, ctx, "mutate");
       const activePo = await tx.purchaseOrder.count({
@@ -1214,6 +1216,7 @@ export async function cancelPurchaseRequest(
       );
       await tx.procurementQuote.updateMany({
         where: {
+          tenantId: ctx.tenantId,
           purchaseRequestId: id,
           status: { in: ["DRAFT", "RECEIVED", "SELECTED"] },
         },

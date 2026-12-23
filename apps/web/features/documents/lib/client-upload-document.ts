@@ -11,6 +11,7 @@ export type ClientUploadDocumentInput = {
   linkedEntityId?: string;
   idempotencyKey: string;
   replacesAttachmentId?: string;
+  invoiceScope?: string;
 };
 
 export type ClientUploadDocumentResult =
@@ -18,9 +19,10 @@ export type ClientUploadDocumentResult =
   | { error: string };
 
 /** Reuses the stored attempt; never creates metadata or uploads another object. */
-export async function clientConfirmDocumentUpload(documentId: string): Promise<ClientUploadDocumentResult> {
+export async function clientConfirmDocumentUpload(documentId: string, invoiceScope?: string): Promise<ClientUploadDocumentResult> {
   const response = await fetch(`/api/documents/${encodeURIComponent(documentId)}/confirm`, {
     method: "POST",
+    ...(invoiceScope ? { redirect: "manual" as const, headers: { "x-bloqer-invoice-scope": invoiceScope } } : {}),
   }).catch(() => null);
   if (!response) return { error: "No se pudo confirmar la subida. Revisá la conexión e intentá de nuevo." };
   const data = await response.json().catch(() => null) as { ok?: boolean; error?: string } | null;
@@ -54,7 +56,8 @@ export async function clientUploadDocument(
 
   const initiateRes = await fetch("/api/documents/initiate-upload", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    ...(input.invoiceScope ? { redirect: "manual" as const } : {}),
+    headers: { "Content-Type": "application/json", ...(input.invoiceScope ? { "x-bloqer-invoice-scope": input.invoiceScope } : {}) },
     body: JSON.stringify({
       projectId: input.projectId,
       originalFileName: input.file.name,
@@ -128,7 +131,7 @@ export async function clientUploadDocument(
       };
     }
 
-    return clientConfirmDocumentUpload(documentId);
+    return clientConfirmDocumentUpload(documentId, input.invoiceScope);
   } else if (initiateData.status !== "ACTIVE") {
     return {
       error: "No se pudo obtener la URL de subida. Recargá e intentá de nuevo.",

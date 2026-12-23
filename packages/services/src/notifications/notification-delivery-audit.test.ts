@@ -6,7 +6,7 @@ import { listEmailDeliveryLogs } from "../email-delivery/email-delivery-log.serv
 import { clearProjectAccessModeCache } from "../security/access";
 import type { ServiceContext } from "../types";
 import { runNotificationDigestForTenant } from "./notification-digest.service";
-import { sendNotificationEmail } from "./notification-email.service";
+import { sendNotificationEmail, sendNotificationEmailAsSystem } from "./notification-email.service";
 import { createOperationalNotificationOnce } from "./notification.service";
 import { runOperationalAlert } from "./operational-alerts-runner.service";
 
@@ -107,6 +107,83 @@ test(`digest validates access and records ${outcome} without an unsafe retry`, a
 });
 
 }
+
+test("T32 payment email contains the reviewed commercial detail only, and respects subsequent revocation", async t => {
+  const recipient = { companyId: "company", roles: ["PROCUREMENT"], user: { email: "buyer@example.test" } };
+  const body = "Pago de 40,00 ARS a Ferretería\nFP-00001 · Total del comprobante 100,00 ARS\nÍtems facturados\n• Cal · Cant. 2 · 100,00 ARS";
+  const notice = {
+    id: "payment", tenantId: "tenant", companyId: "company", projectId: null, recipientUserId: "buyer",
+    title: "Pago confirmado · FP-00001", type: "PAYMENT_CONFIRMED", status: "UNREAD", body,
+    linkedEntityType: "SUPPLIER_INVOICE", linkedEntityId: "invoice", actionUrl: "/finanzas/facturas-proveedor/invoice",
+  };
+  let invoiceReads = 0;
+  let revokeDuringSend = false;
+  let channel = "IN_APP_AND_EMAIL";
+  let switchDuringSend = false;
+  stub(t, prisma.notification, "findFirst", async () => notice);
+  stub(t, prisma.tenant, "findFirst", async () => ({ name: "Organización" }));
+  stub(t, prisma.company, "findFirst", async () => ({
+    name: "Empresa", procurementSettings: { apPaymentNotificationChannel: channel },
+  }));
+  stub(t, prisma.supplierInvoice, "findFirst", async () => { invoiceReads++; return null; });
+  stub(t, prisma.userMembership, "findFirst", async () => ({ ...recipient, roles: [...recipient.roles] }));
+  stub(t, prisma.tenantModuleSetting, "findMany", async () => []);
+  stub(t, prisma.tenantNotificationEmailPolicy, "upsert", async () => ({ tenantId: "tenant", leadershipDailyFlowEmailCc: false }));
+  stub(t, prisma.userNotificationEmailPreference, "findUnique", async () => ({ emailEnabled: true }));
+  stub(t, prisma.emailDeliveryLog, "create", async () => {
+    if (revokeDuringSend) recipient.roles = ["PROJECT_VIEWER"];
+    if (switchDuringSend) channel = "IN_APP";
+    return { id: "log" };
+  });
+  stub(t, prisma.emailDeliveryLog, "findFirst", async () => ({ id: "log", status: "PENDING" }));
+  stub(t, prisma.emailDeliveryLog, "update", async () => ({ id: "log" }));
+  const delivered: string[] = [];
+  t.mock.method(globalThis, "fetch", async (_url: unknown, init?: RequestInit) => {
+    delivered.push(String(init?.body));
+    return Response.json({ id: "simulated-confirmation" });
+  });
+  for (const [key, value] of Object.entries({ RESEND_API_KEY: "fixture-only", RESEND_FROM_EMAIL: "fixture@example.test", APP_URL: "https://example.test" })) {
+    const old = process.env[key];
+    process.env[key] = value;
+    t.after(() => { if (old === undefined) delete process.env[key]; else process.env[key] = old; });
+  }
+  const dispatch = () => sendNotificationEmailAsSystem(notice.id, ctx);
+  await dispatch();
+  assert.equal(delivered.length, 1);
+  assert.match(delivered[0]!, /Pago de 40,00 ARS a Ferretería/);
+  assert.match(delivered[0]!, /Cal · Cant\. 2 · 100,00 ARS/);
+  assert.doesNotMatch(delivered[0]!, /Saldo|facturas-proveedor|Ver factura/);
+  notice.body = "Se confirmó el pago de 40.00 ARS de FP-00001 desde Banco privado.";
+  await dispatch();
+  assert.equal(delivered.length, 2);
+  assert.doesNotMatch(delivered[1]!, /Banco privado|facturas-proveedor/);
+  switchDuringSend = true;
+  await dispatch();
+  await dispatch();
+  assert.equal(delivered.length, 2, "D-070 applies to pending sends and retries");
+  switchDuringSend = false;
+  channel = "IN_APP_AND_EMAIL";
+  revokeDuringSend = true;
+  await dispatch();
+  await dispatch();
+  assert.equal(delivered.length, 2);
+  assert.equal(invoiceReads, 0);
+});
+
+test("T43 a former payer cannot receive a pending payable by email after moving to procurement", async t => {
+  stub(t, prisma.notification, "findFirst", async () => ({
+    id: "pending", tenantId: "tenant", companyId: "company", recipientUserId: "buyer", projectId: "project",
+    status: "UNREAD", type: "PAYABLE_READY_TO_PAY", title: "Listo para pagar",
+  }));
+  stub(t, prisma.userMembership, "findFirst", async () => ({
+    companyId: "company", roles: ["PROCUREMENT"], user: { email: "buyer@example.test" },
+  }));
+  stub(t, prisma.tenantModuleSetting, "findMany", async () => []);
+  stub(t, prisma.project, "findFirst", async () => assert.fail("check current payment role before resolving the source"));
+  stub(t, prisma.emailDeliveryLog, "create", async () => ({ id: "log" }));
+  const result = await sendNotificationEmailAsSystem("pending", ctx);
+  assert.equal(result.skipped, "recipient_not_in_tenant");
+});
 
 test("an anchored admin cannot dispatch a foreign-company notification by id", async (t) => {
   stub(t, prisma.notification, "findFirst", async () => ({

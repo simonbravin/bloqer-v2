@@ -15,8 +15,16 @@ export type PurchaseOrderApprovalPolicyInput = {
   totalAmountArs?: Prisma.Decimal | string | null;
   originRequestedByUserId?: string | null;
   purchaseRequestRequestedByUserId?: string | null;
-  lines?: Array<{ varianceTier?: string | null }>;
+  lines?: Array<{ varianceTier?: string | null; approvalVarianceTier?: string; storedVarianceTier?: string }>;
 };
+
+/** Approve/authorize use the live projection. Returns and D-155 use the saved decision. */
+export function needsExtraApproval(lines: PurchaseOrderApprovalPolicyInput["lines"], useStored = false): boolean {
+  return (lines ?? []).some(line => {
+    const stored = line.storedVarianceTier ?? line.varianceTier;
+    return (useStored ? stored : line.approvalVarianceTier ?? stored) === "EXTRA_APPROVAL";
+  });
+}
 
 /** UI eligibility derived in services from the same policy as approve/return. */
 export function getPurchaseOrderApprovalAvailability(
@@ -28,18 +36,24 @@ export function getPurchaseOrderApprovalAvailability(
   if (!canApprovePurchaseOrders(ctx.roles)) return { canApprove: false, canReturn: false, approvalBlockedReason: "Tu rol no permite aprobar ni devolver esta orden" };
   const totalArs = resolveAuthorizeAndCommitTotalArs(po);
   if (totalArs == null) return { canApprove: false, canReturn: false, approvalBlockedReason: "Falta un tipo de cambio válido para evaluar la aprobación" };
-  const extra = (po.lines ?? []).some((line) => line.varianceTier === "EXTRA_APPROVAL");
+  const extra = needsExtraApproval(po.lines);
   const highAmount = poRequiresHighLevelApproval(totalArs, settings);
-  try {
-    if (highAmount || extra) assertHighLevelApprover(ctx.roles, highAmount, extra);
-    else assertStandardApprover(ctx.roles);
-  } catch (error) {
-    if (!(error instanceof ServiceError)) throw error;
-    return { canApprove: false, canReturn: false, approvalBlockedReason: error.message };
+  function roleBlock(extraApproval: boolean): string | null {
+    try {
+      if (highAmount || extraApproval) assertHighLevelApprover(ctx.roles, highAmount, extraApproval);
+      else assertStandardApprover(ctx.roles);
+      return null;
+    } catch (error) {
+      if (!(error instanceof ServiceError)) throw error;
+      return error.message;
+    }
   }
+  const approvalBlockedReason = roleBlock(extra);
+  const canReturn = roleBlock(needsExtraApproval(po.lines, true)) === null;
+  if (approvalBlockedReason) return { canApprove: false, canReturn, approvalBlockedReason };
   const originId = po.originRequestedByUserId ?? po.purchaseRequestRequestedByUserId ?? null;
   const canApprove = isSelfApprovalAllowed(settings, originId, ctx.actorUserId, extra, highAmount);
-  return { canApprove, canReturn: true, approvalBlockedReason: canApprove ? null : "Quien solicitó esta compra no puede aprobarla con la política actual; debe hacerlo otro aprobador autorizado" };
+  return { canApprove, canReturn, approvalBlockedReason: canApprove ? null : "Quien solicitó esta compra no puede aprobarla con la política actual. Debe hacerlo otro aprobador autorizado." };
 }
 
 export function resolveAuthorizeAndCommitTotalArs(po: {

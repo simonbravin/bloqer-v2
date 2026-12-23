@@ -3,8 +3,10 @@ import { after, before, describe, it } from "node:test";
 
 import { prisma } from "@bloqer/database";
 import type { QuoteLineOfferKind } from "@bloqer/domain";
+import { procurementDocumentReview } from "@bloqer/validators";
 
 import { createProcurementRegressionFixtures } from "./fixtures/procurement-regression";
+import { reviewQuoteAward } from "./fixtures/review-quote-award";
 import { createProcurementQuote, deleteProcurementQuote, updateProcurementQuote } from "./procurement-quote.service";
 import {
   assertPoLinesWithinSelectedQuote, createPurchaseOrderFromQuoteLines,
@@ -45,9 +47,9 @@ describe("D-118 quote coverage and historical preservation (isolated database)",
     const original = await savedQuote(fx.quoteId);
     assert.equal(original.lines[1]!.offerKind, null);
     assert.equal(original.lines[1]!.lineTotal.toString(), "0");
-    await assert.rejects(() => createPurchaseOrderFromQuoteLines(fx.quoteId, [fx.lineIds[1]!], fx.ctx), /sin clasificar/);
-    await assert.rejects(() => createPurchaseOrdersFromAwards(fx.requestId, [
-      { procurementQuoteId: fx.quoteId, purchaseRequestLineIds: [fx.lineIds[1]!] },
+    await assert.rejects(async () => createPurchaseOrderFromQuoteLines(await reviewQuoteAward(fx.quoteId, [fx.lineIds[1]!]), fx.ctx), /sin clasificar/);
+    await assert.rejects(async () => createPurchaseOrdersFromAwards(fx.requestId, [
+      await reviewQuoteAward(fx.quoteId, [fx.lineIds[1]!]),
     ], fx.ctx), /sin clasificar/);
     assert.deepEqual(await savedQuote(fx.quoteId), original);
     assert.equal(await prisma.purchaseOrder.count({ where: { purchaseRequestId: fx.requestId } }), 0);
@@ -78,11 +80,11 @@ describe("D-118 quote coverage and historical preservation (isolated database)",
   it("excludes not quoted lines from each item minimum and rolls back an earlier valid award", async () => {
     await edit("NOT_QUOTED");
     await prisma.companyProcurementSettings.update({ where: { companyId: fx.ctx.companyId! }, data: { minQuotesRequired: 2 } });
-    await assert.rejects(() => createPurchaseOrderFromQuoteLines(fx.quoteId, [fx.lineIds[1]!], fx.ctx), /no fue cotizado/);
-    await assert.rejects(() => createPurchaseOrderFromQuoteLines(secondQuoteId, [fx.lineIds[1]!], fx.ctx), /hay 1/);
-    await assert.rejects(() => createPurchaseOrdersFromAwards(fx.requestId, [
-      { procurementQuoteId: fx.quoteId, purchaseRequestLineIds: [fx.lineIds[0]!] },
-      { procurementQuoteId: secondQuoteId, purchaseRequestLineIds: [fx.lineIds[1]!] },
+    await assert.rejects(async () => createPurchaseOrderFromQuoteLines(await reviewQuoteAward(fx.quoteId, [fx.lineIds[1]!]), fx.ctx), /no fue cotizado/);
+    await assert.rejects(async () => createPurchaseOrderFromQuoteLines(await reviewQuoteAward(secondQuoteId, [fx.lineIds[1]!]), fx.ctx), /hay 1/);
+    await assert.rejects(async () => createPurchaseOrdersFromAwards(fx.requestId, [
+      await reviewQuoteAward(fx.quoteId, [fx.lineIds[0]!]),
+      await reviewQuoteAward(secondQuoteId, [fx.lineIds[1]!]),
     ], fx.ctx), /hay 1/);
     assert.equal(await prisma.purchaseOrder.count({ where: { purchaseRequestId: fx.requestId } }), 0);
     assert.equal(await prisma.purchaseRequestLine.count({ where: { purchaseRequestId: fx.requestId, awardedPurchaseOrderId: { not: null } } }), 0);
@@ -96,14 +98,14 @@ describe("D-118 quote coverage and historical preservation (isolated database)",
     assert.equal(after.totalAmount.toString(), before.totalAmount.toString());
     assert.deepEqual(after.lines.map(l => [l.lineSubtotal.toString(), l.lineTax.toString(), l.lineTotal.toString()]),
       before.lines.map(l => [l.lineSubtotal.toString(), l.lineTax.toString(), l.lineTotal.toString()]));
-    await assert.rejects(() => createPurchaseOrderFromQuoteLines(fx.quoteId, [fx.lineIds[1]!], fx.ctx,
+    await assert.rejects(async () => createPurchaseOrderFromQuoteLines(await reviewQuoteAward(fx.quoteId, [fx.lineIds[1]!]), fx.ctx,
       { positiveQuotedOnly: true }), /bonificados se seleccionan/);
-    const shortcut = await selectProcurementQuoteAndCreatePo(fx.quoteId, fx.ctx);
+    const shortcut = await selectProcurementQuoteAndCreatePo(await reviewQuoteAward(fx.quoteId), fx.ctx);
     const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: shortcut.purchaseOrderId }, include: { lines: true } });
     assert.deepEqual(po.lines.map(line => line.purchaseRequestLineId), [fx.lineIds[0]]);
     await assert.rejects(() => edit("NOT_QUOTED"), /activa|estado/);
     const result = await createPurchaseOrdersFromAwards(fx.requestId, [
-      { procurementQuoteId: fx.quoteId, purchaseRequestLineIds: [fx.lineIds[1]!] },
+      await reviewQuoteAward(fx.quoteId, [fx.lineIds[1]!]),
     ], fx.ctx);
     giftPoId = result.purchaseOrderIds[0]!;
     assert.equal((await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: giftPoId } })).totalAmount.toString(), "0");
@@ -117,14 +119,15 @@ describe("D-118 quote coverage and historical preservation (isolated database)",
     const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: giftPoId }, include: { lines: true } });
     await assertPoLinesWithinSelectedQuote(po.id, po.lines, fx.ctx.tenantId);
     assert.deepEqual(await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.id }, include: { lines: true } }), po);
-    await cancelPurchaseOrder(giftPoId, fx.ctx);
-    await assert.rejects(() => createPurchaseOrderFromQuoteLines(fx.quoteId, [fx.lineIds[1]!], fx.ctx), /sin clasificar/);
+    await cancelPurchaseOrder(giftPoId, fx.ctx, procurementDocumentReview(po));
+    await assert.rejects(async () => createPurchaseOrderFromQuoteLines(await reviewQuoteAward(fx.quoteId, [fx.lineIds[1]!]), fx.ctx), /sin clasificar/);
     await assert.rejects(() => edit("BONIFIED"),
       (error: unknown) => error instanceof ServiceError && error.code === "CONFLICT");
   });
 
   it("serializes classification edits against adjudication without changing an awarded offer", async () => {
     const concurrent = await createProcurementRegressionFixtures(prisma);
+    const reviewed = await reviewQuoteAward(concurrent.quoteId, [concurrent.lineIds[1]!]);
     const results = await Promise.allSettled([
       updateProcurementQuote(concurrent.quoteId, concurrent.requestId, {
         currency: "ARS", iibbPerceptionRate: "0",
@@ -133,7 +136,7 @@ describe("D-118 quote coverage and historical preservation (isolated database)",
           taxRate: "21", discountPct: "0", offerKind: sortOrder === 0 ? "QUOTED" : "NOT_QUOTED",
         })),
       }, concurrent.ctx),
-      createPurchaseOrderFromQuoteLines(concurrent.quoteId, [concurrent.lineIds[1]!], concurrent.ctx),
+      createPurchaseOrderFromQuoteLines(reviewed, concurrent.ctx),
     ]);
     assert.equal(results.filter(result => result.status === "fulfilled").length, 1);
     const rejected = results.find(result => result.status === "rejected");

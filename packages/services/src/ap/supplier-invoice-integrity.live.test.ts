@@ -161,9 +161,11 @@ describe("AP integrity (isolated database)", {
     assert.equal(await prisma.accountMovement.count({ where: { tenantId: fx.ctx.tenantId } }), movements);
     assert.deepEqual(await getPurchaseOrderBillingSummary(po.id, fx.ctx), before);
     const accruedAfter = await getProjectAccruedTotal(po.projectId, {}, fx.ctx);
-    assert.equal(accruedAfter.minus(accruedBefore).toFixed(2), "-48.40");
+    // D-095: the liability includes IVA. Project cost uses the net subtotals.
+    assert.equal(debt.originalAmount.minus(credited.creditedAmount).toFixed(2), "-48.40");
+    assert.equal(accruedAfter.minus(accruedBefore).toFixed(2), "-40.00");
     await cancelSupplierCreditNote(credit.id, fx.ctx, po.projectId, "Synthetic fiscal adjustment reversal");
     assert.equal((await prisma.payable.findUniqueOrThrow({ where: { id: fx.payableId } })).creditedAmount.toFixed(2), "0.00");
-    assert.equal((await getProjectAccruedTotal(po.projectId, {}, fx.ctx)).minus(accruedBefore).toFixed(2), "12.10");
+    assert.equal((await getProjectAccruedTotal(po.projectId, {}, fx.ctx)).minus(accruedBefore).toFixed(2), "10.00");
   });
 });

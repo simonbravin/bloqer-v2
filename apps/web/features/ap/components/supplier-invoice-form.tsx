@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FileSearch, PencilLine } from "lucide-react";
+import { ArrowLeft, ChevronDown, Download, NotebookPen, ScanLine } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import type { PurchaseOrderInvoiceDraftPreview } from "@bloqer/services";
-import type { SupplierInvoiceDocumentPreview } from "@bloqer/ai";
+import type { PurchaseOrderInvoiceDraftPreview, SupplierInvoiceCaptureScope } from "@bloqer/services";
+import type { InvoiceReadPreview as SupplierInvoiceDocumentPreview } from "@bloqer/services";
 import { requiresArInvoiceLetter, suggestInvoiceLetter, defaultTaxRateForInvoiceLetter, isZeroIvaRate, type InvoiceLetterCode, type IvaConditionCode, invoiceLetterHint, DEFAULT_IIBB_PERCEPTION_RATE_PCT } from "@bloqer/domain";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,12 +13,12 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { reportInvalidDecimalInputs } from "@/components/ui/decimal-input";
 import { SearchableCombobox } from "@/components/ui/searchable-combobox";
-import { CONTACT_PICKER_SEARCH_PLACEHOLDER, SEARCHABLE_NONE, toSearchableOptions } from "@/lib/searchable-options";
+import { CONTACT_PICKER_SEARCH_PLACEHOLDER, toSearchableOptions } from "@/lib/searchable-options";
 import { formatMoneyAmount } from "@/lib/format-money";
 import { InvoiceLinesEditor } from "./invoice-lines-editor";
-import { ReceivedOrderLinePicker } from "./received-order-line-picker";
+import { InvoiceOrderPicker, ReceivedOrderLinePicker } from "./received-order-line-picker";
 import { InvoiceOrderShareFields } from "./invoice-order-share-fields";
-import { reviewOrderShares, reviewReceivedLines, type ReceivedInvoiceLine } from "../lib/project-order-invoice";
+import { orderCombinationIssue, receivedOrderLines, remainingOrderIssue, reviewOrderShares, reviewReceivedLines, selectedOrderLines, type SelectedInvoiceOrder, type SelectedQuantities } from "../lib/project-order-invoice";
 import { DocumentTaxTotalsFooter } from "@/features/finance/components/iibb-perception-fields";
 import type { InvoiceLine, InvoiceWbsOption } from "./invoice-lines-editor";
 import { DocumentUploadZone } from "@/features/documents/components/document-upload-zone";
@@ -33,28 +33,47 @@ import {
   getPurchaseOrderInvoiceDraftPreviewAction,
   registerProjectApExpenseAction,
 } from "@/app/(app)/proyectos/[id]/facturas-proveedor/actions";
-import { createCompanySupplierInvoiceAction } from "@/app/(app)/finanzas/facturas-proveedor/actions";
-import { useIdempotencyKey } from "@/lib/use-idempotency-key";
+import { createCompanySupplierInvoiceAction, recoverSupplierInvoiceAttemptAction } from "@/app/(app)/finanzas/facturas-proveedor/actions";
+import { useManualDraftAttempt, type InvoiceAttempt, type InvoiceAttemptKind } from "@/lib/use-manual-draft-attempt";
 import { classifySupplierInvoice } from "@bloqer/domain";
 import { DocumentClassCreateHint } from "@/features/finance/components/document-class-badge";
 import { cn } from "@/lib/utils";
 import { useOperationalAction } from "@/hooks/use-operational-action";
 import { SupplierInvoiceDocumentAssistant } from "./supplier-invoice-document-assistant";
-import { mapSupplierInvoiceDocumentPrefill } from "../lib/supplier-invoice-document-prefill";
-import { submitSupplierInvoiceDraft } from "../lib/supplier-invoice-draft-submission";
-import { getSupplierInvoiceDocumentReview } from "../lib/supplier-invoice-document-review";
+import { InvoiceSupplierChoice } from "./invoice-supplier-choice";
+import { invoiceSupplierChoice, mapSupplierInvoiceDocumentPrefill } from "../lib/supplier-invoice-document-prefill";
+import { invoiceSourceSha256, submitSupplierInvoiceDraft } from "../lib/supplier-invoice-draft-submission";
+import { makeInvoiceExample } from "../lib/invoice-example";
+import { useInvoiceDeviceCopies, type DeviceSession } from "../lib/use-invoice-device";
+import { InvoiceDeviceList } from "./invoice-device-list";
+import { InvoiceOfflineCopy } from "./invoice-offline-copy";
+import { invoiceOffline, useInvoiceConnection } from "../lib/use-invoice-connection";
+import { getSupplierInvoiceDocumentReview, invoiceOriginal, supplierInvoiceDocumentFileError } from "../lib/supplier-invoice-document-review";
 
 export type SupplierOption = {
+  supplierNames?: { legalName: string; fantasyName: string | null };
   id: string;
   label: string;
   country?: string;
   ivaCondition?: string | null;
   searchValue?: string;
 };
-export type POOption = { balanceClosed?: boolean; id: string; code: string; supplierContactId: string; currency: string };
+export type POOption = { firstConcept?: string; totalAmount?: string; balanceClosed?: boolean; id: string; code: string; supplierContactId: string; currency: string };
 export type TreasuryAccountOption = { id: string; label: string; currency: string };
+type DraftWrite = Parameters<typeof submitSupplierInvoiceDraft>[0]["create"];
+type DraftRetry = { create: DraftWrite; intent: InvoiceAttempt };
+const invoiceModes = {
+  MANUAL: "Guardar borrador", ORDERS: "Guardar borrador con varias OC",
+  PAID: "Emitir y pagar", ORDERS_PAID: "Emitir y pagar con varias OC",
+};
+const includesPayment = (intent?: InvoiceAttempt | null) => intent?.kind === "PAID" || intent?.kind === "ORDERS_PAID";
 
 interface Props {
+  captureScope: SupplierInvoiceCaptureScope;
+  allowExample?: boolean;
+  deviceSession?: DeviceSession;
+  onFileChange?: (selected: boolean, protectedCopy?: boolean) => void;
+  confirmLeave?: () => boolean;
   /** Required when `companyFinanzas` is false */
   projectId?: string;
   companyFinanzas?: boolean;
@@ -82,6 +101,20 @@ interface Props {
     unit?: string;
     costType?: string;
     costAnalysisLineId?: string;
+  };
+}
+
+function editableOrderLine(line: PurchaseOrderInvoiceDraftPreview["lines"][number], zeroTax: boolean): InvoiceLine {
+  return {
+    description: line.description,
+    quantity: line.quantity,
+    unitPrice: line.unitPrice,
+    taxRate: zeroTax ? "0" : line.taxRate,
+    discountPct: line.discountPct ?? "0",
+    wbsNodeId: line.wbsNodeId ?? null,
+    purchaseOrderLineId: line.purchaseOrderLineId ?? null,
+    costAnalysisLineId: line.costAnalysisLineId ?? null,
+    costType: line.costType ?? "MATERIAL",
   };
 }
 
@@ -140,6 +173,11 @@ export function SupplierInvoiceForm({
   treasuryAccounts = [],
   canPayNow = false,
   storageConfigured = false,
+  captureScope,
+  allowExample = false,
+  deviceSession,
+  onFileChange,
+  confirmLeave,
   variant = "card",
   onCancel,
   onSuccess,
@@ -150,7 +188,6 @@ export function SupplierInvoiceForm({
   const [error, setError] = useState<string | null>(null);
   const { pending: isPending, run, isBusy } = useOperationalAction({ onError: setError, onPendingChange });
   const [previewPending, setPreviewPending] = useState(false);
-  const [documentAvailable, setDocumentAvailable] = useState(false);
   const [entryMode, setEntryMode] = useState<"manual" | "document">("manual");
   const [appliedPreview, setAppliedPreview] = useState<SupplierInvoiceDocumentPreview | null>(null);
   const [priceBasisKnown, setPriceBasisKnown] = useState(true);
@@ -158,12 +195,22 @@ export function SupplierInvoiceForm({
   const [originalUrl, setOriginalUrl] = useState<string | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const completionRef = useRef<HTMLDivElement>(null);
+  const orderSharesRef = useRef<HTMLDivElement>(null);
+  const remainingIssueRef = useRef<HTMLParagraphElement>(null);
   const outcomeRef = useRef<HTMLDivElement>(null);
   const errorRef = useRef<HTMLParagraphElement>(null);
   const [assistedDocument, setAssistedDocument] = useState<File | null>(null);
   const [savedDraftId, setSavedDraftId] = useState<string | null>(null);
+  const committedInvoice = useRef<string | null>(null);
   const [draftAttachmentError, setDraftAttachmentError] = useState<string | null>(null);
   const [draftResultUncertain, setDraftResultUncertain] = useState(false);
+  const [retryDraft, setRetryDraft] = useState<DraftRetry | null>(null);
+  const attempt = useManualDraftAttempt("invoice", [captureScope.tenantId, captureScope.actorUserId, captureScope.companyId, captureScope.projectId]);
+  const [checkedAttempt, setCheckedAttempt] = useState<string | null>(null);
+  const [unresolved, setUnresolved] = useState<InvoiceAttempt | null>(null);
+  const [savedAttempt, setSavedAttempt] = useState<InvoiceAttempt | null>(null);
+  const [differentMode, setDifferentMode] = useState<InvoiceAttempt | null>(null);
+  const claimedId = useRef<string | null>(null);
   const [issueDate, setIssueDate] = useState("");
   const [dueDate, setDueDate] = useState("");
   const [supplierContactId, setSupplierContactId] = useState("");
@@ -171,10 +218,11 @@ export function SupplierInvoiceForm({
   const [letterTouched, setLetterTouched] = useState(false);
   const [pricesIncludeTax, setPricesIncludeTax] = useState(false);
   const [pricesIncludeTaxTouched, setPricesIncludeTaxTouched] = useState(false);
-  const [purchaseOrderId, setPurchaseOrderId] = useState<string | null>(null);
+  const [selectedOrders, setSelectedOrders] = useState<SelectedInvoiceOrder[]>([]);
+  const [quantities, setQuantities] = useState<SelectedQuantities>({});
+  const [combinedRate, setCombinedRate] = useState(DEFAULT_IIBB_PERCEPTION_RATE_PCT);
   /** Project AP: explicit commitment vs direct cost ([D-102] / Phase 1). */
-  const [apSpendMode, setApSpendMode] = useState<"AGAINST_PO" | "MULTIPLE_ORDERS" | "DIRECT">("DIRECT");
-  const [receivedLines, setReceivedLines] = useState<ReceivedInvoiceLine[]>([]);
+  const [apSpendMode, setApSpendMode] = useState<"AGAINST_PO" | "DIRECT">("DIRECT");
   const [orderAmounts, setOrderAmounts] = useState<Record<string, string>>({});
   const [confirmedOrderReview, setConfirmedOrderReview] = useState<string | null>(null);
   const [lines, setLines] = useState<InvoiceLine[]>(() => buildInitialLines(initialLine));
@@ -183,37 +231,118 @@ export function SupplierInvoiceForm({
   const [payAccountId, setPayAccountId] = useState("");
   const [payMethod, setPayMethod] = useState<SettlementMethodValue | "">("");
   const [attachment, setAttachment] = useState<File | null>(null);
-  const { idempotencyKey: expenseKey, rotateIdempotencyKey: rotateExpenseKey } = useIdempotencyKey();
-  const { idempotencyKey: payNowKey, rotateIdempotencyKey: rotatePayNowKey } = useIdempotencyKey();
-  const { idempotencyKey: attachmentKey, rotateIdempotencyKey: rotateAttachmentKey } = useIdempotencyKey();
-  const [poPreview, setPoPreview] = useState<PurchaseOrderInvoiceDraftPreview | null>(null);
-  const [previewLoading, setPreviewLoading] = useState(false);
-  const multipleOrders = apSpendMode === "MULTIPLE_ORDERS";
-  const orderReview = multipleOrders ? reviewReceivedLines(receivedLines, iibbPerceptionRate, invoiceLetter === "C" || invoiceLetter === "E") : null;
-  const orderSplit = orderReview ? reviewOrderShares(orderReview.origins, orderAmounts, orderReview.iibbPerceptionAmount) : null;
-  const orderSnapshot = multipleOrders && orderSplit?.matches ? JSON.stringify([supplierContactId, invoiceLetter, receivedLines, iibbPerceptionRate, orderSplit.allocations]) : null;
-  const orderReviewConfirmed = orderSnapshot !== null && orderSnapshot === confirmedOrderReview;
+  // Keep the underlying direct draft separate from the editable single-order lines,
+  // including manual lines which have no purchaseOrderLineId to identify their source.
+  const [orderEdit, setOrderEdit] = useState<{
+    orderId: string; imported: boolean; lines: InvoiceLine[]; iibb: string; pricesIncludeTax: boolean; priceBasisTouched: boolean;
+  } | null>(null);
+  const [note, setNote] = useState("");
+
+  const connection = useInvoiceConnection(captureScope, storageConfigured);
+  const accessDenied = connection.reading === "session";
+  const [example, setExample] = useState<ReturnType<typeof makeInvoiceExample> | null>(null);
+  const [simulateOffline, setSimulateOffline] = useState(false);
+  const offline = connection.offline || (allowExample && simulateOffline);
+  const documentAvailable = allowExample || (storageConfigured && (offline || connection.reading !== "unavailable"));
+  const exampleSelected = Boolean(example && example.file === attachment);
+  // A disconnection can occur after the invoice was committed but before
+  // receiving its ID. Protect the original before that first write on any path.
+  const protectOriginal = Boolean(!accessDenied && deviceSession && attachment);
+  const device = useInvoiceDeviceCopies(captureScope, accessDenied ? undefined : deviceSession,
+    accessDenied ? null : attachment, protectOriginal, exampleSelected);
+  const delivery = device.active?.delivery;
+  const lockedCopy = Boolean(delivery && delivery.kind !== "pending");
+  const pendingCheck = !savedDraftId && !draftResultUncertain && !lockedCopy
+    ? differentMode ?? (checkedAttempt !== attempt.pendingId ? attempt.pendingInvoice : null) : null;
+  const interrupted = unresolved ?? (delivery?.kind === "uncertain" ? delivery.attempt : null);
+  const paused = offline || accessDenied ||
+    (entryMode === "document" && storageConfigured && (connection.reading === "unreachable" || connection.reading === "checking"));
+  const showCapture = entryMode === "document" || Boolean(attachment);
+  const needsLocalCopy = offline || (device.fallback && connection.reading === "unreachable");
 
   useEffect(() => {
-    if (!storageConfigured) return;
-    const controller = new AbortController();
-    void fetch("/api/ai/supplier-invoice-preview", { signal: controller.signal, cache: "no-store" })
-      .then(async (response) => response.ok ? response.json() : null)
-      .then((data: { enabled?: boolean } | null) => {
-        if (!controller.signal.aborted) setDocumentAvailable(data?.enabled === true);
-      }).catch(() => { /* Manual entry remains available. */ });
-    return () => controller.abort();
-  }, [storageConfigured]);
+    if (device.active) onFileChange?.(true, true);
+    if (isPending || !delivery || delivery.kind === "pending") return;
+    if (delivery.kind === "uncertain" && !savedDraftId) setDraftResultUncertain(true);
+    if (delivery.kind === "attachment" && !savedDraftId) {
+      committedInvoice.current = delivery.invoiceId;
+      setSavedDraftId(delivery.invoiceId);
+      setSavedAttempt(delivery.attempt ?? null);
+      setDraftAttachmentError("Retomaste una factura existente. Verificá si se adjuntó el original.");
+    }
+  }, [device.active, delivery, isPending, onFileChange, savedDraftId]);
+
+  function chooseFile(file: File | null) {
+    if (previewPending || isBusy() || savedDraftId || draftResultUncertain || assistedDocument) return;
+    const incoming = file ? invoiceOriginal(file) : null;
+    if (attachment && incoming && entryMode === "document") {
+      const issue = supplierInvoiceDocumentFileError(incoming);
+      if (issue) {
+        setError("No se reemplazó el original. Elegí un PDF, JPEG, PNG o WebP de hasta 3 MiB.");
+        return;
+      }
+    }
+    setExample(null);
+    setAttachment(incoming);
+    onFileChange?.(Boolean(incoming));
+    setError(null);
+  }
+
+  function startExample() {
+    if (!allowExample || attachment || isBusy() || previewPending) return;
+    try {
+      const sample = makeInvoiceExample(suppliers);
+      setExample(sample);
+      setAttachment(sample.file);
+      onFileChange?.(true);
+      setError(null);
+    } catch { setError("No se pudo abrir el ejemplo local."); }
+  }
+
+  function startReading() {
+    if (apSpendMode !== "DIRECT" || isBusy() || previewPending) return;
+    setPayNow(false);
+    setPayAccountId("");
+    setPayMethod("");
+    setEntryMode("document");
+    setError(null);
+  }
+
+  function returnToManual() {
+    if (previewPending || isBusy()) return;
+    if (exampleSelected) chooseFile(null);
+    if (attachment && !exampleSelected && !storageConfigured) {
+      setError("Descargá una copia y quitá el archivo antes de continuar. En esta demo el almacenamiento está desactivado.");
+      return;
+    }
+    setSimulateOffline(false);
+    setEntryMode("manual");
+    setError(null);
+  }
 
   useEffect(() => {
-    if (!attachment || !["application/pdf", "image/jpeg", "image/png", "image/webp"].includes(attachment.type)) {
+    // Release the in-memory original and any reading, keeping encrypted
+    // recovery and outstanding submission keys intact for the rightful owner.
+    if (!accessDenied) return;
+    setAttachment(null);
+    setAssistedDocument(null);
+    setAppliedPreview(null);
+    setReviewedSnapshot(null);
+    setRetryDraft(null);
+    setExample(null);
+    onFileChange?.(false);
+  }, [accessDenied, onFileChange]);
+
+  useEffect(() => {
+    if (!attachment || accessDenied) {
       setOriginalUrl(null);
       return;
     }
-    const url = URL.createObjectURL(attachment);
+    const supported = ["application/pdf", "image/jpeg", "image/png", "image/webp"].includes(attachment.type);
+    const url = URL.createObjectURL(supported ? attachment : attachment.slice(0, attachment.size, "application/octet-stream"));
     setOriginalUrl(url);
     return () => URL.revokeObjectURL(url);
-  }, [attachment]);
+  }, [attachment, accessDenied]);
 
   useEffect(() => { if (assistedDocument) completionRef.current?.focus(); }, [assistedDocument]);
   useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
@@ -226,10 +355,6 @@ export function SupplierInvoiceForm({
     // Same synchronous dialog guard as mutations; the two operations cannot overlap.
     onPendingChange?.(pending);
   }
-
-  useEffect(() => {
-    rotateAttachmentKey();
-  }, [attachment, rotateAttachmentKey]);
 
   const selectedSupplier = useMemo(
     () => suppliers.find((s) => s.id === supplierContactId),
@@ -266,97 +391,173 @@ export function SupplierInvoiceForm({
     setPricesIncludeTax(invoiceLetter === "B");
   }, [invoiceLetter, pricesIncludeTaxTouched]);
 
+  const zeroTax = !assistedDocument && showLetter && (invoiceLetter === "C" || invoiceLetter === "E");
   const supportsPoPreview = Boolean(projectId) && !companyFinanzas;
 
-  // Trae el estado de facturación de la OC (3-way match) al seleccionarla.
-  useEffect(() => {
-    if (!supportsPoPreview || !projectId || !purchaseOrderId) {
-      setPoPreview(null);
-      setPreviewLoading(false);
-      return;
-    }
-    let cancelled = false;
-    setPreviewLoading(true);
-    setPoPreview(null);
-    getPurchaseOrderInvoiceDraftPreviewAction(projectId, purchaseOrderId)
-      .then((res) => {
-        if (cancelled) return;
-        setPoPreview("error" in res ? null : res);
-      })
-      .catch(() => {
-        if (!cancelled) setError("No se pudo consultar la orden de compra. Volvé a seleccionarla para reintentar.");
-      })
-      .finally(() => {
-        if (!cancelled) setPreviewLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [supportsPoPreview, projectId, purchaseOrderId]);
+  const availableOrders = useMemo(() => {
+    const ids = new Set(suppliers.map(supplier => supplier.id));
+    return poOptions.filter(order => ids.has(order.supplierContactId) && order.currency === INVOICE_CURRENCY);
+  }, [poOptions, suppliers]);
+  const filteredPOs = useMemo(() => availableOrders.filter(po => po.supplierContactId === supplierContactId),
+    [availableOrders, supplierContactId]);
+  const payeeOptions = useMemo(() => {
+    if (apSpendMode === "DIRECT") return toSearchableOptions(suppliers);
+    const eligible = new Set(availableOrders.map(order => order.supplierContactId));
+    return toSearchableOptions(suppliers.filter(supplier => eligible.has(supplier.id)));
+  }, [apSpendMode, availableOrders, suppliers]);
 
-  function bringPoLines() {
-    if (!poPreview || poPreview.lines.length === 0) return;
-    // OC lines are net ([D-086]); never treat them as gross after import.
-    setPricesIncludeTaxTouched(true);
-    setPricesIncludeTax(false);
-    const forceZeroTax = invoiceLetter === "C" || invoiceLetter === "E";
-    setIibbPerceptionRate(
-      poPreview.iibbPerceptionRate?.trim()
-        ? poPreview.iibbPerceptionRate
-        : DEFAULT_IIBB_PERCEPTION_RATE_PCT,
-    );
-    setLines(
-      poPreview.lines.map((l) => ({
-        description: l.description,
-        quantity: l.quantity,
-        unitPrice: l.unitPrice,
-        taxRate: forceZeroTax ? "0" : l.taxRate,
-        discountPct: l.discountPct ?? "0",
-        wbsNodeId: l.wbsNodeId ?? null,
-        purchaseOrderLineId: l.purchaseOrderLineId ?? null,
-        costAnalysisLineId: l.costAnalysisLineId ?? null,
-        costType: (l.costType as InvoiceLine["costType"]) ?? "MATERIAL",
-      })),
-    );
-    toast.success("Líneas traídas desde la OC (pendiente de facturar). Podés ajustarlas.");
+  const withOrders = supportsPoPreview && apSpendMode === "AGAINST_PO";
+  const multipleOrders = withOrders && selectedOrders.length > 1;
+  const manualOrigin = multipleOrders && orderEdit && lines.some(line => !line.purchaseOrderLineId)
+    ? selectedOrders.find(order => order.id === orderEdit.orderId)
+    : undefined;
+  const singleOrder = withOrders && selectedOrders.length === 1 ? selectedOrders[0] : undefined;
+  const purchaseOrderId = singleOrder?.id ?? null;
+  const ordersReady = selectedOrders.length > 0 && selectedOrders.every(order =>
+    filteredPOs.some(po => po.id === order.id) && order.supplierContactId === supplierContactId &&
+    order.preview && (!multipleOrders || !orderCombinationIssue(order.preview)));
+  const remainingIssue = ordersReady ? remainingOrderIssue(singleOrder?.preview, lines) : null;
+  const candidates = useMemo(() => multipleOrders && ordersReady ? receivedOrderLines(selectedOrders) : [],
+    [multipleOrders, ordersReady, selectedOrders]);
+  const receivedLines = selectedOrderLines(candidates, quantities);
+  const allOriginsIncluded = multipleOrders && ordersReady &&
+    selectedOrders.every(order => receivedLines.some(line => line.purchaseOrderId === order.id));
+  const orderReview = receivedLines.length ? reviewReceivedLines(receivedLines, combinedRate, invoiceLetter === "C" || invoiceLetter === "E") : null;
+  const orderSplit = allOriginsIncluded && orderReview ? reviewOrderShares(orderReview.origins, orderAmounts, orderReview.iibbPerceptionAmount) : null;
+  const orderSnapshot = orderSplit?.matches ? JSON.stringify([supplierContactId, invoiceLetter, receivedLines, combinedRate, orderSplit.allocations]) : null;
+  const orderReviewConfirmed = orderSnapshot !== null && orderSnapshot === confirmedOrderReview;
+
+  function rememberOrderEdit(order: SelectedInvoiceOrder, imported: boolean) {
+    setOrderEdit({
+      ...(orderEdit ?? { lines, iibb: iibbPerceptionRate, pricesIncludeTax, priceBasisTouched: pricesIncludeTaxTouched }),
+      orderId: order.id, imported,
+    });
   }
 
-  const filteredPOs = poOptions.filter(
-    (po) => po.currency === INVOICE_CURRENCY && (!supplierContactId || po.supplierContactId === supplierContactId),
-  );
+  function startManualEdit() {
+    if (singleOrder && !orderEdit) rememberOrderEdit(singleOrder, false);
+  }
 
-  // Al cambiar de proveedor, descartar una OC vinculada que ya no le pertenece.
-  useEffect(() => {
-    if (purchaseOrderId && !filteredPOs.some((po) => po.id === purchaseOrderId)) {
-      setPurchaseOrderId(null);
-      setLines((prev) => prev.map((l) => ({ ...l, purchaseOrderLineId: null })));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [supplierContactId]);
+  function importOrder(order: SelectedInvoiceOrder, source: PurchaseOrderInvoiceDraftPreview["lines"]) {
+    if (!order.preview || !source.length) return;
+    rememberOrderEdit(order, true);
+    // Single-order drafts copy net prices and retain editable project/APU links.
+    setPricesIncludeTaxTouched(true);
+    setPricesIncludeTax(false);
+    setIibbPerceptionRate(order.preview.iibbPerceptionRate?.trim() || DEFAULT_IIBB_PERCEPTION_RATE_PCT);
+    setLines(source.map(line => editableOrderLine(line, zeroTax)));
+  }
 
-  function onPurchaseOrderChange(nextId: string | null) {
-    if (nextId === purchaseOrderId) return;
-    setPurchaseOrderId(nextId);
-    if (nextId) setApSpendMode("AGAINST_PO");
-    // Drop OC-line FKs when unlinking or switching OC ([D-066]).
-    setLines((prev) => prev.map((l) => ({ ...l, purchaseOrderLineId: null })));
+  function restoreManualLines() {
+    if (!orderEdit) return;
+    setLines(zeroTax ? orderEdit.lines.map(line => ({ ...line, taxRate: "0" })) : orderEdit.lines);
+    setIibbPerceptionRate(orderEdit.iibb);
+    setPricesIncludeTax(!zeroTax && orderEdit.pricesIncludeTax);
+    setPricesIncludeTaxTouched(orderEdit.priceBasisTouched);
+    setOrderEdit(null);
+  }
+
+  function clearOrderReview() {
+    setOrderAmounts({});
+    setConfirmedOrderReview(null);
+    setPayNow(false);
+    setError(null);
   }
 
   function resetOrderSelection() {
-    setReceivedLines([]);
-    setOrderAmounts({});
-    setConfirmedOrderReview(null);
+    restoreManualLines();
+    setSelectedOrders([]);
+    setQuantities({});
+    clearOrderReview();
+  }
+
+  function changePayee(id: string) {
+    if (id === supplierContactId) return;
+    resetOrderSelection();
+    setSupplierContactId(id);
+    if (!id && !assistedDocument) setInvoiceLetter(null);
+    setLetterTouched(Boolean(assistedDocument));
   }
 
   function selectApSpendMode(mode: typeof apSpendMode) {
-    if (mode === apSpendMode) return;
+    if (mode === apSpendMode || assistedDocument || previewPending || isBusy()) return;
+    if (mode !== "DIRECT" && !availableOrders.some(po => po.supplierContactId === supplierContactId)) {
+      changePayee("");
+    }
     resetOrderSelection();
     setApSpendMode(mode);
-    if (mode !== "AGAINST_PO") {
-      setPurchaseOrderId(null);
-      setLines((prev) => prev.map((l) => ({ ...l, purchaseOrderLineId: null })));
+  }
+
+  function loadOrder(id: string) {
+    if (!withOrders || !projectId || !supplierContactId || isBusy()) return;
+    const option = filteredPOs.find(po => po.id === id);
+    if (!option) return;
+    const pending: SelectedInvoiceOrder = { id, code: option.code, supplierContactId };
+    clearOrderReview();
+    if (singleOrder && singleOrder.id !== id) {
+      setCombinedRate(iibbPerceptionRate);
+      // A manual draft may already exist when switching from Sin OC or a prefilled board.
+      if (lines.some(line => line.description || line.wbsNodeId || line.unitPrice)) startManualEdit();
     }
-    if (mode === "MULTIPLE_ORDERS") setPayNow(false);
+    if (singleOrder && orderEdit?.imported && singleOrder.id !== id) {
+      // A removed invoice line must not come back when adding a second order.
+      const included = new Map(lines.map(line => [line.purchaseOrderLineId, line.quantity]));
+      setQuantities(Object.fromEntries(receivedOrderLines([singleOrder]).map(line =>
+        [line.purchaseOrderLineId, included.get(line.purchaseOrderLineId) ?? null])));
+    }
+    setSelectedOrders(current => [...current.filter(item => item.id !== id), pending]);
+    // Object identity ties the response to this exact selection, even on remove/reselect.
+    function finish(result: Pick<SelectedInvoiceOrder, "preview" | "error">) {
+      setSelectedOrders(current => current.map(item => item === pending ? { ...item, ...result } : item));
+    }
+    void getPurchaseOrderInvoiceDraftPreviewAction(projectId, id).then(result => {
+      if ("error" in result) return finish({ error: result.error });
+      if (result.supplierContactId !== supplierContactId || result.currency !== INVOICE_CURRENCY) {
+        return finish({ error: "La orden cambió de proveedor o moneda. Volvé a elegirla." });
+      }
+      finish({ preview: result });
+    }).catch(() => finish({ error: "No se pudo consultar la orden de compra." }));
+  }
+
+  function toggleOrder(id: string) {
+    if (isBusy() || !withOrders) return;
+    const removed = selectedOrders.find(order => order.id === id);
+    if (!removed) return loadOrder(id);
+    const remaining = selectedOrders.filter(order => order.id !== id);
+    if (!remaining.length) return resetOrderSelection();
+    clearOrderReview();
+    setSelectedOrders(remaining);
+    if (remaining.length === 1) {
+      const order = remaining[0]!;
+      // Going back to one OC must also work when a second preview failed or is
+      // still outstanding. Preserve edited single-order fields and partial quantities.
+      const available = receivedOrderLines(remaining);
+      const kept = selectedOrderLines(available, quantities);
+      const hasSelection = available.some(line => quantities[line.purchaseOrderLineId] !== undefined);
+      setQuantities({});
+      if (orderEdit?.orderId === order.id) {
+        if (!orderEdit.imported) return;
+        const edited = lines.flatMap(line => {
+          const quantity = line.purchaseOrderLineId ? quantities[line.purchaseOrderLineId] : undefined;
+          return quantity === null ? [] : [{ ...line, quantity: quantity ?? line.quantity }];
+        });
+        const known = new Set(edited.map(line => line.purchaseOrderLineId));
+        // An EDT change detaches the original item. Never append it a second
+        // time by guessing its identity, but keep edits to still linked rows.
+        const restored = edited.some(line => !line.purchaseOrderLineId)
+          ? []
+          : kept.filter(line => !known.has(line.purchaseOrderLineId));
+        if (edited.length || restored.length) {
+          setLines([...edited, ...restored.map(line => editableOrderLine(line, zeroTax))]);
+        } else restoreManualLines();
+      } else if (kept.length && (ordersReady || hasSelection)) importOrder(order, kept);
+      else restoreManualLines();
+    } else {
+      if (orderEdit?.orderId === id) restoreManualLines();
+      const next = { ...quantities };
+      for (const line of receivedOrderLines([removed])) delete next[line.purchaseOrderLineId];
+      setQuantities(next);
+    }
   }
 
   const derivedClass = useMemo(() => {
@@ -378,14 +579,6 @@ export function SupplierInvoiceForm({
     });
   }, [companyFinanzas, projectId, apSpendMode, purchaseOrderId]);
 
-  const classHint =
-    companyFinanzas || !projectId ? "Gasto de estructura (sin obra)." : null;
-
-  const poComboboxOptions = useMemo(
-    () => toSearchableOptions(filteredPOs.map((po) => ({ id: po.id, label: po.balanceClosed ? `${po.code} · Saldo cerrado; obligaciones vigentes` : po.code }))),
-    [filteredPOs],
-  );
-
   const compatibleAccounts = useMemo(
     () => treasuryAccounts.filter((a) => a.currency === INVOICE_CURRENCY),
     [treasuryAccounts],
@@ -395,7 +588,7 @@ export function SupplierInvoiceForm({
     [compatibleAccounts],
   );
 
-  const showPayNow = Boolean(projectId) && !companyFinanzas && canPayNow && !assistedDocument;
+  const showPayNow = Boolean(projectId) && !companyFinanzas && canPayNow && !assistedDocument && (!withOrders || ordersReady);
   const invoiceListHref = companyFinanzas ? "/finanzas/facturas-proveedor" : `/proyectos/${projectId}/facturas-proveedor`;
   const showForm = entryMode === "manual" || Boolean(assistedDocument);
   const documentReview = getSupplierInvoiceDocumentReview({
@@ -403,7 +596,7 @@ export function SupplierInvoiceForm({
     pricesIncludeTax: priceBasisKnown ? pricesIncludeTax : null,
     iibbPerceptionRate, lines, requireWbs: supportsPoPreview,
   });
-  const currentReviewSnapshot = JSON.stringify({ supplierContactId, invoiceLetter, issueDate, dueDate, pricesIncludeTax, priceBasisKnown, iibbPerceptionRate, lines });
+  const currentReviewSnapshot = JSON.stringify({ supplierContactId, invoiceLetter, issueDate, dueDate, pricesIncludeTax, priceBasisKnown, iibbPerceptionRate, lines, note });
   const documentReviewed = reviewedSnapshot === currentReviewSnapshot;
 
   useEffect(() => {
@@ -420,10 +613,12 @@ export function SupplierInvoiceForm({
   }
 
   function applyDocumentPreview(preview: SupplierInvoiceDocumentPreview, file: File) {
-    if (isBusy() || savedDraftId || draftResultUncertain || purchaseOrderId || apSpendMode !== "DIRECT") return;
+    if (isBusy() || savedDraftId || draftResultUncertain || purchaseOrderId || apSpendMode !== "DIRECT" ||
+        entryMode !== "document" || !file || attachment !== file || paused || invoiceOffline()) return;
     const values = mapSupplierInvoiceDocumentPrefill(preview);
     if (!values) { setError("La propuesta requiere carga manual. Revisá los campos no identificados."); return; }
-    setSupplierContactId("");
+    const { automatic } = invoiceSupplierChoice(preview, suppliers, supplierContactId);
+    setSupplierContactId(automatic?.id ?? "");
     setLetterTouched(true);
     setPricesIncludeTaxTouched(true);
     setInvoiceLetter(values.invoiceLetter);
@@ -433,6 +628,7 @@ export function SupplierInvoiceForm({
     setPricesIncludeTax(values.pricesIncludeTax ?? false);
     setIibbPerceptionRate(values.iibbPerceptionRate);
     setLines(values.lines);
+    setNote("");
     setPayNow(false);
     setAttachment(file);
     setAssistedDocument(file);
@@ -442,66 +638,143 @@ export function SupplierInvoiceForm({
   }
 
   function openDraft(invoiceId: string) {
-    onSuccess?.();
-    router.push(`${invoiceListHref}/${invoiceId}`);
+    try {
+      onSuccess?.();
+      router.push(`${invoiceListHref}/${invoiceId}`);
+    } catch {
+      setError("La factura quedó guardada. No se pudo abrir el detalle.");
+    }
   }
 
-  async function saveDraft(create: () => Promise<{ id: string } | { error: string }>) {
+  async function clearLocalOriginal() {
+    await device.clearAfterUpload().catch(() => toast.warning("La factura quedó guardada. Revisá la copia que quedó en este dispositivo."));
+  }
+
+  function completeAttempt(intent?: InvoiceAttempt | null) {
+    if (intent && (claimedId.current === intent.id || attempt.pendingId === intent.id)) {
+      attempt.complete();
+      claimedId.current = null;
+    }
+  }
+
+  async function claimAttempt(kind: InvoiceAttemptKind) {
+    const restored = delivery?.kind === "pending" ? delivery.attempt : null;
+    const current = restored ?? await attempt.claimInvoice(kind);
+    if (!restored) claimedId.current = current.id;
+    if (current.kind !== kind) {
+      setDifferentMode(current);
+      setError("El intento anterior era «" + invoiceModes[current.kind] + "». Comprobá el resultado antes de cambiar de operación.");
+      return null;
+    }
+    return current;
+  }
+
+  async function checkInvoice(intent: InvoiceAttempt, resumeOriginal: boolean) {
+    if (paused || invoiceOffline()) return;
+    setError(null);
+    const result = await recoverSupplierInvoiceAttemptAction(companyFinanzas ? null : projectId ?? null, {
+      kind: intent.kind, idempotencyKey: intent.id, sourceSha256: resumeOriginal ? await invoiceSourceSha256(attachment) : null,
+      ...(includesPayment(intent) ? { paymentKey: intent.paymentKey } : {}),
+    }, captureScope);
+    if ("error" in result) { setError(result.error); return; }
+    if (!result.id) {
+      // The first request could still arrive later. Keep the exact same keys.
+      if (resumeOriginal && attachment && delivery?.kind === "uncertain") {
+        await device.transition({ kind: "pending", attempt: intent });
+      }
+      setUnresolved(null);
+      setDraftResultUncertain(false);
+      setCheckedAttempt(intent.id);
+      setDifferentMode(null);
+      setError("Todavía no figura la factura. Revisá los datos y usá «" + invoiceModes[intent.kind] + "» para reintentar el mismo guardado.");
+      return;
+    }
+    if (resumeOriginal && attachment) {
+      if (delivery?.kind === "pending") await device.transition({ kind: "uncertain", attempt: intent });
+      await device.transition({ kind: "attachment", invoiceId: result.id, uploadKey: intent.uploadKey, attempt: intent });
+      committedInvoice.current = result.id;
+      setSavedDraftId(result.id);
+      setSavedAttempt(intent);
+      setDraftAttachmentError("Falta confirmar la subida del original.");
+      setUnresolved(null);
+      setDraftResultUncertain(false);
+      return;
+    }
+    if (confirmLeave && !confirmLeave()) return;
+    committedInvoice.current = result.id;
+    setSavedDraftId(result.id);
+    setSavedAttempt(intent);
+    setUnresolved(null);
+    setDraftResultUncertain(false);
+    completeAttempt(intent);
+    openDraft(result.id);
+  }
+
+  async function saveInvoice(create: DraftWrite, intent?: InvoiceAttempt) {
+    if (committedInvoice.current && !savedDraftId) return;
+    if (attachment && !await connection.canSubmitFile()) return;
+    if (attachment && !storageConfigured) { setError("El almacenamiento no está disponible. Conservá el original."); return; }
+    const current = intent ?? savedAttempt;
+    const uploadKey = delivery?.kind === "attachment" ? delivery.uploadKey : current?.uploadKey;
+    if ((!savedDraftId && !current) || (attachment && !uploadKey)) {
+      setError("No se recuperó el intento de guardado. Revisá las facturas antes de continuar.");
+      return;
+    }
+    setError(null);
+    if (!savedDraftId && current && delivery?.kind !== "uncertain") await device.transition({ kind: "uncertain", attempt: current });
     const result = await submitSupplierInvoiceDraft({
-      knownInvoiceId: savedDraftId, create, onCreated: setSavedDraftId,
-      upload: (invoiceId) => uploadAttachmentIfAny(invoiceId, companyFinanzas ? null : projectId ?? null),
+      knownInvoiceId: savedDraftId, create,
+      onCreated: invoiceId => {
+        committedInvoice.current = invoiceId;
+        setSavedAttempt(current);
+        setSavedDraftId(invoiceId);
+      },
+      upload: async invoiceId => {
+        if (!attachment || !uploadKey) return null;
+        if ((!savedDraftId || delivery?.kind === "uncertain") && current) {
+          await device.transition({ kind: "attachment", invoiceId, uploadKey, attempt: current });
+        }
+        if (invoiceOffline()) return { error: "Sin conexión. Volvé a intentar el adjunto cuando tengas señal." };
+        return clientUploadDocument({
+          file: attachment, projectId: companyFinanzas ? null : projectId ?? null,
+          category: "INVOICE", linkedEntityType: "SUPPLIER_INVOICE", linkedEntityId: invoiceId,
+          idempotencyKey: uploadKey, invoiceScope: JSON.stringify(captureScope),
+        }).catch(() => ({ error: "Se perdió la conexión durante la subida" }));
+      },
     });
+    if (result.kind === "uncertain") {
+      // Only a draft may be replayed directly from the frozen in-memory
+      // request. A payment always requires a read-only check first.
+      setRetryDraft(current && !includesPayment(current) ? { create, intent: current } : null);
+      setUnresolved(current);
+      setDraftResultUncertain(true);
+      return;
+    }
+    setRetryDraft(null);
+    setUnresolved(null);
+    setDraftResultUncertain(false);
     if (result.kind === "saved") {
+      await clearLocalOriginal();
+      completeAttempt(current);
       setDraftAttachmentError(null);
-      toast.success(attachment ? "Borrador guardado con el comprobante adjunto." : "Borrador guardado.");
+      const label = includesPayment(current) ? "Factura registrada" : "Borrador guardado";
+      toast.success(attachment ? label + " con el comprobante adjunto." : label + ".");
       openDraft(result.invoiceId);
     } else if (result.kind === "attachment_failed") {
       setDraftAttachmentError(result.error);
     } else {
+      await device.transition({ kind: "pending" });
       setError(result.error);
-      if (result.kind === "uncertain") setDraftResultUncertain(true);
     }
-  }
-
-  async function uploadAttachmentIfAny(invoiceId: string, scopeProjectId: string | null) {
-    if (!attachment || !storageConfigured) return null;
-    return clientUploadDocument({
-      file: attachment,
-      projectId: scopeProjectId,
-      category: "INVOICE",
-      linkedEntityType: "SUPPLIER_INVOICE",
-      linkedEntityId: invoiceId,
-      idempotencyKey: attachmentKey,
-    }).catch(() => ({ error: "Se perdió la conexión durante la subida" }));
-  }
-
-  function notifyAttachFailure(uploadError: string, paid: boolean) {
-    toast.warning(
-      paid
-        ? `Factura emitida y pagada, pero no se pudo adjuntar el archivo: ${uploadError}. Podés reintentar desde el detalle.`
-        : `Factura creada, pero no se pudo adjuntar el archivo: ${uploadError}. Podés reintentar desde el detalle.`,
-    );
-  }
-
-  async function submitPaidInvoice(create: () => Promise<{ id: string } | { error: string }>) {
-    let result;
-    try {
-      result = await create();
-    } catch {
-      setError("No se pudo confirmar el pago. Reintentá desde este formulario con los mismos datos.");
-      return;
-    }
-    if ("error" in result) { setError(result.error); return; }
-    const uploaded = await uploadAttachmentIfAny(result.id, projectId ?? null);
-    if (uploaded && "error" in uploaded) notifyAttachFailure(uploaded.error, true);
-    rotateExpenseKey();
-    rotatePayNowKey();
-    openDraft(result.id);
   }
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (isBusy() || previewPending || savedDraftId || draftResultUncertain || !showForm) return;
+    if (committedInvoice.current || isBusy() || previewPending || savedDraftId || draftResultUncertain || pendingCheck || !showForm || exampleSelected || device.busy || lockedCopy) return;
+    if (paused || invoiceOffline()) {
+      setError("Esperá a tener conexión y acceso a esta empresa para guardar.");
+      return;
+    }
     setError(null);
     if (!reportInvalidDecimalInputs(e.currentTarget)) return;
     if (assistedDocument && (documentReview.pending.length || !documentReviewed)) {
@@ -512,7 +785,18 @@ export function SupplierInvoiceForm({
       setError("Conservá el comprobante original para adjuntarlo al borrador.");
       return;
     }
-    if (!supplierContactId) { setError("Debe seleccionar a quién se le paga"); return; }
+    if (!payeeOptions.some(option => option.value === supplierContactId)) {
+      setError(apSpendMode === "DIRECT" ? "Elegí un proveedor o empleado." : "Elegí un proveedor con órdenes disponibles.");
+      return;
+    }
+    if (withOrders && !ordersReady) {
+      setError("Elegí las órdenes del proveedor y revisá que estén disponibles.");
+      return;
+    }
+    if (remainingIssue) {
+      remainingIssueRef.current?.focus();
+      return;
+    }
     if (showLetter && !invoiceLetter) {
       setError("Seleccioná el comprobante (A, B, C o E)");
       return;
@@ -521,7 +805,7 @@ export function SupplierInvoiceForm({
     const payment = payNow && showPayNow ? {
       accountId: payAccountId, paymentDate: String(fd.get("paymentDate") || issueDate),
       payFullBalance: true as const, notes: null, paymentMethod: payMethod || null,
-      reference: String(fd.get("reference") ?? "").trim() || null, idempotencyKey: payNowKey,
+      reference: String(fd.get("reference") ?? "").trim() || null,
     } : undefined;
     if (payment && !payment.accountId) { setError("Seleccioná la cuenta de pago"); return; }
     if (payment && !/^\d{4}-\d{2}-\d{2}$/.test(payment.paymentDate)) { setError("Fecha de pago inválida"); return; }
@@ -530,13 +814,18 @@ export function SupplierInvoiceForm({
         setError("Elegí renglones de al menos dos OC y confirmá el reparto antes de guardar.");
         return;
       }
-      const create = () => createProjectOrderInvoiceAction(projectId, {
-        idempotencyKey: expenseKey, supplierContactId, issueDate, dueDate, invoiceLetter,
-        notes: String(fd.get("notes") ?? "").trim() || null, iibbPerceptionRate,
-        lines: receivedLines.map(({ purchaseOrderId, purchaseOrderLineId, quantity }) => ({ purchaseOrderId, purchaseOrderLineId, quantity })),
-        allocations: orderSplit.allocations, reviewedTotal: orderReview.totalAmount, payNow: payment,
+      void run(async () => {
+        const sourceSha256 = await invoiceSourceSha256(attachment);
+        const intent = await claimAttempt(payment ? "ORDERS_PAID" : "ORDERS");
+        if (!intent) return;
+        await saveInvoice(() => createProjectOrderInvoiceAction(projectId, {
+          idempotencyKey: intent.id, supplierContactId, issueDate, dueDate, invoiceLetter,
+          notes: String(fd.get("notes") ?? "").trim() || null, iibbPerceptionRate: combinedRate,
+          lines: receivedLines.map(({ purchaseOrderId, purchaseOrderLineId, quantity }) => ({ purchaseOrderId, purchaseOrderLineId, quantity })),
+          allocations: orderSplit.allocations, reviewedTotal: orderReview.totalAmount,
+          payNow: payment ? { ...payment, idempotencyKey: intent.paymentKey } : undefined,
+        }, captureScope, sourceSha256), intent);
       });
-      void run(() => payment ? submitPaidInvoice(create) : saveDraft(create));
       return;
     }
     if (lines.some((l) => !l.description.trim() || !l.quantity || !l.unitPrice)) {
@@ -547,46 +836,20 @@ export function SupplierInvoiceForm({
       setError("Cada línea debe imputar a una partida EDT");
       return;
     }
-    if (
-      projectId &&
-      !companyFinanzas &&
-      apSpendMode === "AGAINST_PO" &&
-      !purchaseOrderId
-    ) {
-      setError("Seleccioná la orden de compra o cambiá a costo directo");
-      return;
-    }
     const letterPayload = showLetter ? invoiceLetter : null;
     const forceZeroTax = letterPayload === "C" || letterPayload === "E";
     const pricesIncludeTaxPayload = forceZeroTax ? false : pricesIncludeTax;
     void run(async () => {
-      if (companyFinanzas) {
-        await saveDraft(() => createCompanySupplierInvoiceAction({
-          supplierContactId,
-          issueDate:     fd.get("issueDate") as string,
-          dueDate:       fd.get("dueDate") as string,
-          currency:      INVOICE_CURRENCY,
-          invoiceLetter: letterPayload,
-          pricesIncludeTax: pricesIncludeTaxPayload,
-          notes:         (fd.get("notes") as string) || null,
-          internalNotes: null,
-          iibbPerceptionRate,
-          lines:         lines.map((l, i) => ({
-            ...l,
-            taxRate: forceZeroTax ? "0" : l.taxRate,
-            sortOrder: i,
-          })),
-        }));
-        return;
-      }
-      if (!projectId) {
+      const sourceSha256 = await invoiceSourceSha256(attachment);
+      if (!companyFinanzas && !projectId) {
         setError("Configuración inválida del formulario");
         return;
       }
-
-      if (payment) {
-        await submitPaidInvoice(() => registerProjectApExpenseAction(projectId, {
-          idempotencyKey: expenseKey,
+      const intent = await claimAttempt(payment ? "PAID" : "MANUAL");
+      if (!intent) return;
+      if (payment && projectId) {
+        await saveInvoice(() => registerProjectApExpenseAction(projectId, {
+          idempotencyKey: intent.id,
           supplierContactId,
           issueDate,
           dueDate: fd.get("dueDate") as string,
@@ -602,21 +865,21 @@ export function SupplierInvoiceForm({
             sortOrder: i,
             purchaseOrderLineId: apSpendMode === "DIRECT" ? null : l.purchaseOrderLineId,
           })),
-          payNow: payment,
-        }));
+          payNow: { ...payment, idempotencyKey: intent.paymentKey },
+        }, captureScope, sourceSha256), intent);
         return;
       }
 
-      await saveDraft(() => createSupplierInvoiceAction(projectId, {
-        projectId,
+      const draft = {
+        manualAttempt: { idempotencyKey: intent.id, sourceSha256 },
         supplierContactId,
-        issueDate:       fd.get("issueDate")  as string,
-        dueDate:         fd.get("dueDate")    as string,
-        currency:        INVOICE_CURRENCY,
-        invoiceLetter:   letterPayload,
+        issueDate: fd.get("issueDate") as string,
+        dueDate: fd.get("dueDate") as string,
+        currency: INVOICE_CURRENCY,
+        invoiceLetter: letterPayload,
         pricesIncludeTax: pricesIncludeTaxPayload,
-        notes:           (fd.get("notes") as string) || null,
-        internalNotes:   null,
+        notes: (fd.get("notes") as string) || null,
+        internalNotes: null,
         purchaseOrderId: apSpendMode === "AGAINST_PO" ? purchaseOrderId : null,
         iibbPerceptionRate,
         lines: lines.map((l, i) => ({
@@ -625,91 +888,228 @@ export function SupplierInvoiceForm({
           sortOrder: i,
           purchaseOrderLineId: apSpendMode === "DIRECT" ? null : l.purchaseOrderLineId,
         })),
-      }));
+      };
+      await saveInvoice(() => !companyFinanzas && projectId
+        ? createSupplierInvoiceAction(projectId, { projectId, ...draft }, captureScope)
+        : createCompanySupplierInvoiceAction(draft, captureScope), intent);
     });
   }
 
+  if (accessDenied) return (
+    <div className="space-y-3 px-4 py-3 sm:px-6">
+      <p role="alert" className="rounded-lg border border-destructive/40 px-3 py-2 text-sm">
+        No pudimos validar tu sesión o tu acceso a esta empresa y obra. Volvé a abrir Nueva factura con la cuenta y el destino originales.
+      </p>
+      <Button type="button" className="min-h-11" variant="outline" disabled={isPending}
+        onClick={() => (onCancel ?? (() => router.back()))()}>Cerrar</Button>
+    </div>
+  );
+
   return (
     <div className={variant === "card" ? "rounded-lg border bg-card p-5 sm:p-6" : undefined}>
-      <form ref={formRef} onSubmit={handleSubmit} className="min-w-0 space-y-4">
-        <fieldset disabled={isPending || Boolean(savedDraftId) || draftResultUncertain} aria-busy={isPending || previewPending} className="min-w-0 space-y-4">
-        <p className="text-xs text-muted-foreground">Esta alta manual se registra en ARS.{supportsPoPreview ? " Para facturar una OC en otra moneda, abrí esa orden y usá su panel de facturación." : ""}</p>
+      <form ref={formRef} onSubmit={handleSubmit} className={cn("min-w-0", variant === "plain" && "px-4 pt-4 sm:px-6")}>
         {error && (
-          <p ref={errorRef} tabIndex={-1} role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>
+          <p ref={errorRef} tabIndex={-1} role="alert" className="mb-3 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>
+        )}
+        {pendingCheck && (
+          <div role="status" className="mb-3 space-y-2 rounded-md border p-3 text-sm">
+            <p>Quedó sin confirmar «{invoiceModes[pendingCheck.kind]}». Comprobá si la factura ya se creó o retomá el original guardado.</p>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" disabled={isPending || paused || device.busy} onClick={() => void run(() => checkInvoice(pendingCheck, Boolean(attachment)))}>Comprobar guardado</Button>
+              {!delivery?.attempt && <Button type="button" variant="outline" disabled={isPending || offline} onClick={() => {
+                if (!isBusy() && window.confirm("¿Ya revisaste el listado y querés cargar otra factura? El intento anterior puede haberse guardado.")) {
+                  attempt.reset();
+                  setDifferentMode(null);
+                  setError(null);
+                }
+              }}>Es otra factura</Button>}
+            </div>
+          </div>
         )}
 
-        {documentAvailable && !assistedDocument ? <div className="space-y-2">
-          <p className="text-sm font-medium" id="invoice-entry-label">¿Cómo querés cargar la factura?</p>
-          <div role="group" aria-labelledby="invoice-entry-label" className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {([
-              ["manual", "Carga manual", "Completá los datos o elegí renglones de órdenes de compra.", PencilLine],
-              ["document", "Desde un comprobante", "Subí una foto o PDF, revisá y completá la lectura.", FileSearch],
-            ] as const).map(([mode, label, description, Icon]) => <button key={mode} type="button" aria-pressed={entryMode === mode}
-              disabled={isPending || previewPending || (mode === "document" && apSpendMode !== "DIRECT")}
-              onClick={() => { setEntryMode(mode); setError(null); }}
-              className={cn("flex min-h-16 items-start gap-3 rounded-lg border p-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50", entryMode === mode ? "border-primary bg-primary/5" : "bg-background hover:bg-muted/40")}>
-              <Icon className="mt-0.5 h-5 w-5 shrink-0" aria-hidden /><span><span className="block text-sm font-semibold">{label}</span><span className="mt-1 block text-xs text-muted-foreground">{description}</span></span>
-            </button>)}
+        {!offline && (storageConfigured || allowExample) && deviceSession && apSpendMode === "DIRECT" && !deviceSession.access && (
+          deviceSession.loading ? !attachment && entryMode === "document" && (
+            <p role="status" className="mb-2 text-sm text-muted-foreground">Preparando este dispositivo para trabajar sin señal…</p>
+          ) : (
+            <div role="alert" className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm">
+              <span>No pudimos acceder a las copias de este dispositivo.</span>
+              <Button type="button" variant="outline" disabled={isPending} onClick={deviceSession.retry}>Reintentar acceso</Button>
+            </div>
+          )
+        )}
+        {!attachment && !offline && apSpendMode === "DIRECT" && <>
+          {device.damaged && <p role="alert" className="mb-3 text-sm text-destructive">No se pudieron recuperar todas las copias de este dispositivo. Conservá los originales.</p>}
+          <InvoiceDeviceList copies={device.copies} busy={isPending} onRestore={copy => {
+            if (isBusy() || invoiceOffline()) return;
+            void run(async () => {
+              const result = await device.restore(copy).catch(() => null);
+              if (!result) { setError("No pudimos recuperar el archivo. Revisá el acceso y volvé a abrir Nueva factura."); return; }
+              const { file, copy: restored } = result;
+              if (restored.example && !allowExample) throw new Error("El ejemplo sólo está disponible en la demo local.");
+              setPayNow(false);
+              setPayAccountId("");
+              setPayMethod("");
+              setEntryMode("document");
+              setExample(restored.example ? { file, preview: makeInvoiceExample(suppliers).preview } : null);
+              setAttachment(file);
+              onFileChange?.(true, true);
+              setError(null);
+            });
+          }} onDiscard={copy => { if (!isBusy()) void run(() => device.discard(copy)); }} />
+        </>}
+        {(showCapture || offline) && (
+          <div className="mb-3 min-w-0 space-y-2 empty:hidden">
+            {allowExample && entryMode === "document" && <div className="flex flex-wrap items-center justify-between gap-x-3 rounded-lg border border-dashed px-3 py-1 text-xs text-muted-foreground">
+              <span>Demo local · Lectura simulada con el ejemplo. No crea facturas.</span>
+              {!connection.offline && <button type="button" disabled={isPending || previewPending} className="min-h-10 shrink-0 font-medium text-foreground underline underline-offset-4" onClick={() => {
+                  if (simulateOffline && !deviceSession?.access) deviceSession?.retry();
+                  setSimulateOffline(!simulateOffline);
+                }}>
+                {simulateOffline ? "Volver a conectar" : "Probar sin señal"}
+              </button>}
+            </div>}
+            {device.busy ? (
+              <p role="status" className="rounded-md bg-muted px-3 py-2 text-sm">Protegiendo el original en este dispositivo… Esperá antes de cerrar.</p>
+            ) : device.active && !lockedCopy ? (
+              <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-100">
+                <p className="font-medium">{offline ? "Sin conexión · " : ""}Original guardado en este dispositivo</p>
+                <p className="text-xs leading-5">Podés cerrar. Con señal, volvé a Nueva factura {companyFinanzas ? "en esta empresa" : "en esta obra"} y elegí Retomar. Solo se conserva el archivo cifrado.</p>
+                {offline && attachment && originalUrl && <a className="inline-flex min-h-11 items-center gap-2 font-medium underline" href={originalUrl} download={attachment.name}>
+                  <Download aria-hidden className="size-4" />Descargar copia
+                </a>}
+              </div>
+            ) : needsLocalCopy ? (
+              <InvoiceOfflineCopy file={attachment} originalUrl={originalUrl} disconnected={offline} />
+            ) : device.fallback ? (
+              <p role="alert" className="text-sm text-amber-900 dark:text-amber-200">No se pudo guardar una copia en este dispositivo. Conservá el original antes de cerrar.</p>
+            ) : null}
+            {!offline && (connection.reading === "unreachable" ? (
+              <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm">
+                <span>No pudimos conectar con Bloqer.{!device.active && !needsLocalCopy && " Mantené esta ventana abierta."}</span>
+                <Button type="button" variant="outline" disabled={isPending} onClick={connection.retry}>Revisar conexión</Button>
+              </div>
+            ) : connection.resumed && attachment && connection.reading === "ready" ? (
+              <p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">Volvió la conexión. Podés continuar con esta factura. No se envió el archivo al reconectar.</p>
+            ) : null)}
+            {attachment && originalUrl && !needsLocalCopy && (paused || draftAttachmentError || draftResultUncertain || assistedDocument || (entryMode === "document" && connection.reading === "unavailable" && !exampleSelected)) && (
+              <a className="inline-flex min-h-11 items-center gap-1.5 text-sm underline" href={originalUrl} download={attachment.name}>
+                <Download className="size-4" aria-hidden/>Descargar copia
+              </a>
+            )}
           </div>
-          {apSpendMode !== "DIRECT" ? <p className="text-xs text-muted-foreground">Elegí los renglones de las órdenes y adjuntá el comprobante si lo tenés.</p> : null}
-        </div> : null}
+        )}
 
-        {storageConfigured && !assistedDocument && (
-          <div className="space-y-2">
-            <p className="text-sm font-medium">{entryMode === "document" ? "1. Elegí el comprobante" : "Comprobante (opcional)"}</p>
-            <p className="text-xs text-muted-foreground">{entryMode === "document" ? "PDF, JPEG, PNG o WebP, hasta 3 MiB. Desde el celular podés usar Tomar foto. Revisá que se vean todas las líneas y el total." : "Foto o PDF de la factura. Se adjunta después de guardar el borrador."}</p>
-            <DocumentUploadZone selectedFile={attachment} onFileSelect={setAttachment} onValidationError={setError}
-              fileInputAccept={entryMode === "document" ? ".pdf,.jpg,.jpeg,.png,.webp" : undefined}
-              formatsHint={entryMode === "document" ? "Para lectura: PDF, JPEG, PNG o WebP · hasta 3 MiB" : undefined}
-              disabled={isPending || previewPending || Boolean(assistedDocument) || Boolean(savedDraftId)} />
-            {entryMode === "document" ? <SupplierInvoiceDocumentAssistant
+        <fieldset disabled={isPending || Boolean(savedDraftId) || draftResultUncertain || Boolean(pendingCheck && !offline)} aria-busy={isPending || previewPending} className="min-w-0 space-y-4">
+        {!assistedDocument && (
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+            {entryMode === "document" ? (
+              <>
+              <button type="button" className="inline-flex min-h-10 items-center gap-2 rounded-md text-sm font-medium hover:underline"
+                disabled={previewPending || isPending} onClick={returnToManual}>
+                <ArrowLeft className="size-4" aria-hidden />Carga manual
+              </button>
+              {attachment && <div className="min-w-0 max-w-full sm:max-w-sm">
+                <DocumentUploadZone compact preserveOnInvalid selectedFile={attachment} onFileSelect={chooseFile} onValidationError={setError}
+                  fileInputAccept=".pdf,.jpg,.jpeg,.png,.webp" formatsHint="PDF, JPEG, PNG o WebP · hasta 3 MiB"
+                  disabled={isPending || previewPending || Boolean(savedDraftId) || draftResultUncertain} />
+              </div>}
+              </>
+            ) : supportsPoPreview ? (
+              <div role="group" aria-label="Origen de la factura" className="grid w-full grid-cols-2 gap-1 rounded-lg bg-muted p-1 sm:w-auto">
+                {([
+                  ["DIRECT", "Sin OC"],
+                  ["AGAINST_PO", "Con OC"],
+                ] as const).map(([value, label]) => (
+                  <button key={value} type="button" aria-pressed={apSpendMode === value}
+                    disabled={isPending || previewPending} onClick={() => selectApSpendMode(value)}
+                    className={cn("min-h-10 rounded-md px-2 text-sm transition-colors focus-visible:outline focus-visible:outline-2 sm:min-h-8 sm:px-2.5 lg:px-4",
+                      apSpendMode === value ? "bg-background font-semibold text-foreground shadow-sm ring-1 ring-border" : "font-medium text-muted-foreground hover:text-foreground")}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <DocumentClassCreateHint variant="inline" showPrefix={false} classLabel={derivedClass.classLabel} classFamily={derivedClass.family} />
+            )}
+            {entryMode === "manual" && (storageConfigured || allowExample) && (
+              <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 sm:ml-auto">
+                {documentAvailable && apSpendMode === "DIRECT" && (
+                  <button type="button" disabled={isPending || previewPending} onClick={startReading}
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-sky-200 bg-sky-50 px-2 text-sm sm:px-3 font-medium text-sky-900 hover:bg-sky-100 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-200 dark:hover:bg-sky-950 sm:min-h-9">
+                    <ScanLine className="size-4" aria-hidden /><span>Desde un comprobante</span><span className="sr-only"> PDF o foto</span>
+                  </button>
+                )}
+                {storageConfigured && <div className="min-w-0 max-w-full sm:max-w-xs">
+                  <DocumentUploadZone compact preserveOnInvalid selectedFile={attachment} onFileSelect={chooseFile} onValidationError={setError}
+                    disabled={isPending || previewPending || Boolean(savedDraftId) || draftResultUncertain} />
+                </div>}
+              </div>
+            )}
+          </div>
+        )}
+
+        {!assistedDocument && entryMode === "document" && (
+          <section aria-label="Carga desde PDF o imagen" className="min-w-0 space-y-4">
+            {!attachment && <>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-lg font-semibold tracking-tight">Factura desde PDF o foto</h3>
+                <p className="mt-1 text-sm text-muted-foreground">Sin OC · ARS · Revisá los datos antes de guardar el borrador.</p>
+              </div>
+              {allowExample && <Button type="button" variant="outline" className="min-h-11" onClick={startExample}>Probar con un ejemplo</Button>}
+            </div>
+            <DocumentUploadZone preserveOnInvalid selectedFile={attachment} onFileSelect={chooseFile} onValidationError={setError}
+              fileInputAccept=".pdf,.jpg,.jpeg,.png,.webp" formatsHint="PDF, JPEG, PNG o WebP · hasta 3 MiB"
+              disabled={isPending || previewPending || Boolean(savedDraftId) || draftResultUncertain} />
+            </>}
+            {attachment && !offline && connection.reading === "unavailable" && !exampleSelected &&
+              <p role="status" className="text-sm text-muted-foreground">{allowExample ? "La demo no procesa archivos propios. Quitá el archivo para probar con el ejemplo." : "La lectura está deshabilitada. Podés adjuntar el original y seguir con la carga manual."}</p>}
+            {attachment && <SupplierInvoiceDocumentAssistant
               file={attachment} originalUrl={originalUrl} projectId={companyFinanzas ? undefined : projectId}
-              disabled={isPending || Boolean(savedDraftId) || draftResultUncertain || apSpendMode !== "DIRECT"}
-              onApply={applyDocumentPreview} onBusyChange={handlePreviewBusyChange} onManual={() => setEntryMode("manual")}
-            /> : null}
-          </div>
+              captureScope={captureScope} suppliers={suppliers} selectedPayee={supplierContactId}
+              example={exampleSelected ? example : null}
+              offline={offline}
+              disabled={paused || lockedCopy || (!exampleSelected && connection.reading !== "ready") || isPending || Boolean(savedDraftId) || draftResultUncertain || apSpendMode !== "DIRECT"}
+              onApply={applyDocumentPreview} onBusyChange={handlePreviewBusyChange} onAccessDenied={connection.denyAccess} onManual={returnToManual}
+            />}
+          </section>
         )}
 
-        <fieldset hidden={!showForm} disabled={!showForm || previewPending} className="min-w-0 space-y-4">
+        <fieldset hidden={!showForm} disabled={!showForm || previewPending} className="min-w-0 space-y-3">
         {assistedDocument ? <div ref={completionRef} tabIndex={-1} className="space-y-3 rounded-lg border bg-muted/20 p-3 sm:p-4 focus:outline-none" aria-label="Completar factura desde comprobante">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0"><h3 className="font-semibold">Completá y revisá la factura</h3><p className="mt-1 break-all text-xs text-muted-foreground">Original: {assistedDocument.name}</p></div>
             {originalUrl ? <a href={originalUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 shrink-0 items-center text-sm text-primary underline underline-offset-4">Ver original (otra pestaña)</a> : null}
           </div>
-          {appliedPreview?.supplierName ? <p className="break-words text-sm">Proveedor leído: <strong>{appliedPreview.supplierName}</strong>{appliedPreview.supplierTaxId ? ` · CUIT ${appliedPreview.supplierTaxId}` : ""}. Elegí el contacto correspondiente abajo.</p> : null}
-          <p className="text-xs text-muted-foreground">Todavía no está guardada. El original se adjuntará al borrador; revisá el listado para evitar cargarlo dos veces.</p>
+          {appliedPreview && <InvoiceSupplierChoice preview={appliedPreview} suppliers={suppliers} selected={supplierContactId} onSelect={changePayee} />}
+          <p className="text-xs text-muted-foreground">{exampleSelected ? "Esta práctica no genera una factura." : "Todavía no está guardada. Revisá si ya existe en el listado antes de continuar."}</p>
           {documentReview.pending.length ? <div className="space-y-1"><p className="text-sm font-medium">Pendientes para guardar</p><ul className="space-y-1">{documentReview.pending.map(({ label, target }) => <li key={label}><button type="button" onClick={() => focusCompletionTarget(target)} className="min-h-11 text-left text-sm text-primary underline underline-offset-4">{label}</button></li>)}</ul></div> : <p className="text-sm">Datos completos. Compará los importes con el original y confirmá la revisión al pie.</p>}
         </div> : null}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-6">
-          <div className={cn("space-y-1", showLetter ? "sm:col-span-4" : "sm:col-span-6")}>
-            <Label htmlFor="invoice-payee">A quién se le paga</Label>
-            {suppliers.length === 0 ? (
+        <div className={cn("grid min-w-0 grid-cols-2 gap-3 max-[360px]:grid-cols-1 [&_label]:flex [&_label]:min-h-5 [&_label]:items-center",
+          showLetter ? "min-[820px]:grid-cols-[minmax(0,1fr)_7.5rem_9rem_10.5rem] lg:grid-cols-[minmax(0,1fr)_9rem_10rem_11.5rem]"
+            : "min-[680px]:grid-cols-[minmax(0,1fr)_9rem_10.5rem]")}>
+          <div className={cn("min-w-0 space-y-1.5", showLetter ? "max-[820px]:col-span-full" : "max-[680px]:col-span-full")}>
+            <Label htmlFor="invoice-payee" className="max-sm:text-xs">{apSpendMode === "DIRECT" ? "Proveedor o empleado" : "Proveedor"}</Label>
+            {payeeOptions.length === 0 ? (
               <p className="text-sm text-muted-foreground">
-                No hay proveedores ni empleados activos. En Directorio el contacto tiene que tener
-                rol Proveedor o Empleado; no alcanza con Cliente.
+                {apSpendMode === "DIRECT" ? "No hay proveedores ni empleados activos en el Directorio." : "No hay proveedores con órdenes disponibles en ARS."}
               </p>
             ) : (
-              <SearchableCombobox
-                id="invoice-payee"
-                options={toSearchableOptions(suppliers)}
-                value={supplierContactId}
-                onValueChange={(id) => {
-                  if (id !== supplierContactId) resetOrderSelection();
-                  setSupplierContactId(id);
-                  setLetterTouched(Boolean(assistedDocument));
-                }}
-                placeholder="Seleccionar proveedor o empleado…"
+              <SearchableCombobox id="invoice-payee" options={payeeOptions}
+                value={supplierContactId} onValueChange={changePayee} allowClear={apSpendMode !== "DIRECT"}
+                className={selectedSupplier ? "h-auto min-h-10 text-left [&>span]:whitespace-normal [&>span]:break-words" : undefined}
+                placeholder="Buscar…"
                 searchPlaceholder={CONTACT_PICKER_SEARCH_PLACEHOLDER}
-                emptyText="Ningún proveedor o empleado coincide."
-                popoverWidth="wide"
-              />
+                emptyText="No hay coincidencias." popoverWidth="wide" />
             )}
           </div>
 
           {showLetter ? (
             <InvoiceLetterSelect
               id="invoiceLetter"
-              className="sm:col-span-2"
+              label="Letra"
+              className="min-w-0 max-[820px]:col-span-full"
+              placeholder="Elegir…"
               value={invoiceLetter}
               required
               onValueChange={(v) => {
@@ -736,171 +1136,92 @@ export function SupplierInvoiceForm({
                   })),
                 );
               }}
-              hint={invoiceLetterHint(invoiceLetter)}
             />
           ) : null}
 
-          <div className="space-y-1 sm:col-span-3">
-            <Label htmlFor="issueDate">Fecha de emisión</Label>
-            <Input id="issueDate" name="issueDate" type="date" required value={issueDate} onChange={(event) => setIssueDate(event.target.value)} />
+          <div className="min-w-0 space-y-1.5">
+            <Label htmlFor="issueDate">Emisión</Label>
+            <Input id="issueDate" name="issueDate" className="min-w-0 px-2 text-sm" type="date" required value={issueDate} onChange={(event) => setIssueDate(event.target.value)} />
           </div>
-          <div className="space-y-1 sm:col-span-3">
-            <Label htmlFor="dueDate">Fecha de vencimiento</Label>
-            <Input id="dueDate" name="dueDate" type="date" required value={dueDate} onChange={(event) => setDueDate(event.target.value)} />
+          <div className="min-w-0 space-y-1.5">
+            <Label htmlFor="dueDate">Vencimiento</Label>
+            <Input id="dueDate" name="dueDate" className="min-w-0 px-2 text-sm" type="date" required value={dueDate} onChange={(event) => setDueDate(event.target.value)} />
+            {issueDate && dueDate !== issueDate && (
+              <button type="button" className="min-h-7 text-xs font-medium text-sky-700 hover:underline dark:text-sky-300"
+                title="Usar la fecha de emisión como vencimiento" onClick={() => setDueDate(issueDate)}>Mismo día</button>
+            )}
           </div>
-
-          {Boolean(projectId) && !companyFinanzas ? (
-            <>
-              <div className="space-y-2 sm:col-span-3">
-                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                  <Label>Imputación de costo</Label>
-                  <DocumentClassCreateHint
-                    variant="inline"
-                    showPrefix={false}
-                    classLabel={derivedClass.classLabel}
-                    classFamily={derivedClass.family}
-                  />
-                </div>
-                <div
-                  className="inline-flex flex-wrap rounded-md border border-border bg-muted/40 p-1"
-                  role="group"
-                  aria-label="Contra OC o costo directo"
-                >
-                  <button
-                    type="button"
-                    disabled={isPending || Boolean(assistedDocument)}
-                    aria-pressed={apSpendMode === "AGAINST_PO"}
-                    onClick={() => selectApSpendMode("AGAINST_PO")}
-                    className={cn(
-                      "rounded-md px-3 py-1.5 text-sm transition-colors",
-                      apSpendMode === "AGAINST_PO"
-                        ? "bg-primary text-primary-foreground font-semibold shadow-sm"
-                        : "font-medium text-muted-foreground hover:bg-background/80 hover:text-foreground",
-                    )}
-                  >
-                    Contra orden de compra
-                  </button>
-                  <button type="button" disabled={isPending || Boolean(assistedDocument)} aria-pressed={multipleOrders}
-                    onClick={() => selectApSpendMode("MULTIPLE_ORDERS")}
-                    className={cn("rounded-md px-3 py-1.5 text-sm transition-colors", multipleOrders
-                      ? "bg-primary text-primary-foreground font-semibold shadow-sm" : "font-medium text-muted-foreground hover:bg-background/80")}>
-                    Contra varias OC
-                  </button>
-                  <button
-                    type="button"
-                    disabled={isPending}
-                    aria-pressed={apSpendMode === "DIRECT"}
-                    onClick={() => selectApSpendMode("DIRECT")}
-                    className={cn(
-                      "rounded-md px-3 py-1.5 text-sm transition-colors",
-                      apSpendMode === "DIRECT"
-                        ? "bg-primary text-primary-foreground font-semibold shadow-sm"
-                        : "font-medium text-muted-foreground hover:bg-background/80 hover:text-foreground",
-                    )}
-                  >
-                    Costo directo
-                  </button>
-                </div>
-                {apSpendMode !== "AGAINST_PO" ? null : filteredPOs.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">
-                    No hay OC confirmadas/recibidas para este proveedor. Cambiá el payee o usá costo directo.
-                  </p>
-                ) : (
-                  <div className="space-y-1">
-                    <Label>Orden de compra</Label>
-                    <SearchableCombobox
-                      options={poComboboxOptions}
-                      value={purchaseOrderId ?? SEARCHABLE_NONE}
-                      onValueChange={(v) =>
-                        onPurchaseOrderChange(v === SEARCHABLE_NONE ? null : v)
-                      }
-                      placeholder="Seleccionar OC…"
-                      searchPlaceholder="Buscar OC…"
-                    />
-                  </div>
-                )}
-              </div>
-              {!assistedDocument && !multipleOrders ? <PricesIncludeTaxCheckbox
-                compact
-                className="sm:col-span-3"
-                checked={pricesIncludeTax}
-                onCheckedChange={(v) => {
-                  setPricesIncludeTaxTouched(true);
-                  setPricesIncludeTax(v);
-                }}
-              /> : null}
-            </>
-          ) : (
-            <>
-              <div className="space-y-1.5 sm:col-span-3">
-                <DocumentClassCreateHint
-                  variant="inline"
-                  showPrefix={false}
-                  classLabel={derivedClass.classLabel}
-                  classFamily={derivedClass.family}
-                />
-                {classHint ? (
-                  <p className="text-xs text-muted-foreground">{classHint}</p>
-                ) : null}
-              </div>
-              {!assistedDocument ? <PricesIncludeTaxCheckbox
-                compact
-                className="sm:col-span-3"
-                checked={pricesIncludeTax}
-                onCheckedChange={(v) => {
-                  setPricesIncludeTaxTouched(true);
-                  setPricesIncludeTax(v);
-                }}
-              /> : null}
-            </>
-          )}
-          {assistedDocument ? <div className="space-y-1.5 sm:col-span-3">
-            <Label htmlFor="document-price-basis">¿Los precios unitarios incluyen IVA?</Label>
-            <Select value={priceBasisKnown ? pricesIncludeTax ? "gross" : "net" : ""} onValueChange={(value) => { setPricesIncludeTaxTouched(true); setPriceBasisKnown(true); setPricesIncludeTax(value === "gross"); }}>
-              <SelectTrigger id="document-price-basis" className="min-h-11"><SelectValue placeholder="Seleccioná según el original" /></SelectTrigger>
-              <SelectContent><SelectItem value="net">No, son precios sin IVA</SelectItem><SelectItem value="gross">Sí, son precios con IVA</SelectItem></SelectContent>
-            </Select>
-          </div> : null}
         </div>
-
-        {supportsPoPreview && purchaseOrderId && (
-          <PoBillingReference
-            loading={previewLoading}
-            preview={poPreview}
-            onBringLines={bringPoLines}
-          />
-        )}
-
-        <div id="invoice-lines" tabIndex={-1} className="border-t border-border/60 pt-4">
-          {multipleOrders && projectId ? <div className="space-y-4">
-            <ReceivedOrderLinePicker key={supplierContactId} projectId={projectId} supplierId={supplierContactId}
-              orders={filteredPOs} lines={receivedLines} onChange={next => { setReceivedLines(next); setConfirmedOrderReview(null); }} />
+        {withOrders && projectId && (supplierContactId ? (
+          <InvoiceOrderPicker key={supplierContactId} projectId={projectId} orders={filteredPOs} selected={selectedOrders}
+            onToggle={toggleOrder} onRetry={loadOrder} imported={Boolean(orderEdit?.imported)}
+            onImport={() => {
+              if (ordersReady && singleOrder?.preview) importOrder(singleOrder, singleOrder.preview.lines);
+            }} />
+        ) : <p className="text-sm text-muted-foreground">
+          {payeeOptions.length > 0 && "Elegí el proveedor para ver sus órdenes en ARS. "}Para otra moneda, abrí la orden y usá su panel de facturación.
+        </p>)}
+        {remainingIssue && <p ref={remainingIssueRef} tabIndex={-1} role="status"
+          className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
+          {remainingIssue}
+        </p>}
+        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+          {assistedDocument ? (
+            <div className="min-w-0 space-y-1.5">
+              <Label htmlFor="document-price-basis">¿Los precios unitarios incluyen IVA?</Label>
+              <Select value={priceBasisKnown ? pricesIncludeTax ? "gross" : "net" : ""} onValueChange={(value) => { setPricesIncludeTaxTouched(true); setPriceBasisKnown(true); setPricesIncludeTax(value === "gross"); }}>
+                <SelectTrigger id="document-price-basis" className="min-h-11"><SelectValue placeholder="Seleccioná según el original" /></SelectTrigger>
+                <SelectContent><SelectItem value="net">No, son precios sin IVA</SelectItem><SelectItem value="gross">Sí, son precios con IVA</SelectItem></SelectContent>
+              </Select>
+            </div>
+          ) : withOrders && !ordersReady ? null : zeroTax ? <p className="text-sm text-muted-foreground">Factura {invoiceLetter} · Sin IVA</p>
+            : multipleOrders ? null
+            : <PricesIncludeTaxCheckbox checked={pricesIncludeTax} onCheckedChange={(v) => { startManualEdit(); setPricesIncludeTaxTouched(true); setPricesIncludeTax(v); }} />}
+          {showLetter && invoiceLetter && !zeroTax && (
+            <details className="text-xs text-muted-foreground open:basis-full">
+              <summary className="cursor-pointer hover:text-foreground">IVA en factura {invoiceLetter}</summary>
+              <p className="pt-1">{invoiceLetterHint(invoiceLetter)}</p>
+            </details>
+          )}
+          {supportsPoPreview && <DocumentClassCreateHint variant="inline" className="sm:ml-auto" showPrefix={false} classLabel={derivedClass.classLabel} classFamily={derivedClass.family} />}
+        </div>
+        {(!withOrders || ordersReady) && <div id="invoice-lines" tabIndex={-1} className="min-w-0 border-t pt-3">
+          {multipleOrders ? <div className="space-y-3">
+            {manualOrigin && <p role="status" className="text-sm text-muted-foreground">
+              Al combinar órdenes se usan los renglones recibidos. Si volvés a dejar solo {manualOrigin.code}, recuperás tu carga manual.
+            </p>}
+            <ReceivedOrderLinePicker candidates={candidates} quantities={quantities}
+              onChange={next => { setQuantities(next); setConfirmedOrderReview(null); }} />
+            {!allOriginsIncluded && <p role="status" className="text-sm text-muted-foreground">
+              Incluí al menos un renglón de cada orden o desmarcá la orden que no corresponda.
+            </p>}
             {receivedLines.length > 0 && <>
-              <DocumentTaxTotalsFooter subtotal={orderReview?.subtotal ?? "0"} taxAmount={orderReview?.taxAmount ?? "0"}
-                iibbPerceptionRate={iibbPerceptionRate} incomplete={!orderReview}
-                onIibbPerceptionRateChange={value => { setIibbPerceptionRate(value); setConfirmedOrderReview(null); }} />
+              <DocumentTaxTotalsFooter compactCurrency={INVOICE_CURRENCY} subtotal={orderReview?.subtotal ?? "0"} taxAmount={orderReview?.taxAmount ?? "0"}
+                iibbPerceptionRate={combinedRate} incomplete={!orderReview}
+                onIibbPerceptionRateChange={value => { setCombinedRate(value); setConfirmedOrderReview(null); }} />
               {!orderReview && <p role="status" className="text-sm text-destructive">Revisá las cantidades y la alícuota. Cada cantidad debe estar dentro de lo recibido disponible.</p>}
-              {orderReview && orderReview.origins.length < 2 && <p className="text-sm text-muted-foreground">Elegí un renglón recibido de otra OC del mismo proveedor.</p>}
-              {orderReview && orderReview.origins.length >= 2 && <>
+              {orderReview && allOriginsIncluded && <div ref={orderSharesRef} className="space-y-3" tabIndex={-1}>
                 <InvoiceOrderShareFields origins={orderReview.origins} header={orderReview.iibbPerceptionAmount} currency={INVOICE_CURRENCY}
                   values={orderAmounts} onChange={next => { setOrderAmounts(next); setConfirmedOrderReview(null); }} />
                 <Button type="button" variant="outline" disabled={!orderSnapshot || orderReviewConfirmed}
                   onClick={() => { if (reportInvalidDecimalInputs(formRef.current)) setConfirmedOrderReview(orderSnapshot); }}>
                   {orderReviewConfirmed ? "Reparto confirmado" : "Confirmar reparto"}
                 </Button>
-              </>}
+              </div>}
             </>}
           </div> : <InvoiceLinesEditor
-            key={assistedDocument ? "document" : "manual"}
+            key={assistedDocument ? "document" : orderEdit?.imported ? "order" : "manual"}
+            compact
+            zeroTax={zeroTax}
             documentReview={Boolean(assistedDocument)}
             amountsPending={Boolean(assistedDocument) && documentReview.amountsPending}
             lines={lines}
-            onChange={setLines}
+            onChange={next => { startManualEdit(); setLines(next); }}
             requireWbs={Boolean(projectId) && !companyFinanzas}
             wbsOptions={wbsOptions}
-            pricesIncludeTax={pricesIncludeTax}
+            pricesIncludeTax={!zeroTax && pricesIncludeTax}
             iibbPerceptionRate={iibbPerceptionRate}
-            onIibbPerceptionRateChange={setIibbPerceptionRate}
+            onIibbPerceptionRateChange={value => { startManualEdit(); setIibbPerceptionRate(value); }}
             seedFirstLineCostTypeAsManual={Boolean(
               initialLine?.costType === "LABOR" ||
                 initialLine?.costType === "EQUIPMENT" ||
@@ -909,9 +1230,17 @@ export function SupplierInvoiceForm({
                 initialLine?.costType === "OTHER",
             )}
           />}
-        </div>
+        </div>}
 
-        <ExpandableNotesField />
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <details className="group min-w-0 open:basis-full">
+          <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2 text-sm text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
+            <NotebookPen className="size-4" aria-hidden />
+            {note.trim() ? "Editar nota" : "Agregar nota"}
+            <ChevronDown className="size-4 group-open:rotate-180" aria-hidden />
+          </summary>
+          <ExpandableNotesField label="" aria-label="Notas" value={note} onChange={event => setNote(event.target.value)} />
+        </details>
 
         {assistedDocument ? <div className="space-y-3 rounded-lg border bg-muted/20 p-3 sm:p-4">
           <p className="text-sm font-semibold">Antes de guardar el borrador</p>
@@ -923,24 +1252,24 @@ export function SupplierInvoiceForm({
               onChange={(event) => setReviewedSnapshot(event.target.checked ? currentReviewSnapshot : null)} />
             <span>Verifiqué proveedor, fechas, renglones, impuestos y total contra el original. No hay cargos fuera de los registrados. Si cambio algún dato, debo volver a confirmar.</span>
           </label>
-          <p className="text-xs text-muted-foreground">Se guarda un borrador con el original. Emitir y pagar son acciones posteriores desde el detalle.</p>
+          <p className="text-xs text-muted-foreground">{exampleSelected ? "Ejemplo local. El botón de guardado queda desactivado." : "Se guarda el borrador con el original. La emisión y el pago se hacen después."}</p>
         </div> : null}
 
         {showPayNow && (
-          <div className="space-y-3 rounded-md border bg-muted/10 p-3">
-            <label className="flex items-center gap-2 text-sm font-medium">
+          <div className={cn("min-w-0 space-y-3", payNow && "basis-full")}>
+            <label className="inline-flex min-h-9 cursor-pointer items-center gap-2 text-sm font-medium">
               <input
                 type="checkbox"
+                className="size-4 cursor-pointer accent-primary"
                 checked={payNow}
                 onChange={(e) => setPayNow(e.target.checked)}
                 disabled={isPending}
               />
-              Emitir y pagar ahora (egreso de caja)
+              Emitir y pagar ahora
             </label>
-            <p className="text-xs text-muted-foreground">
-              Emite la factura, aplica los anticipos de sus órdenes de compra y paga el saldo pendiente.
-              Sin esta opción se guarda como borrador.
-            </p>
+            {payNow && <p role="status" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+              Al confirmar vas a emitir la factura. Se aplican los anticipos disponibles y se debita de la cuenta elegida solo lo que quede por pagar.
+            </p>}
             {payNow && (
               compatibleAccounts.length === 0 ? (
                 <p className="text-sm text-amber-800 dark:text-amber-200 rounded border border-amber-300 bg-amber-50 dark:bg-amber-950/20 p-2">
@@ -977,7 +1306,21 @@ export function SupplierInvoiceForm({
           </div>
         )}
 
-        <div className="flex flex-col-reverse gap-2 border-t border-border/60 pt-4 sm:flex-row sm:justify-end">
+        </div>
+        <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-2 border-t bg-background py-3">
+          {orderReview && allOriginsIncluded && !orderReviewConfirmed ? (
+            <button type="button" className="mr-auto min-h-10 text-sm font-medium text-sky-700 underline-offset-4 hover:underline dark:text-sky-300"
+              onClick={() => {
+                orderSharesRef.current?.focus({ preventScroll: true });
+                orderSharesRef.current?.scrollIntoView({ block: "center" });
+              }}>
+              Revisar reparto
+            </button>
+          ) : (
+            <p className="mr-auto hidden text-xs text-muted-foreground sm:block">
+              {payNow && showPayNow ? "Se registra un egreso por el saldo." : "El borrador no genera deuda ni mueve caja."}
+            </p>
+          )}
           <Button type="button" className="min-h-11" variant="outline" disabled={isPending || previewPending} onClick={() => { if (!isBusy()) (onCancel ?? (() => router.back()))(); }}>
             Cancelar
           </Button>
@@ -985,9 +1328,11 @@ export function SupplierInvoiceForm({
             type="submit"
             className="min-h-11"
             disabled={
-              isPending
+              isPending || paused || exampleSelected || device.busy || lockedCopy
               || previewPending
-              || suppliers.length === 0
+              || payeeOptions.length === 0
+              || (withOrders && !ordersReady)
+              || Boolean(remainingIssue)
               || (multipleOrders && !orderReviewConfirmed)
               || (Boolean(assistedDocument) && (documentReview.pending.length > 0 || !documentReviewed))
               || (payNow && showPayNow && compatibleAccounts.length === 0)
@@ -997,90 +1342,47 @@ export function SupplierInvoiceForm({
               ? "Guardando…"
               : payNow && showPayNow
                 ? "Emitir y pagar"
-                : assistedDocument || multipleOrders ? "Guardar borrador" : "Crear factura"}
+                : "Guardar borrador"}
           </Button>
         </div>
         </fieldset>
-        {!showForm ? <Button type="button" variant="outline" className="w-full sm:w-auto" disabled={isPending || previewPending} onClick={() => { if (!isBusy()) (onCancel ?? (() => router.back()))(); }}>Cancelar</Button> : null}
+        {!showForm ? <Button type="button" variant="outline" className="mb-4 w-full sm:w-auto" disabled={isPending || previewPending} onClick={() => { if (!isBusy()) (onCancel ?? (() => router.back()))(); }}>Cancelar</Button> : null}
         </fieldset>
-        <div ref={outcomeRef} tabIndex={-1} className="focus:outline-none">
+        <div ref={outcomeRef} tabIndex={-1} className="py-4 focus:outline-none empty:hidden">
+        {savedDraftId && !draftAttachmentError && !isPending && (
+          <Button type="button" variant="outline" disabled={offline} onClick={() => openDraft(savedDraftId)}>Abrir factura guardada</Button>
+        )}
         {savedDraftId && draftAttachmentError ? (
           <div role="alert" className="space-y-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:bg-amber-950/20 dark:text-amber-100">
-            <p>El borrador ya está guardado. No se pudo adjuntar el comprobante: {draftAttachmentError}</p>
+            <p>{includesPayment(savedAttempt) ? "La factura ya está guardada." : "El borrador ya está guardado."} {draftAttachmentError}</p>
             <div className="flex flex-wrap gap-2">
-              <Button type="button" variant="outline" disabled={isPending} onClick={() => { if (!isBusy()) void run(() => saveDraft(async () => ({ error: "El borrador ya existe." }))); }}>{isPending ? "Adjuntando…" : "Reintentar adjunto"}</Button>
-              <Button type="button" variant="outline" disabled={isPending} onClick={() => openDraft(savedDraftId)}>Abrir borrador</Button>
+              <Button type="button" variant="outline" disabled={isPending || paused} onClick={() => { if (!isBusy() && !paused && !invoiceOffline()) void run(() => saveInvoice(async () => ({ error: "La factura ya existe." }))); }}>{isPending ? "Adjuntando…" : "Reintentar adjunto"}</Button>
+              <Button type="button" variant="outline" disabled={isPending || offline} onClick={() => { if (!confirmLeave || confirmLeave()) openDraft(savedDraftId); }}>{includesPayment(savedAttempt) ? "Abrir factura" : "Abrir borrador"}</Button>
             </div>
-            <p className="text-xs">Reintentar conserva el mismo borrador. Si abrís el detalle, el archivo pendiente sigue disponible en tu dispositivo para adjuntarlo allí.</p>
+            <p className="text-xs">Reintentar usa el mismo comprobante. {device.active ? "El archivo queda en este dispositivo hasta confirmar la subida." : "Antes de salir, descargá una copia si necesitás conservar el archivo."}</p>
           </div>
         ) : null}
         {draftResultUncertain ? (
           <div role="alert" className="space-y-2 rounded-md border p-3 text-sm">
-            <p>No se repetirá la creación desde este formulario. Revisá si el borrador aparece en el listado antes de volver a cargarlo.</p>
-            <Button type="button" variant="outline" onClick={() => { onSuccess?.(); router.push(invoiceListHref); }}>Revisar listado</Button>
+            {retryDraft ? (
+              <>
+                <p>Se perdió la respuesta del guardado. Podés reintentar con los mismos datos. Si la factura ya existe, se recuperará sin duplicarla.</p>
+                <Button type="button" className="mr-2" disabled={isPending || paused} onClick={() => void run(() => saveInvoice(retryDraft.create, retryDraft.intent))}>Reintentar guardado</Button>
+              </>
+            ) : interrupted ? (
+              <>
+                <p>Se perdió la respuesta de «{invoiceModes[interrupted.kind]}». Comprobar el resultado solo consulta lo guardado.</p>
+                <Button type="button" className="mr-2" disabled={isPending || paused}
+                  onClick={() => void run(() => checkInvoice(interrupted, true))}>Comprobar guardado</Button>
+              </>
+            ) : delivery?.kind === "uncertain" && !delivery.attempt ? (
+              <p>Para comprobar el resultado, abrí Cargar factura en el chat de Bloqer, elegí la misma empresa y obra y tocá Revisar en el original guardado.</p>
+            ) : <p>Revisá si la factura y el pago aparecen registrados antes de volver a cargarlos.</p>}
+            <Button type="button" variant="outline" disabled={isPending || offline} onClick={() => { if (confirmLeave && !confirmLeave()) return; onSuccess?.(); router.push(invoiceListHref); }}>Revisar listado</Button>
           </div>
         ) : null}
         </div>
       </form>
-    </div>
-  );
-}
-
-function PoBillingReference({
-  loading,
-  preview,
-  onBringLines,
-}: {
-  loading: boolean;
-  preview: PurchaseOrderInvoiceDraftPreview | null;
-  onBringLines: () => void;
-}) {
-  if (loading) {
-    return (
-      <div className="rounded-lg border bg-muted/30 p-4 text-sm text-muted-foreground">
-        Cargando estado de facturación de la OC…
-      </div>
-    );
-  }
-  if (!preview) return null;
-
-  const { summary, currency } = preview;
-  const hasPending = preview.lines.length > 0;
-
-  return (
-    <div className="rounded-lg border bg-muted/30 p-4 space-y-3">
-      <div>
-        <p className="text-sm font-semibold">Estado de facturación de la OC (recibido vs. facturado)</p>
-        <p className="mt-1 text-xs text-muted-foreground">
-          Se factura contra lo recibido (matching a 3 vías). Traé el pendiente y ajustá si hace falta.
-        </p>
-      </div>
-      <div className="flex flex-wrap gap-x-6 gap-y-1 text-xs">
-        <span className="text-muted-foreground">
-          Recibido: <span className="font-medium tabular-nums text-foreground">{formatMoneyAmount(summary.receivedAmount, currency)}</span>
-        </span>
-        <span className="text-muted-foreground">
-          Facturado: <span className="font-medium tabular-nums text-foreground">{formatMoneyAmount(summary.invoicedAmount, currency)}</span>
-        </span>
-        <span className="text-muted-foreground">
-          Pagado: <span className="font-medium tabular-nums text-foreground">{formatMoneyAmount(summary.paidAmount, currency)}</span>
-        </span>
-        <span className="text-muted-foreground">
-          Pendiente por importes:{" "}
-          <span className="font-semibold tabular-nums text-foreground">{formatMoneyAmount(summary.pendingToInvoice, currency)}</span>
-        </span>
-      </div>
-      {hasPending ? (
-        <Button type="button" variant="outline" size="sm" onClick={onBringLines}>
-          Traer líneas de la OC (pendiente de facturar)
-        </Button>
-      ) : (
-        <p className="text-xs text-muted-foreground">
-          {summary.hasReceivedQuantity
-            ? "No hay cantidades pendientes que se puedan sugerir desde esta OC."
-            : "La OC aún no tiene cantidades recibidas para facturar."}
-        </p>
-      )}
     </div>
   );
 }

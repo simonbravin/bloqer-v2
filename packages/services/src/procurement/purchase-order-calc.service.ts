@@ -1,8 +1,16 @@
 import { Prisma, prisma } from "@bloqer/database";
+import { ServiceError } from "../types";
 import { resolveInvoiceLineMoney } from "../finance/invoice-line-money";
 import { headerTotalsWithIibbPerception } from "../finance/document-header-tax";
 
 type TxClient = Omit<typeof prisma, "$connect" | "$disconnect" | "$on" | "$transaction" | "$use" | "$extends">;
+
+/** Keep newly written orders transferable to the supplier invoice (D-112 / D-133). */
+export function assertOrderIibbRate(rate: Prisma.Decimal | string | null | undefined) {
+  if (rate != null && new Prisma.Decimal(rate).lt(0)) {
+    throw new ServiceError("CONFLICT", "La alícuota de IIBB de la orden no puede ser negativa. Revisá la orden o la cotización de origen.");
+  }
+}
 
 /** Canonical line math [D-053]/[D-093]/[D-086]: discount on rounded subtotal, then IVA; header = sum + IIBB ([D-112]). */
 export function calcLine(

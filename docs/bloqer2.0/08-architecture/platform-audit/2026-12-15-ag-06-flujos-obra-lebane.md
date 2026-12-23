@@ -128,9 +128,13 @@ Con una obra accesible, Compras habilitado y solo el rol Jefe de obra, entrar en
 
 ### GA-AG-12-013 · P2 · El enlace de proveedor puede terminar en página no encontrada
 
+**Actualización del 16/12/2026.** [Corregido y revalidado en local con la cuenta corriente del proveedor](./2026-12-16-ag-09-cuenta-proveedor.md). Se conserva a continuación el diagnóstico original.
+
 En Proveedores de la obra, Jefe de obra o Depósito con solo ese rol pueden [leer el informe](../../../../packages/services/src/reports/project-supplier-report.service.ts#L65). El [nombre siempre enlaza](../../../../apps/web/features/reports/project-supplier-table.tsx#L168) a una [ficha restringida](<../../../../apps/web/app/(app)/directorio/[id]/page.tsx#L38>). Mantener el nombre sin enlace cuando falta permiso o módulo, como en NAV-31. La [apertura de órdenes desde Entregas](../../../../apps/web/features/reports/supplier-delivery-evidence.tsx#L39) es independiente. Verificar también el caso autorizado. No se observó exposición de información restringida.
 
 ### GA-AG-06-038 · P2 · La política puede rechazar una OC recién al guardar
+
+[Corregido y verificado en local con Nueva OC](./2026-12-15-ag-06-nueva-oc.md#9-corrección-y-verificación-local). Se conserva el diagnóstico original.
 
 Con permiso de edición, fuentes habilitadas y OC directa desactivada, probar una compra bajo el umbral sin excepción. El [tablero](<../../../../apps/web/app/(app)/proyectos/[id]/compras/page.tsx#L121>) y el [alta](<../../../../apps/web/app/(app)/proyectos/[id]/ordenes-compra/page.tsx#L122>) ofrecen crearla. El [servicio](../../../../packages/services/src/procurement/purchase-order.service.ts#L725) aplica la [política](../../../../packages/services/src/procurement/procurement-policy.service.ts#L13) al guardar. Orientar a solicitud al inicio y preservar renglones revisables si cambia el importe. Probar por debajo, en el umbral y con emergencia habilitada y autorizada.
 

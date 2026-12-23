@@ -5,11 +5,15 @@ import {
   getCompanyById,
   getCompanySupplierInvoiceById,
   getPayableBySupplierInvoiceId,
+  getTenantModuleGate,
   listAllContacts,
   ServiceError,
+  canEditCompanyAp,
 } from "@bloqer/services";
 import { SupplierInvoiceEditForm, LIST_AP_DIRECT_PAYEES, toApPayeeOption, withCurrentApPayee } from "@/features/ap";
+import { EditSupplierInvoiceHeader } from "@/features/ap/components/edit-supplier-invoice-header";
 import { PageShell } from "@/components/layout/page-shell";
+import { toDateInput } from "@/lib/date-input";
 
 interface PageProps {
   params: Promise<{ invoiceId: string }>;
@@ -20,7 +24,7 @@ export default async function EditarFacturaProveedorCorporativaPage({ params }: 
   if (!current?.tenantCtx) redirect("/login");
 
   const { invoiceId } = await params;
-  if (!can(current.tenantCtx.roles, "EDIT", "AP")) {
+  if (!canEditCompanyAp(current.tenantCtx.roles)) {
     redirect(`/finanzas/facturas-proveedor/${invoiceId}`);
   }
 
@@ -32,12 +36,8 @@ export default async function EditarFacturaProveedorCorporativaPage({ params }: 
   };
 
   let invoice;
-  let suppliersResult;
   try {
-    [invoice, suppliersResult] = await Promise.all([
-      getCompanySupplierInvoiceById(invoiceId, ctx),
-      listAllContacts(LIST_AP_DIRECT_PAYEES, ctx),
-    ]);
+    invoice = await getCompanySupplierInvoiceById(invoiceId, ctx);
   } catch (err) {
     if (err instanceof ServiceError && (err.code === "NOT_FOUND" || err.code === "FORBIDDEN")) notFound();
     throw err;
@@ -48,6 +48,26 @@ export default async function EditarFacturaProveedorCorporativaPage({ params }: 
   }
   if (invoice.status !== "DRAFT") {
     redirect(`/finanzas/facturas-proveedor/${invoiceId}`);
+  }
+
+  const title = `Editar ${fiscalDocumentKindLabel(invoice.documentKind).toLowerCase()} ${invoice.code}`;
+  const gate = await getTenantModuleGate(ctx);
+  let suppliersResult;
+  if (can(ctx.roles, "VIEW", "DIRECTORY") && gate.isEnabled("DIRECTORY")) {
+    try {
+      suppliersResult = await listAllContacts(LIST_AP_DIRECT_PAYEES, ctx);
+    } catch (error) {
+      if (!(error instanceof ServiceError && error.code === "FORBIDDEN")) throw error;
+    }
+  }
+  if (!suppliersResult) {
+    return (
+      <PageShell variant="default" className="space-y-6" breadcrumbLabel={invoice.code}>
+        <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
+        <EditSupplierInvoiceHeader projectId={null} invoiceId={invoice.id}
+          issueDate={toDateInput(invoice.issueDate)} dueDate={toDateInput(invoice.dueDate)} notes={invoice.notes} />
+      </PageShell>
+    );
   }
 
   let maxCreditAmount: string | null = null;
@@ -82,7 +102,7 @@ export default async function EditarFacturaProveedorCorporativaPage({ params }: 
     <PageShell variant="default" className="space-y-6" breadcrumbLabel={invoice.code}>
       <div className="flex items-center gap-4">
         <h1 className="text-2xl font-bold tracking-tight">
-          Editar {fiscalDocumentKindLabel(invoice.documentKind).toLowerCase()} {invoice.code}
+          {title}
         </h1>
       </div>
 

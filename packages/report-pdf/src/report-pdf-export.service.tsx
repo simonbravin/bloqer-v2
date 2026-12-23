@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 import type { DocumentProps } from "@react-pdf/renderer";
-import { AUDIT_UI_MODULE_LABEL_ES } from "@bloqer/domain";
+import { AUDIT_UI_MODULE_LABEL_ES, fiscalDocumentKindLabel } from "@bloqer/domain";
 import {
   fetchTenantAuditLogForExport,
   formatAuditLogExportFilterLine,
@@ -29,7 +29,7 @@ import {
   getStockMovementReport,
   getSubcontractVarianceReport,
   getTrialBalanceReport,
-  listCompanyPayables,
+  readCompanyPayablesForExport,
   readCompanySupplierInvoicesForExport,
   listPostedJournalBookForExport,
   MAX_ACCOUNT_LEDGER_ROWS,
@@ -134,7 +134,9 @@ export async function exportPayableAgingPdf(
     { projectId: filters.projectId },
     `aging_cxp_${report.asOfDate}`,
     (branding) => (
-      <AgingReportPdfDocument variant="AP" report={report} filters={filters} branding={branding} />
+      <AgingReportPdfDocument variant="AP" report={report} filters={filters}
+        branding={ctx.companyId ? branding : { ...branding, companyDisplayName: "Consolidado de empresas" }}
+        showCompany={!ctx.companyId} />
     ),
   );
 }
@@ -971,32 +973,41 @@ export async function exportStockMovementsPdf(
   ));
 }
 
+function corporateApPdfDetails(
+  branding: PdfReportBranding,
+  ctx: ServiceContext,
+  total: number,
+  fullFormat: "CSV" | "Excel",
+) {
+  const notice = total > MAX_PROJECT_REPORT_PDF_ROWS
+    ? `Detalle truncado: ${total - MAX_PROJECT_REPORT_PDF_ROWS} filas omitidas (límite ${MAX_PROJECT_REPORT_PDF_ROWS}). Exportá ${fullFormat} para el detalle completo.`
+    : undefined;
+  return {
+    branding: ctx.companyId ? branding : { ...branding, companyDisplayName: null },
+    subtitle: `${ctx.companyId ? "" : "Consolidado de empresas · "}Sin obra · ${total} registros encontrados`,
+    warnings: notice ? [notice] : undefined,
+    footerNote: notice,
+  };
+}
+
 export async function exportCompanyPayablesPdf(
   filters: CompanyPayableListFilters,
   ctx: ServiceContext,
 ): Promise<ReportPdfPayload> {
-  const { data, total } = await listCompanyPayables(ctx, {
-    ...filters,
-    page: 1,
-    pageSize: MAX_EXPORT_ROWS,
-  });
-  if (total > MAX_EXPORT_ROWS) {
-    throw new ServiceError(
-      "VALIDATION",
-      `El export supera ${MAX_EXPORT_ROWS} filas. Acotá los filtros de vencimiento.`,
-    );
-  }
+  const data = await readCompanyPayablesForExport(filters, ctx);
   return exportPdfDocument(ctx, {}, "finanzas_cxp_corporativo", (branding) => (
     <ProjectSimpleTablePdfDocument
-      branding={branding}
+      {...corporateApPdfDetails(branding, ctx, data.length, "CSV")}
       title="Cuentas por pagar"
       filterLine={buildPdfFilterLine({
-        status: filters.status,
+        status: filters.status ?? (filters.pendingOnly ? "Pendientes" : "Todos"),
+        search: filters.search,
         dueDateFrom: filters.dueDateFrom,
         dueDateTo: filters.dueDateTo,
       })}
       columns={[
         { key: "supplier", label: "Proveedor", flex: 1.1 },
+        ...(!ctx.companyId ? [{ key: "company", label: "Empresa", flex: 1.1 }] : []),
         { key: "invoice", label: "Factura", flex: 0.7 },
         { key: "due", label: "Venc.", flex: 0.75 },
         { key: "status", label: "Estado", flex: 0.65 },
@@ -1005,6 +1016,7 @@ export async function exportCompanyPayablesPdf(
       ]}
       rows={data.map((p) => ({
         supplier: p.supplierName,
+        company: p.companyName ?? "",
         invoice: p.supplierInvoiceCode ?? "",
         due:
           p.dueDate instanceof Date
@@ -1023,23 +1035,21 @@ export async function exportCompanySupplierInvoicesPdf(
   ctx: ServiceContext,
 ): Promise<ReportPdfPayload> {
   const data = await readCompanySupplierInvoicesForExport(filters, ctx);
-  const notice = data.length > MAX_PROJECT_REPORT_PDF_ROWS
-    ? `Detalle truncado: ${data.length - MAX_PROJECT_REPORT_PDF_ROWS} filas omitidas (límite ${MAX_PROJECT_REPORT_PDF_ROWS}). Exportá Excel para el detalle completo.`
-    : undefined;
   return exportPdfDocument(ctx, {}, "finanzas_facturas_proveedor_corporativo", (branding) => (
     <ProjectSimpleTablePdfDocument
-      branding={branding}
+      {...corporateApPdfDetails(branding, ctx, data.length, "Excel")}
       title="Facturas y gastos"
-      subtitle={`${data.length} registros encontrados`}
-      warnings={notice ? [notice] : undefined}
-      footerNote={notice}
       filterLine={buildPdfFilterLine({
-        status: filters.status,
+        status: filters.status ?? (filters.includeCancelled ? "Todos" : "Activas"),
+        search: filters.search,
+        class: filters.class,
+        documentKind: filters.documentKind ? fiscalDocumentKindLabel(filters.documentKind) : undefined,
         issueDateFrom: filters.issueDateFrom,
         issueDateTo: filters.issueDateTo,
       })}
       columns={[
         { key: "code", label: "Código", flex: 0.75 },
+        ...(!ctx.companyId ? [{ key: "company", label: "Empresa", flex: 1.1 }] : []),
         { key: "supplier", label: "Proveedor", flex: 1.1 },
         { key: "issue", label: "Emisión", flex: 0.75 },
         { key: "due", label: "Venc.", flex: 0.75 },
@@ -1049,6 +1059,7 @@ export async function exportCompanySupplierInvoicesPdf(
       ]}
       rows={data.map((inv) => ({
         code: inv.code,
+        company: inv.companyName ?? "",
         supplier: inv.supplierName,
         issue:
           inv.issueDate instanceof Date

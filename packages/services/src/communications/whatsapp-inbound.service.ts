@@ -1,8 +1,12 @@
 import { z } from "zod";
 import { whatsappInboundRepository as inbound, whatsappRepository as repo, type Prisma, type WhatsAppDb, type WhatsAppScope, type WhatsAppInboundMessage, type WhatsAppInboundRow, type WhatsAppInboundDelivery, type WhatsAppInboundReview, type WhatsAppInboundOrder } from "@bloqer/database";
+import { deleteObject } from "@bloqer/storage";
 import { log } from "../audit/audit.service";
 import { ServiceError, type ServiceContext } from "../types";
 import { assertWhatsAppActor, assertWhatsAppProject, whatsappScope } from "./whatsapp-access";
+import { discardUnstoredReceipt, receiveInvoiceReceipt, reserveInvoiceReceipt } from "./whatsapp-invoice-receipt";
+import { canRemoveStaged, receiptStorageKey, stagingInclude } from "./whatsapp-invoice-staging";
+import { privateWhatsAppMessage } from "./whatsapp-link-webhook";
 import type { WhatsAppInboundMessageData } from "./whatsapp-inbound-message";
 import { isWhatsAppInboundOptOut, matchesWhatsAppInboundSender, nextWhatsAppInboundVersion, whatsAppInboundDeliveryCutoff, type WhatsAppInboundSender } from "./whatsapp-inbound-policy";
 
@@ -170,15 +174,37 @@ async function correlate(row: WhatsAppInboundMessage, scope: WhatsAppScope, db: 
   return true;
 }
 
-/** Internal: only the verified webhook parser supplies this normalized provider data. No network or AI. */
+/** Internal: only the verified webhook parser supplies this normalized provider data. Private downloads happen after commit. */
 export async function storeWhatsAppInboundMessage(message: WhatsAppInboundMessageData) {
   const connection = await repo.connectionByNumber(message.wabaId, message.phoneNumberId);
   if (!connection) return { kind: "unknown_connection" as const };
   const scope = { tenantId: connection.tenantId, companyId: connection.companyId };
-  return repo.transaction(async db => {
+  const result = await repo.transaction(async db => {
     await repo.lockCompany(scope, db);
     const existing = await inbound.existing(connection.id, message.messageId, db);
     if (existing) return { kind: existing.payloadHash === message.payloadHash ? "duplicate" as const : "conflict" as const };
+    const target = { ...scope, connectionId: connection.id };
+    const reserved = message.media ? await db.whatsAppInvoiceReceipt.findFirst({
+      where: { ...target, providerMessageId: message.messageId },
+      include: { ...stagingInclude, link: { select: { revokedAt: true } } },
+    }) : null;
+    // The signed replay can finish a committed deletion even after revocation.
+    // Never reassign, download or expose the original to the current sender.
+    if (reserved && reserved.payloadHash !== message.payloadHash) return { kind: "private" as const };
+    if (reserved && (reserved.discardedAt || reserved.storedAt)) {
+      return canRemoveStaged(reserved)
+        ? { kind: "cleanupInvoice" as const, key: receiptStorageKey(reserved) } : { kind: "private" as const };
+    }
+    if (reserved?.link.revokedAt) {
+      await discardUnstoredReceipt(db, reserved);
+      return { kind: "cleanupInvoice" as const, key: receiptStorageKey(reserved) };
+    }
+    if (await privateWhatsAppMessage(db, target, message)) {
+      const receipt = await reserveInvoiceReceipt(db, target, message, reserved);
+      return receipt ? { kind: "receiveInvoice" as const, receipt } : { kind: "private" as const };
+    }
+    // A replay, including one after revocation, cannot move a private receipt to the supplier inbox.
+    if (reserved) return { kind: "private" as const };
     const row = await inbound.create({ ...scope, connectionId: connection.id, providerMessageId: message.messageId, payloadHash: message.payloadHash,
       senderPhoneNumber: message.senderPhoneNumber, senderBusinessScopedUserId: message.senderBusinessScopedUserId,
       inReplyToMessageId: message.inReplyToMessageId, messageType: message.messageType, textBody: message.textBody, occurredAt: new Date(message.timestamp * 1000) }, db);
@@ -203,6 +229,10 @@ export async function storeWhatsAppInboundMessage(message: WhatsAppInboundMessag
       after: { messageType: row.messageType, correlated, optOutApplied: optedOut > 0 } }, db);
     return { kind: "stored" as const, correlated, optedOut };
   });
+  if (result.kind === "cleanupInvoice") await deleteObject(result.key);
+  else if (result.kind === "receiveInvoice") await receiveInvoiceReceipt(result.receipt);
+  else return result;
+  return { kind: "private" as const };
 }
 
 export async function reconcileWhatsAppInboundMessages(ctx: ServiceContext, afterId: string | null = null) {

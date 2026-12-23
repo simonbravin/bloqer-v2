@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 /** Provider data only. The caller must verify the raw webhook signature first.
  * D-152: normalization only; persistence, routing and opt-out effects remain in services.
  */
+export type WhatsAppMedia = { mediaId: string; sha256: string; mimeType: string };
 export type WhatsAppInboundMessageData = {
   wabaId: string;
   phoneNumberId: string;
@@ -14,6 +15,9 @@ export type WhatsAppInboundMessageData = {
   textBody: string | null;
   timestamp: number;
   payloadHash: string;
+  previousSenderId?: string;
+  forwarded?: true;
+  media?: WhatsAppMedia;
 };
 
 type NormalizedInbound =
@@ -31,6 +35,24 @@ const messageId = (value: unknown): value is string =>
 const textBody = (value: unknown): value is string =>
   typeof value === "string" && value.length > 0 && value.length <= 4096
   && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value) && !/[\uD800-\uDFFF]/u.test(value);
+
+export function mediaDigest(value: unknown) {
+  if (typeof value !== "string") return null;
+  if (/^[a-f0-9]{64}$/i.test(value)) return value.toLowerCase();
+  if (!/^[A-Za-z0-9+/]{43}=$/.test(value)) return null;
+  const bytes = Buffer.from(value, "base64");
+  return bytes.toString("base64") === value ? bytes.toString("hex") : null;
+}
+
+// Never use captions, filenames, contact cards or a URL from the webhook.
+function mediaDescriptor(value: unknown, type: string): WhatsAppMedia | null {
+  if (!record(value) || typeof value.id !== "string" || !/^\d{1,40}$/.test(value.id)) return null;
+  const sha256 = mediaDigest(value.sha256);
+  const mimeType = value.mime_type;
+  if (!sha256 || typeof mimeType !== "string" || !["application/pdf", "image/jpeg", "image/png", "image/webp"].includes(mimeType)
+    || (type === "image" && mimeType === "application/pdf")) return null;
+  return { mediaId: value.id, sha256, mimeType };
+}
 
 export function normalizeWhatsAppInboundMessage(
   input: unknown,
@@ -69,11 +91,19 @@ export function normalizeWhatsAppInboundMessage(
       body = reply.title;
     }
   }
+  let previousSenderId: string | undefined;
+  if (input.type === "system" && record(input.system) &&
+    (input.system.type === "user_changed_number" || input.system.type === "user_changed_user_id")) {
+    if (boundedIdentifier(input.system.previous_user_id, 256)) previousSenderId = input.system.previous_user_id;
+  }
+  const forwarded = record(input.context) && (input.context.forwarded === true || input.context.frequently_forwarded === true);
+  const media = ["document", "image"].includes(input.type) ? mediaDescriptor(input[input.type], input.type) : null;
   const normalized = {
+    ...(media ? { media } : {}),
     wabaId: scope.wabaId, phoneNumberId: scope.phoneNumberId, messageId: input.id,
     senderPhoneNumber: typeof input.from === "string" ? input.from.replace(/^\+/, "") : null,
     senderBusinessScopedUserId: typeof input.from_user_id === "string" ? input.from_user_id : null,
     inReplyToMessageId, messageType: input.type, textBody: body, timestamp: Number(input.timestamp),
   };
-  return { kind: "message", message: { ...normalized, payloadHash: createHash("sha256").update(JSON.stringify(normalized), "utf8").digest("hex") } };
+  return { kind: "message", message: { ...normalized, ...(previousSenderId ? { previousSenderId } : {}), ...(forwarded ? { forwarded: true } : {}), payloadHash: createHash("sha256").update(JSON.stringify(media ? { ...normalized, forwarded } : normalized), "utf8").digest("hex") } };
 }

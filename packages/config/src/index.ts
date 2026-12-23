@@ -13,4 +13,4 @@ export {
   isEmailPlatformSuperadminAllowlisted,
 } from "./env";
 export type { ResendEmailEnv } from "./env";
-export { getWhatsAppEnv } from "./whatsapp";
+export { isWhatsAppInvoiceIntakeEnabled, getWhatsAppEnv, getWhatsAppLinkEnv, getWhatsAppLinkSecret } from "./whatsapp";

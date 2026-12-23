@@ -2,6 +2,7 @@ import { SupplierInvoiceFiscalReference } from "@/features/ap/components/supplie
 import { SupplierInvoiceReplacementForm } from "@/features/ap/components/supplier-invoice-replacement-form";
 import { formatDate } from "@/lib/format";
 import Link from "next/link";
+import { supplierAccountHref } from "@/features/ap/lib/supplier-account-links";
 import { notFound, redirect } from "next/navigation";
 import {
   Table,
@@ -23,6 +24,8 @@ import { formatMoneyAmount, formatQtyFromString, formatRatePctFromString, format
 import { costCategoryLabelEs } from "@/lib/cost-category-colors";
 import {
   getPayableBySupplierInvoiceId,
+  getProjectOperationalMutationBlockReason,
+  getProjectShellInfo,
   getPurchaseOrderCodeForApLink,
   getSupplierInvoiceById,
   getSupplierInvoicePurchaseOrderWarnings,
@@ -30,6 +33,7 @@ import {
   listEntityDocuments,
   canRegisterApPayment,
   canRegularizeSupplierInvoice,
+  canViewProcurementProjectArea,
   getTenantModuleGate,
   ServiceError,
 } from "@bloqer/services";
@@ -47,6 +51,7 @@ import { Button } from "@/components/ui/button";
 import { ReasonActionButton } from "@/components/feedback/reason-action-button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ProcessStepper } from "@/components/ui/process-stepper";
+import { supplierNoteDialogIdentity } from "@/features/ap/lib/supplier-invoice-draft-creation";
 import { CreateFiscalNoteDialog } from "@/features/finance/components/create-fiscal-note-dialog";
 import { RelatedFiscalNotesPanel } from "@/features/finance/components/related-fiscal-notes-panel";
 import { compareDecimal } from "@bloqer/utils";
@@ -71,6 +76,7 @@ export default async function SupplierInvoiceDetailPage({ params, searchParams }
   };
 
   let invoice;
+  let project;
   let payable = null;
   let warnings: string[] = [];
   let poCode: string | null = null;
@@ -80,7 +86,10 @@ export default async function SupplierInvoiceDetailPage({ params, searchParams }
   let referencedCancelled = false;
 
   try {
-    invoice = await getSupplierInvoiceById(supplierInvoiceId, ctx, id);
+    [invoice, project] = await Promise.all([
+      getSupplierInvoiceById(supplierInvoiceId, ctx, id),
+      getProjectShellInfo(id, ctx),
+    ]);
     allocatedOrderIds = invoice.allocatedPurchaseOrderIds;
     payable = await getPayableBySupplierInvoiceId(supplierInvoiceId, ctx, id);
     if ((invoice.documentKind ?? "INVOICE") === "INVOICE") {
@@ -107,8 +116,10 @@ export default async function SupplierInvoiceDetailPage({ params, searchParams }
     projectId: id,
   });
   const storageConfigured = isStorageConfigured();
-  const canEditAp = can(current.tenantCtx.roles, "EDIT", "AP");
-  const canEditAttachments = canEditAp;
+  const blockReason = getProjectOperationalMutationBlockReason(project.status);
+  const hasApEditAccess = can(ctx.roles, "EDIT", "AP");
+  const canEditAp = !blockReason && hasApEditAccess;
+  const canUploadAttachments = hasApEditAccess && (project.status === "ACTIVE" || project.status === "DRAFT");
 
   const isDraft = invoice.status === "DRAFT";
   const isIssued = invoice.status === "ISSUED";
@@ -120,7 +131,8 @@ export default async function SupplierInvoiceDetailPage({ params, searchParams }
   const consolidated = allocatedOrderIds.length > 0;
   const cancelledConsolidatedOrigin = consolidated && referencedCancelled;
   const gate = await getTenantModuleGate(ctx);
-  const pilotHref = !referencedCancelled && gate.isEnabled("PROCUREMENT") ? multiOrderPilotHref(allocatedOrderIds, kind) : null;
+  const canReadOrders = gate.isEnabled("PROCUREMENT") && canViewProcurementProjectArea(ctx.roles);
+  const pilotHref = !referencedCancelled && canReadOrders ? multiOrderPilotHref(allocatedOrderIds, kind) : null;
   const version = invoice.updatedAt.toISOString();
   const orderByLine = new Map(invoice.orderShares.flatMap(origin => origin.invoiceLineIds.map(lineId => [lineId, origin] as const)));
   const openPayableBalance =
@@ -135,6 +147,7 @@ export default async function SupplierInvoiceDetailPage({ params, searchParams }
     canEditAp && isIssued && isInvoice && !consolidated && payable != null && openPayableBalance;
   const canIssueNd = canEditAp && isIssued && isInvoice && !consolidated;
   const canPay =
+    !blockReason &&
     gate.isEnabled("TREASURY") &&
     Boolean(payable) &&
     !isCreditNote &&
@@ -147,11 +160,15 @@ export default async function SupplierInvoiceDetailPage({ params, searchParams }
     Boolean(invoice.subcontractCertificationId && invoice.subcontractId) ||
     Boolean(payable);
 
+  const noteDialog = supplierNoteDialogIdentity(ctx, invoice.companyId, id, supplierInvoiceId);
   return (
     <PageShell variant="default" className="space-y-6" breadcrumbLabel={invoice.code}>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="text-2xl font-bold tracking-tight">{invoice.code}</h1>
+          {!ctx.companyId && invoice.companyName && (
+            <span className="break-words text-sm font-medium text-muted-foreground">{invoice.companyName}</span>
+          )}
           <SupplierInvoiceStatusBadge status={invoice.status} />
           <FiscalDocumentKindBadge documentKind={kind} />
           {formatInvoiceLetterBadge(invoice.invoiceLetter) ? (
@@ -196,21 +213,27 @@ export default async function SupplierInvoiceDetailPage({ params, searchParams }
             )}
             {canIssueNc ? (
               <CreateFiscalNoteDialog
+                key={noteDialog.keyFor("CREDIT_NOTE")}
                 kind="CREDIT_NOTE"
                 parentInvoiceId={supplierInvoiceId}
                 parentCode={invoice.code}
                 currency={invoice.currency}
                 openBalance={payable!.balanceDue}
                 scope={{ type: "project-ap", projectId: id }}
+                supplierActor={noteDialog.actor}
+                supplierCompanyId={invoice.companyId}
               />
             ) : null}
             {canIssueNd ? (
               <CreateFiscalNoteDialog
+                key={noteDialog.keyFor("DEBIT_NOTE")}
                 kind="DEBIT_NOTE"
                 parentInvoiceId={supplierInvoiceId}
                 parentCode={invoice.code}
                 currency={invoice.currency}
                 scope={{ type: "project-ap", projectId: id }}
+                supplierActor={noteDialog.actor}
+                supplierCompanyId={invoice.companyId}
               />
             ) : null}
             {(isDraft || isIssued) && !isCancelled && (
@@ -250,6 +273,7 @@ export default async function SupplierInvoiceDetailPage({ params, searchParams }
       )}
 
       <ActionErrorBanner message={sp.actionError} />
+      {blockReason && <p className="text-sm text-muted-foreground">{blockReason}</p>}
 
       {(invoice.originalInvoice || invoice.replacementInvoice) && (
         <section aria-label="Regularización histórica" className="space-y-3 rounded-lg border bg-card p-4 text-sm">
@@ -270,7 +294,7 @@ export default async function SupplierInvoiceDetailPage({ params, searchParams }
           </div>}
         </section>
       )}
-      {isInvoice && (isIssued || (isCancelled && (payable || invoice.originalInvoice))) &&
+      {!blockReason && isInvoice && (isIssued || (isCancelled && (payable || invoice.originalInvoice))) &&
         !invoice.subcontractCertificationId && !invoice.replacementInvoice && gate.isEnabled("PROCUREMENT") &&
         canRegularizeSupplierInvoice(ctx.roles) && <SupplierInvoiceReplacementForm projectId={id} originalId={supplierInvoiceId}
           expectedVersion={version} issued={isIssued} />}
@@ -286,13 +310,13 @@ export default async function SupplierInvoiceDetailPage({ params, searchParams }
             <CardTitle className="text-base">Relacionados</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-wrap gap-2">
-            {invoice.purchaseOrderId && poCode ? (
+            {invoice.purchaseOrderId && poCode ? canReadOrders ? (
               <Button asChild variant="outline" size="sm">
                 <Link href={`/proyectos/${id}/ordenes-compra/${invoice.purchaseOrderId}`}>
                   Ver OC {poCode}
                 </Link>
               </Button>
-            ) : null}
+            ) : <span className="self-center text-sm font-medium">{poCode}</span> : null}
             {invoice.subcontractCertificationId && invoice.subcontractId ? (
               <Button asChild variant="outline" size="sm">
                 <Link
@@ -344,6 +368,7 @@ export default async function SupplierInvoiceDetailPage({ params, searchParams }
           <div>
             <p className="text-muted-foreground">Proveedor</p>
             <p className="font-medium">{invoice.supplierName}</p>
+            <Link className="inline-flex min-h-9 items-center text-sm text-primary underline" href={supplierAccountHref(id, invoice)}>Ver cuenta corriente</Link>
           </div>
           <div>
             <p className="text-muted-foreground">Moneda</p>
@@ -365,7 +390,7 @@ export default async function SupplierInvoiceDetailPage({ params, searchParams }
           <h3 className="font-medium">Reparto por orden de compra</h3>
           <ul className="space-y-1 text-sm">
             {invoice.orderShares.map(row => <li key={row.purchaseOrderId} className="flex flex-wrap gap-x-4 gap-y-1">
-              {gate.isEnabled("PROCUREMENT") ? <Link className="font-medium text-primary underline" href={`/proyectos/${id}/ordenes-compra/${row.purchaseOrderId}`}>{row.code}</Link> : <strong>{row.code}</strong>}
+              {canReadOrders ? <Link className="font-medium text-primary underline" href={`/proyectos/${id}/ordenes-compra/${row.purchaseOrderId}`}>{row.code}</Link> : <strong>{row.code}</strong>}
               <span>Neto {formatMoneyAmount(row.subtotal, invoice.currency)}</span>
               <span>Percepción {formatMoneyAmount(row.perceptionAmount, invoice.currency)}</span>
             </li>)}
@@ -465,9 +490,9 @@ export default async function SupplierInvoiceDetailPage({ params, searchParams }
                     Registrar pago
                   </Link>
                 </Button>
-              ) : payable.status === "OPEN" ||
+              ) : !blockReason && (payable.status === "OPEN" ||
                 payable.status === "PARTIAL" ||
-                payable.status === "OVERDUE" ? (
+                payable.status === "OVERDUE") ? (
                 <p className="text-xs text-muted-foreground w-full">
                   Finanzas o tesorería registra el pago y elige la cuenta bancaria.
                 </p>
@@ -483,7 +508,7 @@ export default async function SupplierInvoiceDetailPage({ params, searchParams }
         linkedEntity={{ type: "SUPPLIER_INVOICE", id: supplierInvoiceId }}
         storageConfigured={storageConfigured}
         docs={invoiceAttachments}
-        canEdit={canEditAttachments}
+        canEdit={canUploadAttachments}
       />
     </PageShell>
   );

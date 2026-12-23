@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { markNotificationReadAction } from "@/app/(app)/notificaciones/actions";
 import { safeActionHref } from "@/lib/safe-action-href";
+import { jobsiteLogoutChannel } from "@/lib/jobsite-draft-session";
 import { notificationApprovalActionLabel } from "@/lib/notification-approval-action-label";
 import { cn } from "@/lib/utils";
 
@@ -52,7 +53,7 @@ function formatRelative(iso: string): string {
   }
 }
 
-export function NotificationBell({ initialUnreadCount = 0 }: { initialUnreadCount?: number }) {
+export function NotificationBell({ identity, initialUnreadCount = 0 }: { identity: string; initialUnreadCount?: number }) {
   const router = useRouter();
   const [unreadCount, setUnreadCount] = useState(initialUnreadCount);
   const [items, setItems] = useState<BellItem[]>([]);
@@ -60,8 +61,23 @@ export function NotificationBell({ initialUnreadCount = 0 }: { initialUnreadCoun
   const [open, setOpen] = useState(false);
   const mountedRef = useRef(true);
   const fetchGenRef = useRef(0);
+  const selectionRef = useRef(0);
+  const rejectedRef = useRef(false);
   const retryItemRef = useRef<HTMLDivElement>(null);
   const inboxLinkRef = useRef<HTMLAnchorElement>(null);
+
+  const invalidatePending = useCallback(() => {
+    ++fetchGenRef.current;
+    ++selectionRef.current;
+  }, []);
+
+  const clearPrivateFeed = useCallback(() => {
+    invalidatePending();
+    rejectedRef.current = true;
+    setUnreadCount(0);
+    setItems([]);
+    setFeedStatus("error");
+  }, [invalidatePending]);
 
   const refresh = useCallback(async () => {
     const gen = ++fetchGenRef.current;
@@ -70,22 +86,31 @@ export function NotificationBell({ initialUnreadCount = 0 }: { initialUnreadCoun
         method: "GET",
         credentials: "same-origin",
         cache: "no-store",
+        headers: { "x-bloqer-notification-scope": identity },
+        redirect: "manual",
       });
-      if (!res.ok) throw new Error("notification feed unavailable");
       if (!mountedRef.current || gen !== fetchGenRef.current) return;
+      if (res.type === "opaqueredirect" || res.redirected || [401, 403, 404, 409].includes(res.status)) {
+        clearPrivateFeed();
+        return;
+      }
+      if (!res.ok) throw new Error("notification feed unavailable");
       const data = (await res.json()) as BellSnapshot;
       if (!mountedRef.current || gen !== fetchGenRef.current) return;
+      rejectedRef.current = false;
+      const current = Array.isArray(data.items) ? data.items : [];
       setUnreadCount(typeof data.unreadCount === "number" ? data.unreadCount : 0);
-      setItems(Array.isArray(data.items) ? data.items : []);
+      setItems(current);
       if (document.activeElement === retryItemRef.current) inboxLinkRef.current?.focus();
       setFeedStatus("ready");
+      return current;
     } catch {
       if (mountedRef.current && gen === fetchGenRef.current) setFeedStatus("error");
     }
-  }, []);
+  }, [clearPrivateFeed, identity]);
 
   useEffect(() => {
-    setUnreadCount(initialUnreadCount);
+    if (!rejectedRef.current) setUnreadCount(initialUnreadCount);
   }, [initialUnreadCount]);
 
   useEffect(() => {
@@ -121,35 +146,58 @@ export function NotificationBell({ initialUnreadCount = 0 }: { initialUnreadCoun
       if (document.visibilityState === "visible") void refresh();
     };
 
+    let channel: BroadcastChannel | undefined;
+    try {
+      channel = new BroadcastChannel(jobsiteLogoutChannel);
+      channel.onmessage = event => { if (event.data === "logout") clearPrivateFeed(); };
+    } catch { /* The server also checks the active identity on every refresh. */ }
     if (document.visibilityState === "visible") start();
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("focus", onFocus);
     return () => {
       mountedRef.current = false;
+      invalidatePending();
+      channel?.close();
       stop();
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("focus", onFocus);
     };
-  }, [refresh]);
+  }, [refresh, clearPrivateFeed, invalidatePending]);
 
   const onOpenChange = (next: boolean) => {
     setOpen(next);
-    if (next) void refresh();
+    if (next) {
+      setItems([]);
+      setFeedStatus("loading");
+      void refresh();
+    }
   };
 
-  const onItemSelect = (item: BellItem) => {
-    const href = safeActionHref(item.actionUrl) ?? "/notificaciones";
+  const onItemSelect = async (item: BellItem) => {
+    const selection = ++selectionRef.current;
+    const stillCurrent = () => mountedRef.current && selection === selectionRef.current;
     setOpen(false);
-    if (item.status !== "UNREAD") {
-      router.push(href);
-      return;
+    if (item.status === "UNREAD") {
+      try {
+        const result = await markNotificationReadAction(item.id);
+        if (!stillCurrent()) return;
+        if (!result?.ok) {
+          clearPrivateFeed();
+          return;
+        }
+      } catch (error) {
+        if (!stillCurrent()) return;
+        if (error && typeof error === "object" && "status" in error && [401, 403, 404, 409].includes(Number(error.status))) {
+          clearPrivateFeed();
+          return;
+        }
+        // A transport failure marking read is not a denial. Verify the current destination below.
+      }
     }
-    const finish = () => {
-      if (!mountedRef.current) return;
-      void refresh();
-      router.push(href);
-    };
-    void markNotificationReadAction(item.id).then(finish, finish);
+    // A newer response can remove a document link while retaining the payment notice.
+    const current = (await refresh())?.find(row => row.id === item.id);
+    if (!stillCurrent() || !current) return;
+    router.push(safeActionHref(current.actionUrl) ?? `/notificaciones#aviso-${encodeURIComponent(current.id)}`);
   };
 
   return (
@@ -228,7 +276,7 @@ export function NotificationBell({ initialUnreadCount = 0 }: { initialUnreadCoun
                     )}
                     onSelect={(e) => {
                       e.preventDefault();
-                      onItemSelect(n);
+                      void onItemSelect(n);
                     }}
                   >
                     <div className="min-w-0 flex-1 space-y-0.5">
@@ -243,7 +291,10 @@ export function NotificationBell({ initialUnreadCount = 0 }: { initialUnreadCoun
                       {n.approvalAction && (
                         <p className="line-clamp-2 text-xs text-muted-foreground">Aviso recibido: {n.title}</p>
                       )}
-                      <p className="line-clamp-2 text-xs text-muted-foreground">{n.body}</p>
+                      <p className="line-clamp-2 text-xs text-muted-foreground [overflow-wrap:anywhere]">{n.body}</p>
+                      {!safeActionHref(n.actionUrl) && (
+                        <p className="text-xs font-medium text-primary">Ver aviso completo</p>
+                      )}
                       <p className="text-[11px] text-muted-foreground">{formatRelative(n.createdAt)}</p>
                       {n.approvalAction?.actionLabel && n.actionUrl && (
                         <p className="text-xs font-medium text-primary">{notificationApprovalActionLabel(n.approvalAction)}</p>

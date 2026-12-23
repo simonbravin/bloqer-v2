@@ -4,10 +4,11 @@ import { can } from "@bloqer/domain";
 import { isUuid } from "@bloqer/utils";
 import { companyScopeFilter } from "../company-scope";
 import { canSuperviseRfi } from "../rfis/rfi-access";
-import { resolveAccessibleProjectScope } from "../security/access";
-import { assertTenantModuleEnabled, isTenantModuleEnabled } from "../tenant-modules/tenant-module.service";
+import { currentProjectAccessWhere, resolveAccessibleProjectScope } from "../security/access";
+import { assertTenantModuleEnabled, getTenantModuleGate, isTenantModuleEnabled } from "../tenant-modules/tenant-module.service";
 import { ServiceContext, ServiceError } from "../types";
 import { activeNotificationMembershipWhere } from "./notification-audience.service";
+import { AP_NOTICE_TYPES, canOpenPaymentInvoice, canReceivePaymentNotice, paymentNoticeBody } from "./payment-notice";
 import { getPurchaseOrderApprovalNotificationActions, type NotificationApprovalAction } from "./notification-approval-action";
 
 export type NotificationInboxFilter = "all" | "unread" | "read" | "archived";
@@ -220,11 +221,27 @@ function overdueRfiAccessWhere(ctx: ServiceContext): Prisma.NotificationWhereInp
 /** Re-evaluate access when reading, including notifications created before an ACL revocation. */
 export async function notificationAccessWhere(ctx: ServiceContext, types?: readonly NotificationType[]): Promise<Prisma.NotificationWhereInput> {
   const scope = await resolveAccessibleProjectScope(ctx);
+  const paymentNotices = AP_NOTICE_TYPES.filter(type => !types || types.includes(type));
+  const restrictions: Prisma.NotificationWhereInput[] = [];
+  if (paymentNotices.length) {
+    const gate = await getTenantModuleGate(ctx);
+    const worksite = { project: currentProjectAccessWhere(ctx) };
+    for (const type of paymentNotices) {
+      const otherTypes = { type: { not: type } };
+      if (!canReceivePaymentNotice(type, ctx.roles, gate)) {
+        restrictions.push(otherTypes);
+        continue;
+      }
+      const destination = type === "PAYABLE_READY_TO_PAY" ? worksite : { OR: [{ projectId: null }, worksite] };
+      restrictions.push({ OR: [otherTypes, { companyId: { not: null }, ...destination }] });
+    }
+  }
   return {
     tenantId: ctx.tenantId,
     ...(types ? { type: { in: [...types] } } : {}),
     AND: [
       companyScopeFilter(ctx),
+      ...restrictions,
       ...(!types || types.includes("RFI_OVERDUE") ? [overdueRfiAccessWhere(ctx)] : []),
       ...(scope === "ALL"
         ? []
@@ -276,7 +293,7 @@ export async function listMyNotifications(
   const approvalActions = await getPurchaseOrderApprovalNotificationActions(rows, ctx);
 
   return {
-    items: rows.map((row) => serializeRow(row, approvalActions.get(row.id))),
+    items: rows.map((row) => serializeRow(row, ctx, approvalActions.get(row.id))),
     total,
     page,
     pageSize,
@@ -320,7 +337,7 @@ export async function getNotificationBellSnapshot(ctx: ServiceContext): Promise<
   ]);
 
   const approvalActions = await getPurchaseOrderApprovalNotificationActions(rows, ctx);
-  return { unreadCount, items: rows.map((row) => serializeRow(row, approvalActions.get(row.id))) };
+  return { unreadCount, items: rows.map((row) => serializeRow(row, ctx, approvalActions.get(row.id))) };
 }
 
 function assertOwnNotificationId(notificationId: string): void {
@@ -402,18 +419,20 @@ function serializeRow(row: {
   createdAt: Date;
   readAt: Date | null;
   archivedAt: Date | null;
-}, approvalAction?: NotificationApprovalAction): NotificationListItem {
+}, ctx: ServiceContext, approvalAction?: NotificationApprovalAction): NotificationListItem {
+  const payment = row.type === "PAYMENT_CONFIRMED";
+  const hideSource = payment && !canOpenPaymentInvoice(ctx.roles, row.projectId);
   return {
     id: row.id,
     type: row.type,
     title: row.title,
-    body: row.body,
+    body: payment ? paymentNoticeBody(row.body) : row.body,
     severity: row.severity,
     status: row.status,
-    linkedEntityType: row.linkedEntityType,
-    linkedEntityId: row.linkedEntityId,
+    linkedEntityType: hideSource ? null : row.linkedEntityType,
+    linkedEntityId: hideSource ? null : row.linkedEntityId,
     projectId: row.projectId,
-    actionUrl: approvalAction ? approvalAction.actionUrl : row.actionUrl,
+    actionUrl: hideSource ? null : approvalAction ? approvalAction.actionUrl : row.actionUrl,
     createdAt: row.createdAt.toISOString(),
     readAt: row.readAt?.toISOString() ?? null,
     archivedAt: row.archivedAt?.toISOString() ?? null,

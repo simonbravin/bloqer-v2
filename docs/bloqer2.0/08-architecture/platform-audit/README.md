@@ -6,13 +6,101 @@ Este registro permite retomar la auditoría global de Bloqer o revisar un área 
 
 **AG-00 a AG-13 publicadas.** [Publicación AG-13](./2026-11-05-ag-13-publication.md), PR #11 y Production `f3b76b37`. [AG-14 cerrada localmente](./2026-11-05-ag-14-cross-regression.md). La revisión integral de UX/UI queda pendiente.
 
+## Integración de Compras, Finanzas y WhatsApp del 22/12/2026
+
+[Revisión de los 538 archivos pendientes](./2026-12-22-integracion-compras-facturas.md) sobre `41bef9ff`. Incluye las pruebas de reintentos y selección en Ingreso documental, renglones de solicitudes, anticipos y recuperación en el chat. En PostgreSQL descartable se aplicaron las 90 migraciones y la comparación con Prisma quedó sin diferencias.
+
 ## Identidad · cambio de cuenta del 22/12/2026
 
-[Ingreso con Google, salida y pestañas abiertas](./2026-12-22-ag-01-cambio-de-cuenta.md). GA-AG-01-022 a 027 corregidos en el árbol local sobre `1995294a`. Pasaron 64 pruebas locales. Revisión de vínculos en producción de solo lectura. Pendientes la integración, la publicación y la verificación del cambio de cuenta en el portal.
+[Ingreso con Google, salida y pestañas abiertas](./2026-12-22-ag-01-cambio-de-cuenta.md). GA-AG-01-022 a 027 corregidos sobre `1995294a`. Pasaron 64 pruebas locales. Integrado en `0013fad7` y publicado con la prueba del menú de campo en `4c368d9c`. El operador confirmó el cambio de cuenta en el portal. El aviso visual se publicó en `41bef9ff`.
+
+## Compras e IA · revisión local del 19/12/2026
+
+[Revisión previa al commit](./2026-12-19-ag-06-revision-previa-commit.md) sobre `main 1995294a` y el árbol local. Se corrigieron seis hallazgos críticos, cinco medios y uno leve en autorizaciones durante esperas, reintentos, avisos, chat, WhatsApp e interfaz. Pasaron 4.486 pruebas locales y 206 evaluaciones estructurales de IA por separado. Sin cambios nuevos en el ERD ni publicación.
+
+## Compras e IA · revalidación local del 17/12/2026
+
+[Punto 4 y verificación previa a publicar](./2026-12-17-ag-06-revalidacion-compras-ia.md) sobre `main 1995294a` y los cambios locales. Se resolvió Q-106 con el detalle comercial de los pagos, se repitieron los escenarios T20–T39 y se cubrieron los reintentos de notas y las revocaciones durante la anulación de pagos, las cotizaciones y las órdenes (T40–T42). Pasaron 4.468 pruebas locales, incluidas 781 de integración SQL y ocho recorridos en Chrome, más 206 evaluaciones estructurales de IA por separado. Queda la aceptación en un teléfono físico y la verificación de las migraciones ya aprobadas en el destino antes de publicar. Sin cambios de ERD, migraciones, commit, push ni despliegue.
+
+## Compras e IA · consistencia operativa del 17/12/2026
+
+[Cierre local del punto 3](./2026-12-17-ag-06-consistencia-operativa.md) sobre `main 1995294a` y los cambios previos. Se corrigieron las reservas y su liberación, la revisión de ofertas al adjudicar, las exportaciones, los enlaces del asistente, la limpieza de WhatsApp y los filtros móviles de cuentas por pagar (T23, T24, T25, T34, T36 y T37). Pasaron 4.430 pruebas locales, incluidas 767 de integración SQL y dos recorridos en Chrome, más 206 evaluaciones estructurales de IA por separado. Sin cambios de ERD, migraciones ni publicación. Sigue la revisión previa a publicación con dos sesiones y teléfono físico.
+
+## Compras e IA · reintentos y saldo revisado del 17/12/2026
+
+[Cierre local del punto 2](./2026-12-17-ag-06-reintentos-y-saldo-revisado.md) sobre `main 1995294a` y los cambios previos. T26, T27, T30 y T39 cubren anticipos y devoluciones, ingreso documental, recuperación de respuestas perdidas y cambios en el saldo al pagar. Pasaron 4.378 pruebas locales, incluidas 733 de integración SQL, más 206 evaluaciones estructurales de IA por separado. Sin cambios de ERD, migraciones ni publicación. Sigue consistencia operativa y luego la revisión de salida.
+
+## Compras e IA · permisos durante una operación del 17/12/2026
+
+[Cierre local del punto 1](./2026-12-17-ag-06-accesos-durante-operaciones.md) en `main 1995294a` y el árbol local. Se corrigieron T20, T21, T22, T28, T29, T31, T33, T35 y T38. Pasaron 4.309 casos locales, incluidos 682 de integración SQL y dos de cambio entre cuentas en Chrome, más 206 evaluaciones estructurales de IA por separado. El piloto de 3178 carece de la tabla de recepción privada de WhatsApp. Se probó la app compilada en 3187 contra la base aislada con el esquema existente. Sin cambios de ERD, migración ni publicación. Siguen caja y reintentos, consistencia operativa y revalidación.
+
+## Compras e IA · auditoría integral final del 17/12/2026
+
+[Diagnóstico del punto 5](./2026-12-17-ag-06-auditoria-final-compras-ia.md) y [pruebas reproducibles](./2026-12-17-ag-06-auditoria-final-compras-ia-pruebas.md) sobre `main 1995294a` y el rediseño local. Pasaron 4.271 de 4.272 pruebas existentes, incluidas las 663 de integración SQL. Falló la simulación del filtro de Materiales. Los casos adicionales T20 a T39 detectaron operaciones tras cambios de permisos, reintentos que duplican movimientos, desajustes de importes, archivos, avisos y reportes. El cruce de archivo idéntico entre web y WhatsApp pasó las regresiones. Mantener en local hasta corregir y repetir los casos abiertos. Sin cambios de producto, ERD ni publicación.
+
+## Compras e IA · experiencia móvil y recuperación del 17/12/2026
+
+[Corrección y verificación del punto 4](./2026-12-17-ag-06-compras-movil-y-recuperacion.md) sobre `main 1995294a` y el árbol local. Se simplificaron las acciones del tablero, los accesos según permisos, la cantidad sugerida y la elección entre varios borradores. Se probó recuperar el original cifrado al reabrir el navegador con señal. Pasaron 3.008 casos locales, incluidos 356 de SQL y seis de navegador con pantallas emuladas. Sin cambios al ERD ni publicación. Siguen la auditoría integral y la validación en teléfonos físicos.
+
+## Compras e IA · saldos, facturas consolidadas, exportaciones y stock del 17/12/2026
+
+[Corrección y verificación del punto 3](./2026-12-17-ag-06-saldos-exportaciones-stock.md) en `main 1995294a` y el árbol local. La ficha, el tablero, Pendientes, Campo y el asistente distinguen cantidades e importes por OC. Las descargas identifican empresas con códigos repetidos. Se verificó el cambio de insumo hasta la recepción y reversión del stock. Pasaron 3.346 pruebas locales, incluidas 590 de integración SQL. Sin cambios al ERD ni publicación. Quedan la revisión de UX/UI, la prueba en teléfono físico y la auditoría final.
+
+## Compras e IA · reintentos y recuperación del 17/12/2026
+
+[Corrección y verificación del punto 2](./2026-12-17-ag-06-reintentos-y-recuperacion.md) sobre `main 1995294a` y el trabajo local. Se verificaron la recuperación de solicitudes, órdenes, facturas y pagos, el control de archivos idénticos entre web y WhatsApp y la eliminación de copias temporales tras una interrupción. Pasaron 3.264 pruebas, incluidas 579 de integración SQL con PostgreSQL descartable. Sin cambios de ERD en esta entrega ni publicación. Quedan la consistencia de pendientes, exportaciones y stock, la prueba en dispositivo físico y la nueva auditoría.
+
+## Compras e IA · permisos y aprobaciones del 16/12/2026
+
+[Corrección y revalidación del punto 1](./2026-12-16-ag-06-permisos-y-aprobaciones.md) sobre `main 1995294a` y los cambios locales. Se verificaron los seis hallazgos de autorización y confirmación del diagnóstico, la privacidad del aviso personal de WhatsApp y la consulta de Campo por obra. Pasaron 3.217 pruebas locales, incluidas 558 de integración en PostgreSQL descartable y una comprobación del esquema local. Sin cambios al ERD en esta entrega, validación visual nueva ni publicación. El siguiente cierre es reintentos y recuperación de archivos.
+
+## Compras e IA · auditoría integral del 16/12/2026
+
+[Diagnóstico local y orden de corrección](./2026-12-16-ag-06-compras-ia.md) sobre `main 1995294a` y el rediseño en curso. Pasaron 3.124 pruebas existentes. Las [19 comprobaciones adicionales](./2026-12-16-ag-06-compras-ia-pruebas.md) reprodujeron diferencias en permisos, versiones, reintentos, archivos y lecturas de empresa y obra. El primer cierre pendiente abarca la autorización de pagos y órdenes, la privacidad de ofertas y la vigencia de permisos y políticas al guardar. Se identificaron además regresiones en Editar OC y Nueva solicitud. Sin correcciones de producto, publicación ni verificación visual nueva.
+
+## Facturas desde el chat web · 16/12/2026
+
+[Auditoría local del paso 2](./2026-12-16-ag-09-chat-facturas.md) en `main 1995294a`. Corregidos GA-AG-09-051 a 053 y GA-AG-13-011, con ampliación de GA-AG-09-047. Se verificaron las revocaciones de permisos durante una operación, el alcance de empresa y obra y la recuperación de la misma confirmación. Pasaron 340 pruebas locales, incluidas 97 en PostgreSQL descartable. Pendientes la prueba en teléfono y la auditoría integral. Sin publicación.
+
+## Auditoría de Compras y selección del proveedor · 16/12/2026
+
+[Recorrido desde la solicitud hasta la cuenta corriente y el pago](./2026-12-16-ag-06-circuito-compras.md) en `main 1995294a` con los cambios locales. Se corrigieron GA-AG-06-069 a 073 y GA-AG-09-048 a 050, y se ampliaron las protecciones de GA-AG-06-055 y GA-AG-09-044/047. Pasaron 2.172 pruebas, incluidas 437 en PostgreSQL descartable. Se revisó en Codex con datos de prueba y lectura simulada. GA-AG-06-039 se alineó con D-155 en documentación y búsqueda local, pendiente de contraste con operador. [GA-AG-06-074 y 075 se implementaron y verificaron en una segunda entrega local](./2026-12-16-ag-06-circuito-compras.md#9-cierre-de-los-ajustes-de-experiencia-de-uso--16122026). Sin publicación.
+
+## Lectura real y recuperación de facturas · 16/12/2026
+
+[Lectura de dos comprobantes sintéticos y copia cifrada por dispositivo](./2026-12-16-ag-09-recuperacion-facturas.md) en `main 1995294a` y el árbol local. GA-AG-09-045 a 047 corregidos. Pasaron 514 pruebas locales y una evaluación externa de dos muestras autorizadas. En Codex se recuperaron los archivos al cerrar la pestaña y abrir una nueva. Queda la verificación en teléfono físico con almacenamiento de prueba. Sin publicación.
+
+## Factura desde PDF o foto · 16/12/2026
+
+[Captura sin señal, lectura, revisión y confirmación](./2026-12-16-ag-09-factura-asistida.md) en `main 1995294a` y el árbol de trabajo. GA-AG-09-040 a 044 corregidos localmente. Pasaron 1.213 pruebas, incluidas 41 sobre PostgreSQL descartable. El navegador de Codex mostró la revisión con una imagen de ejemplo y desconexión simulada. Quedan pendientes el teléfono físico y la integración con el lector y el almacenamiento externos. Sin publicación.
+
+## Cuenta corriente del proveedor · 16/12/2026
+
+[Consulta, anticipos y verificación local](./2026-12-16-ag-09-cuenta-proveedor.md) sobre `main 1995294a` y el árbol de trabajo. Se corrigieron GA-AG-09-035 a 039 y se revalidó la corrección de GA-AG-12-013. Pasaron 1.260 pruebas locales, incluidas 105 en PostgreSQL descartable. En Codex se verificaron búsquedas, pendientes, historial, la vuelta al comprobante y la apertura de Pagar sin confirmar pagos. Sin publicación.
+
+## Recepciones de compra · 15/12/2026
+
+[Entrega parcial, ingreso a stock y verificación local](./2026-12-15-ag-06-recepciones.md) sobre `main 1995294a` y el árbol de trabajo. GA-AG-06-062 a 068 corregidos. Pasaron 826 pruebas locales, incluidas 193 sobre PostgreSQL descartable. En Codex se verificaron el borrador, la entrega parcial, el saldo completo y las vistas móvil y de escritorio con datos ficticios. Sin publicación.
+
+## Solicitudes de compra, cotizaciones y adjudicación · 15/12/2026
+
+[Simplificación y verificación local](./2026-12-15-ag-06-solicitudes-cotizaciones.md) sobre `main 1995294a` y el árbol de trabajo. GA-AG-06-055 a 061 corregidos. Pasaron 776 pruebas, incluidas 171 en PostgreSQL descartable. En el navegador de Codex se verificaron dos solicitudes ficticias, la comparación y la generación de dos OC en borrador. Sin publicación.
+
+## Nueva orden de compra · 15/12/2026
+
+[Corrección de Nueva OC y verificación local](./2026-12-15-ag-06-nueva-oc.md#9-corrección-y-verificación-local) sobre `main 1995294a` y el árbol de trabajo. GA-AG-06-038 y 047 a 054 corregidos. Pasaron 1.223 pruebas, incluidas 229 con PostgreSQL descartable. Se comprobó el aislamiento del producto en la lectura y escritura, el saldo por partida y el paso a solicitud. Navegador con datos ficticios. Pendientes el recorrido autenticado y la publicación.
+
+## Nueva factura de obra y Compras · 15/12/2026
+
+[Corrección y verificación local de una o varias OC](./2026-12-15-ag-09-nueva-factura.md#5-correcciones-y-verificación-local) sobre `main 1995294a` y cambios locales. GA-AG-09-001 en el alcance de proveedores, GA-AG-09-031 a 034 y GA-AG-06-045 a 046 corregidos. Pasaron 1.037 pruebas, incluidas 143 con SQL descartable. Formulario verificado en Codex con datos ficticios. Pendientes el recorrido autenticado y la publicación.
+
+## Tablero de Compras · 15/12/2026
+
+[Corrección y verificación local](./2026-12-15-ag-06-tablero-compras.md#9-corrección-y-verificación-local) sobre `main 1995294a` y el cambio local. GA-AG-06-037 y GA-AG-06-040 a 044 corregidos. Se aprobaron 757 pruebas, incluidas 155 sobre PostgreSQL descartable. Cada empresa vio sus 11 órdenes y el consolidado las 22 con numeración repetida entre empresas. Quedan pendientes la revisión visual autenticada y la publicación.
 
 ## Recorridos de obra y referencia de Lebane · 15/12/2026
 
-[Auditoría de Compras, proveedores, certificación y caja](./2026-12-15-ag-06-flujos-obra-lebane.md) por Codex sobre `main c34a9b71`. El diagnóstico de AG-06 y AG-12 incluyó 65 pruebas locales. [GA-AG-12-012 corregido y verificado localmente](./2026-12-15-ag-06-flujos-obra-lebane.md#8-corrección-local-de-ga-ag-12-012) en una segunda etapa con 75 casos locales y 6 de integración sobre SQL descartable. Sin publicación ni verificación visual. GA-AG-06-037 a 039 y GA-AG-12-013 siguen abiertos.
+[Auditoría de Compras, proveedores, certificación y caja](./2026-12-15-ag-06-flujos-obra-lebane.md) por Codex sobre `main c34a9b71`. El diagnóstico de AG-06 y AG-12 incluyó 65 pruebas locales. [GA-AG-12-012 corregido y verificado localmente](./2026-12-15-ag-06-flujos-obra-lebane.md#8-corrección-local-de-ga-ag-12-012) en una segunda etapa con 75 casos locales y 6 de integración sobre SQL descartable. Sin publicación ni verificación visual. GA-AG-06-037 se corrigió después en el tablero. [GA-AG-06-038 se corrigió en Nueva OC](./2026-12-15-ag-06-nueva-oc.md#9-corrección-y-verificación-local). GA-AG-06-039 y GA-AG-12-013 siguen abiertos.
 
 ## Seguimiento técnico · 11/12/2026
 

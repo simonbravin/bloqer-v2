@@ -87,7 +87,7 @@ jobs:
           pnpm --filter @bloqer/services exec node --import tsx --test src/procurement/supplier-quote-invitation.live.test.ts
           pnpm --filter @bloqer/services exec node --import tsx --test src/procurement/purchase-requests-audit.live.test.ts
           pnpm --filter @bloqer/services exec node --import tsx --test src/procurement/procurement-orders-audit.live.test.ts
-          pnpm --filter @bloqer/services exec node --import tsx --test src/communications/whatsapp-delivery.live.test.ts
+          pnpm --filter @bloqer/services exec node --import tsx --test src/communications/whatsapp-delivery.live.test.ts src/communications/whatsapp-link.live.test.ts
           pnpm --filter @bloqer/services exec node --import tsx --test src/reports/operational-reports-audit.live.test.ts
           pnpm --filter @bloqer/services exec node --import tsx --test src/schedule/schedule-audit.live.test.ts
           pnpm --filter @bloqer/services exec node --import tsx --test src/project-cash-flow/project-cash-position-scenario.live.test.ts
@@ -97,6 +97,7 @@ jobs:
           pnpm --filter @bloqer/services exec node --import tsx --test src/contracts/contract-lifecycle.live.test.ts
           pnpm --filter @bloqer/services exec node --import tsx --test src/change-orders/change-order-lifecycle.live.test.ts src/change-orders/change-order-access.live.test.ts
           pnpm --filter @bloqer/services exec node --import tsx --test src/ap/document-intake.live.test.ts
+          pnpm --filter @bloqer/services exec node --import tsx --test src/ap/ap-platform-audit.live.test.ts
           pnpm --filter @bloqer/services exec node --import tsx --test src/procurement/purchase-order-closure.live.test.ts
           pnpm --filter @bloqer/services exec node --import tsx --test src/ai/ai-quota.live.test.ts
 

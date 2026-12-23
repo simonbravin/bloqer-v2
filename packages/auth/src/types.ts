@@ -6,6 +6,9 @@ declare module "next-auth" {
       id: string;
       /** ISO timestamp of User.passwordUpdatedAt at login; null if never set. */
       pwdAt?: string | null;
+      /** Server-issued login instance, never an authentication credential. */
+      loginInstance?: string;
+      verifiedLoginAt?: number;
     } & DefaultSession["user"];
   }
 
@@ -19,6 +22,8 @@ export type BloqerJwtToken = {
   id?: string;
   /** Unix seconds at login; used for absolute session max (not refreshed on idle). */
   authTime?: number;
+  loginInstance?: string;
+  verifiedLoginAt?: number;
   pwdAt?: string | null;
   name?: string | null;
   picture?: string | null;

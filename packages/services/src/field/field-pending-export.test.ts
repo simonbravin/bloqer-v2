@@ -26,11 +26,11 @@ function fixture(count: number): FieldPendingItem[] {
   }));
 }
 
-function loadExporter(items = fixture(123), denied = false) {
+function loadExporter(items = fixture(123), denied = false, session = ctx) {
   const calls: unknown[] = [];
   const dependencies: Record<string, unknown> = {
     "./field-pending.service": { getMyFieldPendingItems: async (context: ServiceContext, filters: unknown) => {
-      assert.equal(context, ctx); calls.push(filters);
+      assert.equal(context, session); calls.push(filters);
       if (denied) throw new ServiceError("FORBIDDEN", "Sin acceso a la obra");
       return { items };
     } },
@@ -89,4 +89,30 @@ test("empty exports retain column headers and never invent zero amounts", async 
   const parsed = csv.parseBuiltCsv(result.content!);
   assert.equal(parsed.headers.length, 14);
   assert.equal(parsed.rows.length, 0);
+});
+
+test("T18 CSV and XLSX keep repeated codes and their full company labels in separate columns across purchase stages", async () => {
+  const global = { ...ctx, companyId: null };
+  const companies = ["Norte", "Sur"].map(region => `Constructora de proyectos y obras de infraestructura ${region} SA`);
+  const sources = ["PURCHASE_REQUEST", "PURCHASE_ORDER", "PURCHASE_ORDER_CONFIRM", "PURCHASE_ORDER_RECEIPT", "PURCHASE_ORDER_INVOICE"] as const;
+  const items = sources.flatMap(entityType => fixture(2).map((item, index) => {
+    const documentCode = entityType === "PURCHASE_REQUEST" ? "SC-001" : "OC-002";
+    const companyName = companies[index]!;
+    return { ...item, entityType, documentCode, companyName, title: `${documentCode} · ${companyName}` };
+  }));
+  const { api } = loadExporter(items, false, global);
+  for (const search of ["SC-001", "OC-002", "sur sa"]) {
+    const filters = { proyecto: projectId, grupo: "compras", search };
+    const expected = labels.filterPendingView(items, filters).map(item => [item.documentCode, item.companyName]);
+    const [text, binary] = await Promise.all([
+      api.exportFieldPendingData("csv", filters, global), api.exportFieldPendingData("xlsx", filters, global),
+    ]);
+    const parsed = csv.parseBuiltCsv(text.content!);
+    assert.equal(parsed.headers[14], "Empresa");
+    assert.deepEqual(parsed.rows.map(row => [row[0], row[14]]), expected);
+    const workbook = XLSX.read(binary.buffer, { type: "buffer" });
+    const rows = XLSX.utils.sheet_to_json<string[]>(workbook.Sheets.Pendientes!, { header: 1 });
+    assert.ok(rows.some(row => row[0] === "Documento" && row[14] === "Empresa"));
+    assert.deepEqual(rows.filter(row => /^(SC|OC)-/.test(row[0] ?? "")).map(row => [row[0], row[14]]), expected);
+  }
 });

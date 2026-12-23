@@ -26,7 +26,9 @@ import {
   markEmailDeliverySkipped,
 } from "../email-delivery/email-delivery-log.service";
 import { isCrossCompany } from "../company-scope";
-import { requireProjectAccess } from "../security/access";
+import { currentProjectAccessWhere, requireProjectAccess } from "../security/access";
+import { getTenantModuleGate } from "../tenant-modules/tenant-module.service";
+import { canOpenPaymentInvoice, canReceivePaymentNotice, paymentNoticeBody } from "./payment-notice";
 import { ServiceContext, ServiceError } from "../types";
 import { loadActiveNotificationRecipient, sameNotificationRecipientAccess } from "./notification-audience.service";
 import { canRunOperationalAlerts } from "./operational-alerts-runner.service";
@@ -106,6 +108,15 @@ async function loadNotification(notificationId: string, tenantId: string): Promi
 
 async function canAccessNotification(row: NotificationRow, ctx: ServiceContext): Promise<boolean> {
   if (isCrossCompany(row.companyId, ctx)) return false;
+  if (row.type === "PAYMENT_CONFIRMED" || row.type === "PAYABLE_READY_TO_PAY") {
+    if (!row.companyId || (row.type === "PAYABLE_READY_TO_PAY" && !row.projectId) ||
+        !canReceivePaymentNotice(row.type, ctx.roles, await getTenantModuleGate(ctx))) return false;
+    if (!row.projectId) return true;
+    return Boolean(await prisma.project.findFirst({
+      where: { id: row.projectId, ...currentProjectAccessWhere({ ...ctx, companyId: row.companyId }) },
+      select: { id: true },
+    }));
+  }
   if (!row.projectId) return true;
   try {
     await requireProjectAccess(row.projectId, ctx);
@@ -271,16 +282,20 @@ async function dispatchNotificationEmail(
     return { ok: true, skipped: "no_recipient_email", provider: "disabled" };
   }
 
+  // A payment notice already carries the approved snapshot. Do not enrich
+  // it with a live balance, due date or creator from a restricted invoice.
+  const payment = n.type === "PAYMENT_CONFIRMED";
+  const actionUrl = payment && !canOpenPaymentInvoice(recipient.roles, n.projectId) ? null : n.actionUrl;
   const emailContext = await resolveNotificationEmailContext({
     tenantId: n.tenantId,
     companyId: n.companyId,
     recipientCompanyId: recipient.companyId,
     projectId: n.projectId,
     linkedEntityType: n.linkedEntityType,
-    linkedEntityId: n.linkedEntityId,
+    linkedEntityId: payment ? null : n.linkedEntityId,
     notificationType: n.type,
     metadata: n.metadata,
-    actionUrl: n.actionUrl,
+    actionUrl,
   }).catch(() => ({
     organizationName: null as string | null,
     contextFields: [] as { label: string; value: string }[],
@@ -307,14 +322,14 @@ async function dispatchNotificationEmail(
 
   const base = getPublicAppBaseUrl();
   const actionUrlAbsolute =
-    n.actionUrl && base && n.actionUrl.startsWith("/") && !n.actionUrl.startsWith("//") && !/[\\\s]/.test(n.actionUrl)
-      ? `${base}${n.actionUrl}`
+    actionUrl && base && actionUrl.startsWith("/") && !actionUrl.startsWith("//") && !/[\\\s]/.test(actionUrl)
+      ? `${base}${actionUrl}`
       : null;
 
   const isOperational = isOperationalNotificationType(n.type);
   const templateInput = {
     title: n.title,
-    body: notificationLeadBody(n.body),
+    body: notificationLeadBody(payment ? paymentNoticeBody(n.body) : n.body),
     actionUrlAbsolute,
     actionLabel: emailContext.actionLabel,
     organizationName: emailContext.organizationName,
@@ -344,6 +359,18 @@ async function dispatchNotificationEmail(
     !await canAccessNotification(n, currentRecipient)) {
     await markEmailDeliverySkipped(logId, "recipient_not_in_tenant", ctx);
     return { ok: true, skipped: "recipient_not_in_tenant", provider: "disabled" };
+  }
+
+  // D-070 applies even if delivery waited for a lock or was requested again later.
+  if (n.type === "PAYMENT_CONFIRMED" || n.type === "PAYABLE_READY_TO_PAY") {
+    const company = n.companyId && await prisma.company.findFirst({
+      where: { id: n.companyId, tenantId: n.tenantId, status: "ACTIVE" },
+      select: { procurementSettings: { select: { apPaymentNotificationChannel: true } } },
+    }).catch(() => null);
+    if (!company || company.procurementSettings?.apPaymentNotificationChannel === "IN_APP") {
+      await markEmailDeliverySkipped(logId, "category_no_email", ctx);
+      return { ok: true, skipped: "category_no_email", provider: "disabled" };
+    }
   }
 
   const sendResult = await sendEmail({

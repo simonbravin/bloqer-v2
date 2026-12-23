@@ -2,6 +2,8 @@
 
 import {
   createSupplierInvoice,
+  supplierInvoiceCaptureContext,
+  type SupplierInvoiceCaptureScope,
   createProjectOrderInvoice,
   updateProjectInvoiceOrderShares,
   createSupplierInvoiceDraftFromPurchaseOrder,
@@ -24,11 +26,13 @@ import {
 } from "@bloqer/services";
 import { can } from "@bloqer/domain";
 import {
-  createSupplierInvoiceSchema,
+  createManualSupplierInvoiceSchema,
   createSupplierInvoiceFromPurchaseOrderSchema,
   updateSupplierInvoiceSchema,
   registerApExpenseSchema,
   type CreateSupplierInvoiceInput,
+  type CreateManualSupplierInvoiceInput,
+  type SupplierFiscalNoteAttempt,
   type CreateProjectOrderInvoiceInput,
   type UpdateInvoiceOrderSharesInput,
   type RegisterApExpenseInput,
@@ -38,6 +42,8 @@ import {
 import { getCurrentUser } from "@/lib/auth";
 import {
   resolveSupplierInvoiceDraftCreation,
+  supplierNoteContext,
+  supplierNoteScopeChanged,
   type SupplierInvoiceDraftCreationResult,
 } from "@/features/ap/lib/supplier-invoice-draft-creation";
 import {
@@ -117,6 +123,8 @@ export async function listProjectSupplierNoteParentsAction(projectId: string, se
         id: invoice.id,
         code: invoice.code,
         contactName: invoice.supplierName,
+        companyId: invoice.companyId,
+        companyName: ctx.companyId ? undefined : invoice.companyName,
         currency: invoice.currency,
         balanceDue: invoice.payable?.balanceDue ?? "0.00",
       })),
@@ -133,18 +141,23 @@ export async function createSupplierInvoiceFromPurchaseOrderAction(
     purchaseOrderId: string;
     purchaseReceiptId?: string | null;
     basis?: "received" | "remaining";
+    expectedAutoDraftId: string | null;
   },
 ): Promise<{ id: string } | { error: string }> {
   const ctx = await getCtx();
-  const parsed = createSupplierInvoiceFromPurchaseOrderSchema.safeParse({
+  const parsed = createSupplierInvoiceFromPurchaseOrderSchema.extend({
+    expectedAutoDraftId: createSupplierInvoiceFromPurchaseOrderSchema.shape.purchaseOrderId.nullable(),
+  }).safeParse({
     projectId,
     purchaseOrderId: data.purchaseOrderId,
     purchaseReceiptId: data.purchaseReceiptId ?? null,
     basis: data.basis ?? "received",
+    expectedAutoDraftId: data.expectedAutoDraftId,
   });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
   try {
-    const inv = await createSupplierInvoiceDraftFromPurchaseOrder(parsed.data, ctx);
+    const { expectedAutoDraftId, ...input } = parsed.data;
+    const inv = await createSupplierInvoiceDraftFromPurchaseOrder(input, ctx, { expectedAutoDraftId });
     revalidateProjectApPaths(projectId, [
       `/proyectos/${projectId}/ordenes-compra/${data.purchaseOrderId}`,
       `/proyectos/${projectId}/facturas-proveedor/${inv.id}`,
@@ -167,14 +180,27 @@ export async function getPurchaseOrderInvoiceDraftPreviewAction(
   }
 }
 
+function uncertainPayment() {
+  return {
+    error: "No se pudo confirmar el pago. Reintentá desde este formulario con los mismos datos.",
+    uncertain: true as const,
+  };
+}
+
 export async function registerProjectApExpenseAction(
   projectId: string,
   data: Omit<RegisterApExpenseInput, "projectId" | "internalNotes" | "currency"> & {
     currency?: string;
     lines: CreateSupplierInvoiceInput["lines"];
   },
-): Promise<{ id: string; paymentId?: string } | { error: string }> {
-  const ctx = await getCtx();
+  expected: SupplierInvoiceCaptureScope,
+  sourceSha256?: string | null,
+): Promise<{ id: string; paymentId?: string } | { error: string; uncertain?: true }> {
+  const session = await getCtx();
+  let ctx;
+  try {
+    ctx = await supplierInvoiceCaptureContext(session, expected, projectId);
+  } catch (error) { return handle(error); }
   const parsed = registerApExpenseSchema.safeParse({
     ...data,
     projectId,
@@ -182,35 +208,38 @@ export async function registerProjectApExpenseAction(
     internalNotes: null,
   });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
-  try {
-    const result = await registerApExpense(parsed.data, ctx);
-    const invoiceId =
-      result.primaryEntityType === "SupplierInvoice"
-        ? result.primaryEntityId
-        : result.traceChain.find((l) => l.entityType === "SupplierInvoice")?.entityId;
-    if (!invoiceId) {
-      return { error: "No se pudo resolver la factura creada" };
-    }
-    revalidateProjectApPaths(projectId, [
-      `/proyectos/${projectId}/facturas-proveedor/${invoiceId}`,
+  let paymentId: string | undefined;
+  const result = await resolveSupplierInvoiceDraftCreation({
+    create: async () => {
+      const expense = await registerApExpense(parsed.data, ctx, sourceSha256);
+      const id = expense.primaryEntityType === "SupplierInvoice"
+        ? expense.primaryEntityId
+        : expense.traceChain.find((link) => link.entityType === "SupplierInvoice")?.entityId;
+      if (!id) throw new Error("Missing supplier invoice in expense trace");
+      if (expense.primaryEntityType === "Payment") paymentId = expense.primaryEntityId;
+      return { id };
+    },
+    revalidate: id => revalidateProjectApPaths(projectId, [
+      `/proyectos/${projectId}/facturas-proveedor/${id}`,
       `/proyectos/${projectId}/pagos`,
-    ]);
-    return {
-      id: invoiceId,
-      paymentId: result.primaryEntityType === "Payment" ? result.primaryEntityId : undefined,
-    };
-  } catch (err) {
-    return handle(err);
-  }
+    ]),
+    rejectionMessage: error => error instanceof ServiceError ? error.message : null,
+  });
+  if ("error" in result) return result.uncertain ? uncertainPayment() : result;
+  return { id: result.id, paymentId };
 }
 
 export async function createSupplierInvoiceAction(
   projectId: string,
-  data: Omit<CreateSupplierInvoiceInput, "projectId"> & { projectId?: string | null },
+  data: Omit<CreateManualSupplierInvoiceInput, "projectId"> & { projectId?: string | null },
+  expected: SupplierInvoiceCaptureScope,
 ): Promise<SupplierInvoiceDraftCreationResult> {
-  const ctx = await getCtx();
-  const payload: CreateSupplierInvoiceInput = { ...data, projectId };
-  const parsed = createSupplierInvoiceSchema.safeParse(payload);
+  const session = await getCtx();
+  let ctx;
+  try {
+    ctx = await supplierInvoiceCaptureContext(session, expected, projectId);
+  } catch (error) { return handle(error); }
+  const parsed = createManualSupplierInvoiceSchema.safeParse({ ...data, projectId });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
   return resolveSupplierInvoiceDraftCreation({
     create: () => createSupplierInvoice(parsed.data, ctx),
@@ -220,24 +249,35 @@ export async function createSupplierInvoiceAction(
   });
 }
 
-export async function createProjectOrderInvoiceAction(projectId: string, data: CreateProjectOrderInvoiceInput) {
-  const ctx = await getCtx();
+export async function createProjectOrderInvoiceAction(
+  projectId: string, data: CreateProjectOrderInvoiceInput, expected: SupplierInvoiceCaptureScope, sourceSha256?: string | null,
+) {
+  const session = await getCtx();
+  let ctx;
+  try {
+    ctx = await supplierInvoiceCaptureContext(session, expected, projectId);
+  } catch (error) { return handle(error); }
   const result = await resolveSupplierInvoiceDraftCreation({
-    create: () => createProjectOrderInvoice(projectId, data, ctx),
+    create: () => createProjectOrderInvoice(projectId, data, ctx, sourceSha256),
     revalidate: id => revalidateProjectApPaths(projectId, [
       `/proyectos/${projectId}/facturas-proveedor/${id}`,
       ...data.allocations.map(row => `/proyectos/${projectId}/ordenes-compra/${row.purchaseOrderId}`),
     ]),
     rejectionMessage: error => error instanceof ServiceError ? error.message : null,
   });
-  if (data.payNow && "uncertain" in result) return { error: "No se pudo confirmar el pago. Reintentá desde este formulario con los mismos datos." };
+  if (data.payNow && "uncertain" in result && result.uncertain) return uncertainPayment();
   return result;
 }
 
 export async function updateProjectInvoiceOrderSharesAction(projectId: string, id: string, data: UpdateInvoiceOrderSharesInput) {
   const ctx = await getCtx();
   try {
-    const result = await updateProjectInvoiceOrderShares(projectId, id, data, ctx);
+    // A global session editing an existing split may use only the company
+    // of the invoice authorized for this project. Never accept it from the form.
+    const invoiceCtx = ctx.companyId ? ctx : {
+      ...ctx, companyId: (await getSupplierInvoiceById(id, ctx, projectId)).companyId,
+    };
+    const result = await updateProjectInvoiceOrderShares(projectId, id, data, invoiceCtx);
     revalidateProjectApPaths(projectId, [`/proyectos/${projectId}/facturas-proveedor/${id}`]);
     return result;
   } catch (error) {
@@ -295,59 +335,45 @@ export async function cancelSupplierInvoiceAction(
 export async function createSupplierCreditNoteFromInvoiceAction(
   parentInvoiceId: string,
   projectId: string,
-  options?: { amount?: string },
-): Promise<{ id: string } | { error: string }> {
-  const ctx = await getCtx();
-  try {
-    await getSupplierInvoiceById(parentInvoiceId, ctx, projectId);
-    const note = await createSupplierCreditNoteFromInvoice(
-      {
+  options: { amount: string; attempt: SupplierFiscalNoteAttempt },
+): Promise<SupplierInvoiceDraftCreationResult> {
+  const ctx = supplierNoteContext(await getCtx(), options?.attempt, parentInvoiceId, projectId, "CREDIT_NOTE");
+  if (!ctx || !options.amount) return { error: supplierNoteScopeChanged };
+  return resolveSupplierInvoiceDraftCreation({
+    create: async () => {
+      await getSupplierInvoiceById(parentInvoiceId, ctx, projectId);
+      return createSupplierCreditNoteFromInvoice({
         parentSupplierInvoiceId: parentInvoiceId,
-        ...(options?.amount
-          ? {
-              lines: [
-                {
-                  description: "Nota de crédito",
-                  quantity: "1",
-                  unitPrice: options.amount,
-                  taxRate: "0",
-                  discountPct: "0",
-                },
-              ],
-            }
-          : {}),
-      },
-      ctx,
-    );
-    revalidateProjectApPaths(projectId, [
+        idempotencyKey: options.attempt.idempotencyKey,
+        lines: [{ description: "Nota de crédito", quantity: "1", unitPrice: options.amount, taxRate: "0", discountPct: "0" }],
+      }, ctx);
+    },
+    rejectionMessage: err => err instanceof ServiceError ? err.message : null,
+    revalidate: id => revalidateProjectApPaths(projectId, [
       `/proyectos/${projectId}/facturas-proveedor/${parentInvoiceId}`,
-      `/proyectos/${projectId}/facturas-proveedor/${note.id}`,
-    ]);
-    return { id: note.id };
-  } catch (err) {
-    return handle(err);
-  }
+      `/proyectos/${projectId}/facturas-proveedor/${id}`,
+    ]),
+  });
 }
 
 export async function createSupplierDebitNoteFromInvoiceAction(
   parentInvoiceId: string,
   projectId: string,
-): Promise<{ id: string } | { error: string }> {
-  const ctx = await getCtx();
-  try {
-    await getSupplierInvoiceById(parentInvoiceId, ctx, projectId);
-    const note = await createSupplierDebitNoteFromInvoice(
-      { parentSupplierInvoiceId: parentInvoiceId },
-      ctx,
-    );
-    revalidateProjectApPaths(projectId, [
+  attempt: SupplierFiscalNoteAttempt,
+): Promise<SupplierInvoiceDraftCreationResult> {
+  const ctx = supplierNoteContext(await getCtx(), attempt, parentInvoiceId, projectId, "DEBIT_NOTE");
+  if (!ctx) return { error: supplierNoteScopeChanged };
+  return resolveSupplierInvoiceDraftCreation({
+    create: async () => {
+      await getSupplierInvoiceById(parentInvoiceId, ctx, projectId);
+      return createSupplierDebitNoteFromInvoice({ parentSupplierInvoiceId: parentInvoiceId, idempotencyKey: attempt.idempotencyKey }, ctx);
+    },
+    rejectionMessage: err => err instanceof ServiceError ? err.message : null,
+    revalidate: id => revalidateProjectApPaths(projectId, [
       `/proyectos/${projectId}/facturas-proveedor/${parentInvoiceId}`,
-      `/proyectos/${projectId}/facturas-proveedor/${note.id}`,
-    ]);
-    return { id: note.id };
-  } catch (err) {
-    return handle(err);
-  }
+      `/proyectos/${projectId}/facturas-proveedor/${id}`,
+    ]),
+  });
 }
 
 export async function issueSupplierCreditNoteAction(

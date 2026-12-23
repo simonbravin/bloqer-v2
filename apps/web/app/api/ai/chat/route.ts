@@ -30,6 +30,7 @@ import {
   aiCanViewTreasury,
 } from "@bloqer/services";
 import { getCurrentUser } from "@/lib/auth";
+import { isSameOriginAiRequest } from "@/lib/ai-request-origin";
 import { aiQuotaErrorResponse } from "@/lib/ai-rate-limit";
 import { admitAiRequest } from "@bloqer/services";
 import { buildTenantServiceContext } from "@/lib/tenant-service-context";
@@ -59,6 +60,7 @@ const bodySchema = z.object({
       .filter((m) => typeof m.content === "string" && m.content.length > 0);
   }, z.array(chatMessageSchema).min(1).max(AI_CHAT_MAX_MESSAGES)
     .refine((messages) => messages[0]?.role === "user" && messages.at(-1)?.role === "user")),
+  expectedIdentity: z.string().optional(),
   currentRoute: z.string().max(500).optional(),
   currentProjectId: z.string().guid().optional(),
   // Reserved for future entity-aware tools — ignored for auth until revalidated like projects.
@@ -191,8 +193,7 @@ function sanitizeCurrentRouteHint(route: string | undefined): string | undefined
 }
 
 export async function POST(req: Request) {
-  const origin = req.headers.get("origin");
-  if ((origin && origin !== new URL(req.url).origin) || req.headers.get("sec-fetch-site") === "cross-site") {
+  if (!isSameOriginAiRequest(req)) {
     return Response.json({ error: "Origen no permitido." }, { status: 403, headers: { "Cache-Control": "no-store" } });
   }
   if (!isBloqerAiEnabled()) {
@@ -214,6 +215,16 @@ export async function POST(req: Request) {
     body = bodySchema.parse(await req.json());
   } catch {
     return Response.json({ error: "Payload inválido." }, { status: 400 });
+  }
+
+  // The layout key identifies the tab's conversation. It never grants access.
+  // Only a standalone question from an older client can omit it.
+  const identity = JSON.stringify([service.actorUserId, service.tenantId, service.companyId, [...service.roles].sort()]);
+  if ((body.messages.length > 1 || body.expectedIdentity !== undefined) && body.expectedIdentity !== identity) {
+    return Response.json(
+      { error: "Cambió tu acceso. Volvé a abrir el chat para iniciar una consulta." },
+      { status: 409, headers: { "Cache-Control": "no-store" } },
+    );
   }
 
   // Never turn a denied project request into a broader company-level consultation.
@@ -278,7 +289,7 @@ export async function POST(req: Request) {
     contextSummary: [
       `Usuario (sesión): ${aiCtx.actorPreferredName ?? "—"}`,
       `Roles: ${(aiCtx.actorRoleLabels ?? []).join(", ") || "—"}`,
-      `Empresa: ${JSON.stringify(aiCtx.tenantName ?? "—")}`,
+      `Organización (puede incluir varias razones sociales): ${JSON.stringify(aiCtx.tenantName ?? "—")}`,
       `Ruta: ${aiCtx.currentRoute ?? "—"}`,
       `Proyecto actual (hint validado al usarlo): ${aiCtx.currentProjectId ?? "ninguno"}`,
       `Acceso finanzas empresa: ${hasCompanyFinanceAccess ? "sí" : "no"}`,

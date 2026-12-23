@@ -18,6 +18,7 @@ const PATH_SEGMENT_LABELS: Record<string, string> = {
   "facturas-proveedor": "Facturas y gastos",
   "cuentas-por-cobrar": "Cuentas por cobrar",
   "cuentas-por-pagar": "Cuentas por pagar",
+  "anticipos-proveedor": "Anticipos a proveedores",
   "gastos-generales": "Imputación de gastos generales",
   "pagos-proveedor": "Pagos a proveedor",
   tesoreria: "Tesorería",
@@ -198,7 +199,9 @@ export function resolveAppShellBreadcrumbs(
     const unavailableParent = (acc === "/proyectos" && ctx.rootAccess?.projects === false) ||
       (acc === "/configuracion" && ctx.rootAccess?.settings === false);
     const isForm = seg === "nuevo" || seg === "nueva" || (seg === "editar" && tailEntity !== undefined);
-    const pageLabel = (projectPage ? PROJECT_BREADCRUMB_LABELS[seg] : COMPANY_BREADCRUMB_LABELS[acc]) ?? labelForSegment(seg);
+    const pageLabel = prev === "cuentas-por-pagar" && seg === "proveedores"
+      ? "Cuenta corriente"
+      : (projectPage ? PROJECT_BREADCRUMB_LABELS[seg] : COMPANY_BREADCRUMB_LABELS[acc]) ?? labelForSegment(seg);
     items.push({
       label: isLast && isForm && formLabel ? formLabel : pageLabel,
       href: isLast || unavailableParent || isNonPageContainer(acc) ? undefined : acc,

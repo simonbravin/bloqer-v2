@@ -75,7 +75,7 @@ El pago confirmado y las notas emitidas bloquean la anulación en Finanzas. Canc
 
 ## Alta desde la obra
 
-En **Facturas proveedor → Nueva factura → Contra varias OC**, Finanzas elige el proveedor y los renglones recibidos que va a facturar. Las órdenes deben pertenecer a la misma empresa y obra y estar en ARS. Cada renglón conserva la cantidad elegida, el precio, el descuento, el IVA y la partida de su OC. El servicio vuelve a comprobar las recepciones y las cantidades reservadas antes de guardar.
+En **Facturas proveedor → Nueva factura → Con OC**, Finanzas elige el proveedor, marca las órdenes y revisa los renglones recibidos que va a facturar. Las órdenes deben pertenecer a la misma empresa y obra y estar en ARS. Cada renglón conserva la cantidad elegida, el precio, el descuento, el IVA y la partida de su OC. El servicio vuelve a comprobar las recepciones y las cantidades reservadas antes de guardar.
 
 Finanzas puede aplicar la sugerencia proporcional al neto o repartir la percepción manualmente. Sólo puede confirmar cuando las asignaciones suman la percepción exacta del comprobante. Desde el detalle del borrador, **Editar reparto** muestra los importes guardados. **Emitir factura** genera una única cuenta por pagar por el total fiscal.
 

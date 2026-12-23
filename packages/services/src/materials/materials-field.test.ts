@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { canShowResourcePedir, resourceBoardPedirHref, resourceFieldPedirHref, resourcePedirCtaLabel } from "../resources/resource-field";
 import {
   canShowMaterialsFieldPedir,
   compareMaterialsFieldRows,
@@ -14,6 +15,7 @@ import {
   materialsFieldSupplyLabel,
   materialsFieldUrgencyRank,
   parseMaterialsFieldFilter,
+  resolveMaterialsFieldFilter,
   rowInMaterialsFieldWeek,
   summarizeMaterialsFieldKpis,
   uniqueRelatedId,
@@ -261,6 +263,54 @@ describe("Related SC uniqueness", () => {
 });
 
 describe("Pedir CTA", () => {
+  it("with incomplete order coverage keeps manual entry and never labels the APU as covered or missing", () => {
+    const material = row({ rowKey: "m", description: "Cemento", needQty: "10", orderedQty: "3",
+      shortfallQty: null, pendingReceiptQty: null, relatedPurchaseRequestId: "pr" });
+    assert.equal(isMaterialsFieldShortage(material), false);
+    assert.equal(isMaterialsFieldCovered(material), false);
+    assert.equal(isMaterialsFieldPendingReceipt(material), false);
+    assert.equal(canShowMaterialsFieldPedir(true, material), true);
+    assert.equal(canShowMaterialsFieldPedir(false, material), false);
+    assert.equal(canShowMaterialsFieldPedir(true, { ...material, needQty: "0" }), false);
+    assert.equal(materialsPedirCtaLabel(material), "Pedir manualmente");
+    for (const link of [materialsBoardPedirHref, materialsFieldPedirHref]) {
+      const params = new URL(link("p", material), "https://example.test").searchParams;
+      assert.equal(params.has("quantity"), false);
+      assert.equal(params.get("wbsNodeId"), material.wbsNodeId);
+      assert.equal(params.get("costAnalysisLineId"), material.costAnalysisLineId);
+    }
+  });
+
+  it("resource links omit unavailable AP coverage, preserving the manual APU action in both views", () => {
+    const resource = { ...row({ rowKey: "r", description: "Equipo", unit: "h", needQty: "10",
+      orderedQty: "2", shortfallQty: null, costAnalysisLineId: "apu", relatedPurchaseRequestId: "request" }), invoicedQty: "0" };
+    assert.equal(resourcePedirCtaLabel(resource), "Pedir manualmente");
+    assert.equal(canShowResourcePedir(true, resource), true);
+    assert.equal(canShowResourcePedir(false, resource), false);
+    assert.equal(canShowResourcePedir(true, { ...resource, needQty: "0" }), false);
+    assert.equal(canShowResourcePedir(true, { ...resource, shortfallQty: "0" }), false);
+    for (const category of ["LABOR", "EQUIPMENT"] as const) {
+      for (const link of [resourceFieldPedirHref, resourceBoardPedirHref]) {
+        const params = new URL(link("p", resource, category), "https://example.test").searchParams;
+        assert.equal(params.has("quantity"), false);
+        assert.equal(params.get("costAnalysisLineId"), "apu");
+        assert.equal(params.get("costType"), category);
+        assert.equal(new URL(link("p", { ...resource, shortfallQty: "1.2500" }, category),
+          "https://example.test").searchParams.get("quantity"), "1.25");
+      }
+    }
+  });
+  it("a restricted mobile view starts on all and keeps the date and visible-order filters", () => {
+    for (const filter of [null, "shortfall", "pending_receipt"]) {
+      assert.equal(resolveMaterialsFieldFilter(filter, false), "all");
+    }
+    for (const filter of ["week", "next_14_days", "ordered", "all"]) {
+      assert.equal(resolveMaterialsFieldFilter(filter, false), filter);
+    }
+    assert.equal(resolveMaterialsFieldFilter(null, true), "shortfall");
+    assert.equal(resolveMaterialsFieldFilter("pending_receipt", true), "pending_receipt");
+  });
+
   it("hidden without permission or without shortfall", () => {
     const shortage = row({ rowKey: "p", description: "P", shortfallQty: "5" });
     assert.equal(canShowMaterialsFieldPedir(false, shortage), false);

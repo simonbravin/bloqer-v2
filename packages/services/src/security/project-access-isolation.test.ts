@@ -106,9 +106,10 @@ describe("project access isolation (actual services, no database)", { concurrenc
       });
       assert.deepEqual(args.select, {
         id: true, number: true, companyId: true, currency: true, supplierContactId: true,
+        company: { select: { name: true, legalName: true } },
         supplierContact: { select: { legalName: true } },
       });
-      return [{ id: "order", companyId, currency: "ARS", number: 7, supplierContactId: "supplier",
+      return [{ id: "order", companyId, company: { name: "A", legalName: "Empresa A" }, currency: "ARS", number: 7, supplierContactId: "supplier",
         supplierContact: { legalName: "Proveedor" } }];
     });
     stub(t, prisma.purchaseOrder, "findMany", query);
@@ -116,7 +117,7 @@ describe("project access isolation (actual services, no database)", { concurrenc
     await assert.rejects(() => listSupplierAdvanceOrders(projectId, ctx), forbidden);
     stub(t, prisma.projectMembership, "findUnique", async () => ({ id: "membership" }));
     assert.deepEqual(await listSupplierAdvanceOrders(projectId, ctx), [{
-      id: "order", companyId, currency: "ARS", code: "OC-007", supplierContactId: "supplier", supplierName: "Proveedor",
+      id: "order", companyId, companyName: "Empresa A", currency: "ARS", code: "OC-007", supplierContactId: "supplier", supplierName: "Proveedor",
     }]);
     for (const role of ["VIEWER", "PROCUREMENT", "PROJECT_MANAGER"] as const) {
       await assert.rejects(() => listSupplierAdvanceOrders(projectId, context({ roles: [role] })), forbidden);

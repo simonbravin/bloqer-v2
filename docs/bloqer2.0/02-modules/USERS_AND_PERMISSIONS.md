@@ -76,3 +76,7 @@ Solo ADMIN/OWNER gestionan usuarios ([PERM §2.4]).
 - El ciclo funcional general de User conserva estados objetivo no implementados; ver el **Hallazgo AG-01** en [STATE_MACHINES §21](../01-domain/STATE_MACHINES.md#21-user-usuario). No se agregó un flujo de archivado ni nuevos estados en esta auditoría.
 
 Evidencia, correcciones y límites de ejecución: [informe AG-01](../08-architecture/platform-audit/2026-11-03-ag-01-identity-access.md).
+
+## 21. WhatsApp personal · D-165
+
+Desde Mi perfil cada titular con cuenta y membresía activas puede solicitar el alta o cambio para una empresa autorizada. Una membresía global elige explícitamente entre las empresas disponibles. La verificación requiere ingreso reciente y un código ligado a la misma sesión. Solamente otro ADMIN u OWNER activo de la misma empresa y con gestión de usuarios habilitada puede resolver el pedido verificado. No puede sustituir el número solicitado. El titular y el administrador autorizado pueden bloquear el acceso de inmediato. Desactivar al usuario o la membresía revoca los vínculos respectivos. Los datos de contacto del Directorio y los avisos no confieren acceso. Ver [guía §22.2](../GUIA_OPERATIVA_BLOQER_V2.md#222-mi-whatsapp).

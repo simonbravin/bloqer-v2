@@ -12,7 +12,11 @@ import { lockProjectForOperationalMutation } from "../project/project-operationa
 import { lockProjectForMutation } from "../project/project-write-lock";
 import { sanitizeAuditPayload } from "../audit/audit-sanitize";
 import * as subcontractValues from "../subcontracts/subcontract-values";
-import { calcLine, recalcPurchaseOrderTotals } from "./purchase-order-calc.service";
+import { assertOrderIibbRate, calcLine, recalcPurchaseOrderTotals } from "./purchase-order-calc.service";
+import * as procurementCompany from "./procurement-company";
+import * as procurementReview from "./procurement-document-review";
+import * as procurementDraft from "./procurement-draft";
+import { lockProcurementCompanyForNumbering } from "./procurement-wbs";
 import * as purchaseOrderApprovalPolicy from "./purchase-order-approval-policy";
 import { headerTotalsWithIibbPerception } from "../finance/document-header-tax";
 import { computeDocumentFxAmounts } from "../finance/fx-amount.service";
@@ -87,6 +91,7 @@ function setup(
     cancelBeforeFirstLock?: boolean;
     status?: string;
     allowActivation?: boolean;
+    observeOrderPolicy?: boolean;
     omitRecheck?: boolean;
   } = {},
 ) {
@@ -100,6 +105,7 @@ function setup(
     companyId,
     projectId,
     status: options.status ?? "DRAFT",
+    updatedAt: new Date("2026-11-04T00:00:00Z"),
     lines: [line],
   };
   const order = {
@@ -191,11 +197,31 @@ function setup(
         events.push("lock Subcontract");
         return [{ id: subcontractId }];
       }
+      if (query.join("").includes("FROM purchase_orders")) {
+        events.push("lock Order");
+        return [{ id: order.id }];
+      }
       events.push("lock document");
       throw stop;
     },
     project: { findFirst: async () => ({ ...project }) },
-    company: { findFirst: async () => ({ id: companyId, tenantId: ctx.tenantId }) },
+    company: { findFirst: async ({ where }: { where: { id: string; tenantId: string; status?: string } }) => {
+      if (options.observeOrderPolicy) {
+        assert.equal(where.id, companyId);
+        assert.equal(where.tenantId, ctx.tenantId);
+        assert.equal(where.status, "ACTIVE");
+        events.push("check active Company");
+      }
+      return { id: companyId, tenantId: ctx.tenantId };
+    } },
+    companyProcurementSettings: { findUnique: async ({ where }: { where: { companyId: string } }) => {
+      assert.equal(where.companyId, companyId);
+      if (options.observeOrderPolicy) {
+        events.push("read policy");
+        throw stop;
+      }
+      return null;
+    } },
     tenantModuleSetting: { findFirst: async () => null },
     purchaseRequest: { findUnique: async () => request },
     procurementQuote: { findUnique: async () => quote },
@@ -275,6 +301,7 @@ function setup(
     "../project/project-write-lock": { lockProjectForMutation },
     "./purchase-request-scope": { assertPurchaseRequestScope: precheck },
     "../security/access": {
+      assertCurrentDocumentActor: noop,
       requireProjectAccess: async () => {
         prechecks++;
         return { ...project };
@@ -298,7 +325,7 @@ function setup(
       assertCompanyMatchesProject: noop,
       assertWbsLineForProject: noop,
       assertCostAnalysisLineForWbs: noop,
-      lockProcurementCompanyForNumbering: noop,
+      lockProcurementCompanyForNumbering: options.observeOrderPolicy ? lockProcurementCompanyForNumbering : noop,
       assertPurchaseOrderRelations: () => undefined,
       procurementOrderLineScopeInclude: {},
       procurementOrderParentScopeInclude: {},
@@ -314,10 +341,7 @@ function setup(
       resolveLineCostType,
       loadWbsDominantCostTypes: async () => new Map(),
     },
-    "./company-procurement-settings.service": {
-      getCompanyProcurementSettingsForProject: async () => ({ allowAuthorizeAndCommit: true }),
-    },
-    "./purchase-order-calc.service": { calcLine, recalcPurchaseOrderTotals },
+    "./purchase-order-calc.service": { assertOrderIibbRate, calcLine, recalcPurchaseOrderTotals },
     "./purchase-order-approval-policy": purchaseOrderApprovalPolicy,
     "../finance/document-header-tax": { headerTotalsWithIibbPerception },
     "../finance/fx-amount.service": { computeDocumentFxAmounts },
@@ -339,18 +363,32 @@ function setup(
     "./subcontract-values": subcontractValues,
     // These imports are unused before the Project guard/first document operation.
     "./purchase-order-closure-read": {},
+    "./receipt-reservations": {},
     "./purchase-order-closure-calc": {},
     "./procurement-audit": { requestQuoteAuditFilter: () => ({}) },
     "../budget/wbs-code-rules": {},
     "../user/resolve-user-display-names": {},
     "./purchase-request-list-enrichment": {},
     "./procurement-search": {},
+    "./procurement-chat-access": { checkProcurementGuard: () => assert.fail("manual mutations have no chat review") },
+    "./procurement-company": procurementCompany,
+    "./procurement-document-review": procurementReview,
+    "./procurement-draft": procurementDraft,
     "./procurement-notifications.service": {},
     "./procurement-constants": {},
     "./purchase-variance.service": {},
     "../materials/material-commitment": {},
+    "../materials/material-commitment-pure": {},
+    "../resources/project-resource-board.service": {},
+    "../resources/resource-board-pure": {},
+    "../inventory/inventory-scope": {},
+    "../tenant-modules/tenant-module.service": {
+      getTenantModuleGate: async () => ({ isEnabled: () => true }),
+      assertTenantModuleEnabledWithGate: () => undefined,
+    },
     "./purchase-order-workflow.service": {},
     "./quote-validity": {},
+    "./quote-award-revision": { quoteAwardRevision: () => "reviewed" },
     "../company/company.service": {},
     "../company-scope": { companyScopeFilter, isCrossCompany },
     "../inventory/product-unit": productUnit,
@@ -364,13 +402,26 @@ function setup(
       exports,
       require: (name: string) => {
         if (name === "./subcontract-scope") return load("../subcontracts/subcontract-scope.ts");
+        if (name === "./company-procurement-settings.service") return load("./company-procurement-settings.service.ts");
+        if (name === "./procurement-products") return load("./procurement-products.ts");
         assert.ok(Object.hasOwn(boundaries, name), `Unmocked service boundary: ${name}`);
         return boundaries[name];
       },
     });
     return exports as ServiceModule;
   }
-  return { load, events, prechecks: () => prechecks, stop };
+  function invoke(entry: { file: string; name: string; args: unknown[] }) {
+    const service = load(entry.file);
+    const args = [...entry.args, ctx];
+    if (entry.name === "confirmPurchaseOrder") args.push({});
+    if (entry.file === "./purchase-order-workflow.service.ts" || entry.name === "updatePurchaseOrder") {
+      args.push({ ...validators.procurementDocumentReview(order), willAutoConfirm: false });
+    } else if (entry.file === "./purchase-request.service.ts" && entry.name !== "createPurchaseRequest") {
+      args.push(validators.procurementDocumentReview(request));
+    }
+    return service[entry.name]!(...args);
+  }
+  return { load, invoke, events, prechecks: () => prechecks, stop };
 }
 
 const cases = [
@@ -415,6 +466,7 @@ const cases = [
     args: ["order"],
   },
   { file: "./purchase-order-workflow.service.ts", name: "submitPurchaseOrder", args: ["order"] },
+  { file: "./purchase-order-workflow.service.ts", name: "returnPurchaseOrder", args: ["order", "Revisar"], status: "SUBMITTED" },
   {
     file: "./purchase-order-workflow.service.ts",
     name: "approvePurchaseOrder",
@@ -448,13 +500,13 @@ const cases = [
   {
     file: "./purchase-request-to-po.service.ts",
     name: "createPurchaseOrderFromQuoteLines",
-    args: ["quote", ["line"]],
+    args: [{ procurementQuoteId: "quote", awardRevision: "reviewed", purchaseRequestLineIds: ["line"] }],
     status: "SUBMITTED",
   },
   {
     file: "./purchase-request-to-po.service.ts",
     name: "createPurchaseOrdersFromAwards",
-    args: ["request", [{ procurementQuoteId: "quote", purchaseRequestLineIds: ["line"] }]],
+    args: ["request", [{ procurementQuoteId: "quote", awardRevision: "reviewed", purchaseRequestLineIds: ["line"] }]],
     status: "SUBMITTED",
   },
   {
@@ -482,9 +534,8 @@ const cases = [
 for (const entry of cases) {
   test(`${entry.name}: cancellation after the ACTIVE precheck prevents document locks/writes`, async () => {
     const harness = setup({ status: entry.status });
-    const service = harness.load(entry.file);
     await assert.rejects(
-      () => service[entry.name]!(...entry.args, ctx),
+      () => harness.invoke(entry),
       (error: unknown) =>
         error instanceof ServiceError &&
         error.code === "CONFLICT" &&
@@ -495,13 +546,20 @@ for (const entry of cases) {
   });
 }
 
+test("all order transitions read the current policy on the transaction after project and active company locks", async () => {
+  for (const entry of cases.filter(({ file }) => file === "./purchase-order-workflow.service.ts")) {
+    const harness = setup({ status: entry.status, cancelBeforeFirstLock: false, observeOrderPolicy: true });
+    await assert.rejects(() => harness.invoke(entry), (error: unknown) => error === harness.stop);
+    assert.deepEqual(harness.events, ["lock Project", "lock Company", "check active Company", "read policy"], entry.name);
+  }
+});
+
 test("negative control without the transaction recheck reaches writes after cancellation", async () => {
   for (const name of ["createPurchaseRequest", "submitPurchaseOrder", "activateSubcontract"]) {
     const entry = cases.find((candidate) => candidate.name === name)!;
     const harness = setup({ status: entry.status, omitRecheck: true });
-    const service = harness.load(entry.file);
     await assert.rejects(
-      () => service[name]!(...entry.args, ctx),
+      () => harness.invoke(entry),
       (error: unknown) => error === harness.stop,
     );
     assert.equal(harness.events[0], "cancellation committed");
@@ -520,6 +578,8 @@ test("negative control without the transaction recheck reaches writes after canc
         "lock Subcontract",
         "write subcontract",
       ]);
+    } else if (name === "submitPurchaseOrder") {
+      assert.deepEqual(harness.events, ["cancellation committed", "lock Order", "write PO"]);
     } else {
       assert.ok(harness.events[1]?.startsWith("write "));
     }

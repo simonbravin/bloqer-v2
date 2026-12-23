@@ -252,3 +252,7 @@ PR #55 integrado en main c675d4e; CI #705/#706 y Vercel exitosos. La implementac
 ### P-AI-QUOTA-01 aprobado — 01/12/2026, D-156
 
 Q-101 resuelta y ADR-026 aceptado por aprobación expresa del contrato de PR #56. Se implementa contador compartido en Neon existente, seis canales, UX/Help y pruebas. No queda pendiente la decisión de persistencia o indisponibilidad. Resultados de CI/migración/publicación se registran en el PR; presupuesto monetario, nuevos servicios y pilotos reales conservan alcance separado. El planteo inicial de este archivo es histórico.
+
+### P-AI-WA-01 — Identidad del asistente por empresa · 16/12/2026
+
+[Q-104](../00-product/OPEN_QUESTIONS.md#q-104--vinculación-de-whatsapp-para-el-asistente-de-bloqer) y [ADR-033](./ARCHITECTURE_DECISION_RECORDS.md#adr-033--vinculación-personal-de-whatsapp) aprobados para el paso 3 local. Dos tablas aditivas, verificación con código y entrega firmada, aprobación independiente, revocación y separación previa a B4. Falta el piloto con credenciales y plantilla de autenticación, corroborar autenticación reciente con Google, entrega de avisos y rotación de claves. El canal de IA, la custodia privada de mensajes y los adjuntos por WhatsApp requieren el diseño del paso 4.

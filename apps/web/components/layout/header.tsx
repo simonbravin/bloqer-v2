@@ -28,6 +28,7 @@ interface HeaderProps {
   hasTenantContext: boolean;
   breadcrumbRootAccess: BreadcrumbRootAccess;
   notificationUnreadCount?: number;
+  notificationIdentity: string | null;
   showPlatformLink?: boolean;
 }
 
@@ -49,6 +50,7 @@ export function Header({
   hasTenantContext,
   breadcrumbRootAccess,
   notificationUnreadCount = 0,
+  notificationIdentity,
   showPlatformLink = false,
 }: HeaderProps) {
   return (
@@ -64,7 +66,9 @@ export function Header({
                 <CircleHelp className="h-5 w-5" aria-hidden />
               </Link>
             </Button>
-            <NotificationBell initialUnreadCount={notificationUnreadCount} />
+            {notificationIdentity && (
+              <NotificationBell key={notificationIdentity} identity={notificationIdentity} initialUnreadCount={notificationUnreadCount} />
+            )}
           </>
         ) : null}
         <ThemeToggle />

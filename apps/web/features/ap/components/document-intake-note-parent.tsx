@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { DocumentIntakeView } from "@bloqer/services";
+import type { DocumentIntakeView, SupplierInvoiceCaptureScope } from "@bloqer/services";
 import type { DocumentIntakeFiscalReview } from "@bloqer/validators";
 import { intakeNoteParentsAction } from "@/app/(app)/ingreso-documental/actions";
 import { Button } from "@/components/ui/button";
@@ -13,7 +13,9 @@ import { SearchableCombobox } from "@/components/ui/searchable-combobox";
 type Parent = NonNullable<DocumentIntakeView["reviewLabels"]["parent"]>;
 type Page = NonNullable<Awaited<ReturnType<typeof intakeNoteParentsAction>>["data"]>;
 
-export function IntakeNoteParent({ id, review, parent, onSelect, onChange }: {
+export function IntakeNoteParent({ id, review, parent, onSelect, onChange, scope, onDenied }: {
+  onDenied: () => void;
+  scope: SupplierInvoiceCaptureScope;
   id: string; review: DocumentIntakeFiscalReview; parent: Parent | null; onSelect: (id: string) => void;
   onChange: (review: DocumentIntakeFiscalReview) => void;
 }) {
@@ -29,14 +31,15 @@ export function IntakeNoteParent({ id, review, parent, onSelect, onChange }: {
     setError(""); setResult(null);
     if (!supplier) return;
     const timer = setTimeout(() => {
-      void intakeNoteParentsAction(id, { supplierContactId: supplier, currency, search, page }).then(response => {
+      void intakeNoteParentsAction(id, { supplierContactId: supplier, currency, search, page }, scope).then(response => {
         if (!active) return;
+        if (response.denied) { onDenied(); return; }
         if (response.data) setResult(response.data);
         else setError(response.error ?? "No se pudieron consultar las facturas.");
       }).catch(() => { if (active) setError("No se pudieron consultar las facturas."); });
     }, 150);
     return () => { active = false; clearTimeout(timer); };
-  }, [id, supplier, currency, search, page, attempt]);
+  }, [id, supplier, currency, search, page, attempt, scope, onDenied]);
   if (!supplier) return <p className="text-sm">Elegí el proveedor para buscar la factura de origen.</p>;
   const options = (result?.rows ?? []).map(row => ({ value: row.id, label: row.code }));
   if (parent && !options.some(row => row.value === parent.id)) options.unshift({ value: parent.id, label: parent.code });

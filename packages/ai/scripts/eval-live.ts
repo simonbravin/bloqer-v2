@@ -440,6 +440,21 @@ async function main(): Promise<void> {
       parameters: { type: "object", properties: {} },
     },
     {
+      name: "get_purchase_request",
+      description: "Detalle y cotizaciones de SC por número",
+      parameters: { type: "object", properties: { number: { type: "integer" } }, required: ["number"] },
+    },
+    {
+      name: "get_purchase_order_billing",
+      description: "Facturación y pagos exclusivos de una OC por número",
+      parameters: { type: "object", properties: { number: { type: "integer" } }, required: ["number"] },
+    },
+    {
+      name: "search_purchase_receipts",
+      description: "Lista recepciones por OC y estado",
+      parameters: { type: "object", properties: { orderNumber: { type: "integer" }, status: { type: "string" } } },
+    },
+    {
       name: "search_purchase_orders",
       description: "Busca órdenes de compra (OC)",
       parameters: { type: "object", properties: {} },
@@ -447,7 +462,7 @@ async function main(): Promise<void> {
     {
       name: "get_purchase_order",
       description: "Detalle de una OC por id o código",
-      parameters: { type: "object", properties: { purchaseOrderId: { type: "string" } } },
+      parameters: { type: "object", properties: { purchaseOrderId: { type: "string" }, number: { type: "integer" } } },
     },
     {
       name: "get_pending_purchase_orders",

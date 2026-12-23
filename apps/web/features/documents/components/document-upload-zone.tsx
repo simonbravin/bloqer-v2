@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Camera, Upload } from "lucide-react";
+import { Camera, Paperclip, Upload } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { DOCUMENT_FILE_INPUT_ACCEPT } from "@bloqer/validators";
@@ -25,6 +25,10 @@ type BaseProps = {
 
 type SingleFileProps = BaseProps & {
   multiple?: false;
+  /** Keep the file picker and drag target available in a form toolbar. */
+  compact?: boolean;
+  /** A failed replacement must not clear an unsubmitted original. */
+  preserveOnInvalid?: boolean;
   selectedFile: File | null;
   onFileSelect: (file: File | null) => void;
   selectedFiles?: never;
@@ -52,6 +56,7 @@ function fileKey(file: File): string {
 export function DocumentUploadZone(props: DocumentUploadZoneProps) {
   const { onValidationError, disabled = false } = props;
   const multiple = props.multiple === true;
+  const compact = !multiple && props.compact;
   const selectedFile = multiple ? null : props.selectedFile;
   const selectedFiles = multiple ? props.selectedFiles : [];
 
@@ -62,7 +67,7 @@ export function DocumentUploadZone(props: DocumentUploadZoneProps) {
   const [previewFailed, setPreviewFailed] = useState(false);
 
   useEffect(() => {
-    if (multiple || !selectedFile || !isImageUploadFile(selectedFile)) {
+    if (compact || multiple || !selectedFile || !isImageUploadFile(selectedFile)) {
       setPreviewUrl(null);
       setPreviewFailed(false);
       return;
@@ -71,7 +76,7 @@ export function DocumentUploadZone(props: DocumentUploadZoneProps) {
     setPreviewUrl(url);
     setPreviewFailed(false);
     return () => URL.revokeObjectURL(url);
-  }, [multiple, selectedFile]);
+  }, [compact, multiple, selectedFile]);
 
   function resetInputs() {
     if (fileInputRef.current) fileInputRef.current.value = "";
@@ -90,7 +95,7 @@ export function DocumentUploadZone(props: DocumentUploadZoneProps) {
       const err = validateUploadFile(file);
       if (err) {
         onValidationError(err);
-        props.onFileSelect(null);
+        if (!props.preserveOnInvalid) props.onFileSelect(null);
         resetInputs();
         return;
       }
@@ -156,11 +161,12 @@ export function DocumentUploadZone(props: DocumentUploadZoneProps) {
   );
 
   return (
-    <div className="space-y-3">
+    <div className={compact ? "flex min-w-0 max-w-full items-center gap-1" : "space-y-3"}>
       <div
         role="button"
         tabIndex={disabled ? -1 : 0}
-        aria-label="Seleccionar archivo"
+        aria-label={compact ? selectedFile ? `Reemplazar ${selectedFile.name}` : "Adjuntar comprobante" : "Seleccionar archivo"}
+        title={compact ? selectedFile?.name ?? `Arrastrá o elegí un archivo. ${formatsHint}` : undefined}
         aria-disabled={disabled || undefined}
         onKeyDown={(e) => {
           if (disabled) return;
@@ -192,8 +198,13 @@ export function DocumentUploadZone(props: DocumentUploadZoneProps) {
           dragOver ? "border-primary bg-primary/5" : "border-muted-foreground/30 hover:border-muted-foreground/50",
           disabled && "pointer-events-none opacity-50",
           hasSelection && !dragOver && "border-primary/40 shell-surface-inset",
+          compact && "min-h-11 min-w-0 flex-row rounded-md border border-solid border-input px-2 py-1.5 text-sm font-medium hover:bg-accent focus-visible:outline focus-visible:outline-2 sm:min-h-9",
         )}
       >
+        {compact ? <>
+          <Paperclip aria-hidden className="size-4 shrink-0" />
+          <span className="truncate">{selectedFile?.name ?? "Adjuntar"}</span>
+        </> : <>
         {previewUrl && !previewFailed ? (
           // eslint-disable-next-line @next/next/no-img-element -- local blob preview, not a remote asset
           <img
@@ -231,6 +242,7 @@ export function DocumentUploadZone(props: DocumentUploadZoneProps) {
             <p className="text-xs text-muted-foreground">{formatsHint}</p>
           </>
         )}
+        </>}
       </div>
       <input
         ref={fileInputRef}
@@ -255,21 +267,21 @@ export function DocumentUploadZone(props: DocumentUploadZoneProps) {
         tabIndex={-1}
         onChange={(e) => acceptIncoming(Array.from(e.target.files ?? []).slice(0, 1))}
       />}
-      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+      <div className={compact ? "flex shrink-0 items-center gap-1" : "flex flex-col gap-2 sm:flex-row sm:flex-wrap"}>
         {props.allowCamera !== false && <Button
           type="button"
           variant="outline"
-          className="min-h-11 md:min-h-9 md:hidden"
+          className={cn("min-h-11 md:min-h-9 md:hidden", compact && "size-11 px-2")}
           disabled={disabled}
           onClick={(e) => {
             e.stopPropagation();
             cameraInputRef.current?.click();
           }}
         >
-          <Camera className="mr-2 h-4 w-4" aria-hidden />
-          Tomar foto
+          <Camera className={cn("size-4", !compact && "mr-2")} aria-hidden />
+          <span className={compact ? "sr-only" : undefined}>Tomar foto</span>
         </Button>}
-        <Button
+        {!compact && <Button
           type="button"
           variant="outline"
           className="min-h-11 md:min-h-9"
@@ -281,12 +293,12 @@ export function DocumentUploadZone(props: DocumentUploadZoneProps) {
         >
           <span className="md:hidden">Elegir archivo</span>
           <span className="hidden md:inline">Seleccionar archivo</span>
-        </Button>
+        </Button>}
         {!multiple && selectedFile ? (
           <Button
             type="button"
             variant="ghost"
-            className="min-h-11 md:min-h-9"
+            className={cn("min-h-11 md:min-h-9", compact && "px-2 text-xs")}
             disabled={disabled}
             onClick={(e) => {
               e.stopPropagation();

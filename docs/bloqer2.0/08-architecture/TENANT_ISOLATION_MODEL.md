@@ -113,3 +113,11 @@ Persistencia aprobada en [AI_SHARED_QUOTA_CONTRACT.md](../08-architecture/AI_SHA
 | AiUserQuotaBucket | PK tenantId+userId; FK Tenant y FK userId+tenantId a UserMembership | count Int no negativo, resetAt timestamptz(3) |
 
 La unicidad inversa userId+tenantId representa la relación 1:1 de Prisma; equivale a la unicidad de la PK y no admite otra fila por membresía. Cascada sólo en borrado físico del propietario. No aumenta el catálogo de 22 hijos sin tenant, no guarda un historial por solicitud y reutiliza filas expiradas. La autorización de cada canal precede la admisión, que además verifica tenant/cuenta/membresía activos.
+
+## D-165 · Vinculación personal
+
+WhatsAppLinkRequest y WhatsAppUserLink son dos raíces nuevas con tenantId y companyId obligatorios. Las claves de pertenencia enlazan (userId, tenantId) y (tenantId, companyId, connectionId). La aprobación revalida al titular y al otro administrador dentro de la transacción. El mismo remitente en otra empresa no hereda acceso. El catálogo cerrado de hijos de ADR-018 sigue igual.
+
+## D-166 · Facturas de WhatsApp
+
+WhatsAppInvoiceReceipt es una raíz con tenantId y companyId obligatorios. Su clave externa compuesta exige el vínculo exacto de empresa, usuario y conexión. La obra e ingreso usan referencias del mismo tenant. Los servicios cotejan además empresa, titular, destino, acceso a Compras y huella en cada transición. La tabla no agrega excepciones a ADR-018.

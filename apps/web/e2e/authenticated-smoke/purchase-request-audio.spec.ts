@@ -45,7 +45,7 @@ test("foreman reviews the audio proposal and the project manager opens the same 
   await page.getByRole("button", { name: "Usar propuesta y completar", exact: true }).click();
   const save = page.getByRole("button", { name: "Guardar borrador", exact: true });
   await expect(save).toBeDisabled();
-  const wbsSelector = page.getByRole("combobox", { name: "Ítem EDT (obligatorio)", exact: true });
+  const wbsSelector = page.getByRole("combobox", { name: "Partida del presupuesto (EDT)", exact: true });
   await wbsSelector.click();
   await page.getByRole("option", { name: /01\.02 — Hormigón de fundación/ }).click();
   await expect(page.getByLabel("Descripción / material", { exact: true })).toHaveValue(description);

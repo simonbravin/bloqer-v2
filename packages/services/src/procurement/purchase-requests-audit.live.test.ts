@@ -4,12 +4,13 @@ import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 
 import { Prisma, prisma } from "@bloqer/database";
-import type { CreatePurchaseRequestInput } from "@bloqer/validators";
+import { procurementDocumentReview as reviewed, type CreatePurchaseRequestInput } from "@bloqer/validators";
 
 import { clearProjectAccessModeCache } from "../security/access";
 import { assertAuditDatabaseIdentity } from "../testing/audit-fixture";
 import { ServiceError, type ServiceContext } from "../types";
 import { listProcurementWbsOptions, listPurchaseRequestWbsOptions } from "./purchase-order.service";
+import { reviewQuoteAward } from "./fixtures/review-quote-award";
 import {
   createProcurementQuote, deleteProcurementQuote, listProcurementQuotesDetailedForRequest,
   listProcurementQuotesForRequest, updateProcurementQuote,
@@ -20,7 +21,7 @@ import {
 } from "./purchase-request-to-po.service";
 import {
   cancelPurchaseRequest, createPurchaseRequest, getPurchaseRequestById,
-  getPurchaseRequestPoLinks, listPurchaseRequestsByProject,
+  getPurchaseRequestPoLinks, listPurchaseRequestsByProject, searchPurchaseRequestsByProject,
   returnPurchaseRequest, submitPurchaseRequest, updatePurchaseRequest,
 } from "./purchase-request.service";
 
@@ -31,7 +32,9 @@ describe("AG-06 request, quotation and award contracts on isolated SQL", { skip:
   const tenantId = randomUUID(), foreignTenantId = randomUUID();
   const companyId = randomUUID(), otherCompanyId = randomUUID(), foreignCompanyId = randomUUID();
   const actorUserId = randomUUID(), memberUserId = randomUUID();
+  const otherOwnerId = randomUUID();
   const foremanId = randomUUID(), managerId = randomUUID();
+  const userIds = [actorUserId, memberUserId, foremanId, managerId, otherOwnerId];
   const contactId = randomUUID(), secondContactId = randomUUID(), foreignContactId = randomUUID();
   const otherProductId = randomUUID(), foreignProductId = randomUUID();
   const tenantIds = [tenantId, foreignTenantId];
@@ -51,9 +54,10 @@ describe("AG-06 request, quotation and award contracts on isolated SQL", { skip:
         { id: otherCompanyId, tenantId, name: "Synthetic AG06 other company" },
         { id: foreignCompanyId, tenantId: foreignTenantId, name: "Synthetic AG06 foreign company" },
       ] });
-      await tx.user.createMany({ data: [actorUserId, memberUserId, foremanId, managerId].map((id) => ({ id, email: `audit-ag06-requests-${id}@example.test`, status: "ACTIVE" as const })) });
+      await tx.user.createMany({ data: userIds.map((id) => ({ id, email: `audit-ag06-requests-${id}@example.test`, status: "ACTIVE" as const })) });
       await tx.userMembership.createMany({ data: [
         { tenantId, companyId, userId: actorUserId, roles: ["OWNER"] },
+        { tenantId, companyId: otherCompanyId, userId: otherOwnerId, roles: ["OWNER"] },
         { tenantId, companyId, userId: memberUserId, roles: ["PROCUREMENT"] },
         { tenantId, companyId, userId: foremanId, roles: ["SITE_FOREMAN"] },
         { tenantId, companyId, userId: managerId, roles: ["PROJECT_MANAGER"] },
@@ -109,7 +113,7 @@ describe("AG-06 request, quotation and award contracts on isolated SQL", { skip:
         await tx.tenantModuleSetting.deleteMany({ where: { tenantId: tenants } });
         await tx.company.deleteMany({ where: { tenantId: tenants } });
         await tx.tenant.deleteMany({ where: { id: tenants } });
-        await tx.user.deleteMany({ where: { id: { in: [actorUserId, memberUserId, foremanId, managerId] } } });
+        await tx.user.deleteMany({ where: { id: { in: userIds } } });
       }, { timeout: 60_000 });
     } finally { await prisma.$disconnect(); }
   });
@@ -148,7 +152,7 @@ describe("AG-06 request, quotation and award contracts on isolated SQL", { skip:
   async function request(s: Scope, options: { context?: ServiceContext; lines?: CreatePurchaseRequestInput["lines"]; submitted?: boolean } = {}) {
     const context = options.context ?? ctx;
     const created = await createPurchaseRequest({ projectId: s.projectId, neededByDate: "2026-11-04", notes: "Synthetic request notes", lines: options.lines ?? [lineInput(s)] }, context);
-    if (options.submitted) await submitPurchaseRequest(created.id, context);
+    if (options.submitted) await submitPurchaseRequest(created.id, context, reviewed(created));
     return getPurchaseRequestById(created.id, context);
   }
   type Request = Pick<Awaited<ReturnType<typeof request>>, "id" | "lines">;
@@ -182,11 +186,72 @@ describe("AG-06 request, quotation and award contracts on isolated SQL", { skip:
 
   it("creates on a shared project using the active company and excludes another company's requests", async () => {
     const a = await scope(), b = await scope({ projectId: a.projectId, company: otherCompanyId });
-    const own = await request(a), other = await request(b, { context: { ...ctx, companyId: otherCompanyId } });
+    const own = await request(a), other = await request(b, { context: { ...ctx, actorUserId: otherOwnerId, companyId: otherCompanyId } });
     assert.equal(own.companyId, companyId);
     const listed = await listPurchaseRequestsByProject(a.projectId, ctx);
     assert.deepEqual(listed.map((row) => row.id), [own.id]);
     await assert.rejects(() => getPurchaseRequestById(other.id, ctx), serviceError("FORBIDDEN"));
+  });
+
+  it("T04 recovers one manual request under simultaneous submissions and keeps later edits intact", async () => {
+    const a = await scope(), idempotencyKey = randomUUID();
+    const input = { projectId: a.projectId, neededByDate: "2026-12-17", lines: [lineInput(a)], idempotencyKey };
+    const save = () => createPurchaseRequest(input, ctx, companyId);
+    const [first, second] = await Promise.all([save(), save()]);
+    assert.equal(first.id, idempotencyKey);
+    assert.equal(second.id, first.id);
+    assert.equal(second.lines[0]?.id, first.lines[0]?.id);
+    const edited = await updatePurchaseRequest(first.id, { notes: "Later revision" }, ctx, reviewed(first));
+    assert.equal((await save()).notes, edited.notes);
+    await assert.rejects(createPurchaseRequest({ ...input, notes: edited.notes }, ctx, companyId), serviceError("CONFLICT"));
+    await assert.rejects(createPurchaseRequest({ ...input, lines: [lineInput(a, { quantity: "4" })] }, ctx, companyId), serviceError("CONFLICT"));
+    assert.equal(await prisma.purchaseRequest.count({ where: { tenantId, projectId: a.projectId } }), 1);
+    assert.equal(await prisma.auditLog.count({ where: { tenantId, entityId: first.id, action: "purchase_request.created" } }), 1);
+    const next = await createPurchaseRequest({ ...input, idempotencyKey: randomUUID() }, ctx, companyId);
+    assert.notEqual(next.id, first.id);
+    assert.equal(next.number, first.number + 1);
+  });
+
+  it("T04 cannot recover a request across actors, company, project, tenant or revoked membership", async () => {
+    const a = await scope({ company: null }), b = await scope(), idempotencyKey = randomUUID();
+    const member = { tenantId, projectId: a.projectId, userId: foremanId };
+    await prisma.projectMembership.create({ data: member });
+    const input = { projectId: a.projectId, neededByDate: "2026-12-17", lines: [lineInput(a)], idempotencyKey };
+    const foreman: ServiceContext = { ...ctx, actorUserId: foremanId, roles: ["SITE_FOREMAN"] };
+    const save = () => createPurchaseRequest(input, foreman, companyId);
+    await save();
+    await assert.rejects(createPurchaseRequest(input, ctx, companyId), serviceError("CONFLICT"));
+    const other = { ...ctx, actorUserId: otherOwnerId, companyId: otherCompanyId };
+    await assert.rejects(createPurchaseRequest(input, other, otherCompanyId), serviceError("CONFLICT"));
+    await assert.rejects(createPurchaseRequest({ ...input, projectId: b.projectId, lines: [lineInput(b)] }, ctx, companyId), serviceError("CONFLICT"));
+    await assert.rejects(createPurchaseRequest(input, { ...ctx, tenantId: foreignTenantId, companyId: foreignCompanyId }),
+      serviceError("NOT_FOUND", "FORBIDDEN"));
+    await assert.rejects(interleaveAfterPreview(save, () => prisma.projectMembership.deleteMany({ where: member })), serviceError("FORBIDDEN"));
+    assert.equal(await prisma.purchaseRequest.count({ where: { tenantId, projectId: { in: [a.projectId, b.projectId] } } }), 1);
+    await prisma.projectMembership.create({ data: member });
+    assert.equal((await save()).id, idempotencyKey);
+  });
+
+  it("keeps the order's company and all reviewed partidas when redirecting direct entry to a request", async () => {
+    const a = await scope({ company: null });
+    const b = await scope({ projectId: a.projectId, company: null });
+    const data = {
+      projectId: a.projectId, neededByDate: "2026-12-18",
+      lines: [lineInput(a), lineInput(b, { sortOrder: 1, costAnalysisLineId: null, quantity: "2.1256" })],
+    };
+    await assert.rejects(
+      () => createPurchaseRequest(data, { ...ctx, companyId: otherCompanyId }, companyId),
+      serviceError("CONFLICT"),
+    );
+    assert.equal(await prisma.purchaseRequest.count({ where: { tenantId, projectId: a.projectId } }), 0);
+    const prepared = await createPurchaseRequest(data, ctx, companyId);
+    assert.equal(prepared.companyId, companyId);
+    assert.equal(prepared.status, "DRAFT");
+    assert.deepEqual(prepared.lines.map((line) => [line.wbsNodeId, line.costAnalysisLineId]), [
+      [a.wbsNodeId, a.apuId], [b.wbsNodeId, null],
+    ]);
+    assert.equal(prepared.lines[1]!.quantity, "2.1256");
+    assert.equal(await prisma.purchaseOrder.count({ where: { tenantId, projectId: a.projectId } }), 0);
   });
 
   it("lets the assigned foreman select a budget item and the assigned manager open that exact draft", async () => {
@@ -200,14 +265,22 @@ describe("AG-06 request, quotation and award contracts on isolated SQL", { skip:
     assert.deepEqual(options.map(option => option.id), [own.wbsNodeId]);
     assert.ok(options[0]!.apuLines.some(item => item.id === own.apuId));
     assert.equal(options[0]!.availableSaldo, null);
+    assert.equal(options[0]!.budgetUnitCost, null);
+    assert.ok(options[0]!.apuLines.every(item => item.unitCost === ""));
+    assert.equal(options[0]!.directUnitCost, undefined);
+    assert.equal(options[0]!.materialReferences, undefined);
     await assert.rejects(listProcurementWbsOptions(own.projectId, foreman), serviceError("FORBIDDEN"));
 
     const draft = await request(own, { context: foreman });
+    assert.equal(draft.lines[0]!.apuUnitCost, null);
+    assert.equal(draft.estimatedAmount, null);
     await assert.rejects(getPurchaseRequestById(draft.id, manager), serviceError("FORBIDDEN"));
     await prisma.projectMembership.create({ data: { tenantId, projectId: own.projectId, userId: managerId } });
     const listed = await listPurchaseRequestsByProject(own.projectId, manager);
     assert.deepEqual(listed.map(row => [row.code, row.id]), [[draft.code, draft.id]]);
     const saved = await getPurchaseRequestById(listed[0]!.id, manager);
+    assert.ok(saved.lines[0]!.apuUnitCost);
+    assert.equal(saved.estimatedAmount, "25.00");
     assert.equal(saved.requestedByUserId, foremanId);
     assert.equal(saved.status, "DRAFT");
     assert.equal(saved.submittedAt, null);
@@ -225,10 +298,10 @@ describe("AG-06 request, quotation and award contracts on isolated SQL", { skip:
     const operations = [
       (c: ServiceContext) => getPurchaseRequestById(pr.id, c),
       (c: ServiceContext) => getPurchaseRequestPoLinks(pr.id, c),
-      (c: ServiceContext) => updatePurchaseRequest(pr.id, { notes: "Must not write" }, c),
-      (c: ServiceContext) => submitPurchaseRequest(pr.id, c),
-      (c: ServiceContext) => returnPurchaseRequest(pr.id, "Must not write", c),
-      (c: ServiceContext) => cancelPurchaseRequest(pr.id, c),
+      (c: ServiceContext) => updatePurchaseRequest(pr.id, { notes: "Must not write" }, c, reviewed(pr)),
+      (c: ServiceContext) => submitPurchaseRequest(pr.id, c, reviewed(pr)),
+      (c: ServiceContext) => returnPurchaseRequest(pr.id, "Must not write", c, reviewed(pr)),
+      (c: ServiceContext) => cancelPurchaseRequest(pr.id, c, reviewed(pr)),
     ];
     for (const run of operations) {
       await assert.rejects(() => run(foreignContext), serviceError("NOT_FOUND"));
@@ -236,6 +309,20 @@ describe("AG-06 request, quotation and award contracts on isolated SQL", { skip:
       await assert.rejects(() => run(unassigned), serviceError("FORBIDDEN"));
     }
     assert.equal((await prisma.purchaseRequest.findUniqueOrThrow({ where: { id: pr.id } })).status, "DRAFT");
+  });
+
+  it("never creates a request in an inactive company, including a private project opened from global", async () => {
+    const work = await scope();
+    await prisma.project.update({ where: { id: work.projectId }, data: { companyId } });
+    await prisma.company.update({ where: { id: companyId }, data: { status: "INACTIVE" } });
+    try {
+      for (const context of [ctx, { ...ctx, companyId: null }]) {
+        await assert.rejects(request(work, { context }), serviceError("NOT_FOUND"));
+      }
+      assert.equal(await prisma.purchaseRequest.count({ where: { projectId: work.projectId } }), 0);
+    } finally {
+      await prisma.company.update({ where: { id: companyId }, data: { status: "ACTIVE" } });
+    }
   });
 
   it("enforces procurement gates and read-only roles before writing a request", async () => {
@@ -257,6 +344,104 @@ describe("AG-06 request, quotation and award contracts on isolated SQL", { skip:
     assert.equal(await prisma.purchaseRequest.count({ where: { projectId: s.projectId } }), 0);
   });
 
+  it("T24 the shortcut never adds a newly priced line and rechecks the exact set of free lines", async () => {
+    const s = await scope();
+    const pr = await request(s, { submitted: true, lines: [
+      lineInput(s), lineInput(s, { description: "Synthetic labor request", costAnalysisLineId: s.laborApuId,
+        lineType: "SERVICE", unit: "h", quantity: "1.5", sortOrder: 1 }),
+    ] });
+    const q = await createProcurementQuote({
+      purchaseRequestId: pr.id, supplierContactId: contactId, currency: "ARS", iibbPerceptionRate: "0", validUntil: "2050-01-01",
+      lines: quoteLines(pr).map((line, index) => index === 0 ? line : { ...line, unitPrice: "0", offerKind: "NOT_QUOTED" as const }),
+    }, ctx);
+    const [displayed] = await listProcurementQuotesDetailedForRequest(pr.id, ctx);
+    const group = { procurementQuoteId: q.id, awardRevision: displayed!.awardRevision, purchaseRequestLineIds: [pr.lines[0]!.id] };
+    await assert.rejects(interleaveAfterPreview(
+      () => selectProcurementQuoteAndCreatePo(group, ctx),
+      () => updateProcurementQuote(q.id, pr.id, { lines: quoteLines(pr) }, ctx),
+    ), { code: "CONFLICT", message: /oferta cambió/ });
+    const [fresh] = await listProcurementQuotesDetailedForRequest(pr.id, ctx);
+    const current = { ...group, awardRevision: fresh!.awardRevision };
+    await assert.rejects(selectProcurementQuoteAndCreatePo(current, ctx), { code: "CONFLICT", message: /ítems pendientes/ });
+    assert.equal(await prisma.purchaseOrder.count({ where: { purchaseRequestId: pr.id } }), 0);
+    assert.equal(await prisma.purchaseRequestLine.count({ where: { purchaseRequestId: pr.id, awardedPurchaseOrderId: { not: null } } }), 0);
+    const reviewed = { ...current, purchaseRequestLineIds: pr.lines.map(line => line.id).reverse() };
+    const result = await selectProcurementQuoteAndCreatePo(reviewed, ctx);
+    const order = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: result.purchaseOrderId }, include: { lines: true } });
+    assert.equal(order.status, "DRAFT");
+    assert.equal(order.totalAmount.toFixed(2), fresh?.totalAmount);
+    assert.deepEqual(new Set(order.lines.map(line => line.purchaseRequestLineId)), new Set(reviewed.purchaseRequestLineIds));
+  });
+
+  it("T24 price-only changes abort both paths, including the first group of a multi-supplier award", async () => {
+    const s = await scope();
+    const pr = await request(s, { submitted: true, lines: [
+      lineInput(s), lineInput(s, { description: "Second item", sortOrder: 1 }),
+    ] });
+    const a = await quote(pr), b = await quote(pr, { supplier: secondContactId });
+    const offers = await listProcurementQuotesDetailedForRequest(pr.id, ctx);
+    const first = { procurementQuoteId: a.id, purchaseRequestLineIds: [pr.lines[0]!.id], awardRevision: offers.find(offer => offer.id === a.id)!.awardRevision };
+    const second = { procurementQuoteId: b.id, purchaseRequestLineIds: [pr.lines[1]!.id], awardRevision: offers.find(offer => offer.id === b.id)!.awardRevision };
+    const quick = () => selectProcurementQuoteAndCreatePo({ ...second, purchaseRequestLineIds: pr.lines.map(line => line.id) }, ctx);
+    const batch = () => createPurchaseOrdersFromAwards(pr.id, [first, second], ctx);
+    // A historical line-only change does not bump the quote header timestamp.
+    const line = await prisma.procurementQuoteLine.findFirstOrThrow({ where: { procurementQuoteId: b.id, purchaseRequestLineId: pr.lines[1]!.id } });
+    await prisma.procurementQuoteLine.update({ where: { id: line.id }, data: { unitPrice: line.unitPrice.plus(1) } });
+    await assert.rejects(quick(), { code: "CONFLICT", message: /oferta cambió/ });
+    await assert.rejects(batch(), { code: "CONFLICT", message: /oferta cambió/ });
+    await prisma.procurementQuoteLine.update({ where: { id: line.id }, data: { unitPrice: line.unitPrice } });
+    await assert.rejects(interleaveAfterPreview(batch, () => updateProcurementQuote(b.id, pr.id, {
+      lines: quoteLines(pr).map((line, index) => index === 0 ? line : { ...line, unitPrice: "13" }),
+    }, ctx)), { code: "CONFLICT", message: /oferta cambió/ });
+    await assert.rejects(quick(), { code: "CONFLICT", message: /oferta cambió/ });
+    assert.equal(await prisma.purchaseOrder.count({ where: { purchaseRequestId: pr.id } }), 0);
+    assert.equal(await prisma.purchaseRequestLine.count({ where: { purchaseRequestId: pr.id, awardedPurchaseOrderId: { not: null } } }), 0);
+    assert.equal(await prisma.procurementQuote.count({ where: { purchaseRequestId: pr.id, status: "RECEIVED" } }), 2);
+    const fresh = (await listProcurementQuotesDetailedForRequest(pr.id, ctx)).find(offer => offer.id === b.id)!;
+    const result = await createPurchaseOrdersFromAwards(pr.id, [first, { ...second, awardRevision: fresh.awardRevision }], ctx);
+    assert.equal(result.purchaseOrderIds.length, 2);
+    const order = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: result.purchaseOrderIds[1] }, include: { lines: true } });
+    assert.equal(order.supplierContactId, secondContactId);
+    assert.equal(order.lines[0]?.unitPrice.toString(), "13");
+    assert.equal(order.lines[0]?.purchaseRequestLineId, pr.lines[1]!.id);
+  });
+
+  it("T29 rechecks the active catalog on SC creation, line replacement and both award paths", async () => {
+    const s = await scope();
+    const product = await prisma.product.create({ data: { tenantId, companyId, unit: "kg", sku: randomUUID(), name: "Synthetic item" } });
+    const lines = [lineInput(s, { productId: product.id })];
+    const pr = await request(s, { submitted: true, lines });
+    const q = await quote(pr);
+    const draft = await request(s);
+    const group = await reviewQuoteAward(q.id);
+    const single = () => selectProcurementQuoteAndCreatePo(group, ctx);
+    const batch = () => createPurchaseOrdersFromAwards(pr.id, [group], ctx);
+    const checkDenied = async (code: "CONFLICT" | "FORBIDDEN") => {
+      await assert.rejects(request(s, { lines }), serviceError(code));
+      await assert.rejects(updatePurchaseRequest(draft.id, { lines }, ctx, reviewed(draft)), serviceError(code));
+      await assert.rejects(single(), serviceError(code));
+      await assert.rejects(batch(), serviceError(code));
+      assert.equal(await prisma.purchaseOrder.count({ where: { tenantId, projectId: s.projectId } }), 0);
+      assert.equal((await prisma.purchaseRequestLine.findUniqueOrThrow({ where: { id: pr.lines[0]!.id } })).awardedPurchaseOrderId, null);
+      assert.equal((await prisma.procurementQuote.findUniqueOrThrow({ where: { id: q.id } })).status, "RECEIVED");
+    };
+    await prisma.product.update({ where: { id: product.id }, data: { status: "INACTIVE" } });
+    await checkDenied("CONFLICT");
+    await prisma.product.update({ where: { id: product.id }, data: { status: "ACTIVE" } });
+    const gate = await prisma.tenantModuleSetting.create({ data: { tenantId, moduleKey: "INVENTORY", isEnabled: false } });
+    try {
+      await checkDenied("FORBIDDEN");
+      const withoutProduct = await request(s, { submitted: true });
+      const plain = await quote(withoutProduct);
+      assert.ok((await selectProcurementQuoteAndCreatePo(await reviewQuoteAward(plain.id), ctx)).purchaseOrderId);
+    } finally {
+      await prisma.tenantModuleSetting.delete({ where: { id: gate.id } });
+    }
+    const result = await batch();
+    const row = await prisma.purchaseOrderLine.findFirstOrThrow({ where: { purchaseOrderId: result.purchaseOrderIds[0]! } });
+    assert.equal(row.productId, product.id);
+  });
+
   it("serializes company-wide request numbers across different projects", async () => {
     const a = await scope(), b = await scope();
     const [left, right] = await Promise.all([request(a), request(b)]);
@@ -264,9 +449,17 @@ describe("AG-06 request, quotation and award contracts on isolated SQL", { skip:
     assert.equal(Math.abs(left.number - right.number), 1);
   });
 
-  it("snapshots the current locked lines when a draft edit wins after submit's preview", async () => {
+  it("T19 requires another review before snapshotting lines edited after submission preview", async () => {
     const s = await scope(), pr = await request(s);
-    await interleaveAfterPreview(() => submitPurchaseRequest(pr.id, ctx), () => updatePurchaseRequest(pr.id, { lines: [lineInput(s, { quantity: "3.125" })] }, ctx));
+    await assert.rejects(interleaveAfterPreview(
+      () => submitPurchaseRequest(pr.id, ctx, reviewed(pr)),
+      () => updatePurchaseRequest(pr.id, { lines: [lineInput(s, { quantity: "3.125" })] }, ctx, reviewed(pr)),
+    ), { code: "CONFLICT", message: /cambió/ });
+    const edited = await getPurchaseRequestById(pr.id, ctx);
+    assert.equal(edited.status, "DRAFT");
+    assert.equal(edited.lines[0]!.budgetUnitCostSnapshot, null);
+    assert.equal(await prisma.auditLog.count({ where: { tenantId, entityId: pr.id, action: "purchase_request.submitted" } }), 0);
+    await submitPurchaseRequest(pr.id, ctx, reviewed(edited));
     const saved = await prisma.purchaseRequest.findUniqueOrThrow({ where: { id: pr.id }, include: { lines: true } });
     assert.equal(saved.status, "SUBMITTED");
     assert.notEqual(saved.lines[0]!.id, pr.lines[0]!.id);
@@ -275,9 +468,79 @@ describe("AG-06 request, quotation and award contracts on isolated SQL", { skip:
     assert.equal(saved.lines[0]!.budgetQuantitySnapshot?.toFixed(4), "20.0000");
   });
 
+  it("T19 permits only one of two editors of the same request and preserves the winning revision", async () => {
+    const s = await scope(), pr = await request(s);
+    const initial = reviewed(pr);
+    const attempts = await Promise.allSettled(["first", "second"].map((notes, i) =>
+      updatePurchaseRequest(pr.id, { notes, lines: [lineInput(s, { quantity: String(i + 3) })] }, ctx, initial),
+    ));
+    const winner = attempts.findIndex(result => result.status === "fulfilled");
+    assert.notEqual(winner, -1);
+    const rejected = attempts[1 - winner]!;
+    assert.ok(rejected.status === "rejected" && serviceError("CONFLICT")(rejected.reason));
+    const current = await getPurchaseRequestById(pr.id, ctx);
+    assert.equal(current.notes, ["first", "second"][winner]);
+    assert.equal(current.lines[0]!.quantity, `${winner + 3}.0000`);
+    assert.equal(await prisma.auditLog.count({ where: { tenantId, entityId: pr.id, action: "purchase_request.updated" } }), 1);
+    for (const review of [initial, { ...reviewed(current), companyId: otherCompanyId }, { ...reviewed(current), projectId: randomUUID() }]) {
+      await assert.rejects(updatePurchaseRequest(pr.id, { notes: "Stale" }, ctx, review), serviceError("CONFLICT"));
+      await assert.rejects(submitPurchaseRequest(pr.id, ctx, review), serviceError("CONFLICT"));
+      await assert.rejects(cancelPurchaseRequest(pr.id, ctx, review), serviceError("CONFLICT"));
+    }
+    const saved = await updatePurchaseRequest(pr.id, { notes: "Reviewed" }, ctx, reviewed(current));
+    assert.equal(saved.notes, "Reviewed");
+    assert.equal(saved.lines[0]!.id, current.lines[0]!.id);
+  });
+
+  for (const shared of [true, false]) {
+    for (const batch of [true, false]) {
+      it(`T03 rejects inactive company at ${batch ? "batch" : "single"} award on a ${shared ? "shared" : "private"} project and allows a fresh authorized award`, async () => {
+        const s = await scope();
+        if (!shared) await prisma.project.update({ where: { id: s.projectId }, data: { companyId } });
+        const pr = await request(s, { submitted: true });
+        const q = await quote(pr);
+        const group = await reviewQuoteAward(q.id);
+        const award = () => batch
+          ? createPurchaseOrdersFromAwards(pr.id, [group], ctx)
+          : selectProcurementQuoteAndCreatePo(group, ctx);
+        const setStatus = (status: "ACTIVE" | "INACTIVE") => prisma.company.update({ where: { id: companyId }, data: { status } });
+        try {
+          await assert.rejects(interleaveAfterPreview(async () => await award(), () => setStatus("INACTIVE")), {
+            code: "CONFLICT", message: /empresa.*no está disponible/,
+          });
+          await assert.rejects(award(), serviceError("CONFLICT"));
+          assert.equal(await prisma.purchaseOrder.count({ where: { tenantId, projectId: s.projectId } }), 0);
+          assert.equal(await prisma.purchaseRequestLine.count({ where: { purchaseRequestId: pr.id, awardedPurchaseOrderId: { not: null } } }), 0);
+          assert.equal((await prisma.purchaseRequest.findUniqueOrThrow({ where: { id: pr.id } })).status, "SUBMITTED");
+          assert.equal((await prisma.procurementQuote.findUniqueOrThrow({ where: { id: q.id } })).status, "RECEIVED");
+        } finally {
+          await setStatus("ACTIVE");
+        }
+        await award();
+        const order = await prisma.purchaseOrder.findFirstOrThrow({ where: { tenantId, projectId: s.projectId } });
+        assert.equal(order.status, "DRAFT");
+        assert.equal(order.companyId, companyId);
+        assert.equal((await prisma.purchaseRequestLine.findUniqueOrThrow({ where: { id: pr.lines[0]!.id } })).awardedPurchaseOrderId, order.id);
+      });
+    }
+  }
+
+  it("T19 a repeated request submission requires a new review before returning or cancelling it", async () => {
+    const s = await scope(), first = await request(s, { submitted: true });
+    const returned = await returnPurchaseRequest(first.id, "Check materials", ctx, reviewed(first));
+    const corrected = await updatePurchaseRequest(first.id, { notes: "New scope" }, ctx, reviewed(returned));
+    const submitted = await submitPurchaseRequest(first.id, ctx, reviewed(corrected));
+    for (const review of [reviewed(first), { ...reviewed(submitted), companyId: otherCompanyId }]) {
+      await assert.rejects(returnPurchaseRequest(first.id, "Old review", ctx, review), serviceError("CONFLICT"));
+      await assert.rejects(cancelPurchaseRequest(first.id, ctx, review), serviceError("CONFLICT"));
+    }
+    assert.equal((await getPurchaseRequestById(first.id, ctx)).status, "SUBMITTED");
+    assert.equal((await cancelPurchaseRequest(first.id, ctx, reviewed(submitted))).status, "CANCELLED");
+  });
+
   it("rechecks all quotation history when quote creation wins after return's preview", async () => {
     const s = await scope(), pr = await request(s, { submitted: true });
-    await assert.rejects(() => interleaveAfterPreview(() => returnPurchaseRequest(pr.id, "Corregir materiales", ctx), () => quote(pr)), serviceError("CONFLICT"));
+    await assert.rejects(() => interleaveAfterPreview(() => returnPurchaseRequest(pr.id, "Corregir materiales", ctx, reviewed(pr)), () => quote(pr)), serviceError("CONFLICT"));
     const saved = await prisma.purchaseRequest.findUniqueOrThrow({ where: { id: pr.id }, include: { lines: true } });
     assert.equal(saved.status, "SUBMITTED"); assert.equal(saved.returnedAt, null);
     assert.equal(saved.lines[0]!.budgetUnitCostSnapshot?.toFixed(4), "10.0000");
@@ -286,9 +549,9 @@ describe("AG-06 request, quotation and award contracts on isolated SQL", { skip:
   it("rejects a stale quote payload when return, edit and resubmit replace its previewed lines", async () => {
     const s = await scope(), pr = await request(s, { submitted: true });
     await assert.rejects(() => interleaveAfterPreview(() => quote(pr), async () => {
-      await returnPurchaseRequest(pr.id, "Revisar cantidades", ctx);
-      await updatePurchaseRequest(pr.id, { lines: [lineInput(s, { quantity: "4" })] }, ctx);
-      await submitPurchaseRequest(pr.id, ctx);
+      const returned = await returnPurchaseRequest(pr.id, "Revisar cantidades", ctx, reviewed(pr));
+      const edited = await updatePurchaseRequest(pr.id, { lines: [lineInput(s, { quantity: "4" })] }, ctx, reviewed(returned));
+      await submitPurchaseRequest(pr.id, ctx, reviewed(edited));
     }), serviceError("CONFLICT"));
     const saved = await prisma.purchaseRequest.findUniqueOrThrow({ where: { id: pr.id }, include: { lines: true } });
     assert.equal(saved.status, "SUBMITTED"); assert.equal(saved.lines[0]!.quantity.toFixed(4), "4.0000");
@@ -297,7 +560,7 @@ describe("AG-06 request, quotation and award contracts on isolated SQL", { skip:
 
   it("rechecks linked active orders when an award wins after cancellation's preview", async () => {
     const s = await scope(), pr = await request(s, { submitted: true }), q = await quote(pr);
-    await assert.rejects(() => interleaveAfterPreview(() => cancelPurchaseRequest(pr.id, ctx), () => selectProcurementQuoteAndCreatePo(q.id, ctx)), serviceError("CONFLICT"));
+    await assert.rejects(() => interleaveAfterPreview(() => cancelPurchaseRequest(pr.id, ctx, reviewed(pr)), async () => selectProcurementQuoteAndCreatePo(await reviewQuoteAward(q.id), ctx)), serviceError("CONFLICT"));
     assert.equal((await prisma.purchaseRequest.findUniqueOrThrow({ where: { id: pr.id } })).status, "QUOTE_SELECTED");
     assert.equal(await prisma.purchaseOrder.count({ where: { purchaseRequestId: pr.id, status: "DRAFT" } }), 1);
   });
@@ -311,8 +574,8 @@ describe("AG-06 request, quotation and award contracts on isolated SQL", { skip:
       return work(new Proxy(tx, { get(target, key) { return key === "auditLog" ? audit : Reflect.get(target, key); } }));
     }, options)) as typeof prisma.$transaction;
     try {
-      await assert.rejects(() => returnPurchaseRequest(pr.id, "Volver a revisar", ctx), /synthetic request audit failure/);
-      await assert.rejects(() => cancelPurchaseRequest(pr.id, ctx), /synthetic request audit failure/);
+      await assert.rejects(() => returnPurchaseRequest(pr.id, "Volver a revisar", ctx, reviewed(pr)), /synthetic request audit failure/);
+      await assert.rejects(() => cancelPurchaseRequest(pr.id, ctx, reviewed(pr)), /synthetic request audit failure/);
     } finally { prisma.$transaction = original; }
     const saved = await prisma.purchaseRequest.findUniqueOrThrow({ where: { id: pr.id }, include: { lines: true } });
     assert.equal(saved.status, "SUBMITTED"); assert.equal(saved.returnedAt, null);
@@ -324,7 +587,7 @@ describe("AG-06 request, quotation and award contracts on isolated SQL", { skip:
     for (const status of ["REJECTED", "SUPERSEDED"] as const) {
       const s = await scope(), pr = await request(s, { submitted: true }), q = await quote(pr);
       await prisma.procurementQuote.update({ where: { id: q.id }, data: { status } });
-      await assert.rejects(() => returnPurchaseRequest(pr.id, "Cambiar materiales", ctx), serviceError("CONFLICT"));
+      await assert.rejects(() => returnPurchaseRequest(pr.id, "Cambiar materiales", ctx, reviewed(pr)), serviceError("CONFLICT"));
       assert.equal((await prisma.procurementQuote.findUniqueOrThrow({ where: { id: q.id } })).status, status);
       assert.equal((await prisma.purchaseRequest.findUniqueOrThrow({ where: { id: pr.id } })).status, "SUBMITTED");
     }
@@ -339,7 +602,7 @@ describe("AG-06 request, quotation and award contracts on isolated SQL", { skip:
     const unrelated = await request(s, { submitted: true });
     assert.equal((await getPurchaseRequestById(original.id, ctx)).hasQuoteHistory, false);
     await assert.rejects(interleaveAfterPreview(
-      () => returnPurchaseRequest(original.id, "Corregir unidad", ctx),
+      () => returnPurchaseRequest(original.id, "Corregir unidad", ctx, reviewed(original)),
       async () => {
         const q = await quote(original);
         await deleteProcurementQuote(q.id, original.id, ctx);
@@ -348,16 +611,16 @@ describe("AG-06 request, quotation and award contracts on isolated SQL", { skip:
     assert.deepEqual(await listProcurementQuotesForRequest(original.id, ctx), []);
     assert.equal((await getPurchaseRequestById(original.id, ctx)).hasQuoteHistory, true);
     assert.equal((await getPurchaseRequestById(unrelated.id, ctx)).hasQuoteHistory, false);
-    await returnPurchaseRequest(unrelated.id, "Revisar cantidades", ctx);
+    await returnPurchaseRequest(unrelated.id, "Revisar cantidades", ctx, reviewed(unrelated));
 
     // A partially retained audit trail may start with the later resubmission.
     await prisma.auditLog.deleteMany({ where: { tenantId, entityId: original.id, action: "purchase_request.submitted" } });
-    await assert.rejects(returnPurchaseRequest(original.id, "Rectificar unidad", ctx), serviceError("CONFLICT"));
-    await prisma.purchaseRequest.update({ where: { id: original.id }, data: { status: "DRAFT" } });
-    await assert.rejects(updatePurchaseRequest(original.id, { lines: [lineInput(s, { unit: "kg" })] }, ctx), serviceError("CONFLICT"));
-    await updatePurchaseRequest(original.id, { notes: "Aclaración de cabecera" }, ctx);
+    await assert.rejects(returnPurchaseRequest(original.id, "Rectificar unidad", ctx, reviewed(original)), serviceError("CONFLICT"));
+    const draft = await prisma.purchaseRequest.update({ where: { id: original.id }, data: { status: "DRAFT" } });
+    await assert.rejects(updatePurchaseRequest(original.id, { lines: [lineInput(s, { unit: "kg" })] }, ctx, reviewed(draft)), serviceError("CONFLICT"));
+    const edited = await updatePurchaseRequest(original.id, { notes: "Aclaración de cabecera" }, ctx, reviewed(draft));
     await prisma.costAnalysisLine.update({ where: { id: s.apuId }, data: { unit: "barra", unitCost: "99" } });
-    const resubmitted = await submitPurchaseRequest(original.id, ctx);
+    const resubmitted = await submitPurchaseRequest(original.id, ctx, reviewed(edited));
     assert.equal(resubmitted.lines[0]!.budgetUnitCostSnapshot, null);
     // If only the deletion survives, it identifies the SC but cannot date the original quote.
     await prisma.auditLog.deleteMany({ where: { tenantId, projectId: s.projectId, action: "procurement_quote.received" } });
@@ -365,7 +628,7 @@ describe("AG-06 request, quotation and award contracts on isolated SQL", { skip:
     assert.equal(legacy.hasQuoteHistory, true);
     assert.equal(legacy.lines[0]!.budgetUnitCostSnapshot, null);
     assert.equal(legacy.lines[0]!.apuUnitCost, "99.0000");
-    await assert.rejects(returnPurchaseRequest(original.id, "Rectificar unidad", ctx), serviceError("CONFLICT"));
+    await assert.rejects(returnPurchaseRequest(original.id, "Rectificar unidad", ctx, reviewed(legacy)), serviceError("CONFLICT"));
     const [saved] = await prisma.purchaseRequestLine.findMany({ where: { purchaseRequestId: original.id } });
     assert.equal(saved?.id, original.lines[0]!.id);
     assert.equal(saved?.unit, "barra");
@@ -385,26 +648,28 @@ describe("AG-06 request, quotation and award contracts on isolated SQL", { skip:
     assert.equal(original.estimatedAmount, null);
     assert.equal(offer.lines[0]!.budgetUnitCostSnapshot, null);
     const correctedLine = lineInput(s, { unit: "kg", quantity: "48.75" });
-    await assert.rejects(updatePurchaseRequest(original.id, { lines: [correctedLine] }, ctx), serviceError("CONFLICT"));
-    await assert.rejects(returnPurchaseRequest(original.id, "Unidad incorrecta", ctx), serviceError("CONFLICT"));
+    await assert.rejects(updatePurchaseRequest(original.id, { lines: [correctedLine] }, ctx, reviewed(original)), serviceError("CONFLICT"));
+    await assert.rejects(returnPurchaseRequest(original.id, "Unidad incorrecta", ctx, reviewed(original)), serviceError("CONFLICT"));
     assert.equal((await getPurchaseRequestPoLinks(original.id, ctx)).hasAny, false);
     const history = await prisma.procurementQuote.findUniqueOrThrow({
       where: { id: quoteId }, select: { receivedAt: true, validUntil: true, supplierContactId: true, lines: true },
     });
-    const cancelled = await cancelPurchaseRequest(original.id, ctx);
+    const cancelled = await cancelPurchaseRequest(original.id, ctx, reviewed(original));
     assert.equal(cancelled.status, "CANCELLED");
     assert.deepEqual(cancelled.lines, original.lines);
     assert.deepEqual(cancelled.neededByDate, original.neededByDate);
     assert.deepEqual(cancelled.submittedAt, original.submittedAt);
-    await assert.rejects(cancelPurchaseRequest(original.id, ctx), serviceError("CONFLICT"));
-    await assert.rejects(selectProcurementQuoteAndCreatePo(quoteId, ctx), serviceError("CONFLICT"));
+    await assert.rejects(cancelPurchaseRequest(original.id, ctx, reviewed(cancelled)), serviceError("CONFLICT"));
+    await assert.rejects(selectProcurementQuoteAndCreatePo({
+      procurementQuoteId: quoteId, awardRevision: offer.awardRevision, purchaseRequestLineIds: [item.id],
+    }, ctx), serviceError("CONFLICT"));
 
     const replacement = await createPurchaseRequest({
       projectId: s.projectId, neededByDate: "2026-11-06",
       notes: `Reemplaza ${original.code}. Pesaje sintético: 48,75 kg.`, lines: [correctedLine],
     }, ctx);
     assert.equal(replacement.status, "DRAFT");
-    const submitted = await submitPurchaseRequest(replacement.id, ctx);
+    const submitted = await submitPurchaseRequest(replacement.id, ctx, reviewed(replacement));
     assert.equal(submitted.status, "SUBMITTED");
     assert.notEqual(submitted.code, original.code);
     assert.notEqual(submitted.lines[0]!.id, item.id);
@@ -414,7 +679,9 @@ describe("AG-06 request, quotation and award contracts on isolated SQL", { skip:
     ]);
     assert.equal(submitted.estimatedAmount, "487.50");
     assert.deepEqual(await listProcurementQuotesDetailedForRequest(submitted.id, ctx), []);
-    assert.deepEqual(await listProcurementQuotesDetailedForRequest(original.id, ctx), [{ ...offer, status: "REJECTED" }]);
+    const [rejected] = await listProcurementQuotesDetailedForRequest(original.id, ctx);
+    assert.notEqual(rejected?.awardRevision, offer.awardRevision);
+    assert.deepEqual(rejected, { ...offer, status: "REJECTED", awardRevision: rejected?.awardRevision });
     assert.deepEqual(await prisma.procurementQuote.findUniqueOrThrow({
       where: { id: quoteId }, select: { receivedAt: true, validUntil: true, supplierContactId: true, lines: true },
     }), history);
@@ -470,7 +737,7 @@ describe("AG-06 request, quotation and award contracts on isolated SQL", { skip:
     ] });
     // A budget edit before the first submission is part of its actual baseline.
     await prisma.costAnalysisLine.update({ where: { id: s.apuId }, data: { unitCost: "11.50" } });
-    const sent = await submitPurchaseRequest(draft.id, ctx);
+    const sent = await submitPurchaseRequest(draft.id, ctx, reviewed(draft));
     assert.deepEqual(sent.lines.map(line => line.budgetUnitCostSnapshot), [null, null, "11.5000"]);
     await quote(sent);
     await prisma.purchaseRequestLine.updateMany({
@@ -479,8 +746,8 @@ describe("AG-06 request, quotation and award contracts on isolated SQL", { skip:
     });
     await prisma.costAnalysisLine.update({ where: { id: s.apuId }, data: { unit: "barra", unitCost: "99" } });
     // D-126 preserves the old snapshots on resubmission of a legacy draft with offers.
-    await prisma.purchaseRequest.update({ where: { id: sent.id }, data: { status: "DRAFT" } });
-    const resubmitted = await submitPurchaseRequest(sent.id, ctx);
+    const legacyDraft = await prisma.purchaseRequest.update({ where: { id: sent.id }, data: { status: "DRAFT" } });
+    const resubmitted = await submitPurchaseRequest(sent.id, ctx, reviewed(legacyDraft));
     assert.deepEqual(resubmitted.lines.map(line => line.budgetUnitCostSnapshot), [null, null, null]);
     assert.deepEqual(resubmitted.lines.map(line => line.apuUnitCost), ["99.0000", null, null]);
     const [listed] = await listPurchaseRequestsByProject(s.projectId, ctx);
@@ -497,10 +764,10 @@ describe("AG-06 request, quotation and award contracts on isolated SQL", { skip:
     const s = await scope(), pr = await request(s, { submitted: true }), q = await quote(pr);
     await prisma.procurementQuote.update({ where: { id: q.id }, data: { status: "REJECTED" } });
     // Reproduce a legacy DRAFT left by the old permissive return rule.
-    await prisma.purchaseRequest.update({ where: { id: pr.id }, data: { status: "DRAFT", neededByDate: null } });
-    await updatePurchaseRequest(pr.id, { notes: "Header correction" }, ctx);
-    await updatePurchaseRequest(pr.id, { lines: [lineInput(s)] }, ctx);
-    await assert.rejects(() => updatePurchaseRequest(pr.id, { notes: "Must roll back", lines: [lineInput(s, { quantity: "8" })] }, ctx), serviceError("CONFLICT"));
+    const draft = await prisma.purchaseRequest.update({ where: { id: pr.id }, data: { status: "DRAFT", neededByDate: null } });
+    const header = await updatePurchaseRequest(pr.id, { notes: "Header correction" }, ctx, reviewed(draft));
+    const edited = await updatePurchaseRequest(pr.id, { lines: [lineInput(s)] }, ctx, reviewed(header));
+    await assert.rejects(() => updatePurchaseRequest(pr.id, { notes: "Must roll back", lines: [lineInput(s, { quantity: "8" })] }, ctx, reviewed(edited)), serviceError("CONFLICT"));
     const saved = await prisma.purchaseRequest.findUniqueOrThrow({ where: { id: pr.id }, include: { lines: true } });
     assert.equal(saved.neededByDate, null); assert.equal(saved.notes, "Header correction");
     assert.equal(saved.lines[0]!.id, pr.lines[0]!.id); assert.equal(saved.lines[0]!.quantity.toFixed(4), "2.5000");
@@ -508,7 +775,7 @@ describe("AG-06 request, quotation and award contracts on isolated SQL", { skip:
     const history = await prisma.procurementQuoteLine.findFirstOrThrow({ where: { procurementQuoteId: q.id } });
     assert.equal(history.purchaseRequestLineId, pr.lines[0]!.id); assert.equal(history.lineTotal.toFixed(2), "30.00");
     await prisma.costAnalysisLine.update({ where: { id: s.apuId }, data: { unitCost: "99" } });
-    await submitPurchaseRequest(pr.id, ctx);
+    await submitPurchaseRequest(pr.id, ctx, reviewed(saved));
     const resubmitted = await prisma.purchaseRequestLine.findUniqueOrThrow({ where: { id: pr.lines[0]!.id } });
     assert.equal(resubmitted.budgetUnitCostSnapshot?.toFixed(4), "10.0000");
     assert.equal(resubmitted.budgetQuantitySnapshot?.toFixed(4), "20.0000");
@@ -517,11 +784,11 @@ describe("AG-06 request, quotation and award contracts on isolated SQL", { skip:
 
   it("returns a request without quotes, edits and resubmits with fresh snapshots and audit", async () => {
     const s = await scope(), pr = await request(s, { submitted: true });
-    await returnPurchaseRequest(pr.id, "Ajustar alcance", ctx);
+    const returned = await returnPurchaseRequest(pr.id, "Ajustar alcance", ctx, reviewed(pr));
     assert.equal((await prisma.purchaseRequestLine.findFirstOrThrow({ where: { purchaseRequestId: pr.id } })).budgetUnitCostSnapshot, null);
     await prisma.costAnalysisLine.update({ where: { id: s.apuId }, data: { unitCost: "11.25" } });
-    await updatePurchaseRequest(pr.id, { lines: [lineInput(s, { quantity: "3" })] }, ctx);
-    await submitPurchaseRequest(pr.id, ctx);
+    const edited = await updatePurchaseRequest(pr.id, { lines: [lineInput(s, { quantity: "3" })] }, ctx, reviewed(returned));
+    await submitPurchaseRequest(pr.id, ctx, reviewed(edited));
     const saved = await prisma.purchaseRequest.findUniqueOrThrow({ where: { id: pr.id }, include: { lines: true } });
     assert.equal(saved.status, "SUBMITTED"); assert.equal(saved.returnReason, null);
     assert.equal(saved.lines[0]!.budgetUnitCostSnapshot?.toFixed(4), "11.2500");
@@ -534,9 +801,9 @@ describe("AG-06 request, quotation and award contracts on isolated SQL", { skip:
     assert.equal(pr.lines[0]!.budgetCurrency, "USD");
     assert.ok(!Object.hasOwn(pr, "quotes")); assert.ok(!Object.hasOwn(pr, "purchaseOrders"));
     assert.equal(typeof pr.lines[0]!.quantity, "string");
-    await updatePurchaseRequest(pr.id, { lines: [lineInput(s), lineInput(s, { description: "No APU source", costAnalysisLineId: null, sortOrder: 1 })] }, ctx);
+    const edited = await updatePurchaseRequest(pr.id, { lines: [lineInput(s), lineInput(s, { description: "No APU source", costAnalysisLineId: null, sortOrder: 1 })] }, ctx, reviewed(pr));
     assert.equal((await getPurchaseRequestById(pr.id, ctx)).estimatedAmount, null);
-    await updatePurchaseRequest(pr.id, { lines: [lineInput(s, { unit: "m3" })] }, ctx);
+    await updatePurchaseRequest(pr.id, { lines: [lineInput(s, { unit: "m3" })] }, ctx, reviewed(edited));
     assert.equal((await getPurchaseRequestById(pr.id, ctx)).estimatedAmount, null);
     const local = await scope({ projectId: s.projectId, currency: "ARS" });
     const mixed = await request(s, { submitted: true, lines: [lineInput(s), lineInput(local, { sortOrder: 1 })] });
@@ -573,7 +840,7 @@ describe("AG-06 request, quotation and award contracts on isolated SQL", { skip:
     await prisma.contact.update({ where: { id: secondContactId }, data: { status: "ARCHIVED" } });
     try {
       await assert.rejects(() => updateProcurementQuote(q.id, pr.id, { lines: quoteLines(pr) }, ctx), serviceError("CONFLICT", "FORBIDDEN"));
-      await assert.rejects(() => selectProcurementQuoteAndCreatePo(q.id, ctx), serviceError("CONFLICT", "FORBIDDEN"));
+      await assert.rejects(async () => selectProcurementQuoteAndCreatePo(await reviewQuoteAward(q.id), ctx), serviceError("CONFLICT", "FORBIDDEN"));
       assert.equal(await prisma.purchaseOrder.count({ where: { purchaseRequestId: pr.id } }), 0);
     } finally { await prisma.contact.update({ where: { id: secondContactId }, data: { status: "ACTIVE" } }); }
   });
@@ -583,9 +850,9 @@ describe("AG-06 request, quotation and award contracts on isolated SQL", { skip:
     const pr = await request(s, { submitted: true, lines: [lineInput(s), lineInput(s, { description: "Synthetic labor request", costAnalysisLineId: s.laborApuId, lineType: "SERVICE", unit: "h", quantity: "1.5", sortOrder: 1 })] });
     await prisma.purchaseRequestLine.update({ where: { id: pr.lines[1]!.id }, data: { costType: null } });
     const q = await quote(pr, { currency: "USD", fxRate: "1234.567891", unitPrice: "10" });
-    const first = await createPurchaseOrderFromQuoteLines(q.id, [pr.lines[0]!.id], ctx);
+    const first = await createPurchaseOrderFromQuoteLines(await reviewQuoteAward(q.id, [pr.lines[0]!.id]), ctx);
     assert.equal((await getPurchaseRequestById(pr.id, ctx)).status, "SUBMITTED");
-    const second = await createPurchaseOrderFromQuoteLines(q.id, [pr.lines[1]!.id], ctx);
+    const second = await createPurchaseOrderFromQuoteLines(await reviewQuoteAward(q.id, [pr.lines[1]!.id]), ctx);
     const orders = await prisma.purchaseOrder.findMany({ where: { id: { in: [first.purchaseOrderId, second.purchaseOrderId] } }, include: { lines: true }, orderBy: { number: "asc" } });
     assert.equal(orders[0]!.totalAmount.toFixed(2), "25.00"); assert.equal(orders[0]!.totalAmountArs.toFixed(2), "30864.20");
     assert.equal(orders[1]!.totalAmount.toFixed(2), "15.00"); assert.equal(orders[1]!.totalAmountArs.toFixed(2), "18518.52");
@@ -593,22 +860,88 @@ describe("AG-06 request, quotation and award contracts on isolated SQL", { skip:
     assert.equal((await getPurchaseRequestById(pr.id, ctx)).status, "QUOTE_SELECTED");
     const links = await getPurchaseRequestPoLinks(pr.id, ctx);
     assert.equal(links.activeOrders.length, 2); assert.equal(links.awardedLineCount, 2);
+    assert.equal(links.activeOrders.find(order => order.id === first.purchaseOrderId)?.totalAmount, "25.00");
+    assert.equal(links.activeOrders.find(order => order.id === second.purchaseOrderId)?.totalAmount, "15.00");
+    assert.ok(links.activeOrders.every(order => order.currency === "USD" && order.supplierName));
+    await prisma.projectMembership.create({ data: { tenantId, projectId: s.projectId, userId: foremanId } });
+    const limited = await getPurchaseRequestPoLinks(pr.id, { ...ctx, actorUserId: foremanId, roles: ["SITE_FOREMAN"] });
+    assert.equal(limited.activeOrders.length, 2);
+    assert.ok(limited.activeOrders.every(order => !("totalAmount" in order) && !("supplierName" in order) && !("currency" in order)));
+  });
+
+  it("SC-only roles retain request progress without prices, suppliers or quote data across all projections", async () => {
+    const s = await scope();
+    const foreman: ServiceContext = { ...ctx, actorUserId: foremanId, roles: ["SITE_FOREMAN"] };
+    await prisma.projectMembership.create({ data: { tenantId, projectId: s.projectId, userId: foremanId } });
+    const draft = await request(s, { context: foreman });
+    const submitted = await submitPurchaseRequest(draft.id, foreman, reviewed(draft));
+    assert.equal(submitted.lines[0]!.budgetUnitCostSnapshot, null);
+    const offer = await quote(submitted);
+    const po = await selectProcurementQuoteAndCreatePo(await reviewQuoteAward(offer.id), ctx);
+    const [detail, list, search, links] = await Promise.all([
+      getPurchaseRequestById(draft.id, foreman), listPurchaseRequestsByProject(s.projectId, foreman),
+      searchPurchaseRequestsByProject(s.projectId, foreman), getPurchaseRequestPoLinks(draft.id, foreman),
+    ]);
+    for (const row of [detail, list[0]!, search.requests[0]!]) {
+      assert.equal(row.status, "QUOTE_SELECTED");
+      assert.equal(row.receivedQuoteCount, 1);
+      assert.equal(row.lines[0]!.awardedPurchaseOrderId, po.purchaseOrderId);
+      assert.equal(row.lines[0]!.budgetUnitCostSnapshot, null);
+      assert.equal(row.lines[0]!.apuUnitCost, null);
+      assert.equal(row.selectedSupplierName, null);
+      assert.equal(row.estimatedAmount, null);
+      assert.equal(row.estimatedAmountCurrency, null);
+      assert.equal(row.estimatedAmountSource, null);
+      assert.ok(!("purchaseOrders" in row) && !("quotes" in row));
+    }
+    assert.equal(links.active!.selectedProcurementQuoteId, null);
+    await assert.rejects(listProcurementQuotesForRequest(draft.id, foreman), serviceError("FORBIDDEN"));
+    await assert.rejects(listProcurementQuotesDetailedForRequest(draft.id, foreman), serviceError("FORBIDDEN"));
+    const authorized = await getPurchaseRequestById(draft.id, ctx);
+    assert.equal(authorized.estimatedAmount, "30.00");
+    assert.equal(authorized.estimatedAmountSource, "orders");
+    assert.equal(authorized.selectedSupplierName, "Synthetic AG06 supplier A");
+    assert.ok(authorized.lines[0]!.budgetUnitCostSnapshot);
+    assert.equal((await listProcurementQuotesDetailedForRequest(draft.id, ctx))[0]!.id, offer.id);
+  });
+
+  it("a malformed foreign quote FK cannot change another tenant's offers on award, reversal or request cancellation", async () => {
+    const pr = await request(await scope(), { submitted: true });
+    const offer = await quote(pr);
+    const foreign = { tenantId: foreignTenantId, purchaseRequestId: pr.id, supplierContactId: foreignContactId };
+    const received = await prisma.procurementQuote.create({ data: { ...foreign, status: "RECEIVED" } });
+    const rejected = await prisma.procurementQuote.create({ data: { ...foreign, status: "REJECTED" } });
+    const status = async (id: string) => (await prisma.procurementQuote.findUniqueOrThrow({ where: { id } })).status;
+    const po = await selectProcurementQuoteAndCreatePo(await reviewQuoteAward(offer.id), ctx);
+    assert.equal(await status(offer.id), "SELECTED");
+    assert.equal(await status(received.id), "RECEIVED");
+    await prisma.$transaction(async (tx) => {
+      await tx.purchaseOrder.update({ where: { id: po.purchaseOrderId }, data: { status: "CANCELLED" } });
+      await onPurchaseOrderCancelledLinkedToRequest(po.purchaseOrderId, ctx, tx);
+    });
+    assert.equal(await status(offer.id), "RECEIVED");
+    assert.equal(await status(rejected.id), "REJECTED");
+    const unawarded = await prisma.purchaseRequest.findUniqueOrThrow({ where: { id: pr.id } });
+    await cancelPurchaseRequest(pr.id, ctx, reviewed(unawarded));
+    assert.equal(await status(offer.id), "REJECTED");
+    assert.equal(await status(received.id), "RECEIVED");
   });
 
   it("allocates distinct company-wide order numbers for concurrent awards in separate projects", async () => {
     const a = await scope(), b = await scope(), left = await request(a, { submitted: true }), right = await request(b, { submitted: true });
     const q1 = await quote(left), q2 = await quote(right);
-    const results = await Promise.all([selectProcurementQuoteAndCreatePo(q1.id, ctx), selectProcurementQuoteAndCreatePo(q2.id, ctx)]);
+    const [one, two] = await Promise.all([reviewQuoteAward(q1.id), reviewQuoteAward(q2.id)]);
+    const results = await Promise.all([selectProcurementQuoteAndCreatePo(one, ctx), selectProcurementQuoteAndCreatePo(two, ctx)]);
     const saved = await prisma.purchaseOrder.findMany({ where: { id: { in: results.map((row) => row.purchaseOrderId) } } });
     assert.equal(new Set(saved.map((row) => row.number)).size, 2);
   });
 
   it("recovers canceled legacy award pointers before reaward and retains the historical canceled order", async () => {
     const s = await scope(), pr = await request(s, { submitted: true }), q = await quote(pr);
-    const original = await selectProcurementQuoteAndCreatePo(q.id, ctx);
+    const original = await selectProcurementQuoteAndCreatePo(await reviewQuoteAward(q.id), ctx);
     // Reproduce a canceled legacy document whose old callback missed the cache/FK.
     await prisma.purchaseOrder.update({ where: { id: original.purchaseOrderId }, data: { status: "CANCELLED" } });
-    const next = await selectProcurementQuoteAndCreatePo(q.id, ctx);
+    const next = await selectProcurementQuoteAndCreatePo(await reviewQuoteAward(q.id), ctx);
     assert.notEqual(next.purchaseOrderId, original.purchaseOrderId);
     const oldLine = await prisma.purchaseOrderLine.findFirstOrThrow({ where: { purchaseOrderId: original.purchaseOrderId } });
     assert.equal(oldLine.isActiveAward, false); assert.equal(oldLine.procurementQuoteLineId, null);
@@ -633,16 +966,16 @@ describe("AG-06 request, quotation and award contracts on isolated SQL", { skip:
     const pr = await request(s, { submitted: true }), q = await quote(pr);
     await prisma.purchaseRequestLine.update({ where: { id: pr.lines[0]!.id }, data: { wbsNodeId: foreign.wbsNodeId, costAnalysisLineId: foreign.apuId } });
     await assert.rejects(() => getPurchaseRequestById(pr.id, ctx), serviceError("CONFLICT"));
-    await assert.rejects(() => selectProcurementQuoteAndCreatePo(q.id, ctx), serviceError("CONFLICT", "NOT_FOUND", "FORBIDDEN"));
+    await assert.rejects(async () => selectProcurementQuoteAndCreatePo(await reviewQuoteAward(q.id), ctx), serviceError("CONFLICT", "NOT_FOUND", "FORBIDDEN"));
     assert.equal(await prisma.purchaseOrder.count({ where: { purchaseRequestId: pr.id } }), 0);
   });
 
   it("batch awards remain atomic when a later group is invalid", async () => {
     const s = await scope(), pr = await request(s, { submitted: true, lines: [lineInput(s), lineInput(s, { description: "Second request line", sortOrder: 1 })] });
     const q = await quote(pr);
-    await assert.rejects(() => createPurchaseOrdersFromAwards(pr.id, [
-      { procurementQuoteId: q.id, purchaseRequestLineIds: [pr.lines[0]!.id] },
-      { procurementQuoteId: randomUUID(), purchaseRequestLineIds: [pr.lines[1]!.id] },
+    await assert.rejects(async () => createPurchaseOrdersFromAwards(pr.id, [
+      await reviewQuoteAward(q.id, [pr.lines[0]!.id]),
+      { procurementQuoteId: randomUUID(), awardRevision: "a".repeat(64), purchaseRequestLineIds: [pr.lines[1]!.id] },
     ], ctx), serviceError("NOT_FOUND"));
     assert.equal(await prisma.purchaseOrder.count({ where: { purchaseRequestId: pr.id } }), 0);
     assert.equal(await prisma.purchaseRequestLine.count({ where: { purchaseRequestId: pr.id, awardedPurchaseOrderId: { not: null } } }), 0);
@@ -650,7 +983,7 @@ describe("AG-06 request, quotation and award contracts on isolated SQL", { skip:
 
   it("linked cancellation preserves terminal history and never clears another request's award cache", async () => {
     const s = await scope(), pr = await request(s, { submitted: true }), q = await quote(pr);
-    const po = await selectProcurementQuoteAndCreatePo(q.id, ctx);
+    const po = await selectProcurementQuoteAndCreatePo(await reviewQuoteAward(q.id), ctx);
     const other = await request(s);
     await prisma.$transaction(async (tx) => {
       await tx.purchaseOrder.update({ where: { id: po.purchaseOrderId }, data: { status: "CANCELLED" } });

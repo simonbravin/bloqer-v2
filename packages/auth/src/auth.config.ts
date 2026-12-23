@@ -67,6 +67,8 @@ export const authConfig = {
         if (t.name !== undefined) session.user.name = t.name;
         if (t.picture !== undefined) session.user.image = t.picture;
         session.user.pwdAt = t.pwdAt ?? null;
+        session.user.loginInstance = t.loginInstance;
+        session.user.verifiedLoginAt = t.verifiedLoginAt;
       }
       return session;
     },

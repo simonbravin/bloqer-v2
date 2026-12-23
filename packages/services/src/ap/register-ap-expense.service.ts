@@ -1,14 +1,25 @@
-import { assertRemainingSharedCoverage } from "./invoice-order-allocations";
 import { Prisma, prisma } from "@bloqer/database";
 import { DEFAULT_IIBB_PERCEPTION_RATE_PCT } from "@bloqer/domain";
 import { registerApExpenseSchema, type RegisterApExpenseInput } from "@bloqer/validators";
 import { parseApInput } from "./ap-input";
-import { apInvoiceParents, apPaymentParents, assertApReadRoot, assertApPaymentReadParents, assertApPayableMatchesInvoice, assertApInvoiceParents, assertApPayeeInTransaction, assertApTransactionModules } from "./ap-integrity";
+import {
+  apInvoiceParents,
+  apPaymentParents,
+  assertApCashAuthority,
+  assertApDocumentAuthority,
+  assertApInvoiceParents,
+  assertApPayableMatchesInvoice,
+  assertApPayeeInTransaction,
+  assertApPaymentReadParents,
+  assertApReadRoot,
+  assertApTransactionModules,
+} from "./ap-integrity";
 import { auditAp } from "./ap-audit";
+import { assertWebInvoiceOriginal, invoiceOriginalSha256 } from "./invoice-original";
 import { applyPaymentToPayable, validateAdvanceCoveredPayment } from "./apply-payment-to-payable";
 import { applySupplierAdvancesAtIssue } from "./supplier-advance-application";
 import { outstandingPayableBalance } from "../finance/obligation-balance";
-import { ensureDraftJournalsFromInvoiceAdvances } from "../accounting/supplier-advance-journal.service";
+import { ensureAdvanceDraftsAfterCommit } from "../accounting/supplier-advance-journal.service";
 import { computeDocumentFxAmounts } from "../finance/fx-amount.service";
 import { buildFinancialHref } from "../finance/financial-trace.service";
 import type { FinancialTraceLink, RegisterTransactionResult } from "../finance/register-transaction.types";
@@ -17,8 +28,8 @@ import { assertInvoiceLetterTaxConsistencyOnIssue } from "../finance/invoice-let
 import { assertNonnegativeInvoiceTaxes } from "../finance/invoice-tax-guards";
 import { resolveInvoiceLineMoney, parseDiscountPct } from "../finance/invoice-line-money";
 import { assertApTenantModule, assertTreasuryTenantModule } from "../tenant-modules/tenant-module-enforcement";
-import { assertProjectAllowsOperationalMutation, lockProjectForOperationalMutation } from "../project/project-operational-guard";
 import { isCrossCompany } from "../company-scope";
+import { lockInvoiceAttempt } from "../idempotency/manual-draft";
 import { ServiceContext, ServiceError } from "../types";
 import {
   advanceCoveredPaymentFingerprint,
@@ -34,15 +45,16 @@ import { recalcSupplierInvoiceTotals } from "./supplier-invoice-calc.service";
 import { serializeMoneyDecimal, toMoneyDecimal } from "../finance/money-decimal";
 import { assertApInvoicePayee } from "../contact/assert-contact-role";
 import {
-  assertPurchaseOrderLinkableForAp,
   assertInvoicePurchaseOrderScope,
   assertSupplierInvoiceLinesPoLink,
   assertSupplierInvoiceLinesWbs,
   assertSupplierInvoiceLinesApu,
   resolveCompanyIdForAp,
+  lockNewInvoiceCompany,
   resolveInvoiceLineCostTypes,
 } from "./supplier-invoice.service";
-import { getCompanyProcurementSettingsForProject } from "../procurement/company-procurement-settings.service";
+import { getCompanyProcurementSettings } from "../procurement/company-procurement-settings.service";
+import { assertInvoiceOrderSelection, assertInvoiceOrderSelectionRole, assertRemainingSharedCoverage } from "./invoice-order-allocations";
 import { assertProjectApDirectSpendAllowed } from "../procurement/procurement-policy.service";
 import {
   ensureDraftJournalFromPayment,
@@ -124,6 +136,8 @@ type ApExpenseReplay = {
   subtotal: Prisma.Decimal;
   iibbPerceptionAmount: Prisma.Decimal;
   invoiceLetter: string | null;
+  notes: string | null;
+  internalNotes: string | null;
   purchaseOrderId: string | null;
   createdAt: Date;
   payableId: string | null;
@@ -156,9 +170,24 @@ type ApExpenseReplay = {
   }>;
 };
 
+/** Check only the modules used by this registration, including a pay-now
+ * request fully covered by advances, which doesn't generate a payment. */
+async function assertExpenseAuthority(
+  db: Prisma.TransactionClient, ctx: ServiceContext,
+  scope: { tenantId: string; companyId: string; projectId: string | null; purchaseOrderId?: string | null },
+  payNow: boolean,
+) {
+  const procurement = Boolean(scope.purchaseOrderId);
+  if (procurement) assertInvoiceOrderSelectionRole(ctx);
+  if (payNow) await assertApCashAuthority(db, ctx, scope, { procurement });
+  else await assertApDocumentAuthority(db, ctx, scope, { procurement });
+}
+
 async function loadApExpenseReplay(
   ctx: ServiceContext,
   idempotencyKey: string,
+  projectId: string | null,
+  sourceSha256: string | null,
   payNow?: {
     accountId: string;
     paymentDate: string;
@@ -170,9 +199,10 @@ async function loadApExpenseReplay(
     reference?: string | null;
     notes?: string | null;
   },
+  db: Prisma.TransactionClient = prisma,
 ): Promise<ApExpenseReplay | null> {
   const tenantId = ctx.tenantId;
-  const invoice = await prisma.supplierInvoice.findFirst({
+  const invoice = await db.supplierInvoice.findFirst({
     where: { tenantId, idempotencyKey },
     include: {
       ...apInvoiceParents,
@@ -186,44 +216,65 @@ async function loadApExpenseReplay(
     },
   });
   if (!invoice) return null;
-  if (isCrossCompany(invoice.companyId, ctx)) throw new ServiceError("CONFLICT", "Esta operación ya se registró en otra empresa");
+  const conflict = () => new ServiceError("CONFLICT", "El envío original corresponde a otra operación. Revisá la factura y sus pagos antes de continuar.");
+  if (isCrossCompany(invoice.companyId, ctx) || invoice.projectId !== projectId || invoice.createdBy !== ctx.actorUserId) throw conflict();
+  await assertExpenseAuthority(db, ctx, invoice, Boolean(payNow));
   assertApReadRoot(invoice, ctx);
   if (invoice.payable) assertApPayableMatchesInvoice(invoice.payable, invoice, false);
   invoice.apPayments.forEach(payment => assertApPaymentReadParents(payment, ctx));
 
+  const scope = { tenantId, companyId: invoice.companyId, projectId, actorUserId: ctx.actorUserId };
+  const registration = await db.auditLog.findFirst({
+    where: { ...scope, action: "supplier_invoice.registered_expense", entityType: "SupplierInvoice", entityId: invoice.id },
+    select: { after: true },
+  });
+  const after = registration?.after;
+  if (!after || typeof after !== "object" || Array.isArray(after) || typeof after.paid !== "boolean" ||
+      (after.sourceSha256 ?? null) !== sourceSha256) throw conflict();
+  const coveredPaymentFingerprint = typeof after.coveredPaymentFingerprint === "string" ? after.coveredPaymentFingerprint : undefined;
+  if (Boolean(payNow) !== (after.paid || !!coveredPaymentFingerprint)) throw conflict();
+  // An independent payment made just after issuing the invoice is never part of the original submission.
+  const payments = after.paid ? invoice.apPayments : [];
   let paymentId: string | undefined;
   let movementId: string | undefined;
   let payAccountId: string | undefined;
   const payment = pickCompositePayment(
     invoice.createdAt,
     invoice.payable?.id ?? null,
-    invoice.apPayments,
+    payments,
     payNow,
   );
+  if (after.paid && !payment) throw conflict();
   if (payment) {
+    if (payment.createdBy !== ctx.actorUserId || !invoice.payable) throw conflict();
+    const confirmation = await db.auditLog.findFirst({
+      where: { ...scope, action: "payment.confirmed", entityType: "Payment", entityId: payment.id },
+      select: { after: true },
+    });
+    const details = confirmation?.after;
+    if (!details || typeof details !== "object" || Array.isArray(details) || details.payableId !== invoice.payable.id) throw conflict();
+    if (after.paymentId == null && details.payFullBalance == null) {
+      // Legacy composite events identify the invoice and debt but omit the
+      // mode. Prisma can timestamp the two inserts differently within one transaction.
+      // Direct payments always record an amount and must not be adopted here.
+      if (after.issued !== true || after.number !== invoice.number || details.number !== after.number || details.amount != null ||
+        (payNow?.payFullBalance && !payment.amount.eq(invoice.payable.originalAmount.minus(invoice.payable.advanceAppliedAmount)))) throw conflict();
+    } else if (after.paymentId !== payment.id || details.payFullBalance !== Boolean(payNow?.payFullBalance)) throw conflict();
     paymentId = payment.id;
     payAccountId = payment.accountId;
-    const movement = await prisma.accountMovement.findFirst({
+    const movement = await db.accountMovement.findFirst({
       where: {
-        tenantId,
+        tenantId, companyId: invoice.companyId, projectId, accountId: payment.accountId, type: "OUTFLOW", amount: payment.amount,
         sourceType: "PAYMENT",
         sourceId: payment.id,
         status: { in: ["CONFIRMED", "RECONCILED"] },
       },
       select: { id: true },
     });
-    movementId = movement?.id;
+    if (!movement) throw conflict();
+    movementId = movement.id;
   }
 
-  const registration = invoice.payable?.advanceAppliedAmount?.gt(0) && !payment
-    ? await prisma.auditLog.findFirst({
-      where: { tenantId, companyId: invoice.companyId, projectId: invoice.projectId,
-        action: "supplier_invoice.registered_expense", entityType: "SupplierInvoice", entityId: invoice.id },
-      select: { after: true },
-    }) : null;
-  const after = registration?.after;
-  const coveredPaymentFingerprint = after && typeof after === "object" && !Array.isArray(after) && typeof after.coveredPaymentFingerprint === "string"
-    ? after.coveredPaymentFingerprint : undefined;
   return {
     coveredPaymentFingerprint,
     outcome: {
@@ -247,11 +298,13 @@ async function loadApExpenseReplay(
     subtotal: invoice.subtotal,
     iibbPerceptionAmount: invoice.iibbPerceptionAmount,
     invoiceLetter: invoice.invoiceLetter,
+    notes: invoice.notes,
+    internalNotes: invoice.internalNotes,
     purchaseOrderId: invoice.purchaseOrderId,
     createdAt: invoice.createdAt,
     payableId: invoice.payable?.id ?? null,
     lines: invoice.lines,
-    payments: invoice.apPayments,
+    payments,
   };
 }
 
@@ -299,8 +352,10 @@ async function notifyApExpenseCreated(outcome: ApExpenseOutcome, ctx: ServiceCon
 export async function registerApExpense(
   input: RegisterApExpenseInput,
   ctx: ServiceContext,
+  originalDigest?: string | null,
 ): Promise<RegisterTransactionResult> {
   await assertApTenantModule(ctx);
+  const sourceSha256 = invoiceOriginalSha256(originalDigest);
   const projectId = input.projectId ?? null;
   if (!canMutateApForScope(ctx.roles, projectId)) {
     throw new ServiceError("FORBIDDEN", "Sin permisos para registrar gastos");
@@ -315,39 +370,17 @@ export async function registerApExpense(
     }
   }
 
-  if (projectId) {
-    await assertProjectAllowsOperationalMutation(projectId, ctx);
-    const project = await prisma.project.findUnique({
-      where: { id: projectId },
-      select: { tenantId: true, companyId: true },
-    });
-    if (!project) throw new ServiceError("NOT_FOUND", "Proyecto no encontrado");
-    if (project.tenantId !== ctx.tenantId) throw new ServiceError("FORBIDDEN", "Cross-tenant access denied");
-    if (isCrossCompany(project.companyId, ctx)) {
-      throw new ServiceError("FORBIDDEN", "El proyecto no pertenece a la empresa activa");
-    }
-  }
-
+  const companyId = await resolveCompanyIdForAp(projectId, ctx);
+  const invoiceCtx = { ...ctx, companyId };
   if (input.purchaseOrderId && !projectId) {
     throw new ServiceError("VALIDATION", "Una OC solo puede vincularse a una factura de proyecto");
   }
   input = parseApInput(registerApExpenseSchema, input);
 
-  if (input.purchaseOrderId && projectId) {
-    const po = await prisma.purchaseOrder.findUnique({ where: { id: input.purchaseOrderId } });
-    if (!po) throw new ServiceError("NOT_FOUND", "Orden de compra no encontrada");
-    if (po.tenantId !== ctx.tenantId) throw new ServiceError("FORBIDDEN", "Cross-tenant access denied");
-    assertPurchaseOrderLinkableForAp(po.status);
-    if (po.projectId !== projectId) {
-      throw new ServiceError("CONFLICT", "La orden de compra no pertenece al mismo proyecto");
-    }
-    if (po.supplierContactId !== input.supplierContactId) {
-      throw new ServiceError("CONFLICT", "La orden de compra corresponde a un proveedor diferente");
-    }
-    if (po.currency !== (input.currency ?? "ARS")) {
-      throw new ServiceError("CONFLICT", "La moneda de la factura no coincide con la de la orden de compra");
-    }
-  }
+  const scope = { tenantId: ctx.tenantId, companyId, projectId, supplierContactId: input.supplierContactId,
+    purchaseOrderId: input.purchaseOrderId, currency: input.currency ?? "ARS" };
+  if (scope.purchaseOrderId) await assertInvoiceOrderSelection(prisma, ctx);
+  await assertInvoicePurchaseOrderScope(scope);
 
   await assertApInvoicePayee(input.supplierContactId, ctx.tenantId, {
     linkedToPurchaseOrder: Boolean(input.purchaseOrderId),
@@ -360,32 +393,11 @@ export async function registerApExpense(
 
   const forceZeroTaxEarly = input.invoiceLetter === "C" || input.invoiceLetter === "E";
   const pricesIncludeTaxEarly = forceZeroTaxEarly ? false : Boolean(input.pricesIncludeTax);
-  let invoiceTotal = new Prisma.Decimal(0);
-  for (const line of input.lines) {
-    const qty = new Prisma.Decimal(line.quantity);
-    const price = new Prisma.Decimal(line.unitPrice);
-    const rate = new Prisma.Decimal(forceZeroTaxEarly ? "0" : (line.taxRate ?? "0"));
-    invoiceTotal = invoiceTotal.plus(
-      resolveInvoiceLineMoney({
-        quantity: qty,
-        unitPrice: price,
-        taxRate: rate,
-        discountPct: parseDiscountPct(line.discountPct),
-        pricesIncludeTax: pricesIncludeTaxEarly,
-      }).lineTotal,
-    );
-  }
-  const estimatedFx = computeDocumentFxAmounts(
-    input.currency ?? "ARS",
-    invoiceTotal,
-    input.fxRate ? new Prisma.Decimal(input.fxRate) : null,
-  );
-  if (projectId && !input.purchaseOrderId) {
-    const settings = await getCompanyProcurementSettingsForProject(projectId, ctx);
-    assertProjectApDirectSpendAllowed(settings, estimatedFx.amountArs, ctx);
-  }
+  // Validate the rate upfront. The spend policy uses the recalculated gross amount under the company lock.
+  const { fxRate } = computeDocumentFxAmounts(input.currency ?? "ARS", new Prisma.Decimal(0),
+    input.fxRate ? new Prisma.Decimal(input.fxRate) : null);
 
-  await assertSupplierInvoiceLinesWbs(projectId, input.lines, ctx.tenantId);
+  await assertSupplierInvoiceLinesWbs(projectId, input.lines, invoiceCtx);
   await assertSupplierInvoiceLinesPoLink(
     projectId,
     input.purchaseOrderId,
@@ -395,7 +407,6 @@ export async function registerApExpense(
   await assertSupplierInvoiceLinesApu(projectId, input.lines, ctx.tenantId);
   const lineCostTypes = await resolveInvoiceLineCostTypes(input.lines, ctx.tenantId);
 
-  const companyId = await resolveCompanyIdForAp(projectId, ctx);
   const company = await prisma.company.findUnique({
     where: { id: companyId },
     select: { country: true },
@@ -432,32 +443,40 @@ export async function registerApExpense(
 
   const idempotencyKey = requireIdempotencyKey(input.idempotencyKey);
 
-  const replay = await withIdempotentCreate({
+  const replay = await withIdempotentCreate<ApExpenseReplay | { outcome: ApExpenseOutcome }>({
     findExisting: async () => {
-      const existing = await loadApExpenseReplay(ctx, idempotencyKey, input.payNow);
-      if (existing && existing.outcome.companyId !== companyId) {
-        throw new ServiceError("CONFLICT", "Esta operación ya se registró en otra empresa");
-      }
-      return existing;
+      return loadApExpenseReplay(invoiceCtx, idempotencyKey, projectId, sourceSha256, input.payNow);
     },
-    payloadsMatch: (existing) => registerApExpenseReplayMatches(existing, input),
+    payloadsMatch: (existing) => "lines" in existing && registerApExpenseReplayMatches(existing, input),
     create: async () => {
       let createdOutcome!: ApExpenseOutcome;
       for (let attempt = 0; attempt < 2; attempt++) {
         try {
-          createdOutcome = await prisma.$transaction(async (tx) => {
-            if (projectId) await lockProjectForOperationalMutation(tx, projectId, ctx);
-            await tx.$queryRaw`SELECT id FROM companies WHERE id = ${companyId} AND "tenantId" = ${ctx.tenantId} FOR NO KEY UPDATE`;
-            await assertApTransactionModules(tx, ctx, Boolean(input.payNow));
-            const scope = { tenantId: ctx.tenantId, companyId, projectId, supplierContactId: input.supplierContactId,
-              purchaseOrderId: input.purchaseOrderId, currency: input.currency ?? "ARS" };
+          const result = await prisma.$transaction(async (tx) => {
+            await lockNewInvoiceCompany(tx, projectId, companyId, ctx);
+            await lockInvoiceAttempt(tx, ctx.tenantId, idempotencyKey);
+            await assertApTransactionModules(tx, ctx, { treasury: Boolean(input.payNow) });
+            // A concurrent submission may have consumed the last received
+            // units. Replay it before checking remaining order coverage.
+            const saved = await loadApExpenseReplay(invoiceCtx, idempotencyKey, projectId, sourceSha256, input.payNow, tx);
+            if (saved) {
+              if (!registerApExpenseReplayMatches(saved, input)) {
+                throw new ServiceError("CONFLICT", "El intento ya se guardó con otros datos. Revisá la factura y sus pagos.");
+              }
+              return saved;
+            }
+            if (await tx.supplierInvoice.findFirst({ where: { tenantId: ctx.tenantId, id: idempotencyKey }, select: { id: true } })) {
+              throw new ServiceError("CONFLICT", "Este intento corresponde a otro guardado. Revisá las facturas y sus pagos.");
+            }
             await assertApInvoiceParents(scope, tx);
             await assertApPayeeInTransaction(tx, input.supplierContactId, ctx.tenantId, Boolean(input.purchaseOrderId));
+            if (scope.purchaseOrderId) await assertInvoiceOrderSelection(tx, ctx);
             await assertInvoicePurchaseOrderScope(scope, tx);
-            await assertSupplierInvoiceLinesWbs(projectId, input.lines, ctx.tenantId, tx);
+            await assertSupplierInvoiceLinesWbs(projectId, input.lines, invoiceCtx, tx);
             await assertSupplierInvoiceLinesApu(projectId, input.lines, ctx.tenantId, tx);
             await assertSupplierInvoiceLinesPoLink(projectId, input.purchaseOrderId, input.lines, ctx.tenantId, tx);
             await assertRemainingSharedCoverage(tx, scope, input.lines);
+            if (sourceSha256) await assertWebInvoiceOriginal(tx, scope, sourceSha256);
             // Share the company INVOICE sequence with manual and subcontract drafts.
             const maxNum = await tx.supplierInvoice.aggregate({
               where: { tenantId: ctx.tenantId, companyId, documentKind: "INVOICE" },
@@ -475,7 +494,7 @@ export async function registerApExpense(
                 issueDate: new Date(input.issueDate),
                 dueDate: new Date(input.dueDate),
                 currency: input.currency ?? "ARS",
-                fxRate: input.fxRate ? new Prisma.Decimal(input.fxRate) : new Prisma.Decimal(1),
+                fxRate,
                 invoiceLetter: input.invoiceLetter ?? null,
                 iibbPerceptionRate: new Prisma.Decimal(input.iibbPerceptionRate ?? DEFAULT_IIBB_PERCEPTION_RATE_PCT),
                 notes: input.notes ?? null,
@@ -528,7 +547,7 @@ export async function registerApExpense(
 
             const fx = computeDocumentFxAmounts(refreshed.currency, refreshed.totalAmount, refreshed.fxRate);
             if (projectId && !refreshed.purchaseOrderId) {
-              const settings = await getCompanyProcurementSettingsForProject(projectId, ctx);
+              const settings = await getCompanyProcurementSettings(companyId, ctx, tx);
               assertProjectApDirectSpendAllowed(settings, fx.amountArs, ctx);
             }
             await tx.supplierInvoice.update({
@@ -597,7 +616,8 @@ export async function registerApExpense(
               "SupplierInvoice",
               refreshed.id,
               { companyId, projectId },
-              { after: { number, issued: true, paid: Boolean(paymentId),
+              { after: { number, issued: true, paid: Boolean(paymentId), ...(paymentId ? { paymentId } : {}),
+                ...(sourceSha256 ? { sourceSha256 } : {}),
                 ...(input.payNow && !paymentId ? { coveredPaymentKey: requireIdempotencyKey(input.payNow.idempotencyKey), coveredPaymentFingerprint: advanceCoveredPaymentFingerprint(input.payNow) } : {}) }, tx },
             );
 
@@ -608,10 +628,11 @@ export async function registerApExpense(
                 "Payment",
                 paymentId,
                 { companyId, projectId },
-                { after: { number, payableId: payable.id }, tx },
+                { after: { number, payableId: payable.id, payFullBalance: Boolean(input.payNow?.payFullBalance) }, tx },
               );
             }
 
+            await assertExpenseAuthority(tx, ctx, scope, Boolean(input.payNow));
             return {
               invoiceId: refreshed.id,
               payableId: payable.id,
@@ -623,6 +644,8 @@ export async function registerApExpense(
               payAccountId,
             };
           }, { maxWait: 10_000, timeout: 30_000 });
+          if ("outcome" in result) return result;
+          createdOutcome = result;
           break;
         } catch (err) {
           if (isIdempotencyUniqueConflict(err)) throw err;
@@ -638,23 +661,16 @@ export async function registerApExpense(
         console.warn("[AP] Registered expense notification failed", { invoiceId: createdOutcome.invoiceId });
       });
 
-      const row = await loadApExpenseReplay(ctx, idempotencyKey, input.payNow);
-      if (!row) {
-        throw new ServiceError("CONFLICT", "No se pudo recargar la factura registrada");
-      }
-      if (createdOutcome.paymentId && !row.outcome.paymentId) {
-        row.outcome.paymentId = createdOutcome.paymentId;
-        row.outcome.movementId = createdOutcome.movementId;
-        row.outcome.payAccountId = createdOutcome.payAccountId;
-      }
-      return row;
+      // The transaction already returned every ID needed for the financial trace.
+      // Only a retry needs a fresh read and a full comparison of the saved inputs.
+      return { outcome: createdOutcome };
     },
   });
 
   const outcome = replay.outcome;
 
   await ensureDraftJournalFromSupplierInvoice(outcome.invoiceId, ctx);
-  await ensureDraftJournalsFromInvoiceAdvances(outcome.invoiceId, ctx);
+  await ensureAdvanceDraftsAfterCommit(outcome.invoiceId, ctx);
   if (outcome.paymentId) {
     await ensureDraftJournalFromPayment(outcome.paymentId, ctx);
   }

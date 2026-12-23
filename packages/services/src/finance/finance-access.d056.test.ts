@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { canEditCompanyAp, canMutateApForScope, canRegisterApPayment, canViewCompanyAp } from "../ap/ap-access";
-import { canMutateArForScope, canViewCompanyAr } from "../ar/ar-access";
+import { canEditCompanyAr, canMutateArForScope, canViewCompanyAr } from "../ar/ar-access";
 import { canViewCompanyFinanceHub, canViewCompanyTreasury } from "../finance/finance-access";
 
 describe("D-056 company finance helpers", () => {
@@ -42,6 +42,21 @@ describe("D-056 company finance helpers", () => {
     assert.equal(canRegisterApPayment(["OWNER"]), true);
     assert.equal(canRegisterApPayment(["ADMIN"]), true);
     assert.equal(canRegisterApPayment(["VIEWER"]), false);
+  });
+
+  it("keeps corporate authorizations whole when roles are combined", () => {
+    const roles = ["OWNER", "ADMIN", "TREASURER", "FINANCE", "VIEWER", "PROCUREMENT", "PROJECT_FINANCE",
+      "PROJECT_MANAGER", "WAREHOUSE", "SALES", "PROJECT_VIEWER", "SITE_FOREMAN"] as const;
+    for (const check of [canRegisterApPayment, canEditCompanyAp, canViewCompanyAp, canEditCompanyAr, canViewCompanyAr]) {
+      for (const a of roles) for (const b of roles) {
+        assert.equal(check([a, b]), check([a]) || check([b]), check.name + " " + a + "+" + b);
+      }
+    }
+    assert.equal(canMutateApForScope(["VIEWER", "PROCUREMENT"], null), false);
+    assert.equal(canMutateApForScope(["VIEWER", "PROCUREMENT"], "project"), true);
+    assert.equal(canViewCompanyAp(["PROCUREMENT", "VIEWER"]), true);
+    assert.equal(canMutateArForScope(["VIEWER", "PROJECT_MANAGER"], null), false);
+    assert.equal(canMutateArForScope(["VIEWER", "PROJECT_MANAGER"], "project"), true);
   });
 
   it("blocks SALES from company AR mutate on corporate scope", () => {

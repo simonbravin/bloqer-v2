@@ -25,7 +25,9 @@ export async function exportProjectOperationalListPdf(
     : undefined;
   const buffer = await renderReportPdfToBuffer(
     <ProjectSimpleTablePdfDocument
-      branding={branding}
+      branding={table.companyDisplayName !== undefined
+        ? { ...branding, projectLabel: table.projectLabel, companyDisplayName: table.companyDisplayName }
+        : branding}
       title={table.title}
       subtitle={`${table.rows.length} registros encontrados`}
       filterLine={table.filterLine}

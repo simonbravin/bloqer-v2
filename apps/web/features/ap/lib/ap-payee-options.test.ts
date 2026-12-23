@@ -26,6 +26,13 @@ test("AP payee label omits fantasy when it matches legal name", () => {
   );
 });
 
+test("only the supplier role participates in automatic invoice matching", () => {
+  const base = { id: "id", legalName: "Áridos SA", fantasyName: "La cantera" };
+  assert.equal(toApPayeeOption({ ...base, roles: [{ role: "EMPLOYEE" }] }).supplierNames, undefined);
+  assert.deepEqual(toApPayeeOption({ ...base, roles: [{ role: "SUPPLIER" }] }).supplierNames,
+    { legalName: base.legalName, fantasyName: base.fantasyName });
+});
+
 test("AP payee label trims trailing spaces and ignores matching fantasy", () => {
   assert.equal(
     formatApPayeeLabel({

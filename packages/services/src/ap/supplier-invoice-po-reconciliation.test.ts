@@ -28,6 +28,7 @@ function records() {
     currency: "ARS",
     totalAmount: money("1500000"),
     purchaseOrderId: null,
+    orderAllocations: [],
     subcontractCertificationId: null,
     lines: [
       {
@@ -49,6 +50,7 @@ function records() {
       { id: "order-line", quantity: money("1"), receivedQuantity: money("1"), wbsNodeId: "wbs" },
     ],
     supplierInvoices: [],
+    invoiceAllocations: [],
   };
   return { invoice, order };
 }
@@ -89,6 +91,7 @@ test("rejects a cent difference instead of modifying the invoice to fit the OC",
 test("rejects an already linked invoice, fiscal note, or subcontract invoice", () => {
   for (const patch of [
     { purchaseOrderId: "other" },
+    { orderAllocations: [{ purchaseOrderId: "other" }] },
     { documentKind: "CREDIT_NOTE" },
     { subcontractCertificationId: "cert" },
   ]) {
@@ -101,6 +104,12 @@ test("rejects an already linked invoice, fiscal note, or subcontract invoice", (
 test("rejects an OC already billed by an active document", () => {
   const { invoice, order } = records();
   order.supplierInvoices = [{ id: "existing-invoice" }];
+  assert.throws(() => assertPaidInvoicePoReconciliation(invoice, order, pair, scope), conflict);
+});
+
+test("rejects an order already covered by an active consolidated invoice", () => {
+  const { invoice, order } = records();
+  order.invoiceAllocations = [{ invoiceId: "already-consolidated" }];
   assert.throws(() => assertPaidInvoicePoReconciliation(invoice, order, pair, scope), conflict);
 });
 
@@ -171,10 +180,11 @@ test("a reconciliation preserves paid fiscal documents and writes only the expli
     issueDate: date,
     updatedAt: date,
     lines: [{ ...invoice.lines[0]!, wbsNodeId: "old-wbs", updatedAt: date }],
-    payable: { ...invoice.payable!, ...scope, supplierContactId: invoice.supplierContactId },
+    payable: { ...invoice.payable!, ...scope, supplierContactId: invoice.supplierContactId, id: "payable",
+      supplierInvoiceId: pair.invoiceId, originalAmount: invoice.totalAmount, currency: invoice.currency },
     apPayments: [
       {
-        id: "payment",
+        id: "payment", payableId: "payable", supplierInvoiceId: pair.invoiceId, currency: invoice.currency,
         ...scope,
         supplierContactId: invoice.supplierContactId,
         amount: invoice.totalAmount,
@@ -198,7 +208,13 @@ test("a reconciliation preserves paid fiscal documents and writes only the expli
     purchaseOrder: {
       findFirst: async () => ({ ...order, id: pair.purchaseOrderId, number: 6, updatedAt: date }),
     },
-    wbsNode: { findFirst: async () => ({ id: "wbs" }) },
+    wbsNode: { findFirst: async ({ where }: { where: { budget: object } }) => {
+      assert.deepEqual(where.budget, {
+        tenantId: scope.tenantId, projectId: scope.projectId, OR: [{ companyId: scope.companyId }, { companyId: null }],
+        status: { in: ["APPROVED", "CLOSED"] },
+      });
+      return { id: "wbs" };
+    } },
     period: { findFirst: async () => null },
     journalEntry: { count: async () => 0 },
     supplierInvoiceLine: {
@@ -223,7 +239,7 @@ test("a reconciliation preserves paid fiscal documents and writes only the expli
   prisma.$transaction = (async (run: (client: typeof tx) => Promise<unknown>) =>
     run(tx)) as unknown as typeof originals.transaction;
   try {
-    const result = await reconcilePaidSupplierInvoicesWithPurchaseOrders(
+    const reconcile = () => reconcilePaidSupplierInvoicesWithPurchaseOrders(
       {
         ...scope,
         pairs: [pair],
@@ -231,6 +247,18 @@ test("a reconciliation preserves paid fiscal documents and writes only the expli
       },
       { actorUserId: "operator" },
     );
+    const payment = storedInvoice.apPayments[0]!;
+    const originalPayment = { ...payment };
+    for (const invalid of [{ currency: "USD" }, { payableId: "another" }, { companyId: "another" }, { projectId: "another" }]) {
+      Object.assign(payment, invalid);
+      await assert.rejects(reconcile, conflict);
+      Object.assign(payment, originalPayment);
+    }
+    storedInvoice.payable.originalAmount = money("1499999.99");
+    await assert.rejects(reconcile, conflict);
+    storedInvoice.payable.originalAmount = invoice.totalAmount;
+    assert.equal(writes.length, 0);
+    const result = await reconcile();
     assert.equal(JSON.stringify(storedInvoice), before);
     assert.deepEqual(result, [
       { invoiceId: pair.invoiceId, purchaseOrderId: pair.purchaseOrderId, wbsNodeId: "wbs" },

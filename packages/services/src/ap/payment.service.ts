@@ -2,22 +2,22 @@ import { assertAllocationOrigins, orderAllocationInclude } from "./invoice-order
 import { Prisma, prisma, Payment } from "@bloqer/database";
 import { createPaymentSchema, type CreatePaymentInput } from "@bloqer/validators";
 import { parseApInput, requireApCancellationReason } from "./ap-input";
-import { apPaymentParents, apInvoiceLineParents, assertApInvoiceLineParents, assertApPaymentReadParents, assertApInvoiceParents, assertApPayableMatchesInvoice, assertApTransactionModules, stripApParents } from "./ap-integrity";
+import { apPaymentParents, apInvoiceLineParents, assertApInvoiceLineParents, assertApPaymentReadParents, assertApInvoiceParents, assertApPayableMatchesInvoice, assertApCashAuthority, requireApProjectReadScope, stripApParents } from "./ap-integrity";
 import { auditAp } from "./ap-audit";
 import { applyPaymentToPayable } from "./apply-payment-to-payable";
 import { serializeFxRateDecimal, serializeMoneyDecimal, toMoneyDecimal } from "../finance/money-decimal";
 import { resolveObligationStoredStatus } from "../finance/obligation-stored-status";
-import { computeObligationBalanceDue } from "../finance/obligation-balance";
+import { outstandingPayableBalance } from "../finance/obligation-balance";
 import { assertOptimisticRowUpdate } from "../finance/optimistic-lock";
 import { resolvePagination } from "../finance/pagination";
 import { assertApTenantModule, assertTreasuryTenantModule } from "../tenant-modules/tenant-module-enforcement";
 import { isCrossCompany } from "../company-scope";
 import { ServiceContext, ServiceError } from "../types";
 import { canRegisterApPayment, canViewApProjectArea, canViewCompanyAp } from "./ap-access";
-import { notifyPaymentConfirmed } from "./ap-notifications.service";
+import { notifySavedApPayment } from "./ap-notifications.service";
 import { assertProjectAllowsOperationalMutation, lockProjectForOperationalMutation } from "../project/project-operational-guard";
 import { lockProjectForMutation } from "../project/project-write-lock";
-import { requireProjectAccess, requireProjectAccessIfPresent } from "../security/access";
+import { requireProjectAccessIfPresent } from "../security/access";
 
 import { ensureDraftJournalFromPayment } from "../accounting/accounting-auto-draft.service";
 import { lockAccountingCompany } from "../accounting/accounting-company-context";
@@ -29,9 +29,9 @@ import { assertFinancialPeriodOpen } from "../finance/period-lock.service";
 import { lockTreasuryAccountRow } from "../treasury/treasury-write-locks";
 import { assertResourceTenant } from "../security/tenant-isolation";
 import {
-  paymentReplayMatches,
+  directPaymentReplayMatches,
+  isIdempotencyUniqueConflict,
   requireIdempotencyKey,
-  withIdempotentCreate,
 } from "../idempotency/idempotency";
 
 export type PaymentView = Omit<Payment, "amount" | "fxRate" | "amountArs"> & {
@@ -109,14 +109,12 @@ export async function listPaymentsByProject(
   if (!canViewApProjectArea(ctx.roles)) {
     throw new ServiceError("FORBIDDEN", "Sin permisos para ver pagos");
   }
-  await requireProjectAccess(projectId, ctx);
+  const where = await requireApProjectReadScope(projectId, ctx);
 
   const { skip, take } = resolvePagination({
     page: filters?.page,
     pageSize: filters?.pageSize,
   });
-
-  const where = { projectId, tenantId: ctx.tenantId };
 
   const [rows, total] = await Promise.all([
     prisma.payment.findMany({
@@ -221,6 +219,16 @@ export async function listCompanyPayments(
 
 // ─── Mutations ────────────────────────────────────────────────────────────────
 
+/** The attempted debit was rejected. Only reveal the balance after checking
+ * the current payment authority for this company and worksite. */
+export class PayableBalanceChangedError extends ServiceError {
+  constructor(public readonly currentBalance: string) {
+    super("CONFLICT", currentBalance === "0.00"
+      ? "La cuenta por pagar ya está totalmente pagada"
+      : "El saldo cambió. Revisá el importe y volvé a confirmar el pago.");
+  }
+}
+
 export async function createPayment(
   input: CreatePaymentInput,
   ctx: ServiceContext,
@@ -257,137 +265,130 @@ export async function createPayment(
   const idempotencyKey = requireIdempotencyKey(input.idempotencyKey);
   const paymentInclude = apPaymentParents;
 
-  const payment = await withIdempotentCreate({
-    findExisting: async () => {
-      const existing = await prisma.payment.findFirst({
-        where: { tenantId: ctx.tenantId, idempotencyKey },
-        include: paymentInclude,
+  const conflict = () => new ServiceError("CONFLICT", "El intento de pago ya se registró con otros datos. Revisá los pagos de la cuenta antes de volver a pagar.");
+  const { result: payment, supplierInvoice } = await prisma.$transaction(async (tx) => {
+    if (payablePreview.projectId) await lockProjectForOperationalMutation(tx, payablePreview.projectId, ctx);
+    // Read the intent after the writer's locks and before checking the remaining
+    // funds or debt. A successful full payment can have exhausted both.
+    await lockAccountingCompany(tx, ctx.tenantId, payablePreview.companyId);
+    const existing = await tx.payment.findFirst({
+      where: { tenantId: ctx.tenantId, idempotencyKey },
+      select: { id: true, companyId: true, projectId: true, createdBy: true, payableId: true },
+    });
+    if (existing) {
+      if (existing.companyId !== payablePreview.companyId || existing.projectId !== payablePreview.projectId ||
+          existing.createdBy !== ctx.actorUserId || existing.payableId !== input.payableId) throw conflict();
+      await assertApCashAuthority(tx, ctx, payablePreview);
+      const result = await tx.payment.findUniqueOrThrow({ where: { id: existing.id }, include: paymentInclude });
+      assertApPaymentReadParents(result, ctx);
+      if (input.payFullBalance && input.reviewedBalance !== serializeMoneyDecimal(result.amount)) throw conflict();
+      const confirmation = await tx.auditLog.findFirst({
+        where: { ...payablePreview, actorUserId: ctx.actorUserId, entityId: result.id, entityType: "Payment", action: "payment.confirmed" },
+        select: { after: true },
       });
-      if (existing) assertApPaymentReadParents(existing, ctx);
-      return existing;
-    },
-    payloadsMatch: (existing) =>
-      paymentReplayMatches(existing, {
-        payableId: input.payableId,
+      if (!directPaymentReplayMatches(result, {
+        ...input, amount: input.amount, payFullBalance: Boolean(input.payFullBalance),
+      }, confirmation?.after)) throw conflict();
+      return { result, supplierInvoice: null };
+    }
+
+    // A replay above returns the original payment, even if it settled the debt.
+    // Take a fresh snapshot after waiting and keep it stable through the debit.
+    await tx.$queryRaw`SELECT id FROM payables WHERE id = ${input.payableId}
+      AND "tenantId" = ${ctx.tenantId} AND "companyId" = ${payablePreview.companyId} FOR UPDATE`;
+    const payable = await tx.payable.findUnique({ where: { id: input.payableId } });
+    if (!payable) throw new ServiceError("NOT_FOUND", "Cuenta por pagar no encontrada");
+    assertResourceTenant(payable.tenantId, ctx.tenantId);
+    if (payable.companyId !== payablePreview.companyId || payable.projectId !== payablePreview.projectId) {
+      throw new ServiceError("CONFLICT", "Cambió la empresa o la obra de la cuenta por pagar. Volvé a abrirla.");
+    }
+    await assertApCashAuthority(tx, ctx, payable);
+    if (payable.status === "CANCELLED") {
+      throw new ServiceError("CONFLICT", "No se puede pagar una cuenta por pagar cancelada");
+    }
+    const balanceDue = outstandingPayableBalance(payable);
+    const currentBalance = payable.status === "PAID" ? "0.00" : serializeMoneyDecimal(balanceDue);
+    if (input.reviewedBalance !== currentBalance) throw new PayableBalanceChangedError(currentBalance);
+    // D-053: payFullBalance applies stored balance; never round-then-reapply from UI.
+    // Also treat amount that rounds to the same 2dp as balance as full (API clients).
+    let amount: Prisma.Decimal;
+    if (input.payFullBalance) {
+      amount = balanceDue;
+    } else {
+      const partial = toMoneyDecimal(input.amount ?? "0");
+      amount = partial.eq(toMoneyDecimal(balanceDue)) ? balanceDue : partial;
+    }
+    if (amount.lessThanOrEqualTo(0)) {
+      throw new ServiceError("VALIDATION", "El monto debe ser mayor a 0");
+    }
+
+    const supplierInvoice = await tx.supplierInvoice.findUnique({
+      where: { id: payable.supplierInvoiceId },
+      include: { lines: { include: apInvoiceLineParents }, orderAllocations: orderAllocationInclude },
+    });
+    if (!supplierInvoice) {
+      throw new ServiceError("CONFLICT", "La factura de proveedor asociada no existe");
+    }
+    if (supplierInvoice.status === "CANCELLED") {
+      throw new ServiceError("CONFLICT", "No se puede pagar una factura de proveedor cancelada");
+    }
+    assertApPayableMatchesInvoice(payable, supplierInvoice);
+    await assertApInvoiceParents(supplierInvoice, tx);
+    assertAllocationOrigins(supplierInvoice, supplierInvoice.orderAllocations ?? []);
+    assertApInvoiceLineParents(supplierInvoice, supplierInvoice.lines);
+
+    const applied = await applyPaymentToPayable(
+      tx,
+      {
+        payable,
         accountId: input.accountId,
+        amount,
         paymentDate: input.paymentDate,
-        payFullBalance: Boolean(input.payFullBalance),
-        amount: input.amount,
         fxRate: input.fxRate,
-        paymentMethod: input.paymentMethod,
-        reference: input.reference,
-        notes: input.notes,
-      }),
-    create: async () => {
-      const created = await prisma.$transaction(async (tx) => {
-        if (payablePreview.projectId) await lockProjectForOperationalMutation(tx, payablePreview.projectId, ctx);
-        // Load payable inside txn for consistency
-        const payable = await tx.payable.findUnique({ where: { id: input.payableId } });
-        if (!payable) throw new ServiceError("NOT_FOUND", "Cuenta por pagar no encontrada");
-        assertResourceTenant(payable.tenantId, ctx.tenantId);
-        if (projectScopeId !== undefined && payable.projectId !== projectScopeId) {
-          throw new ServiceError("FORBIDDEN", "La cuenta por pagar no pertenece a este proyecto");
-        }
-        if (payable.status === "CANCELLED") {
-          throw new ServiceError("CONFLICT", "No se puede pagar una cuenta por pagar cancelada");
-        }
-        if (payable.status === "PAID") {
-          throw new ServiceError("CONFLICT", "La cuenta por pagar ya está totalmente pagada");
-        }
+        notes: input.notes ?? null,
+        paymentMethod: input.paymentMethod ?? null,
+        reference: input.reference ?? null,
+        idempotencyKey,
+        supplierInvoiceNumber: supplierInvoice.number,
+        supplierInvoiceDocumentKind: supplierInvoice.documentKind,
+      },
+      ctx,
+    );
 
-        const balanceDue = computeObligationBalanceDue(
-          payable.originalAmount,
-          payable.paidAmount,
-          payable.creditedAmount,
-          payable.advanceAppliedAmount,
-        );
-        // D-053: payFullBalance applies stored balance; never round-then-reapply from UI.
-        // Also treat amount that rounds to the same 2dp as balance as full (API clients).
-        let amount: Prisma.Decimal;
-        if (input.payFullBalance) {
-          amount = balanceDue;
-        } else {
-          const partial = toMoneyDecimal(input.amount ?? "0");
-          amount = partial.eq(toMoneyDecimal(balanceDue)) ? balanceDue : partial;
-        }
-        if (amount.lessThanOrEqualTo(0)) {
-          throw new ServiceError("VALIDATION", "El monto debe ser mayor a 0");
-        }
+    const result = await tx.payment.findUniqueOrThrow({
+      where: { id: applied.paymentId },
+      include: paymentInclude,
+    });
+    assertApPaymentReadParents(result, ctx);
 
-        const supplierInvoice = await tx.supplierInvoice.findUnique({
-          where: { id: payable.supplierInvoiceId },
-          include: { lines: { include: apInvoiceLineParents }, orderAllocations: orderAllocationInclude },
-        });
-        if (!supplierInvoice) {
-          throw new ServiceError("CONFLICT", "La factura de proveedor asociada no existe");
-        }
-        if (supplierInvoice.status === "CANCELLED") {
-          throw new ServiceError("CONFLICT", "No se puede pagar una factura de proveedor cancelada");
-        }
-        assertApPayableMatchesInvoice(payable, supplierInvoice);
-        await assertApInvoiceParents(supplierInvoice, tx);
-        assertAllocationOrigins(supplierInvoice, supplierInvoice.orderAllocations ?? []);
-        assertApInvoiceLineParents(supplierInvoice, supplierInvoice.lines);
+    await auditAp(
+      ctx,
+      "payment.confirmed",
+      "Payment",
+      result.id,
+      { projectId: result.projectId, companyId: result.companyId },
+      {
+        after: {
+          payableId: input.payableId,
+          amount: serializeMoneyDecimal(amount),
+          payFullBalance: Boolean(input.payFullBalance),
+          number: supplierInvoice.number,
+        },
+        tx,
+      },
+    );
 
-        const applied = await applyPaymentToPayable(
-          tx,
-          {
-            payable,
-            accountId: input.accountId,
-            amount,
-            paymentDate: input.paymentDate,
-            fxRate: input.fxRate,
-            notes: input.notes ?? null,
-            paymentMethod: input.paymentMethod ?? null,
-            reference: input.reference ?? null,
-            idempotencyKey,
-            supplierInvoiceNumber: supplierInvoice.number,
-            supplierInvoiceDocumentKind: supplierInvoice.documentKind,
-          },
-          ctx,
-        );
-
-        const result = await tx.payment.findUniqueOrThrow({
-          where: { id: applied.paymentId },
-          include: paymentInclude,
-        });
-        assertApPaymentReadParents(result, ctx);
-
-        await auditAp(
-          ctx,
-          "payment.confirmed",
-          "Payment",
-          result.id,
-          { projectId: result.projectId, companyId: result.companyId },
-          {
-            after: {
-              payableId: input.payableId,
-              amount: serializeMoneyDecimal(amount),
-              payFullBalance: Boolean(input.payFullBalance),
-              number: supplierInvoice.number,
-            },
-            tx,
-          },
-        );
-
-        return { result, supplierInvoice };
-      }, { maxWait: 10_000, timeout: 30_000 });
-
-      // Replay must not emit a second in-app/email notification (inside create()).
-      await notifyPaymentConfirmed({
-        ctx,
-        supplierInvoiceId: created.result.supplierInvoiceId,
-        projectId: created.result.projectId,
-        companyId: created.result.companyId,
-        invoiceNumber: created.supplierInvoice.number,
-        invoiceDocumentKind: created.supplierInvoice.documentKind,
-        amountLabel: `${serializeMoneyDecimal(created.result.amount)} ${created.result.currency}`,
-        accountName: created.result.account.name,
-      }).catch(() => undefined);
-
-      return created.result;
-    },
+    await assertApCashAuthority(tx, ctx, payable);
+    return { result, supplierInvoice };
+  }, { maxWait: 10_000, timeout: 30_000 }).catch((error: unknown) => {
+    // A different company in this tenant can race with the same UUID.
+    if (isIdempotencyUniqueConflict(error)) throw conflict();
+    throw error;
   });
+
+  if (supplierInvoice) {
+    await notifySavedApPayment(payment.id, ctx).catch(() => undefined);
+  }
 
   await ensureDraftJournalFromPayment(payment.id, ctx);
   return serialize(payment);
@@ -483,9 +484,8 @@ export async function cancelPayment(
       companyId: p.companyId,
       date: p.paymentDate,
     }, tx);
-    await assertApTransactionModules(tx, ctx, true);
-
     await lockTreasuryAccountRow(tx, p.accountId, ctx.tenantId);
+    await assertApCashAuthority(tx, ctx, p);
     const account = await tx.treasuryAccount.findFirst({
       where: { id: p.accountId, tenantId: ctx.tenantId },
       select: { status: true, companyId: true, currency: true },
@@ -592,6 +592,8 @@ export async function cancelPayment(
       { after: { status: "CANCELLED", number: invoice?.number ?? null, cancellationReason }, tx },
     );
     await cancelDraftJournalOnOperationalCancel(ctx, glParams, tx);
+    // The payment, movement or journal update can wait after the account lock.
+    await assertApCashAuthority(tx, ctx, p);
 
     return updated;
   }, { maxWait: 10_000, timeout: 30_000 });

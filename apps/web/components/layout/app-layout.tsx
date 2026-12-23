@@ -1,7 +1,7 @@
 import { isStorageConfigured } from "@bloqer/config";
 import { can, type PermissionModule } from "@bloqer/domain";
 import { canReadConfigNav } from "@/lib/configuracion-subnav";
-import { canViewProjectDocuments } from "@bloqer/services";
+import { canViewProjectDocuments, procurementCapabilities } from "@bloqer/services";
 import type { Session } from "next-auth";
 import type { TenantContext } from "@/lib/tenant";
 import { ShellLayout } from "./shell-layout";
@@ -34,6 +34,11 @@ export function AppLayout({
   children,
 }: AppLayoutProps) {
   const roles = tenantCtx?.roles ?? [];
+  const procurement = moduleGateSnapshot?.PROJECTS !== false && moduleGateSnapshot?.PROCUREMENT !== false && can(roles, "VIEW", "PROJECTS")
+    ? procurementCapabilities(roles, moduleGateSnapshot?.BUDGETS !== false) : undefined;
+  const chatIdentity = tenantCtx && user?.id
+    ? JSON.stringify([user.id, tenantCtx.tenantId, tenantCtx.companyId, [...roles].sort()])
+    : null;
 
   return (
     <ShellLayout
@@ -57,6 +62,7 @@ export function AppLayout({
             settings: canReadConfigNav(roles, (module) => moduleGateSnapshot?.[module] !== false),
           }}
           notificationUnreadCount={notificationUnreadCount}
+          notificationIdentity={chatIdentity}
           showPlatformLink={showPlatformLink}
         />
       }
@@ -67,8 +73,14 @@ export function AppLayout({
       showFieldNavigation={Boolean(tenantCtx)}
     >
       {children}
-      {tenantCtx ? (
-        <BloqerAiLauncher canSearchDocuments={canViewProjectDocuments(roles)} key={JSON.stringify([user?.id, tenantCtx.tenantId, tenantCtx.companyId, [...roles].sort()])} />
+      {tenantCtx && chatIdentity ? (
+        <BloqerAiLauncher key={chatIdentity} chatIdentity={chatIdentity} canSearchDocuments={canViewProjectDocuments(roles)}
+          procurement={procurement && (procurement.request || procurement.receipt) ?
+            { request: procurement.request, receipt: procurement.receipt } : undefined}
+          invoiceIdentity={user?.id && can(roles, "EDIT", "AP") && can(roles, "VIEW", "DIRECTORY") &&
+            moduleGateSnapshot?.AP !== false && moduleGateSnapshot?.DIRECTORY !== false
+            ? { actorUserId: user.id, tenantId: tenantCtx.tenantId, activeCompanyId: tenantCtx.companyId } : undefined}
+        />
       ) : null}
     </ShellLayout>
   );

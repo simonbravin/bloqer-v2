@@ -2,6 +2,7 @@ export type PurchaseReceiptListItem = {
   id: string;
   number: number | null;
   code: string;
+  companyName?: string | null;
   purchaseOrderCode: string;
   purchaseOrderId?: string;
   supplierName: string;

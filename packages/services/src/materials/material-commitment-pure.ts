@@ -155,7 +155,7 @@ export type MaterialApuCommitmentView = {
   needCost: string;
   orderedQty: string;
   receivedQty: string;
-  shortfallQty: string;
+  shortfallQty: string | null;
   overCommitted: boolean;
 };
 

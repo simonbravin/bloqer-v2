@@ -185,14 +185,14 @@ export async function saveMultiOrderPilot(key: string, input: MultiOrderInvoiceD
         taxRate: line.taxRate.toString(), discountPct: line.discountPct.toString(), sortOrder: i, wbsNodeId: line.wbsNodeId, purchaseOrderLineId: line.id };
     });
     const created = await createSupplierInvoice({ projectId: origins.projectId, supplierContactId: origins.supplierContactId,
-      issueDate: "2026-12-02", dueDate: "2027-01-02", currency: "ARS", invoiceLetter: "A", iibbPerceptionRate: "3", lines }, ctx, { tx, orderAllocations: allocations });
+      issueDate: "2026-12-02", dueDate: "2027-01-02", currency: "ARS", invoiceLetter: "A", iibbPerceptionRate: "3", lines }, { ...ctx, companyId: origins.companyId }, { tx, orderAllocations: allocations });
     if (created.totalAmount !== reviewed.invoice.total) throw new ServiceError("CONFLICT", "El total de las órdenes cambió. Revisá las entregas de prueba.");
     return created.id;
   }, { maxWait: 10000, timeout: 30000 });
   return { id, projectId: origins.projectId };
 }
 
-export async function postMultiOrderPilot(key: string, id: string, version: string, operation: "issue" | "pay", ctx: ServiceContext) {
+export async function postMultiOrderPilot(key: string, id: string, version: string, operation: "issue" | "pay", ctx: ServiceContext, reviewedBalance?: string) {
   const origins = await pilotOrigins(key, ctx);
   const { invoice } = await findPilotInvoices(origins, ctx);
   if (!invoice || invoice.id !== id) throw new ServiceError("NOT_FOUND", "No se encontró esta factura en el piloto.");
@@ -207,7 +207,8 @@ export async function postMultiOrderPilot(key: string, id: string, version: stri
       if (current?.id !== id || current.status !== "ISSUED") throw error;
     }
   } else if (operation === "pay" && invoice.status === "ISSUED" && invoice.payable) {
-    await createPayment({ payableId: invoice.payable.id, accountId: origins.fixture.accountId, paymentDate: "2026-12-02",
+    if (!reviewedBalance) throw new ServiceError("VALIDATION", "Volvé a revisar el saldo del piloto.");
+    await createPayment({ payableId: invoice.payable.id, reviewedBalance, accountId: origins.fixture.accountId, paymentDate: "2026-12-02",
       amount: "150.00", paymentMethod: "BANK_TRANSFER", reference: null, idempotencyKey: invoice.paymentKey }, ctx, origins.projectId);
   } else throw new ServiceError("CONFLICT", "Emití la factura antes de registrar el pago.");
   return { projectId: origins.projectId };

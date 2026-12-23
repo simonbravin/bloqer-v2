@@ -111,6 +111,7 @@ export const inventoryMovementParentInclude = {
     select: {
       ...parentScope,
       purchaseOrderId: true,
+      warehouseId: true,
       purchaseOrder: { select: { ...parentScope, currency: true } },
     },
   },
@@ -188,6 +189,7 @@ export function assertInventoryMovementParentScope(row: InventoryMovementWithPar
     row.purchaseReceiptId &&
     (!row.purchaseReceipt ||
       !sameScope(row.purchaseReceipt) ||
+      (row.purchaseReceipt.warehouseId && row.purchaseReceipt.warehouseId !== row.warehouseId) ||
       !sameScope(row.purchaseReceipt.purchaseOrder))
   )
     invalid();
@@ -197,6 +199,7 @@ export function assertInventoryMovementParentScope(row: InventoryMovementWithPar
       !line ||
       !sameScope(line.purchaseReceipt) ||
       line.purchaseReceiptId !== row.purchaseReceiptId ||
+      (row.type === "IN" && row.sourceType === "PURCHASE_RECEIPT" && !row.quantity.equals(line.quantityReceived)) ||
       !sameScope(line.purchaseOrderLine.purchaseOrder) ||
       line.purchaseReceipt.purchaseOrderId !== line.purchaseOrderLine.purchaseOrderId ||
       line.purchaseOrderLine.productId !== row.productId

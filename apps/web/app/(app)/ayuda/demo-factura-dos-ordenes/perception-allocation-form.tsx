@@ -97,7 +97,7 @@ export function PerceptionAllocationForm({ orders, perception, pilot, pilotCase 
               onClick={() => record({ action: "issue", id: saved.id, version: saved.version })}>Emitir factura</Button>}
           </div>}
           {issued && pilot?.canPay && saved.paymentCount === 0 && !saved.hasPilotPayment && <Button type="button" disabled={pending}
-            onClick={() => record({ action: "pay", id: saved.id, version: saved.version })}>Registrar pago de $150,00</Button>}
+            onClick={() => record({ action: "pay", id: saved.id, version: saved.version, reviewedBalance: saved.balance })}>Registrar pago de $150,00</Button>}
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <div role="status" aria-live="polite" aria-atomic="true" className="space-y-2 text-sm">
             {review?.valid ? (

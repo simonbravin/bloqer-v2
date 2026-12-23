@@ -88,6 +88,7 @@ export function InvoiceLetterSelect({
   value,
   onValueChange,
   label = "Letra del comprobante",
+  placeholder = "Seleccionar letra",
   hint,
   className,
   required,
@@ -97,11 +98,12 @@ export function InvoiceLetterSelect({
   value: InvoiceLetterCode | null | undefined;
   onValueChange: (value: InvoiceLetterCode | null) => void;
   label?: string;
+  placeholder?: string;
   hint?: string | null;
   className?: string;
   required?: boolean;
 }) {
-  const selectValue = value ?? (required ? undefined : NONE);
+  const selectValue = value ?? (required ? "" : NONE);
   return (
     <div className={cn("space-y-1.5", className)}>
       {label ? (
@@ -119,7 +121,7 @@ export function InvoiceLetterSelect({
         }}
       >
         <SelectTrigger id={id}>
-          <SelectValue placeholder="Seleccionar letra" />
+          <SelectValue placeholder={placeholder} />
         </SelectTrigger>
         <SelectContent>
           {required ? null : <SelectItem value={NONE}>Sin especificar</SelectItem>}

@@ -1,21 +1,28 @@
+import { checkProcurementGuard, procurementDenied, type ProcurementChatGuard } from "./procurement-chat-access";
+import { procurementSearchLimit } from "./procurement-search";
 import { assertPurchaseOrderBalanceOpen } from "./purchase-order-closure-read";
 import { Prisma, prisma, PurchaseReceipt, PurchaseReceiptStatus, PurchaseOrderStatus } from "@bloqer/database";
 import type { CreatePurchaseReceiptInput, UpdatePurchaseReceiptInput } from "@bloqer/validators";
 import { auditProcurement } from "./procurement-audit";
 import { assertPoEligibleForReceipt, assertReceiptQtyWithinRemaining } from "./purchase-receipt-guards";
-import { getCompanyProcurementSettingsForProject } from "./company-procurement-settings.service";
+import { loadDraftReservations } from "./receipt-reservations";
+import { assertCurrentProcurementAccess, lockProcurementDocumentSettings } from "./company-procurement-settings.service";
 import { createReceiptStockMovement, cancelReceiptStockMovements } from "../inventory/stock-movement.service";
 import { lockStockBalanceKeys } from "../inventory/stock-balance.service";
 import { assertProductUnitCompatible } from "../inventory/product-unit";
 import { assertProcurementTenantModule } from "../tenant-modules/tenant-module-enforcement";
+import { getTenantModuleGate } from "../tenant-modules/tenant-module.service";
 import { ServiceContext, ServiceError } from "../types";
 import { isCrossCompany } from "../company-scope";
-import { assertPurchaseOrderRelations, lockProcurementCompanyForNumbering, procurementOrderParentScopeInclude } from "./procurement-wbs";
+import { procurementHubFilters } from "./procurement-hub-filters";
+import { procurementCompany, procurementCompanyName, procurementDocumentScope } from "./procurement-company";
+import { assertPurchaseOrderRelations, procurementOrderParentScopeInclude } from "./procurement-wbs";
 import {
   canEditPurchaseReceipts,
+  canUseProcurementInventory,
   canViewProcurementProjectArea,
 } from "./procurement-access";
-import { assertProjectAllowsOperationalMutation, lockProjectForOperationalMutation } from "../project/project-operational-guard";
+import { assertProjectAllowsOperationalMutation } from "../project/project-operational-guard";
 import { requireProjectAccess, requireProjectAccessIfPresent } from "../security/access";
 import { assertOptimisticRowUpdate } from "../finance/optimistic-lock";
 
@@ -51,6 +58,7 @@ export type PurchaseReceiptLineView = {
   purchaseReceiptId: string;
   purchaseOrderLineId: string;
   lineDescription: string;
+  unit: string;
   quantityReceived: string;
   notes: string | null;
 };
@@ -60,6 +68,7 @@ export type PurchaseReceiptView = Omit<PurchaseReceipt, never> & {
   number: number | null;
   code: string;
   supplierName: string;
+  companyName?: string | null;
   purchaseOrderCode: string;
   receivedByName: string | null;
   lines: PurchaseReceiptLineView[];
@@ -91,6 +100,7 @@ function serializeReceipt(
       purchaseReceiptId:   l.purchaseReceiptId,
       purchaseOrderLineId: l.purchaseOrderLineId,
       lineDescription:     l.purchaseOrderLine.description,
+      unit:                l.purchaseOrderLine.unit,
       quantityReceived:    serializeQtyDecimal(l.quantityReceived),
       notes:               l.notes,
     })),
@@ -123,6 +133,9 @@ const receiptInclude = {
 
 function assertReceiptRelations(receipt: Prisma.PurchaseReceiptGetPayload<{ include: typeof receiptInclude }>): void {
   const order = receipt.purchaseOrder;
+  if (receipt.status === "DRAFT" && receipt.lines.some(line => !line.quantityReceived.gt(0))) {
+    throw new ServiceError("CONFLICT", "Hay una cantidad reservada inválida. Revisá la recepción.");
+  }
   if (order.tenantId !== receipt.tenantId || order.companyId !== receipt.companyId || order.projectId !== receipt.projectId ||
       order.supplierContactId !== receipt.supplierContactId || receipt.supplierContact.tenantId !== receipt.tenantId ||
       receipt.lines.some((line) => !order.lines.some((orderLine) => orderLine.id === line.purchaseOrderLineId)) ||
@@ -227,34 +240,6 @@ async function recomputePOStatus(tx: TxClient, purchaseOrderId: string): Promise
 
 // ─── Draft reservation helpers ────────────────────────────────────────────────
 
-async function loadDraftReservedByLine(
-  purchaseOrderId: string,
-  purchaseOrderLineIds: string[],
-  ctx: ServiceContext,
-  opts?: { excludeReceiptId?: string; db?: TxClient },
-): Promise<Map<string, Prisma.Decimal>> {
-  if (purchaseOrderLineIds.length === 0) return new Map();
-  const draftReservedRows = await (opts?.db ?? prisma).purchaseReceiptLine.findMany({
-    where: {
-      purchaseOrderLineId: { in: purchaseOrderLineIds },
-      purchaseReceipt: {
-        purchaseOrderId,
-        status: "DRAFT",
-        tenantId: ctx.tenantId,
-        ...(ctx.companyId ? { companyId: ctx.companyId } : {}), // companyId NOT NULL
-        ...(opts?.excludeReceiptId ? { id: { not: opts.excludeReceiptId } } : {}),
-      },
-    },
-    select: { purchaseOrderLineId: true, quantityReceived: true },
-  });
-  const draftReservedByLine = new Map<string, Prisma.Decimal>();
-  for (const row of draftReservedRows) {
-    const prev = draftReservedByLine.get(row.purchaseOrderLineId) ?? new Prisma.Decimal(0);
-    draftReservedByLine.set(row.purchaseOrderLineId, prev.plus(row.quantityReceived));
-  }
-  return draftReservedByLine;
-}
-
 /**
  * Active DRAFT receipt for a PO (at most one is enforced on create).
  * Used to resume the same ficha instead of opening /recepciones/nueva again.
@@ -269,12 +254,8 @@ export async function findActiveDraftReceiptId(
   }
   const po = await orderForReceiptRead(purchaseOrderId, ctx);
 
-  const draft = await prisma.purchaseReceipt.findFirst({
-    where: { purchaseOrderId, tenantId: ctx.tenantId, companyId: po.companyId, projectId: po.projectId, status: "DRAFT" },
-    select: { id: true },
-    orderBy: { createdAt: "asc" },
-  });
-  return draft?.id ?? null;
+  const { draftIds } = await loadDraftReservations([po], ctx);
+  return draftIds.get(po.id)?.[0] ?? null;
 }
 
 /** How many DRAFT receipts exist for a PO (optionally excluding one). */
@@ -288,16 +269,8 @@ export async function countActiveDraftReceiptsForPo(
     throw new ServiceError("FORBIDDEN", "Sin permisos para ver recepciones");
   }
   const po = await orderForReceiptRead(purchaseOrderId, ctx);
-  return prisma.purchaseReceipt.count({
-    where: {
-      purchaseOrderId,
-      tenantId: ctx.tenantId,
-      companyId: po.companyId,
-      projectId: po.projectId,
-      status: "DRAFT",
-      ...(opts?.excludeReceiptId ? { id: { not: opts.excludeReceiptId } } : {}),
-    },
-  });
+  const { draftIds } = await loadDraftReservations([po], ctx, opts);
+  return draftIds.get(po.id)?.length ?? 0;
 }
 
 /**
@@ -332,14 +305,14 @@ export async function getPoLinesForReceiptForm(
   await assertProcurementTenantModule(ctx);
   if (!canViewProcurementProjectArea(ctx.roles)) throw new ServiceError("FORBIDDEN", "Sin permisos para ver recepciones");
   const po = await orderForReceiptRead(purchaseOrderId, ctx);
-  if (poLines.some((line) => !po.lines.some((current) => current.id === line.id))) throw new ServiceError("CONFLICT", "Las líneas no pertenecen a la orden de compra");
-  const draftReserved = await loadDraftReservedByLine(
-    purchaseOrderId,
-    poLines.map((l) => l.id),
-    { ...ctx, companyId: po.companyId },
-    opts,
-  );
-  return withDraftAwareRemainingQuantity(poLines, draftReserved);
+  const byId = new Map(po.lines.map(line => [line.id, line]));
+  const currentLines = poLines.map(line => {
+    const current = byId.get(line.id);
+    if (!current) throw new ServiceError("CONFLICT", "Las líneas no pertenecen a la orden de compra");
+    return { ...line, quantity: serializeQtyDecimal(current.quantity), receivedQuantity: serializeQtyDecimal(current.receivedQuantity) };
+  });
+  const { reserved } = await loadDraftReservations([po], ctx, opts);
+  return withDraftAwareRemainingQuantity(currentLines, reserved);
 }
 
 async function assertWarehouseOkForPo(
@@ -348,6 +321,9 @@ async function assertWarehouseOkForPo(
   ctx: ServiceContext,
   db: TxClient = prisma,
 ): Promise<void> {
+  if (!canUseProcurementInventory(ctx.roles, await getTenantModuleGate(ctx, db))) {
+    throw new ServiceError("FORBIDDEN", "Revisá el acceso a Inventario para usar un depósito.");
+  }
   const warehouse = await db.warehouse.findFirst({
     where: {
       id: warehouseId,
@@ -374,35 +350,78 @@ export async function getPurchaseReceiptById(id: string, ctx: ServiceContext): P
   if (!canViewProcurementProjectArea(ctx.roles)) {
     throw new ServiceError("FORBIDDEN", "Sin permisos para ver recepciones");
   }
-  const r = await prisma.purchaseReceipt.findUnique({ where: { id }, include: receiptInclude });
+  const r = await prisma.purchaseReceipt.findUnique({ where: { id }, include: { ...receiptInclude, company: procurementCompany } });
   if (!r) throw new ServiceError("NOT_FOUND", "Recepción no encontrada");
   if (r.tenantId !== ctx.tenantId) throw new ServiceError("FORBIDDEN", "Cross-tenant access denied");
   if (isCrossCompany(r.companyId, ctx)) throw new ServiceError("FORBIDDEN", "La recepción no pertenece a la empresa activa");
-  await requireProjectAccessIfPresent(r.projectId, ctx);
-  return toPurchaseReceiptView(r);
+  const project = await requireProjectAccess(r.projectId, ctx);
+  if (project.companyId && r.companyId !== project.companyId) throw new ServiceError("CONFLICT", "La recepción no pertenece a la empresa de la obra");
+  const { company, ...document } = r;
+  return { ...await toPurchaseReceiptView(document), companyName: procurementCompanyName(company, ctx) };
+}
+
+/** Same open orders as Compras → Por recibir. Only send identification and delivery data. */
+export async function listReceiptOrderOptions(projectId: string, ctx: ServiceContext) {
+  await assertProcurementTenantModule(ctx);
+  if (!canViewProcurementProjectArea(ctx.roles) || !canEditPurchaseReceipts(ctx.roles)) {
+    throw new ServiceError("FORBIDDEN", "Sin permisos para registrar recepciones");
+  }
+  const project = await assertProjectAllowsOperationalMutation(projectId, ctx);
+  const filters = procurementHubFilters(projectId, ctx, project.companyId);
+  const orders = await prisma.purchaseOrder.findMany({
+    where: filters.awaitingReceipt,
+    orderBy: [{ number: "desc" }, { id: "asc" }],
+    include: {
+      ...procurementOrderParentScopeInclude,
+      company: procurementCompany,
+      supplierContact: { select: { tenantId: true, legalName: true, fantasyName: true } },
+    },
+  });
+  for (const order of orders) assertPurchaseOrderRelations(order);
+  const { draftIds } = await loadDraftReservations(orders, ctx);
+  return orders.map((order) => {
+    return {
+      id: order.id,
+      code: `OC-${String(order.number).padStart(3, "0")}`,
+      supplierName: order.supplierContact.fantasyName ?? order.supplierContact.legalName,
+      companyName: procurementCompanyName(order.company, ctx),
+      partial: order.status === "PARTIALLY_RECEIVED",
+      draftId: draftIds.get(order.id)?.[0] ?? null,
+    };
+  });
 }
 
 export async function listReceiptsByProject(
   projectId: string,
   ctx: ServiceContext,
+  filters: { search?: string; status?: PurchaseReceiptStatus; limit?: number; purchaseOrderId?: string } = {},
 ): Promise<PurchaseReceiptView[]> {
   await assertProcurementTenantModule(ctx);
   if (!canViewProcurementProjectArea(ctx.roles)) {
     throw new ServiceError("FORBIDDEN", "Sin permisos para ver recepciones");
   }
-  await requireProjectAccess(projectId, ctx);
+  const project = await requireProjectAccess(projectId, ctx);
 
   const receipts = await prisma.purchaseReceipt.findMany({
-    where: { projectId, tenantId: ctx.tenantId, ...(ctx.companyId ? { companyId: ctx.companyId } : {}) }, // companyId NOT NULL
-    include: receiptInclude,
-    orderBy: { receiptDate: "desc" },
+    where: { ...procurementDocumentScope(projectId, ctx, project.companyId), ...(filters.status ? { status: filters.status } : {}),
+      ...(filters.purchaseOrderId ? { purchaseOrderId: filters.purchaseOrderId } : {}) },
+    ...(filters.limit && !filters.search ? { take: procurementSearchLimit(filters.limit) } : {}),
+    include: { ...receiptInclude, company: procurementCompany },
+    orderBy: [{ receiptDate: "desc" }, { createdAt: "desc" }, { id: "desc" }],
   });
   for (const receipt of receipts) assertReceiptRelations(receipt);
   const actorIds = receipts.map((row) => receiptActorUserId(row));
   const nameById = await resolveUserDisplayNames(actorIds);
-  return receipts.map((row) =>
-    serializeReceipt(row, userDisplayNameFromMap(nameById, receiptActorUserId(row))),
-  );
+  const rows = receipts.map(({ company, ...row }) => ({
+    ...serializeReceipt(row, userDisplayNameFromMap(nameById, receiptActorUserId(row))),
+    companyName: procurementCompanyName(company, ctx),
+  }));
+  const normalize = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+  const search = normalize(filters.search ?? "");
+  return search
+    ? rows.filter((row) => [row.code, row.purchaseOrderCode, row.supplierName, row.companyName, row.receivedByName]
+        .some((value) => value && normalize(value).includes(search)))
+    : rows;
 }
 
 export async function listReceiptsByPurchaseOrder(
@@ -415,6 +434,8 @@ export async function listReceiptsByPurchaseOrder(
   }
   const po = await orderForReceiptRead(purchaseOrderId, ctx);
 
+  // A scoped history alone would silently hide a draft whose header points elsewhere.
+  await loadDraftReservations([po], ctx);
   const receipts = await prisma.purchaseReceipt.findMany({
     where: { purchaseOrderId, tenantId: ctx.tenantId, projectId: po.projectId, companyId: po.companyId },
     include: receiptInclude,
@@ -432,6 +453,7 @@ export async function listReceiptsByPurchaseOrder(
 export async function createPurchaseReceipt(
   input: CreatePurchaseReceiptInput,
   ctx: ServiceContext,
+  chat?: ProcurementChatGuard,
 ): Promise<PurchaseReceiptView> {
   await assertProcurementTenantModule(ctx);
   if (!canEditPurchaseReceipts(ctx.roles)) {
@@ -444,7 +466,12 @@ export async function createPurchaseReceipt(
   await assertProjectAllowsOperationalMutation(po.projectId, ctx);
 
   const idempotencyKey = requireIdempotencyKey(input.idempotencyKey);
+  if (chat) {
+    if (chat.key !== idempotencyKey) throw procurementDenied();
+    await checkProcurementGuard(prisma, chat, "receipt", ctx, po.projectId, po.companyId);
+  }
   const checkedReplay = (existing: Prisma.PurchaseReceiptGetPayload<{ include: typeof receiptInclude }>) => {
+    if (chat && existing.createdBy !== ctx.actorUserId) throw procurementDenied();
     if (existing.companyId !== po.companyId || existing.projectId !== po.projectId) throw new ServiceError("CONFLICT", "La operación ya está registrada en otro contexto");
     assertReceiptRelations(existing);
     if (existing.status === "CANCELLED") {
@@ -466,15 +493,9 @@ export async function createPurchaseReceipt(
   // BR-PUR-004 applies to a new receipt; a matching replay may already be confirmed.
   assertPoEligibleForReceipt(po.status);
 
-  const settings = await getCompanyProcurementSettingsForProject(po.projectId, { ...ctx, companyId: po.companyId });
-  const tolerancePct = new Prisma.Decimal(settings.overReceiptTolerancePct);
-
   if (input.warehouseId) {
     await assertWarehouseOkForPo(input.warehouseId, po, ctx);
   }
-
-  // Reservations and the single-draft guard run after replay resolution under the PO lock.
-  assertReceiptLinesFit(input.lines, po.lines, tolerancePct);
 
   const receipt = await withIdempotentCreate({
     findExisting: () =>
@@ -485,8 +506,8 @@ export async function createPurchaseReceipt(
     payloadsMatch: (existing) => Boolean(checkedReplay(existing)),
     create: async () => {
       const created = await prisma.$transaction(async (tx) => {
-        await lockProjectForOperationalMutation(tx, po.projectId, ctx);
-        await lockProcurementCompanyForNumbering(tx, po.companyId, ctx.tenantId);
+        const settings = await lockProcurementDocumentSettings(tx, po, ctx);
+        const tolerancePct = new Prisma.Decimal(settings.overReceiptTolerancePct);
         // Serialize draft creation per PO (closes double-tab race).
         await tx.$queryRaw`
           SELECT id FROM purchase_orders
@@ -496,17 +517,19 @@ export async function createPurchaseReceipt(
         const currentPo = await tx.purchaseOrder.findFirst({ where: { id: po.id, tenantId: ctx.tenantId, companyId: po.companyId, projectId: po.projectId }, include: procurementOrderParentScopeInclude });
         if (!currentPo) throw new ServiceError("NOT_FOUND", "Orden de compra no encontrada");
         assertPurchaseOrderRelations(currentPo);
+        if (chat) await checkProcurementGuard(tx, chat, "receipt", ctx, po.projectId, po.companyId);
         const racedReplay = await tx.purchaseReceipt.findFirst({ where: { tenantId: ctx.tenantId, idempotencyKey }, include: receiptInclude });
         if (racedReplay) return checkedReplay(racedReplay);
+        if (chat && currentPo.updatedAt.toISOString() !== chat.orderUpdatedAt) {
+          throw new ServiceError("CONFLICT", "Cambió la orden. Revisá el saldo antes de continuar.");
+        }
         assertPoEligibleForReceipt(currentPo.status);
-    await assertPurchaseOrderBalanceOpen(ctx.tenantId, currentPo.id, tx);
+        await assertPurchaseOrderBalanceOpen(ctx.tenantId, currentPo.id, tx);
         if (input.warehouseId) await assertWarehouseOkForPo(input.warehouseId, currentPo, ctx, tx);
-        assertReceiptLinesFit(input.lines, currentPo.lines, tolerancePct, await loadDraftReservedByLine(po.id, currentPo.lines.map((line) => line.id), { ...ctx, companyId: po.companyId }, { db: tx }));
-        const racedDraft = await tx.purchaseReceipt.findFirst({
-          where: { purchaseOrderId: po.id, tenantId: ctx.tenantId, status: "DRAFT" },
-          select: { id: true },
-        });
-        if (racedDraft) {
+        if (currentPo.supplierContactId !== po.supplierContactId) throw new ServiceError("CONFLICT", "Cambió el proveedor de la orden. Revisá la recepción.");
+        const { draftIds, reserved } = await loadDraftReservations([currentPo], ctx, { db: tx });
+        assertReceiptLinesFit(input.lines, currentPo.lines, tolerancePct, reserved);
+        if (draftIds.has(po.id)) {
           throw new ServiceError(
             "CONFLICT",
             "Ya hay una recepción en borrador para esta orden. Continuá o anulá esa recepción antes de crear otra.",
@@ -556,8 +579,10 @@ export async function createPurchaseReceipt(
           "PurchaseReceipt",
           full.id,
           { projectId: full.projectId, companyId: full.companyId },
-          { after: { purchaseOrderId: po.id, number: po.number }, tx },
+          { after: { purchaseOrderId: po.id, number: po.number, ...(chat ? { source: "procurement_chat" } : {}) }, tx },
         );
+        if (chat) await checkProcurementGuard(tx, chat, "receipt", ctx, po.projectId, po.companyId);
+        else await assertCurrentProcurementAccess(tx, full, ctx, { inventory: !!full.warehouseId });
         return full;
       }, { maxWait: 10_000, timeout: 30_000 });
       return created;
@@ -567,10 +592,18 @@ export async function createPurchaseReceipt(
   return toPurchaseReceiptView(receipt);
 }
 
+// A web user can have an older draft open, even before the service takes its own snapshot.
+function assertReviewedReceipt(receipt: { updatedAt: Date }, expectedUpdatedAt?: string) {
+  if (expectedUpdatedAt !== undefined && receipt.updatedAt.toISOString() !== expectedUpdatedAt) {
+    throw new ServiceError("CONFLICT", "La recepción cambió. Recargá la página y revisá los datos antes de continuar.");
+  }
+}
+
 export async function updatePurchaseReceipt(
   id: string,
   input: UpdatePurchaseReceiptInput,
   ctx: ServiceContext,
+  expectedUpdatedAt?: string,
 ): Promise<PurchaseReceiptView> {
   await assertProcurementTenantModule(ctx);
   if (!canEditPurchaseReceipts(ctx.roles)) {
@@ -585,6 +618,7 @@ export async function updatePurchaseReceipt(
   if (existing.tenantId !== ctx.tenantId) throw new ServiceError("FORBIDDEN", "Cross-tenant access denied");
   if (isCrossCompany(existing.companyId, ctx)) throw new ServiceError("FORBIDDEN", "La recepción no pertenece a la empresa activa");
   await assertProjectAllowsOperationalMutation(existing.projectId, ctx);
+  assertReviewedReceipt(existing, expectedUpdatedAt);
   if (existing.status !== "DRAFT") {
     throw new ServiceError("CONFLICT", `La recepción en estado "${existing.status}" no puede editarse.`);
   }
@@ -594,24 +628,13 @@ export async function updatePurchaseReceipt(
   if (!po) throw new ServiceError("NOT_FOUND", "Orden de compra no encontrada");
   assertPoEligibleForReceipt(po.status);
 
-  const settings = await getCompanyProcurementSettingsForProject(existing.projectId, { ...ctx, companyId: existing.companyId });
-  const tolerancePct = new Prisma.Decimal(settings.overReceiptTolerancePct);
-
   if (input.warehouseId) {
     await assertWarehouseOkForPo(input.warehouseId, po, ctx);
   }
 
-  const draftReservedByLine = await loadDraftReservedByLine(
-    po.id,
-    po.lines.map((l) => l.id),
-    ctx,
-    { excludeReceiptId: id },
-  );
-
-  assertReceiptLinesFit(input.lines, po.lines, tolerancePct, draftReservedByLine);
-
   const receipt = await prisma.$transaction(async (tx) => {
-    await lockProjectForOperationalMutation(tx, existing.projectId, ctx);
+    const settings = await lockProcurementDocumentSettings(tx, existing, ctx);
+    const tolerancePct = new Prisma.Decimal(settings.overReceiptTolerancePct);
     await tx.$queryRaw`SELECT id FROM purchase_orders WHERE id = ${po.id} AND "tenantId" = ${ctx.tenantId} FOR UPDATE`;
     const currentPo = await tx.purchaseOrder.findFirst({ where: { id: po.id, tenantId: ctx.tenantId, projectId: existing.projectId, companyId: existing.companyId }, include: procurementOrderParentScopeInclude });
     if (!currentPo) throw new ServiceError("NOT_FOUND", "Orden de compra no encontrada");
@@ -623,11 +646,12 @@ export async function updatePurchaseReceipt(
       WHERE id = ${id} AND "tenantId" = ${ctx.tenantId}
       FOR UPDATE
     `;
-    const currentReceipt = await tx.purchaseReceipt.findFirst({ where: { id, tenantId: ctx.tenantId, companyId: existing.companyId, projectId: existing.projectId }, include: receiptInclude });
+    const currentReceipt = await tx.purchaseReceipt.findFirst({ where: { id, tenantId: ctx.tenantId, companyId: existing.companyId, projectId: existing.projectId, purchaseOrderId: existing.purchaseOrderId }, include: receiptInclude });
     if (!currentReceipt || currentReceipt.updatedAt.getTime() !== existing.updatedAt.getTime()) throw new ServiceError("CONFLICT", "La recepción cambió durante la edición. Recargá e intentá de nuevo.");
     assertReceiptRelations(currentReceipt);
     if (input.warehouseId) await assertWarehouseOkForPo(input.warehouseId, currentPo, ctx, tx);
-    assertReceiptLinesFit(input.lines, currentPo.lines, tolerancePct, await loadDraftReservedByLine(po.id, currentPo.lines.map((line) => line.id), { ...ctx, companyId: po.companyId }, { excludeReceiptId: id, db: tx }));
+    const { reserved } = await loadDraftReservations([currentPo], ctx, { excludeReceiptId: id, db: tx });
+    assertReceiptLinesFit(input.lines, currentPo.lines, tolerancePct, reserved);
     const claimed = await tx.purchaseReceipt.updateMany({
       where: { id, tenantId: ctx.tenantId, status: "DRAFT" },
       data: {
@@ -663,13 +687,14 @@ export async function updatePurchaseReceipt(
       { projectId: full.projectId, companyId: full.companyId },
       { after: { purchaseOrderId: po.id, number: po.number }, tx },
     );
+    await assertCurrentProcurementAccess(tx, full, ctx, { inventory: !!full.warehouseId });
     return full;
   }, { maxWait: 10_000, timeout: 30_000 });
 
   return toPurchaseReceiptView(receipt);
 }
 
-export async function confirmPurchaseReceipt(id: string, ctx: ServiceContext): Promise<PurchaseReceiptView> {
+export async function confirmPurchaseReceipt(id: string, ctx: ServiceContext, expectedUpdatedAt?: string): Promise<PurchaseReceiptView> {
   await assertProcurementTenantModule(ctx);
   if (!canEditPurchaseReceipts(ctx.roles)) {
     throw new ServiceError("FORBIDDEN", "Sin permisos para confirmar recepciones");
@@ -683,34 +708,30 @@ export async function confirmPurchaseReceipt(id: string, ctx: ServiceContext): P
   if (existing.tenantId !== ctx.tenantId) throw new ServiceError("FORBIDDEN", "Cross-tenant access denied");
   if (ctx.companyId && existing.companyId !== ctx.companyId) throw new ServiceError("FORBIDDEN", "El documento no pertenece a la empresa activa");
   await assertProjectAllowsOperationalMutation(existing.projectId, ctx);
+  assertReviewedReceipt(existing, expectedUpdatedAt);
   assertReceiptRelations(existing);
   if (existing.status !== "DRAFT") {
     throw new ServiceError("CONFLICT", `La recepción en estado "${existing.status}" no puede confirmarse.`);
   }
 
-  const settings = await getCompanyProcurementSettingsForProject(existing.projectId, { ...ctx, companyId: existing.companyId });
-  const tolerancePct = new Prisma.Decimal(settings.overReceiptTolerancePct);
-
   const snapshot = existing;
-  const receipt = await prisma.$transaction(async (tx) => {
-    // Project lock comes before receipt, PO and stock locks; schedule edits use it too.
-    await lockProjectForOperationalMutation(tx, snapshot.projectId, ctx);
-    await lockProcurementCompanyForNumbering(tx, snapshot.companyId, ctx.tenantId);
-    // Claim DRAFT first so concurrent cancel cannot race after stock/PO mutations.
+  const { receipt, autoDraftApInvoiceOnReceipt } = await prisma.$transaction(async (tx) => {
+    const settings = await lockProcurementDocumentSettings(tx, snapshot, ctx);
+    const tolerancePct = new Prisma.Decimal(settings.overReceiptTolerancePct);
+    // Match the order → receipt lock order used by edits and cancellations.
+    await tx.$queryRaw`SELECT id FROM purchase_orders WHERE id = ${snapshot.purchaseOrderId} AND "tenantId" = ${ctx.tenantId} FOR UPDATE`;
     await tx.$queryRaw`
       SELECT id FROM purchase_receipts
       WHERE id = ${id} AND "tenantId" = ${ctx.tenantId}
       FOR UPDATE
     `;
     const existing = await tx.purchaseReceipt.findFirst({
-      where: { id, tenantId: ctx.tenantId, projectId: snapshot.projectId },
+      where: { id, tenantId: ctx.tenantId, projectId: snapshot.projectId, companyId: snapshot.companyId, purchaseOrderId: snapshot.purchaseOrderId },
       include: receiptInclude,
     });
     if (!existing || existing.updatedAt.getTime() !== snapshot.updatedAt.getTime()) {
       throw new ServiceError("CONFLICT", "La recepción cambió durante la confirmación. Recargá e intentá de nuevo.");
     }
-    if (ctx.companyId && existing.companyId !== ctx.companyId) throw new ServiceError("FORBIDDEN", "La recepción no pertenece a la empresa activa");
-    await tx.$queryRaw`SELECT id FROM purchase_orders WHERE id = ${existing.purchaseOrderId} AND "tenantId" = ${ctx.tenantId} FOR UPDATE`;
     const currentOrder = await tx.purchaseOrder.findFirst({ where: { id: existing.purchaseOrderId, tenantId: ctx.tenantId, projectId: existing.projectId, companyId: existing.companyId } });
     if (!currentOrder) throw new ServiceError("NOT_FOUND", "Orden de compra no encontrada en esta obra y empresa");
     assertPoEligibleForReceipt(currentOrder.status);
@@ -728,19 +749,20 @@ export async function confirmPurchaseReceipt(id: string, ctx: ServiceContext): P
       await lockStockBalanceKeys(tx, productIds.map((productId) => ({ warehouseId: existing.warehouseId!, productId })));
       // Product.unit can only be trusted after its lock; compare before any quantity/status effect.
       const products = await tx.product.findMany({
-        where: { id: { in: productIds }, tenantId: ctx.tenantId },
+        where: { id: { in: productIds }, tenantId: ctx.tenantId, status: "ACTIVE" },
         select: { id: true, companyId: true, unit: true },
       });
       for (const line of existing.lines) {
         if (!line.purchaseOrderLine.productId) continue;
         const product = products.find((row) => row.id === line.purchaseOrderLine.productId);
         if (!product || isCrossCompany(product.companyId, { ...ctx, companyId: existing.companyId })) {
-          throw new ServiceError("CONFLICT", "El producto no pertenece a la empresa de la recepción");
+          throw new ServiceError("CONFLICT", "El producto no está disponible para la empresa de la recepción.");
         }
         assertProductUnitCompatible(product.unit, line.purchaseOrderLine.unit);
       }
       await assertWarehouseOkForPo(existing.warehouseId, currentOrder, ctx, tx);
     }
+    const { reserved } = await loadDraftReservations([existing.purchaseOrder], ctx, { excludeReceiptId: id, db: tx });
     const confirmed = await tx.purchaseReceipt.updateMany({
       where: { id, tenantId: ctx.tenantId, status: "DRAFT" },
       data: { status: PurchaseReceiptStatus.CONFIRMED, updatedBy: ctx.actorUserId },
@@ -755,7 +777,7 @@ export async function confirmPurchaseReceipt(id: string, ctx: ServiceContext): P
       await tx.$queryRaw`SELECT id FROM purchase_order_lines WHERE id = ${lineId} FOR UPDATE`;
       lockedLines.push(await tx.purchaseOrderLine.findUniqueOrThrow({ where: { id: lineId }, select: { id: true, description: true, quantity: true, receivedQuantity: true } }));
     }
-    assertReceiptLinesFit(existing.lines, lockedLines, tolerancePct);
+    assertReceiptLinesFit(existing.lines, lockedLines, tolerancePct, reserved);
 
     // Increment receivedQuantity on each PO line
     for (const line of existing.lines) {
@@ -822,12 +844,13 @@ export async function confirmPurchaseReceipt(id: string, ctx: ServiceContext): P
       { projectId: existing.projectId, companyId: existing.companyId },
       { after: { purchaseOrderId: existing.purchaseOrderId, number: po?.number ?? null }, tx },
     );
-    return receipt;
+    await assertCurrentProcurementAccess(tx, receipt, ctx, { inventory: !!receipt.warehouseId });
+    return { receipt, autoDraftApInvoiceOnReceipt: settings.autoDraftApInvoiceOnReceipt };
   }, { maxWait: 10_000, timeout: 30_000 });
 
   // [D-108] Best-effort AP draft after confirm — never rolls back the receipt.
   let autoDraftApWarning: string | null = null;
-  if (settings.autoDraftApInvoiceOnReceipt) {
+  if (autoDraftApInvoiceOnReceipt) {
     try {
       const { isTenantModuleEnabled } = await import("../tenant-modules/tenant-module.service");
       const apEnabled = await isTenantModuleEnabled(ctx, "AP");
@@ -870,7 +893,7 @@ export async function confirmPurchaseReceipt(id: string, ctx: ServiceContext): P
   return autoDraftApWarning ? { ...view, autoDraftApWarning } : view;
 }
 
-export async function cancelPurchaseReceipt(id: string, ctx: ServiceContext): Promise<PurchaseReceiptView> {
+export async function cancelPurchaseReceipt(id: string, ctx: ServiceContext, expectedUpdatedAt?: string): Promise<PurchaseReceiptView> {
   await assertProcurementTenantModule(ctx);
   if (!canEditPurchaseReceipts(ctx.roles)) {
     throw new ServiceError("FORBIDDEN", "Sin permisos para anular recepciones");
@@ -885,20 +908,22 @@ export async function cancelPurchaseReceipt(id: string, ctx: ServiceContext): Pr
 
   if (isCrossCompany(existing.companyId, ctx)) throw new ServiceError("FORBIDDEN", "La recepción no pertenece a la empresa activa");
   await assertProjectAllowsOperationalMutation(existing.projectId, ctx);
+  assertReviewedReceipt(existing, expectedUpdatedAt);
   assertReceiptRelations(existing);
   if (existing.status === "CANCELLED") {
     throw new ServiceError("CONFLICT", "La recepción ya está anulada");
   }
   const receipt = await prisma.$transaction(async (tx) => {
-    await lockProjectForOperationalMutation(tx, existing.projectId, ctx);
+    await lockProcurementDocumentSettings(tx, existing, ctx);
     await tx.$queryRaw`SELECT id FROM purchase_orders WHERE id = ${existing.purchaseOrderId} AND "tenantId" = ${ctx.tenantId} FOR UPDATE`;
     await tx.$queryRaw`SELECT id FROM purchase_receipts WHERE id = ${id} AND "tenantId" = ${ctx.tenantId} FOR UPDATE`;
     const before = await tx.purchaseReceipt.findFirst({
-      where: { id, tenantId: ctx.tenantId, companyId: existing.companyId, projectId: existing.projectId },
+      where: { id, tenantId: ctx.tenantId, companyId: existing.companyId, projectId: existing.projectId, purchaseOrderId: existing.purchaseOrderId },
       include: receiptInclude,
     });
     if (!before) throw new ServiceError("NOT_FOUND", "Recepción no encontrada");
     assertReceiptRelations(before);
+    assertReviewedReceipt(before, existing.updatedAt.toISOString());
     if (before.status === "CANCELLED") {
       throw new ServiceError("CONFLICT", "La recepción ya está anulada");
     }
@@ -968,6 +993,9 @@ export async function cancelPurchaseReceipt(id: string, ctx: ServiceContext): Pr
         tx,
       },
     );
+    // A reversal may wait on stock locks. Retain the right to undo a prior
+    // movement without requiring a currently selectable catalog or warehouse.
+    await assertCurrentProcurementAccess(tx, before, ctx);
     return receipt;
   }, { maxWait: 10_000, timeout: 30_000 });
 

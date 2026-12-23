@@ -98,19 +98,18 @@ export async function listFieldProjects(
 
 export async function getFieldHome(
   ctx: ServiceContext,
-  options?: { preferredProjectId?: string | null; pendingCounts?: FieldPendingCounts },
+  options?: { preferredProjectId?: string | null; requiredProjectId?: string; pendingCounts?: FieldPendingCounts },
 ): Promise<FieldHomeView> {
   const started = Date.now();
   const gate = await getTenantModuleGate(ctx);
   const canListProjects = gate.isEnabled("PROJECTS") && can(ctx.roles, "VIEW", "PROJECTS");
   const actions = getFieldHomeActions(ctx.roles, gate);
 
-  const projects = canListProjects ? await listFieldProjects(ctx) : [];
-
-  const preferred =
-    options?.preferredProjectId && isUuid(options.preferredProjectId)
-      ? options.preferredProjectId
-      : null;
+  // An explicit report scope cannot fall back to the only other active project.
+  const required = options?.requiredProjectId;
+  const projects = canListProjects && !required ? await listFieldProjects(ctx) : [];
+  const candidate = required ?? options?.preferredProjectId;
+  const preferred = candidate && isUuid(candidate) ? candidate : null;
   const preferredRow =
     preferred && canAccessProjectLayout(ctx.roles, gate) && (canListProjects || Object.values(actions).some(Boolean))
       ? await prisma.project.findFirst({
@@ -123,6 +122,9 @@ export async function getFieldHome(
           select: { id: true, code: true, name: true, status: true },
         })
       : null;
+  if (required && !preferredRow) {
+    throw new ServiceError("NOT_FOUND", "La obra consultada no está disponible en Campo.");
+  }
   const featuredProject = canListProjects ? preferredRow ?? (projects.length === 1 ? projects[0]! : null) : null;
   const needsProjectSelection = projects.length > 1 && featuredProject == null;
 
@@ -137,6 +139,7 @@ export async function getFieldHome(
       ? Promise.resolve({ counts: options.pendingCounts })
       : getMyFieldPendingItems(ctx, {
           countsOnly: true,
+          ...(required ? { projectId: required } : {}),
         }),
     canSchedule
       ? prisma.scheduleItem.findMany({

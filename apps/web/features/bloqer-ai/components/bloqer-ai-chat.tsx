@@ -2,10 +2,11 @@
 
 import { useAiQuotaCooldown } from "@/lib/use-ai-quota-cooldown";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { usePathname } from "next/navigation";
+import dynamic from "next/dynamic";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
-import { Sparkles } from "lucide-react";
+import { ArrowLeft, FilePlus2, ShoppingCart, Sparkles } from "lucide-react";
 import type { AiPresentation } from "@bloqer/ai";
 import { aiPresentationSchema } from "@bloqer/ai";
 import {
@@ -17,9 +18,21 @@ import {
 } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { useHasMounted } from "@/lib/media-query";
 import { sanitizeAssistantPlainText, filterSafeAiLinks } from "@/features/bloqer-ai/lib/safe-ai-content";
 import { BloqerAiPresentationView } from "@/features/bloqer-ai/components/bloqer-ai-presentation";
 import { AI_CHAT_MAX_MESSAGE_CHARS, buildAiChatHistory } from "@/features/bloqer-ai/lib/chat-history";
+
+import type { InvoiceChatIdentity, ProcurementOperation } from "@bloqer/services";
+import { useInvoiceCaptureGuard } from "@/features/ap/lib/use-invoice-capture-guard";
+import { procurementIntent } from "../lib/procurement-intent";
+import { startsInvoiceCapture } from "../lib/invoice-intent";
+import { useChatSessionGuard } from "../lib/use-chat-session-guard";
+
+const ProcurementChat = dynamic(() => import("./procurement-chat").then(module => module.ProcurementChat),
+  { loading: () => <p role="status" className="p-5 text-sm text-muted-foreground">Abriendo Compras…</p> });
+const InvoiceChat = dynamic(() => import("./invoice-chat").then(module => module.InvoiceChat),
+  { loading: () => <p role="status" className="p-5 text-sm text-muted-foreground">Preparando la carga…</p> });
 
 type ChatMessage = {
   id: string;
@@ -32,12 +45,18 @@ type ChatMessage = {
 };
 
 type BloqerAiChatProps = {
+  chatIdentity: string;
+  invoiceIdentity?: InvoiceChatIdentity;
+  procurement?: Record<ProcurementOperation, boolean>;
   canSearchDocuments: boolean;
   enabled: boolean;
   currentProjectId?: string | null;
 };
 
 function suggestionsFor(pathname: string, hasProject: boolean): string[] {
+  if (hasProject && /\/(compras|solicitudes-compra|ordenes-compra|recepciones)(?:\/|$)/.test(pathname)) {
+    return ["¿Qué OC faltan recibir?", "¿Qué entregas se confirmaron?", "¿Qué solicitudes siguen enviadas a Compras?"];
+  }
   if (hasProject || pathname.includes("/proyectos/")) {
     return [
       "¿Cómo viene esta obra?",
@@ -85,17 +104,40 @@ function withoutTrailingEmptyTurn(messages: ChatMessage[]): ChatMessage[] {
   return messages.slice(0, -1);
 }
 
-export function BloqerAiChat({ enabled, currentProjectId, canSearchDocuments }: BloqerAiChatProps) {
+export function BloqerAiChat(props: BloqerAiChatProps) {
   const pathname = usePathname();
-  const projectId = currentProjectId ?? projectIdFromPath(pathname);
-  // A different project (including company scope) must not inherit conversation data.
-  // Unmounting also aborts an in-flight response before the new context can send.
-  return <BloqerAiChatSession key={projectId ?? "company"} enabled={enabled} currentProjectId={projectId} canSearchDocuments={canSearchDocuments} />;
+  const projectId = props.currentProjectId ?? projectIdFromPath(pathname);
+  const router = useRouter();
+  const [generation, setGeneration] = useState(0);
+  const resetSession = useCallback(() => {
+    // Clear the entire sheet even if the server returns the same layout key.
+    setGeneration(value => value + 1);
+    router.refresh();
+  }, [router]);
+  return <BloqerAiChatSession key={`${projectId ?? "company"}:${Boolean(props.invoiceIdentity)}:${JSON.stringify(props.procurement)}:${generation}`} {...props}
+    currentProjectId={projectId} resetSession={resetSession} />;
 }
 
-function BloqerAiChatSession({ enabled, currentProjectId, canSearchDocuments }: BloqerAiChatProps) {
+function BloqerAiChatSession({ enabled, currentProjectId, canSearchDocuments, invoiceIdentity, procurement, chatIdentity,
+  resetSession }: BloqerAiChatProps & { resetSession: () => void }) {
   const pathname = usePathname();
+  const mounted = useHasMounted();
   const [open, setOpen] = useState(false);
+  const [pickTarget, setPickTarget] = useState(false);
+  const [invoice, setInvoice] = useState(false);
+  const [invoiceDenied, setInvoiceDenied] = useState(false);
+  const [purchase, setPurchase] = useState<{ kind: ProcurementOperation; text: string } | null>(null);
+  const [purchaseDenied, setPurchaseDenied] = useState(false);
+  const purchaseDirty = useRef(false);
+  const markPurchase = useCallback((dirty: boolean) => { purchaseDirty.current = dirty; }, []);
+  const close = useCallback(() => { purchaseDirty.current = false; setPurchase(null); setInvoice(false); setOpen(false); }, []);
+  const leavePurchase = () => {
+    if (purchaseDirty.current && !window.confirm("Vas a salir de Compras y perder los datos sin guardar. ¿Querés salir?")) return false;
+    purchaseDirty.current = false;
+    setPurchase(null);
+    return true;
+  };
+  const guard = useInvoiceCaptureGuard(open && invoice, close);
   const quota = useAiQuotaCooldown();
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -103,6 +145,12 @@ function BloqerAiChatSession({ enabled, currentProjectId, canSearchDocuments }: 
   const [toolStatus, setToolStatus] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const onDeny = useCallback(() => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    resetSession();
+  }, [resetSession]);
+  const checking = useChatSessionGuard(messages.length > 0 || !!input, invoice || Boolean(purchase), onDeny);
 
   const resolvedProjectId = currentProjectId ?? projectIdFromPath(pathname);
   const suggestions = useMemo(
@@ -133,7 +181,26 @@ function BloqerAiChatSession({ enabled, currentProjectId, canSearchDocuments }: 
   if (!enabled) return null;
 
   async function send(text: string) {
+    if (checking) return;
     const trimmed = text.trim();
+    const intent = procurementIntent(trimmed);
+    setPurchaseDenied(false);
+    if (intent && !abortRef.current) {
+      setInvoiceDenied(false);
+      if (procurement?.[intent]) {
+        setInput("");
+        setPurchase({ kind: intent, text: trimmed });
+      } else setPurchaseDenied(true);
+      return;
+    }
+    if (startsInvoiceCapture(trimmed) && !abortRef.current) {
+      setInput("");
+      setPickTarget(/\bfactura\s+\S/i.test(trimmed));
+      if (invoiceIdentity) setInvoice(true);
+      else setInvoiceDenied(true);
+      return;
+    }
+    setInvoiceDenied(false);
     if (quota.isBlocked() || !trimmed || trimmed.length > AI_CHAT_MAX_MESSAGE_CHARS || abortRef.current) return;
     const ac = new AbortController();
     abortRef.current = ac;
@@ -156,17 +223,25 @@ function BloqerAiChatSession({ enabled, currentProjectId, canSearchDocuments }: 
       const history = buildAiChatHistory([...messages, userMsg]);
       const res = await fetch("/api/ai/chat", {
         method: "POST",
+        redirect: "manual",
         headers: { "Content-Type": "application/json" },
         signal: ac.signal,
         body: JSON.stringify({
           messages: history,
+          expectedIdentity: chatIdentity,
           currentRoute: pathname,
           currentProjectId: resolvedProjectId ?? undefined,
           isFirstAssistantTurn: !messages.some((m) => m.role === "assistant"),
         }),
       });
+      if (ac.signal.aborted) return;
+      if (res.type === "opaqueredirect" || [401, 403, 409].includes(res.status)) {
+        onDeny();
+        return;
+      }
       if (!res.ok || !res.body || !res.headers.get("Content-Type")?.startsWith("text/event-stream")) {
         const err = await res.json().catch(() => ({ error: "No se pudo consultar a Bloqer AI." }));
+        if (ac.signal.aborted) return;
         const msg = quota.onResponse(res, typeof err.error === "string" ? err.error : "Error al consultar el asistente.");
         if (res.status === 429 || res.status === 503) setInput(trimmed);
         setMessages((prev) =>
@@ -187,7 +262,7 @@ function BloqerAiChatSession({ enabled, currentProjectId, canSearchDocuments }: 
           break;
         }
         const { done, value } = await reader.read();
-        if (done) break;
+        if (done || ac.signal.aborted) break;
         buffer += decoder.decode(value, { stream: true });
         const parts = buffer.split("\n");
         buffer = parts.pop() ?? "";
@@ -276,7 +351,7 @@ function BloqerAiChatSession({ enabled, currentProjectId, canSearchDocuments }: 
         throw new Error("Incomplete AI response stream");
       }
     } catch (err) {
-      if (err instanceof DOMException && err.name === "AbortError") {
+      if (ac.signal.aborted || (err instanceof DOMException && err.name === "AbortError")) {
         setMessages((prev) => withoutAbortedEmptyTurn(prev, assistantId));
         return;
       }
@@ -302,6 +377,7 @@ function BloqerAiChatSession({ enabled, currentProjectId, canSearchDocuments }: 
       <div aria-hidden="true" className="h-16 shrink-0" />
       <button
         type="button"
+        disabled={!mounted}
         onClick={() => setOpen(true)}
         className={cn(
           "group fixed bottom-20 right-4 z-40 flex h-11 items-center overflow-hidden rounded-full bg-primary px-3 text-sm font-medium text-primary-foreground shadow-lg",
@@ -318,22 +394,30 @@ function BloqerAiChatSession({ enabled, currentProjectId, canSearchDocuments }: 
         </span>
       </button>
 
-      <Sheet open={open} onOpenChange={setOpen}>
+      <Sheet open={open} onOpenChange={value => {
+        if (value) setOpen(true);
+        else if (purchase ? leavePurchase() : !invoice || guard.canClose()) close();
+      }}>
         <SheetContent
           side="right"
-          className="flex w-full flex-col gap-0 p-0 sm:max-w-md max-sm:w-full"
+          className={cn("flex w-full flex-col gap-0 p-0 max-sm:w-full", invoice || purchase ? "sm:max-w-2xl" : "sm:max-w-md")}
         >
           <SheetHeader className="border-b px-4 py-3 pr-12 text-left">
             <div>
               <SheetTitle className="flex items-center gap-2 text-base">
-                <Sparkles className="h-4 w-4" />
-                Preguntale a Bloqer
+                {invoice || purchase ? <>
+                  <Button type="button" variant="ghost" size="icon" aria-label="Volver al chat" onClick={() => { if (purchase) leavePurchase(); else if (guard.canClose()) setInvoice(false); }}>
+                    <ArrowLeft className="size-4" />
+                  </Button>
+                  {purchase ? "Compras" : "Cargar factura"}
+                </> : <><Sparkles className="h-4 w-4" /> Preguntale a Bloqer</>}
               </SheetTitle>
               <SheetDescription className="text-xs">
-                Ayuda del producto y datos autorizados (solo lectura). El historial vive
-                solo en esta sesión y se reinicia al cambiar de obra o empresa.
+                {purchase ? "Revisá el destino y los renglones. Guardar el borrador requiere tu confirmación." :
+                  invoice ? "Revisá el original antes de crear el borrador. No se emite ni se paga." :
+                  "Consultá datos autorizados. El historial se reinicia al cambiar de obra o empresa."}
               </SheetDescription>
-              {resolvedProjectId && canSearchDocuments && (
+              {!invoice && !purchase && !checking && resolvedProjectId && canSearchDocuments && (
                 <a className="mt-2 inline-block text-sm text-primary underline" href={`/proyectos/${resolvedProjectId}/documentos/buscar`}>
                   Consultar documentos de esta obra
                 </a>
@@ -341,7 +425,15 @@ function BloqerAiChatSession({ enabled, currentProjectId, canSearchDocuments }: 
             </div>
           </SheetHeader>
 
-          <div className="flex min-h-0 flex-1 flex-col">
+          {purchase && procurement ? (
+            <ProcurementChat identity={chatIdentity} permissions={procurement} start={purchase} currentProjectId={resolvedProjectId}
+              onDirty={markPurchase} onDeny={onDeny} onNavigate={close} />
+          ) : invoice && invoiceIdentity ? (
+            <InvoiceChat identity={invoiceIdentity} currentProjectId={pickTarget ? null : resolvedProjectId}
+              onFileChange={guard.onFileChange} onNavigate={close} onDeny={onDeny} />
+          ) : checking ? (
+            <p role="status" className="p-5 text-sm text-muted-foreground">Verificando el acceso al historial. Necesitás conexión para continuar.</p>
+          ) : <div className="flex min-h-0 flex-1 flex-col">
             <div role="log" aria-live="polite" aria-relevant="additions text" className="flex-1 space-y-3 overflow-y-auto px-4 py-3">
               {messages.length === 0 ? (
                 <div className="space-y-2">
@@ -414,6 +506,15 @@ function BloqerAiChatSession({ enabled, currentProjectId, canSearchDocuments }: 
             </div>
 
             <div className="border-t p-3">
+              {(invoiceIdentity || procurement) && <div className="mb-3 flex flex-wrap gap-2">
+                {invoiceIdentity && <Button type="button" variant="outline" className="min-h-11 flex-1 gap-2" disabled={busy}
+                  onClick={() => { setPickTarget(false); setInvoice(true); }}><FilePlus2 className="size-4" />Cargar factura</Button>}
+                {procurement && <Button type="button" variant="outline" className="min-h-11 flex-1 gap-2" disabled={busy}
+                  onClick={() => setPurchase({ kind: procurement.request ? "request" : "receipt", text: "" })}>
+                  <ShoppingCart className="size-4" />Compras</Button>}
+              </div>}
+              {purchaseDenied && <p className="mb-2 text-sm" role="status">Esta operación de Compras no está disponible para tu cuenta.</p>}
+              {invoiceDenied && <p className="mb-2 text-sm" role="status">No tenés permiso para cargar facturas.</p>}
               <p className="mb-2 text-xs text-muted-foreground">
                 También podés abrir el{" "}
                 <Link href="/ayuda" className="underline underline-offset-2">
@@ -444,7 +545,7 @@ function BloqerAiChatSession({ enabled, currentProjectId, canSearchDocuments }: 
                 </div>
               </form>
             </div>
-          </div>
+          </div>}
         </SheetContent>
       </Sheet>
     </>

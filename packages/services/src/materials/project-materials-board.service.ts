@@ -7,7 +7,7 @@ import {
   formatCalendarDate,
   PRODUCT_TIMEZONE,
 } from "@bloqer/utils";
-import { uniqueRelatedId } from "./materials-field";
+import { isMaterialsFieldShortage, uniqueRelatedId } from "./materials-field";
 import { needQtyFromApuLineExact } from "./material-commitment-pure";
 import { companyScopeFilter } from "../company-scope";
 import { requireProjectAccess } from "../security/access";
@@ -48,9 +48,9 @@ export type MaterialsBoardRow = {
   orderedQty: string;
   receivedQty: string;
   consumedQty: string;
-  shortfallQty: string;
+  shortfallQty: string | null;
   /** max(0, ordered − received). Derived; not warehouse stock. */
-  pendingReceiptQty: string;
+  pendingReceiptQty: string | null;
   /** Inclusive product-TZ dates from linked schedule items; null if unscheduled. */
   requiredStart: string | null;
   requiredEnd: string | null;
@@ -80,7 +80,7 @@ export type MaterialsBoardReport = {
     orderedQty: string;
     receivedQty: string;
     consumedQty: string;
-    shortfallRows: number;
+    shortfallRows: number | null;
   };
   warnings: string[];
 };
@@ -190,7 +190,7 @@ export async function getProjectMaterialsBoard(
     throw new ServiceError("FORBIDDEN", "Presupuestos o proyectos deshabilitados");
   }
 
-  await requireProjectAccess(projectId, ctx);
+  const project = await requireProjectAccess(projectId, ctx);
 
   const budget = await resolveApprovedBudgetForProject(projectId, filters.budgetId, ctx);
   if (!budget) return { type: "NO_APPROVED_BUDGETS" };
@@ -202,7 +202,8 @@ export async function getProjectMaterialsBoard(
   const canReadOrders = gate.isEnabled("PROCUREMENT") && canViewProcurementProjectArea(ctx.roles);
   const canReadInventory = gate.isEnabled("INVENTORY") && can(ctx.roles, "VIEW", "INVENTORY");
   const canReadSchedule = gate.isEnabled("SCHEDULE") && canViewProjectScheduleArea(ctx.roles);
-  if (!canReadRequests || !canReadOrders) warnings.push("Cobertura de pedidos incompleta: no tenés disponibles todas las fuentes de compras.");
+  const complete = canReadRequests && canReadOrders;
+  if (!complete) warnings.push("Cobertura de pedidos incompleta. Verificá con Compras cuánto falta pedir.");
   if (!canReadInventory) warnings.push("Inventario no disponible: no se consulta el consumo de materiales.");
   if (!canReadSchedule) warnings.push("Cronograma no disponible: no se consultan fechas de necesidad.");
 
@@ -613,8 +614,8 @@ export async function getProjectMaterialsBoard(
       orderedQty: agg.orderedQty.toFixed(4),
       receivedQty: agg.receivedQty.toFixed(4),
       consumedQty: agg.consumedQty.toFixed(4),
-      shortfallQty: shortfall.toFixed(4),
-      pendingReceiptQty: pendingReceipt.toFixed(4),
+      shortfallQty: complete ? shortfall.toFixed(4) : null,
+      pendingReceiptQty: complete ? pendingReceipt.toFixed(4) : null,
       // Schedule dates are PostgreSQL DATE values represented at UTC midnight.
       requiredStart: required ? required.start.toISOString().slice(0, 10) : null,
       requiredEnd: required ? required.end.toISOString().slice(0, 10) : null,
@@ -636,14 +637,27 @@ export async function getProjectMaterialsBoard(
   );
 
   const productIds = [...new Set(rows.map((r) => r.productId).filter((id): id is string => Boolean(id)))];
-  if (canReadInventory && productIds.length > 0) {
-    const products = await prisma.product.findMany({
-      where: { id: { in: productIds }, tenantId: ctx.tenantId, ...companyScopeFilter(ctx) },
-      select: { id: true, sku: true },
-    });
-    const skuById = new Map(products.map((p) => [p.id, p.sku]));
-    for (const row of rows) {
-      if (row.productId) row.productSku = skuById.get(row.productId) ?? null;
+  // Aggregate by the original product internally. Never pass a private id to the
+  // request link or its UI key when the inventory selector cannot return it.
+  const productCompanyId = ctx.companyId ?? project.companyId;
+  const products = canReadInventory && productIds.length > 0
+    ? await prisma.product.findMany({
+        where: {
+          id: { in: productIds }, tenantId: ctx.tenantId,
+          ...(productCompanyId ? companyScopeFilter({ ...ctx, companyId: productCompanyId }) : { companyId: null }),
+        },
+        select: { id: true, sku: true },
+      })
+    : [];
+  const skuById = new Map(products.map((p) => [p.id, p.sku]));
+  for (const [index, row] of rows.entries()) {
+    if (!row.productId) continue;
+    if (skuById.has(row.productId)) {
+      row.productSku = skuById.get(row.productId) ?? null;
+    } else {
+      row.productId = null;
+      row.rowKey = `${row.wbsNodeId}::resource:${row.costAnalysisLineId ?? index}`;
+      row.missingProduct = true;
     }
   }
 
@@ -667,7 +681,7 @@ export async function getProjectMaterialsBoard(
       orderedQty: totOrd.toFixed(4),
       receivedQty: totRec.toFixed(4),
       consumedQty: totCons.toFixed(4),
-      shortfallRows: rows.filter((r) => !/^-?0+(\.0+)?$/.test(r.shortfallQty.trim())).length,
+      shortfallRows: complete ? rows.filter(isMaterialsFieldShortage).length : null,
     },
     warnings: [...new Set(warnings)],
   };

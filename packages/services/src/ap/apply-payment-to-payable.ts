@@ -19,7 +19,7 @@ import { isCrossCompany } from "../company-scope";
 import { ServiceContext, ServiceError } from "../types";
 import { requireIdempotencyKey } from "../idempotency/idempotency";
 import { formatSupplierInvoiceCode } from "../notifications/notification-copy";
-import { assertApTransactionModules } from "./ap-integrity";
+import { assertApCashAuthority } from "./ap-integrity";
 
 type TxClient = Omit<
   typeof prisma,
@@ -165,7 +165,7 @@ export async function applyPaymentToPayable(
 
   await lockPaymentIntent(tx, ctx.tenantId, idempotencyKey);
   const account = await loadPaymentAccount(tx, accountId, payable, ctx);
-  await assertApTransactionModules(tx, ctx, true);
+  await assertApCashAuthority(tx, ctx, payable);
 
   const movementCompanyId = account.companyId ?? ctx.companyId ?? payable.companyId;
   if (!paymentCompanyId) {

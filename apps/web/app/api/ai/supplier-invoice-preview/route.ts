@@ -1,6 +1,9 @@
 import { AiProviderError, SUPPLIER_INVOICE_PREVIEW_MAX_BYTES, userFacingAiProviderErrorMessage } from "@bloqer/ai";
-import { previewSupplierInvoiceDocument, ServiceError, supplierInvoiceDocumentPreviewAvailable } from "@bloqer/services";
+import { isBloqerAiEnabled } from "@bloqer/ai/env";
+import { isStorageConfigured } from "@bloqer/config";
+import { documentIntakeSession, invoiceChatContext, sealInvoiceChatReading, readInvoiceCaptureScope, supplierInvoiceCaptureContext, previewSupplierInvoiceDocument, ServiceError, supplierInvoiceDocumentPreviewAvailable } from "@bloqer/services";
 import { buildTenantServiceContext } from "@/lib/tenant-service-context";
+import { isSameOriginAiRequest } from "@/lib/ai-request-origin";
 import { aiQuotaErrorResponse } from "@/lib/ai-rate-limit";
 
 export const runtime = "nodejs";
@@ -9,9 +12,21 @@ export const maxDuration = 60;
 
 const headers = { "Cache-Control": "no-store" };
 
-export async function GET() {
+export async function GET(req: Request) {
   const ctx = await buildTenantServiceContext();
   if (!ctx) return Response.json({ error: "Sesión requerida." }, { status: 401, headers });
+  const scope = req?.headers.get("x-bloqer-invoice-scope");
+  if (scope != null) {
+    const expected = readInvoiceCaptureScope(scope);
+    try {
+      await supplierInvoiceCaptureContext(ctx, expected, expected?.projectId ?? null);
+    } catch (error) {
+      if (error instanceof ServiceError) return Response.json({ error: error.message }, {
+        status: error.code === "CONFLICT" ? 409 : 403, headers,
+      });
+      return Response.json({ error: "No se pudo verificar el acceso. Volvé a intentar." }, { status: 503, headers });
+    }
+  }
   return Response.json({ enabled: supplierInvoiceDocumentPreviewAvailable() }, { headers });
 }
 
@@ -52,8 +67,7 @@ async function readFormData(req: Request): Promise<FormData> {
 export async function POST(req: Request) {
   const ctx = await buildTenantServiceContext();
   if (!ctx) return Response.json({ error: "Sesión requerida." }, { status: 401, headers });
-  const origin = req.headers.get("origin");
-  if ((origin && origin !== new URL(req.url).origin) || req.headers.get("sec-fetch-site") === "cross-site") {
+  if (!isSameOriginAiRequest(req)) {
     return Response.json({ error: "Origen no permitido." }, { status: 403, headers });
   }
   if (!supplierInvoiceDocumentPreviewAvailable()) {
@@ -71,19 +85,52 @@ export async function POST(req: Request) {
     if (!(file instanceof File) || (project !== null && typeof project !== "string") || (intake !== null && typeof intake !== "string")) {
       throw new ServiceError("VALIDATION", "Seleccioná un comprobante válido.");
     }
+    const projectId = typeof project === "string" && project.trim() ? project.trim() : null;
+    // The effective company can come from a private worksite, even when the
+    // session has no active company. Pin both identities across the extraction.
+    const fromChat = req.headers.get("x-bloqer-invoice-chat") === "1";
+    if (fromChat && (!isBloqerAiEnabled() || !isStorageConfigured())) {
+      throw new ServiceError("FORBIDDEN", "La carga desde el chat no está habilitada.");
+    }
+    const expected = readInvoiceCaptureScope(req.headers.get("x-bloqer-invoice-scope"));
+    if (!expected || expected.actorUserId !== ctx.actorUserId || expected.tenantId !== ctx.tenantId ||
+        expected.activeCompanyId !== ctx.companyId || expected.projectId !== projectId || (fromChat && intake !== null)) {
+      throw new ServiceError("CONFLICT", "Revisá el destino del comprobante.");
+    }
+    const captureCtx = fromChat ? await invoiceChatContext(expected, ctx)
+      : intake === null ? await supplierInvoiceCaptureContext(ctx, expected, projectId)
+        : (await documentIntakeSession(intake, ctx)).ctx;
+    if (!captureCtx.companyId || captureCtx.companyId !== expected.companyId) {
+      throw new ServiceError("CONFLICT", "Revisá la empresa del comprobante.");
+    }
+    const bytes = new Uint8Array(await file.arrayBuffer());
     const preview = await previewSupplierInvoiceDocument({
-      projectId: typeof project === "string" && project.trim() ? project.trim() : null,
+      projectId,
       mimeType: file.type,
-      bytes: new Uint8Array(await file.arrayBuffer()),
+      bytes,
+      ...(fromChat ? { forChat: true } : {}),
       signal: req.signal,
       ...(typeof intake === "string" ? { intakeId: intake } : {}),
-    }, ctx);
+    }, captureCtx);
+    const fresh = await buildTenantServiceContext();
+    if (!fresh || fresh.actorUserId !== ctx.actorUserId || fresh.tenantId !== ctx.tenantId ||
+        fresh.companyId !== ctx.companyId || !ctx.roles.every(role => fresh.roles.includes(role))) {
+      throw new ServiceError("FORBIDDEN", "Cambió el acceso a la lectura. Volvé a abrir la carga.");
+    }
+    if (fromChat) {
+      return Response.json(await sealInvoiceChatReading(expected, preview, bytes, fresh, req.headers.get("x-bloqer-resume-intake")), { headers });
+    }
+    if (intake === null) {
+      await supplierInvoiceCaptureContext(fresh, expected, projectId);
+    } else if ((await documentIntakeSession(intake, fresh)).ctx.companyId !== captureCtx.companyId) {
+      throw new ServiceError("CONFLICT", "Revisá la empresa del comprobante.");
+    }
     return Response.json({ preview }, { headers });
   } catch (error) {
     const quotaResponse = aiQuotaErrorResponse(error);
     if (quotaResponse) return quotaResponse;
     if (error instanceof ServiceError) return Response.json({ error: error.message }, {
-      status: error.code === "UNAUTHORIZED" ? 401 : error.code === "FORBIDDEN" ? 403 : error.code === "NOT_FOUND" ? 404 : 400,
+      status: error.code === "UNAUTHORIZED" ? 401 : error.code === "FORBIDDEN" ? 403 : error.code === "NOT_FOUND" ? 404 : error.code === "CONFLICT" ? 409 : 400,
       headers,
     });
     if (error instanceof AiProviderError) return Response.json({ error: userFacingAiProviderErrorMessage(error.code) }, { status: 502, headers });

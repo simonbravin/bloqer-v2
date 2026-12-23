@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import type { ProcurementDocumentReview } from "@bloqer/validators";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
@@ -24,6 +25,8 @@ import { useProcurementAction } from "../lib/use-procurement-action";
 type Props = {
   poId: string;
   projectId: string;
+  review: ProcurementDocumentReview;
+  orderSummary: string;
   className?: string;
   /** When another primary CTA shares the row, demote to outline. */
   variant?: "default" | "outline";
@@ -33,6 +36,8 @@ type Props = {
 export function AuthorizeAndCommitPoButton({
   poId,
   projectId,
+  review,
+  orderSummary,
   className,
   variant = "default",
 }: Props) {
@@ -44,7 +49,7 @@ export function AuthorizeAndCommitPoButton({
   function confirm() {
     startTransition(async () => {
       setError(null);
-      const res = await authorizeAndCommitPurchaseOrderAction(poId, projectId);
+      const res = await authorizeAndCommitPurchaseOrderAction(poId, projectId, review);
       if ("error" in res) {
         setError(res.error);
         setOpen(false);
@@ -75,9 +80,8 @@ export function AuthorizeAndCommitPoButton({
           <AlertDialogHeader>
             <AlertDialogTitle>¿Autorizar y comprometer?</AlertDialogTitle>
             <AlertDialogDescription>
-              Un solo paso: autoriza la OC y reserva $ en EDT (queda Confirmada =
-              Comprometido). En OC de alto nivel solo administración. Después se puede recibir y
-              facturar.
+              <strong className="block break-words">{orderSummary}</strong>
+              La orden queda confirmada y compromete el costo en la EDT. Después se puede recibir y facturar.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

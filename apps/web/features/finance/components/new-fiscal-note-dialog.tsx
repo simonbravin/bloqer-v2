@@ -9,18 +9,21 @@ import { listCompanySalesNoteParentsAction } from "@/app/(app)/finanzas/facturas
 import { listCompanySupplierNoteParentsAction } from "@/app/(app)/finanzas/facturas-proveedor/actions";
 import { listProjectSalesNoteParentsAction } from "@/app/(app)/proyectos/[id]/facturas/actions";
 import { listProjectSupplierNoteParentsAction } from "@/app/(app)/proyectos/[id]/facturas-proveedor/actions";
-import { CreateFiscalNoteDialog } from "./create-fiscal-note-dialog";
+import { CreateFiscalNoteDialog, type SupplierNoteActor } from "./create-fiscal-note-dialog";
 
 type ParentInvoice = {
   id: string;
   code: string;
   contactName: string;
+  companyName?: string;
+  companyId?: string;
   currency: string;
   balanceDue: string;
 };
 
 type Props = {
   kind: "CREDIT_NOTE" | "DEBIT_NOTE";
+  supplierActor?: SupplierNoteActor;
 } & (
   | { scope: "company-ar" | "company-ap"; projectId?: never }
   | { scope: "project-ar" | "project-ap"; projectId: string }
@@ -84,6 +87,8 @@ export function NewFiscalNoteDialog(props: Props) {
     <CreateFiscalNoteDialog
       kind={kind}
       parentInvoiceId={selected?.id ?? ""}
+      supplierActor={props.supplierActor}
+      supplierCompanyId={selected?.companyId}
       parentCode={selected?.code ?? ""}
       currency={selected?.currency ?? "ARS"}
       openBalance={selected?.balanceDue}
@@ -125,7 +130,7 @@ export function NewFiscalNoteDialog(props: Props) {
           </div>
           {selected ? (
             <p className="rounded-md border border-primary/30 bg-primary/5 px-3 py-2 text-sm">
-              Seleccionada: <strong>{selected.code}</strong> · {selected.contactName} · {selected.currency}
+              Seleccionada: <strong>{selected.code}</strong>{selected.companyName && ` · ${selected.companyName}`} · {selected.contactName} · {selected.currency}
             </p>
           ) : null}
           <div aria-busy={loading} aria-live="polite" className="space-y-1">
@@ -148,6 +153,7 @@ export function NewFiscalNoteDialog(props: Props) {
               >
                 <span className="min-w-0 space-y-0.5">
                   <span className="block font-medium">{parent.code} · {parent.contactName}</span>
+                  {parent.companyName && <span className="block break-words text-xs">{parent.companyName}</span>}
                   <span className="block text-xs text-muted-foreground">
                     Saldo: {formatMoneyAmount(parent.balanceDue, parent.currency)}
                   </span>

@@ -16,8 +16,10 @@ export type ResourceFieldRow = {
   unit: string | null;
   needQty: string;
   orderedQty: string;
+  ordersAvailable: boolean;
+  invoicesAvailable: boolean;
   invoicedQty: string;
-  shortfallQty: string;
+  shortfallQty: string | null;
   requiredStart: string | null;
   requiredEnd: string | null;
   unscheduled: boolean;
@@ -40,6 +42,8 @@ export function toResourceFieldRow(row: ResourceBoardRow): ResourceFieldRow {
     unit: row.unit,
     needQty: row.needQty,
     orderedQty: row.orderedQty,
+    ordersAvailable: row.ordersAvailable,
+    invoicesAvailable: row.invoicesAvailable,
     invoicedQty: row.invoicedQty,
     shortfallQty: row.shortfallQty,
     requiredStart: row.requiredStart,
@@ -79,7 +83,7 @@ export function resourcePedirQuery(
   const q = new URLSearchParams();
   q.set("wbsNodeId", row.wbsNodeId);
   q.set("description", row.description);
-  q.set("quantity", materialsFieldPrefillQuantity(row.shortfallQty));
+  if (row.shortfallQty != null) q.set("quantity", materialsFieldPrefillQuantity(row.shortfallQty));
   if (row.costAnalysisLineId) q.set("costAnalysisLineId", row.costAnalysisLineId);
   if (row.unit) q.set("unit", row.unit);
   q.set("costType", costCategory);
@@ -111,7 +115,7 @@ export function resourceInvoiceHref(
   const q = new URLSearchParams();
   q.set("wbsNodeId", row.wbsNodeId);
   q.set("description", row.description);
-  q.set("quantity", materialsFieldPrefillQuantity(row.shortfallQty));
+  if (row.shortfallQty != null) q.set("quantity", materialsFieldPrefillQuantity(row.shortfallQty));
   if (row.costAnalysisLineId) q.set("costAnalysisLineId", row.costAnalysisLineId);
   if (row.unit) q.set("unit", row.unit);
   q.set("costType", costCategory);
@@ -120,16 +124,20 @@ export function resourceInvoiceHref(
 }
 
 export function resourcePedirCtaLabel(
-  row: Pick<ResourceFieldRow, "relatedPurchaseRequestId" | "relatedPurchaseOrderId">,
+  row: Pick<ResourceFieldRow, "relatedPurchaseRequestId" | "relatedPurchaseOrderId" | "shortfallQty">,
 ): string {
+  if (row.shortfallQty === null) return "Pedir manualmente";
   return row.relatedPurchaseRequestId || row.relatedPurchaseOrderId ? "Pedir resto" : "Pedir";
 }
 
 export function canShowResourcePedir(
   canRequest: boolean,
-  row: Pick<ResourceFieldRow, "shortfallQty">,
+  row: Pick<ResourceFieldRow, "shortfallQty" | "needQty" | "orderedQty" | "invoicedQty">,
 ): boolean {
-  return canRequest && isResourceFieldShortage(row);
+  if (!canRequest) return false;
+  return row.shortfallQty === null
+    ? qtyGtZero(row.needQty) && compareDecimal(row.needQty, row.orderedQty) > 0 && compareDecimal(row.needQty, row.invoicedQty) > 0
+    : isResourceFieldShortage(row);
 }
 
 export function canShowResourceInvoice(

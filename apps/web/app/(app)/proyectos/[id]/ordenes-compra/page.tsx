@@ -1,31 +1,25 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
-import { Button } from "@/components/ui/button";
-import { ListViewToggle } from "@/components/ui/list-view-toggle";
-import { ListSectionSkeleton } from "@/components/ui/list-section-skeleton";
-import { ProjectPageHeader } from "@/components/layout/project-page-header";
-import { PurchaseOrderListFilters } from "@/features/procurement/components/purchase-order-list-filters";
-import {
-  NewPurchaseOrderDialog,
-  type PurchaseOrderListItem,
-  type ProductOption,
-  type SupplierOption,
-  type WbsOption,
-} from "@/features/procurement";
-import { getCurrentUser } from "@/lib/auth";
 import {
   canEditPurchaseOrders,
-  getCompanyProcurementSettingsForProject,
   getProjectShellInfo,
-  listAllContacts,
-  listProcurementWbsOptions,
-  listProducts,
+  getTenantModuleGate,
   listPurchaseOrdersByProject,
   ServiceError,
+  type ServiceContext,
+  type TenantModuleGate,
 } from "@bloqer/services";
 import { PageShell } from "@/components/layout/page-shell";
-import { toContactPickerOption } from "@/lib/searchable-options";
+import { ProjectPageHeader } from "@/components/layout/project-page-header";
+import { Button } from "@/components/ui/button";
+import { ListSectionSkeleton } from "@/components/ui/list-section-skeleton";
+import { ListViewToggle } from "@/components/ui/list-view-toggle";
+import { NewPurchaseOrderDialog, type PurchaseOrderListItem } from "@/features/procurement";
+import { PurchaseOrderListFilters } from "@/features/procurement/components/purchase-order-list-filters";
+import { getCurrentUser } from "@/lib/auth";
+import { purchaseEntryBlock } from "@/features/procurement/lib/purchase-entry-access";
+import { getNewOrderOptions } from "./new-order-options";
 
 const PO_STATUS_FILTERS = [
   "DRAFT",
@@ -42,6 +36,35 @@ type PoStatusFilter = (typeof PO_STATUS_FILTERS)[number];
 interface PageProps {
   params: Promise<{ id: string }>;
   searchParams: Promise<{ status?: string; view?: string; create?: string }>;
+}
+
+async function NewOrderAction({ projectId, projectName, ctx, gate, defaultOpen }: {
+  gate: TenantModuleGate;
+  projectId: string;
+  projectName: string;
+  ctx: ServiceContext & { companyId: string };
+  defaultOpen: boolean;
+}) {
+  let options;
+  try {
+    options = await getNewOrderOptions(projectId, ctx, gate);
+  } catch (error) {
+    if (!(error instanceof ServiceError)) throw error;
+    return <p role="status" className="text-sm text-muted-foreground">
+      {error.code === "FORBIDDEN"
+        ? "Revisá tus permisos para consultar proveedores y partidas de esta obra."
+        : "No se pudo preparar la nueva OC. Revisá la obra y sus partidas."}
+    </p>;
+  }
+  return (
+    <NewPurchaseOrderDialog
+      key={`${ctx.tenantId}:${ctx.companyId}:${projectId}:${ctx.actorUserId}`}
+      projectId={projectId}
+      projectName={projectName}
+      {...options}
+      defaultOpen={defaultOpen}
+    />
+  );
 }
 
 export default async function OrdenesCompraPage({ params, searchParams }: PageProps) {
@@ -61,81 +84,26 @@ export default async function OrdenesCompraPage({ params, searchParams }: PagePr
     roles: current.tenantCtx.roles,
   };
 
-  try {
-    await getProjectShellInfo(id, ctx);
-  } catch (err) {
-    if (err instanceof ServiceError && (err.code === "NOT_FOUND" || err.code === "FORBIDDEN")) notFound();
-    if (err instanceof ServiceError && err.code === "FORBIDDEN") redirect("/dashboard");
-    throw err;
-  }
-
+  let project;
   let orders;
   try {
+    project = await getProjectShellInfo(id, ctx);
     orders = await listPurchaseOrdersByProject(id, ctx);
   } catch (err) {
     if (err instanceof ServiceError && (err.code === "NOT_FOUND" || err.code === "FORBIDDEN")) notFound();
-    if (err instanceof ServiceError && err.code === "FORBIDDEN") redirect("/dashboard");
     throw err;
   }
 
-  const canCreatePo = canEditPurchaseOrders(current.tenantCtx.roles);
-
-  let suppliers: SupplierOption[] = [];
-  let wbsOptions: WbsOption[] = [];
-  let productOptions: ProductOption[] = [];
-  let allowEmergency = false;
-  let varianceSettings: { varianceSoftAlertPct: string; varianceExtraApprovalPct: string } | undefined;
-
-  if (canCreatePo) {
-    try {
-      const [suppliersResult, wbsNodes, productsResult] = await Promise.all([
-        listAllContacts({ role: "SUPPLIER", status: "ACTIVE" }, ctx),
-        listProcurementWbsOptions(id, ctx),
-        listProducts({ status: "ACTIVE" }, ctx),
-      ]);
-      suppliers = suppliersResult.map(toContactPickerOption);
-      wbsOptions = wbsNodes.map((n) => ({
-        id: n.id,
-        code: n.code,
-        name: n.name,
-        budgetName: n.budgetName,
-        budgetUnitCost: n.budgetUnitCost,
-      budgetCurrency: n.budgetCurrency,
-      budgetWarning: n.budgetWarning,
-        budgetUnit: n.budgetUnit,
-        availableSaldo: n.availableSaldo,
-        wouldExceedBudget: n.wouldExceedBudget,
-        apuLines: n.apuLines,
-        dominantCostType: n.dominantCostType,
-      }));
-      productOptions = productsResult.data.map((p) => ({
-        id: p.id,
-        sku: p.sku,
-        name: p.name,
-        unit: p.unit,
-      }));
-    } catch (err) {
-      if (err instanceof ServiceError && err.code === "FORBIDDEN") redirect("/dashboard");
-      if (err instanceof ServiceError && err.code === "NOT_FOUND") notFound();
-      throw err;
-    }
-    try {
-      const settings = await getCompanyProcurementSettingsForProject(id, ctx);
-      allowEmergency =
-        settings.allowEmergencyDirectPo &&
-        current.tenantCtx.roles.some((r) => r === "OWNER" || r === "ADMIN");
-      varianceSettings = {
-        varianceSoftAlertPct: settings.varianceSoftAlertPct,
-        varianceExtraApprovalPct: settings.varianceExtraApprovalPct,
-      };
-    } catch {
-      allowEmergency = false;
-    }
-  }
+  const gate = await getTenantModuleGate(ctx);
+  const blocked = purchaseEntryBlock(gate);
+  const projectActive = project.status === "ACTIVE";
+  const canCreatePo = projectActive && canEditPurchaseOrders(ctx.roles);
+  const companyId = ctx.companyId ?? project.companyId;
 
   const items: PurchaseOrderListItem[] = orders.map((o) => ({
     id: o.id,
     code: o.code,
+    companyName: o.companyName,
     supplierName: o.supplierName,
     issueDate: o.issueDate,
     expectedDeliveryDate: o.expectedDeliveryDate,
@@ -160,31 +128,36 @@ export default async function OrdenesCompraPage({ params, searchParams }: PagePr
             <Suspense fallback={null}>
               <ListViewToggle storageKey={`ordenes-compra-${id}`} />
             </Suspense>
-            <Button asChild variant="outline" size="sm">
-              <Link href={`/proyectos/${id}/compras`}>Tablero de compras</Link>
-            </Button>
+            {gate.isEnabled("PROJECTS") && (
+              <Button asChild variant="outline" size="sm">
+                <Link href={`/proyectos/${id}/compras`}>Tablero de compras</Link>
+              </Button>
+            )}
             <Button asChild variant="outline" size="sm">
               <Link href={`/proyectos/${id}/solicitudes-compra`}>Solicitudes</Link>
             </Button>
             <Button asChild variant="outline" size="sm">
               <Link href={`/proyectos/${id}/recepciones`}>Recepciones</Link>
             </Button>
-            {canCreatePo ? (
+            {canCreatePo && companyId && !blocked ? (
               <Suspense fallback={<Button disabled>Nueva OC</Button>}>
-                <NewPurchaseOrderDialog
-                  projectId={id}
-                  suppliers={suppliers}
-                  wbsOptions={wbsOptions}
-                  productOptions={productOptions}
-                  allowEmergencyDirectPo={allowEmergency}
-                  varianceSettings={varianceSettings}
-                  defaultOpen={sp.create === "1"}
-                />
+                <NewOrderAction projectId={id} projectName={project.name} gate={gate} ctx={{ ...ctx, companyId }} defaultOpen={sp.create === "1"} />
               </Suspense>
             ) : null}
           </div>
         }
       />
+
+      {!projectActive && (
+        <p role="status" className="rounded-md border p-3 text-sm text-muted-foreground">
+          La obra no está activa. Podés consultar las órdenes de compra.
+        </p>
+      )}
+      {canCreatePo && (blocked || !companyId) && (
+        <p role="status" className="rounded-md border p-3 text-sm text-muted-foreground">
+          {blocked ?? "Para crear una OC en esta obra compartida, ingresá con un acceso asociado a una empresa."}
+        </p>
+      )}
 
       <Suspense fallback={<ListSectionSkeleton />}>
         <PurchaseOrderListFilters

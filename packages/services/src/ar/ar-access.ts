@@ -27,7 +27,7 @@ export function canViewCompanyAr(roles: ServiceContext["roles"]): boolean {
 
 /** Company-level Finanzas AR mutations (corporate SalesInvoice / Receivable) — D-051 + D-056. */
 export function canEditCompanyAr(roles: ServiceContext["roles"]): boolean {
-  return hasCompanyFinanceRole(roles) && can(roles, "EDIT", "AR");
+  return roles.some(role => hasCompanyFinanceRole([role]) && can([role], "EDIT", "AR"));
 }
 
 /**

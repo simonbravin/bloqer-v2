@@ -15,7 +15,7 @@ import {
 } from "./money";
 import { treasurySettlementFieldsSchema } from "./treasury-settlement";
 import { invoiceLetterSchema } from "./contact";
-import { intakeFiscalReferenceSchema } from "./document-intake";
+import { documentIntakeSourceSchema, intakeFiscalReferenceSchema } from "./document-intake";
 import { idempotencyKeySchema } from "./idempotency";
 
 const receivedQuantity = z.string().trim()
@@ -110,6 +110,25 @@ export const createSupplierInvoiceSchema = z.object({
   lines:             z.array(supplierInvoiceLineSchema).min(1, "Debe tener al menos una línea"),
 });
 
+/** Only the human draft action uses this UUID as the invoice ID. Paid and
+ * consolidated operations keep their own idempotency contracts. */
+export const manualSupplierInvoiceAttemptSchema = z.object({
+  idempotencyKey: idempotencyKeySchema,
+  sourceSha256: documentIntakeSourceSchema.shape.sha256.nullable(),
+}).strict();
+export type ManualSupplierInvoiceAttempt = z.infer<typeof manualSupplierInvoiceAttemptSchema>;
+export const createManualSupplierInvoiceSchema = createSupplierInvoiceSchema.extend({
+  manualAttempt: manualSupplierInvoiceAttemptSchema,
+});
+export type CreateManualSupplierInvoiceInput = z.infer<typeof createManualSupplierInvoiceSchema>;
+
+export const recoverSupplierInvoiceAttemptSchema = manualSupplierInvoiceAttemptSchema.extend({
+  kind: z.enum(["MANUAL", "ORDERS", "PAID", "ORDERS_PAID"]),
+  paymentKey: idempotencyKeySchema.optional(),
+}).refine(data => (data.kind === "PAID" || data.kind === "ORDERS_PAID") === Boolean(data.paymentKey),
+  { message: "Revisá el tipo de operación y la referencia del pago." });
+export type RecoverSupplierInvoiceAttempt = z.infer<typeof recoverSupplierInvoiceAttemptSchema>;
+
 const orderPerception = z.object({
   purchaseOrderId: z.string().guid(),
   perceptionAmount: exactNonNegativeAmount,
@@ -121,6 +140,10 @@ export const invoiceOrderSharesSchema = z.array(orderPerception).min(2, "Elegí 
 export const createPaymentFieldsSchema = z
   .object({
     payableId:      z.string().guid(),
+    // Snapshot shown for an existing debt. Never used as the amount to debit.
+    reviewedBalance: z.string({ error: "Volvé a revisar el saldo de la cuenta por pagar." }).trim()
+      .regex(/^\d{1,14}(?:\.\d{1,2})?$/, "Revisá el saldo de la cuenta por pagar.")
+      .pipe(positiveMoneyAmountString),
     accountId:      z.string().guid(),
     paymentDate:    calendarDate,
     fxRate:         optionalFxRateString,
@@ -138,7 +161,7 @@ export const createProjectOrderInvoiceSchema = createSupplierInvoiceSchema.pick(
   idempotencyKey: idempotencyKeySchema,
   iibbPerceptionRate: reviewedOrderRateSchema,
   reviewedTotal: exactNonNegativeAmount,
-  payNow: createPaymentFieldsSchema.omit({ payableId: true, fxRate: true, amount: true })
+  payNow: createPaymentFieldsSchema.omit({ payableId: true, reviewedBalance: true, fxRate: true, amount: true })
     .extend({ payFullBalance: z.literal(true) }).strict().optional(),
   allocations: invoiceOrderSharesSchema,
   lines: z.array(z.object({
@@ -171,6 +194,9 @@ export const updateSupplierInvoiceSchema = z.object({
 });
 
 export const createPaymentSchema = createPaymentFieldsSchema.superRefine((val, ctx) => {
+  if (val.payFullBalance && val.amount != null && val.amount !== val.reviewedBalance) {
+    ctx.addIssue({ code: "custom", path: ["amount"], message: "El monto no coincide con el saldo total revisado." });
+  }
   if (!val.payFullBalance && val.amount == null) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
@@ -230,11 +256,25 @@ export type RegisterApExpenseInput     = z.infer<typeof registerApExpenseSchema>
 /** Same canonical line/date validation for notes created directly by a service consumer. */
 export const createSupplierFiscalNoteSchema = z.object({
   parentSupplierInvoiceId: z.string().guid(),
+  idempotencyKey: idempotencyKeySchema.optional(),
   issueDate: calendarDate.optional(),
   dueDate: calendarDate.optional(),
   notes: z.string().optional().nullable(),
   lines: z.array(supplierInvoiceLineSchema).min(1).optional(),
 });
+
+/** The reference invoice fixes the effective company even in a consolidated session. */
+export const supplierFiscalNoteAttemptSchema = z.object({
+  idempotencyKey: idempotencyKeySchema,
+  actorUserId: z.string().min(1),
+  tenantId: z.string().min(1),
+  activeCompanyId: z.string().min(1).nullable(),
+  companyId: z.string().min(1),
+  projectId: z.string().min(1).nullable(),
+  parentSupplierInvoiceId: z.string().min(1),
+  kind: z.enum(["CREDIT_NOTE", "DEBIT_NOTE"]),
+}).strict();
+export type SupplierFiscalNoteAttempt = z.infer<typeof supplierFiscalNoteAttemptSchema>;
 
 export const createSupplierInvoiceFromPurchaseOrderSchema = z.object({
   projectId:          z.string().guid(),

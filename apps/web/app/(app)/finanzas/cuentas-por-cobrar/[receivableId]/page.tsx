@@ -12,9 +12,8 @@ import { ActionErrorBanner } from "@/components/feedback/action-error-banner";
 import { getCurrentUser } from "@/lib/auth";
 import { PageShell } from "@/components/layout/page-shell";
 import { isStorageConfigured } from "@bloqer/config";
-import { can } from "@bloqer/domain";
 import {
-  canMutateArForScope,
+  canEditCompanyAr,
   getCompanyReceivableById,
   listCollectionsByReceivable,
   listEntityDocuments,
@@ -65,7 +64,7 @@ export default async function FinanzasReceivableDetailPage({ params, searchParam
 
   const hint = parseViewportHint((await cookies()).get(VIEWPORT_COOKIE)?.value);
   const loadField = isReceivablesFieldViewport(hint);
-  const canEditAr = can(current.tenantCtx.roles, "EDIT", "AR");
+  const canEditAr = canEditCompanyAr(ctx.roles);
   const gate = await getTenantModuleGate(ctx);
   const treasuryEnabled = gate.isEnabled("TREASURY");
   const canCollect = canEditAr && treasuryEnabled && OPEN_STATUSES.has(receivable.status);
@@ -73,8 +72,7 @@ export default async function FinanzasReceivableDetailPage({ params, searchParam
     canEditAr && receivable.status !== "CANCELLED" && receivable.status !== "PAID";
 
   if (loadField) {
-    const canCollectField =
-      treasuryEnabled && canMutateArForScope(ctx.roles, receivable.projectId) && OPEN_STATUSES.has(receivable.status);
+    const canCollectField = canCollect;
     return (
       <PageShell variant="detail" className="space-y-6" breadcrumbLabel={receivable.clientName}>
         <ReceivableFieldDetailView

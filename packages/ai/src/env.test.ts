@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { resolveBloqerAiEnabled, assertFakeProviderAllowed, getBloqerAiEnv } from "./env";
+import { isProcurementChatEnabled, resolveBloqerAiEnabled, assertFakeProviderAllowed, getBloqerAiEnv } from "./env";
 
 describe("resolveBloqerAiEnabled", () => {
   it("is false when env missing", () => {
@@ -88,5 +88,17 @@ describe("getBloqerAiEnv", () => {
     assert.equal(env.openaiApiKey, "sk-test-key");
     assert.equal(env.baseUrl, undefined);
     assert.equal(env.model, "gpt-5.6-luna");
+  });
+});
+
+describe("procurement chat draft availability", () => {
+  it("keeps production separately gated and follows the chat gate in local development", () => {
+    const dev = { BLOQER_AI_ENABLED: "true", NODE_ENV: "development" } as const;
+    const production = { ...dev, APP_ENV: "production", BLOQER_AI_ALLOW_PRODUCTION: "true" };
+    assert.equal(isProcurementChatEnabled(dev), true);
+    assert.equal(isProcurementChatEnabled({ ...dev, BLOQER_AI_PROCUREMENT_CHAT_ENABLED: "false" }), false);
+    assert.equal(isProcurementChatEnabled(production), false);
+    assert.equal(isProcurementChatEnabled({ ...production, BLOQER_AI_PROCUREMENT_CHAT_ENABLED: "true" }), true);
+    assert.equal(isProcurementChatEnabled({ BLOQER_AI_PROCUREMENT_CHAT_ENABLED: "true" }), false);
   });
 });

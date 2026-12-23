@@ -73,6 +73,8 @@ describe("user service public contracts and audited changes", { concurrency: fal
       if (args.where?.tenant && !tenantActive) return null;
       return { id: "membership", userId: "actor", status: membershipActive ? "ACTIVE" : "INACTIVE", roles: ["OWNER"] };
     });
+    stub(prisma.whatsAppLinkRequest, "findMany", async () => { assert.equal(transactionActive, true); return []; });
+    stub(prisma.whatsAppUserLink, "findMany", async () => { assert.equal(transactionActive, true); return []; });
     stub(prisma.userMembership, "count", async () => otherMemberships);
     stub(prisma.userMembership, "findMany", async () => [
       { id: "membership", roles: ["OWNER"] },

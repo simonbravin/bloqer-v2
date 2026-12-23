@@ -33,7 +33,7 @@ export const PAYABLES_FIELD_FILTER_IDS: PayablesFieldFilterId[] = [
   "paid",
 ];
 
-/** Fetch cap for the Field list query (not `resolvePagination` / aging). */
+/** Database batch size, never a limit on matching accounts or indicators. */
 export const PAYABLES_FIELD_FETCH_LIMIT = OBLIGATION_FIELD_FETCH_LIMIT;
 
 /** Display cap after filter + sort (same pattern as Materiales Field). */
@@ -52,12 +52,13 @@ export const PAYABLES_FIELD_URGENCY_LABELS: Record<PayablesFieldUrgency, string>
   overdue: "Vencida",
   due_today: "Vence hoy",
   upcoming: "Próxima",
-  paid: "Pagada",
+  paid: "Saldada",
   cancelled: "Cancelada",
 };
 
 export type PayablesFieldRow = {
   id: string;
+  companyName?: string;
   supplierName: string;
   supplierInvoiceId: string;
   supplierInvoiceCode: string | null;
@@ -68,6 +69,7 @@ export type PayablesFieldRow = {
   currency: string;
   originalAmount: string;
   paidAmount: string;
+  creditedAmount: string;
   advanceAppliedAmount?: string;
   balanceDue: string;
   status: string;
@@ -118,10 +120,11 @@ export function matchesPayablesFieldFilter(
 }
 
 export function matchesPayablesFieldSearch(
-  row: Pick<PayablesFieldRow, "supplierName" | "supplierInvoiceCode">,
+  row: Pick<PayablesFieldRow, "supplierName" | "supplierInvoiceCode" | "companyName">,
   query: string,
 ): boolean {
-  return matchesObligationFieldSearch(row.supplierName, row.supplierInvoiceCode, query);
+  return matchesObligationFieldSearch(row.supplierName, row.supplierInvoiceCode, query)
+    || Boolean(row.companyName?.toLowerCase().includes(query.trim().toLowerCase()));
 }
 
 /** Overdue → due today → due date → larger balance → supplier. Not alpha-first. */
@@ -149,7 +152,7 @@ export function filterAndSortPayablesFieldRows(
   return rows
     .filter((row) => matchesPayablesFieldFilter(row, filter, todayIso))
     .filter((row) => matchesPayablesFieldSearch(row, searchQuery))
-    .sort((a, b) => comparePayablesFieldRows(a, b, todayIso));
+    .sort((a, b) => comparePayablesFieldRows(a, b, todayIso) || a.id.localeCompare(b.id));
 }
 
 export function limitPayablesFieldRows(rows: PayablesFieldRow[]): {
@@ -161,6 +164,18 @@ export function limitPayablesFieldRows(rows: PayablesFieldRow[]): {
 }
 
 export type PayablesFieldKpis = ObligationFieldKpis;
+
+export type PayablesFieldBoardResult = {
+  consolidated: boolean;
+  rows: PayablesFieldRow[];
+  total: number;
+  matchedCount: number;
+  kpis: PayablesFieldKpis;
+  filter: PayablesFieldFilterId;
+  page: number;
+  pageCount: number;
+  search: string;
+};
 
 /** KPIs over the loaded set (before the 200 display cap). */
 export function summarizePayablesFieldKpis(

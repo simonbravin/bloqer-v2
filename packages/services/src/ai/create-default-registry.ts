@@ -10,6 +10,9 @@ import { getProjectMaterialShortagesTool } from "./tools/materials-tools";
 import {
   getPendingPurchaseOrdersTool,
   getPurchaseOrderTool,
+  getPurchaseOrderBillingTool,
+  getPurchaseRequestTool,
+  searchPurchaseReceiptsTool,
   searchPurchaseOrdersTool,
   searchPurchaseRequestsTool,
 } from "./tools/procurement-tools";
@@ -42,6 +45,9 @@ export function createDefaultBloqerAiToolRegistry(
     searchPurchaseRequestsTool,
     searchPurchaseOrdersTool,
     getPurchaseOrderTool,
+    getPurchaseOrderBillingTool,
+    getPurchaseRequestTool,
+    searchPurchaseReceiptsTool,
     getPendingPurchaseOrdersTool,
     getRecentJobsiteLogsTool,
     getProjectFieldSummaryTool,

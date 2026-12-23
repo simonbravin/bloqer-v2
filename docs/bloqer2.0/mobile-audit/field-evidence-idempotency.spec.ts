@@ -98,11 +98,13 @@ test.describe("Field evidence idempotency", () => {
     await expect(option).toBeVisible({ timeout: 10_000 });
     await option.click();
     const desc = `Cemento evidencia ${Date.now()}`;
-    await page.locator("#description").fill(desc);
-    await page.locator("#quantity").fill("1");
+    await page.getByLabel("Descripción / material", { exact: true }).fill(desc);
+    await page.getByLabel("Cantidad", { exact: true }).fill("1");
+    await page.locator("summary").filter({ hasText: "Fotos y archivos" }).click();
     await page.getByTestId("purchase-request-evidence-file").setInputFiles(FIXTURE_PNG);
     await expect(page.getByText(/Archivo 1/)).toBeVisible({ timeout: 10_000 });
     await dismissDevOverlays(page);
+    await page.getByLabel(/^Fecha requerida/).fill("2030-12-15");
     await page.getByTestId("purchase-request-create-submit").click();
     const retryPanel = page.getByText(/Solicitud creada correctamente/i);
     await Promise.race([

@@ -3,17 +3,21 @@ import { Prisma, prisma } from "@bloqer/database";
 import { can } from "@bloqer/domain";
 import { purchaseOrderClosureInputSchema, type PurchaseOrderClosureInput } from "@bloqer/validators";
 import { serializeMoney } from "@bloqer/utils";
+import { assertApPayableMatchesInvoice } from "../ap/ap-integrity";
+import { orderAllocationInclude } from "../ap/invoice-order-allocations";
+import { assertBillingInvoiceScope, coverageForOrder } from "../ap/purchase-order-invoice-coverage";
 import { assertProductUnitCompatible } from "../inventory/product-unit";
-import { assertProjectAllowsOperationalMutation, lockProjectForOperationalMutation } from "../project/project-operational-guard";
-import { requireProjectAccess } from "../security/access";
+import { assertProjectAllowsOperationalMutation } from "../project/project-operational-guard";
+import { assertCurrentDocumentActor, requireProjectAccess } from "../security/access";
 import { assertApTenantModule, assertProcurementTenantModule } from "../tenant-modules/tenant-module-enforcement";
 import { ServiceError, type ServiceContext } from "../types";
 import { auditProcurement } from "./procurement-audit";
 import { canViewProcurementProjectArea } from "./procurement-access";
-import { getCompanyProcurementSettings } from "./company-procurement-settings.service";
+import { assertCurrentProcurementAccess, getCompanyProcurementSettings, lockProcurementDocumentSettings, type CompanyProcurementSettingsView } from "./company-procurement-settings.service";
+import { lockReviewedPurchaseOrder } from "./procurement-document-review";
 import { getPurchaseOrderApprovalAvailability } from "./purchase-order-approval-policy";
 import { calculatePurchaseOrderClosure, closureLineSnapshotSchema, closureSnapshotSchema } from "./purchase-order-closure-calc";
-import { assertPurchaseOrderRelations, lockProcurementCompanyForNumbering, procurementOrderParentScopeInclude } from "./procurement-wbs";
+import { assertPurchaseOrderRelations, procurementOrderParentScopeInclude } from "./procurement-wbs";
 
 const hash = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const historyInclude = { closedBy: { select: { name: true } }, reopenedBy: { select: { name: true } }, lines: { orderBy: { purchaseOrderLineId: "asc" as const } } } as const;
@@ -48,12 +52,20 @@ export async function getPurchaseOrderClosureHistory(id: string, ctx: ServiceCon
   return rows.map(historyView);
 }
 
-async function review(id: string, action: "close" | "reopen", ctx: ServiceContext, db: Prisma.TransactionClient) {
+async function review(
+  id: string,
+  action: "close" | "reopen",
+  ctx: ServiceContext,
+  db: Prisma.TransactionClient,
+  lockedSettings?: CompanyProcurementSettingsView,
+) {
   const po = await loadOrder(id, ctx, db);
   await assertApTenantModule(ctx);
   if (!ctx.roles.some(r => r === "OWNER" || r === "ADMIN") || !can(ctx.roles, "VIEW", "AP")) throw new ServiceError("FORBIDDEN", "Cerrar o reabrir requiere administración y acceso a las obligaciones de la OC");
   await assertProjectAllowsOperationalMutation(po.projectId, ctx);
-  const settings = await getCompanyProcurementSettings(po.companyId, ctx, db);
+  // Mutations already revalidate the actor and the active company while locking settings.
+  if (!lockedSettings) await assertCurrentDocumentActor(db, ctx, po);
+  const settings = lockedSettings ?? await getCompanyProcurementSettings(po.companyId, ctx, db);
   // Reuse the original approval policy, evaluating authorization rather than its SUBMITTED UI-state gate.
   const policy = getPurchaseOrderApprovalAvailability(settings, { ...po, status: "SUBMITTED", purchaseRequestRequestedByUserId: po.purchaseRequest?.requestedByUserId }, ctx);
   if (!policy.canApprove) throw new ServiceError("FORBIDDEN", policy.approvalBlockedReason ?? "La política actual no permite autorizar esta OC");
@@ -77,16 +89,37 @@ async function review(id: string, action: "close" | "reopen", ctx: ServiceContex
     assertProductUnitCompatible(product.unit, line.unit);
   }
   const snapshot = calculatePurchaseOrderClosure(po);
-  const direct = await db.supplierInvoice.findMany({ where: { purchaseOrderId: po.id }, select: { id: true } });
-  const invoices = await db.supplierInvoice.findMany({ where: { OR: [{ purchaseOrderId: po.id }, { referencedSupplierInvoiceId: { in: direct.map(i => i.id) } }] }, include: { lines: { orderBy: { id: "asc" } }, payable: true }, orderBy: { id: "asc" } });
+  const direct = await db.supplierInvoice.findMany({
+    where: { tenantId: po.tenantId, purchaseOrderId: po.id }, select: { id: true },
+  });
+  // A consolidated invoice belongs to every assigned OC. Its notes carry the
+  // specific OC, and the shared payable always remains one document-level debt.
+  const invoices = await db.supplierInvoice.findMany({
+    where: { tenantId: po.tenantId, OR: [
+      { purchaseOrderId: po.id },
+      { orderAllocations: { some: { tenantId: po.tenantId, purchaseOrderId: po.id } } },
+      { referencedSupplierInvoiceId: { in: direct.map(i => i.id) } },
+    ] },
+    include: {
+      lines: { orderBy: { id: "asc" }, include: { purchaseOrderLine: { select: { purchaseOrderId: true } } } },
+      orderAllocations: orderAllocationInclude, payable: true,
+    },
+    orderBy: { id: "asc" },
+  });
   for (const invoice of invoices) {
-    if (invoice.tenantId !== po.tenantId || invoice.companyId !== po.companyId || invoice.projectId !== po.projectId || invoice.supplierContactId !== po.supplierContactId || (invoice.purchaseOrderId && invoice.purchaseOrderId !== po.id) || invoice.lines.some(l => l.purchaseOrderLineId && !poLines.has(l.purchaseOrderLineId))) throw new ServiceError("CONFLICT", "Una factura o nota tiene relaciones inconsistentes con la OC");
-    const p = invoice.payable;
-    if (p && (p.tenantId !== po.tenantId || p.companyId !== po.companyId || p.projectId !== po.projectId || p.supplierContactId !== po.supplierContactId || p.currency !== invoice.currency)) throw new ServiceError("CONFLICT", "La obligación tiene relaciones inconsistentes con la factura");
+    assertBillingInvoiceScope(invoice, po);
+    if (invoice.purchaseOrderId && invoice.purchaseOrderId !== po.id) {
+      throw new ServiceError("CONFLICT", "Una factura o nota tiene relaciones inconsistentes con la OC");
+    }
+    if (invoice.payable) assertApPayableMatchesInvoice(invoice.payable, invoice, invoice.status !== "CANCELLED");
   }
+  const activeInvoices = invoices.filter(invoice => invoice.status !== "CANCELLED");
+  const billed = activeInvoices.reduce((sum, invoice) =>
+    invoice.documentKind === "INVOICE" && invoice.currency === po.currency
+      ? sum.plus(coverageForOrder(invoice, po.id).amount)
+      : sum, new Prisma.Decimal(0));
   const drafts = receipts.filter(r => r.status === "DRAFT");
-  const sharedInvoice = await db.supplierInvoice.findFirst({ where: { tenantId: ctx.tenantId, status: { not: "CANCELLED" },
-    orderAllocations: { some: { tenantId: ctx.tenantId, purchaseOrderId: po.id } } }, select: { id: true } });
+  const sharedInvoice = activeInvoices.some(invoice => invoice.orderAllocations.length > 0);
   const blockedReason = sharedInvoice ? "Revisá la factura de varias órdenes antes de cerrar o reabrir el saldo en el piloto." : action === "close"
     ? active ? "El saldo de esta OC ya está cerrado" : !["CONFIRMED", "PARTIALLY_RECEIVED"].includes(po.status) ? "Solo podés cerrar una OC confirmada o parcialmente recibida" : drafts.length ? "Confirmá o anulá las recepciones en borrador antes de cerrar" : !snapshot.lines.some(l => new Prisma.Decimal(l.closedQuantity).gt(0)) ? "Esta OC no tiene cantidades pendientes de entrega" : null
     : !active ? "Esta OC no tiene un cierre vigente" : null;
@@ -100,10 +133,18 @@ async function review(id: string, action: "close" | "reopen", ctx: ServiceContex
       draftReceipts: drafts.map(r => ({ id: r.id, number: r.number })),
       warnings: [
         "Las obligaciones se conservan. Revisá los comprobantes aunque el saldo físico quede cerrado.",
-        ...(invoices.filter(i => i.status !== "CANCELLED" && i.documentKind === "INVOICE" && i.currency === po.currency).reduce((sum, i) => sum.add(i.subtotal).add(i.taxAmount), new Prisma.Decimal(0)).gt(new Prisma.Decimal(snapshot.amountsSnapshot.retained.subtotal).add(snapshot.amountsSnapshot.retained.taxAmount)) ? ["Las facturas y borradores vinculados superan el importe retenido por lo recibido. Cerrar no reduce esa facturación ni su deuda."] : []),
+        ...(billed.gt(new Prisma.Decimal(snapshot.amountsSnapshot.retained.subtotal).add(snapshot.amountsSnapshot.retained.taxAmount)) ? ["Las facturas y borradores vinculados superan el importe retenido por lo recibido. Cerrar no reduce esa facturación ni su deuda."] : []),
         ...(invoices.some(i => i.status !== "CANCELLED" && i.lines.some(l => !l.purchaseOrderLineId)) ? ["Hay comprobantes sin vínculo completo por renglón; revisá la cobertura de lo recibido."] : []),
       ],
-      invoices: invoices.filter(i => i.status !== "CANCELLED").map(i => ({ id: i.id, number: i.number, documentKind: i.documentKind, status: i.status, currency: i.currency, totalAmount: serializeMoney(i.totalAmount.toString()), unlinkedLines: i.lines.some(l => !l.purchaseOrderLineId), outstandingAmount: i.payable && i.payable.status !== "CANCELLED" ? serializeMoney(Prisma.Decimal.max(0, i.payable.originalAmount.sub(i.payable.paidAmount).sub(i.payable.creditedAmount).sub(i.payable.advanceAppliedAmount)).toString()) : null })),
+      invoices: activeInvoices.map(i => ({
+        id: i.id, number: i.number, documentKind: i.documentKind, status: i.status, currency: i.currency,
+        totalAmount: serializeMoney(i.totalAmount.toString()),
+        orderAmount: i.orderAllocations.length ? serializeMoney(coverageForOrder(i, po.id).amount.toString()) : null,
+        unlinkedLines: i.lines.some(l => !l.purchaseOrderLineId),
+        outstandingAmount: i.payable && i.payable.status !== "CANCELLED"
+          ? serializeMoney(Prisma.Decimal.max(0, i.payable.originalAmount.sub(i.payable.paidAmount).sub(i.payable.creditedAmount).sub(i.payable.advanceAppliedAmount)).toString())
+          : null,
+      })),
     },
   };
 }
@@ -119,11 +160,11 @@ async function mutate(raw: PurchaseOrderClosureInput, action: "close" | "reopen"
   const requestHash = hash({ ...input, action, actor: ctx.actorUserId });
   try {
     return await prisma.$transaction(async tx => {
-      await lockProjectForOperationalMutation(tx, initial.projectId, ctx);
-      await lockProcurementCompanyForNumbering(tx, initial.companyId, ctx.tenantId);
-      await tx.$queryRaw`SELECT id FROM purchase_orders WHERE id = ${initial.id} AND "tenantId" = ${ctx.tenantId} FOR UPDATE`;
+      const settings = await lockProcurementDocumentSettings(tx, initial, ctx);
+      await lockReviewedPurchaseOrder(tx, initial);
+      await assertCurrentProcurementAccess(tx, initial, ctx);
       // Recheck all current authorization even when recovering a prior committed response.
-      const current = await review(initial.id, action, ctx, tx);
+      const current = await review(initial.id, action, ctx, tx, settings);
       const existing = await tx.purchaseOrderClosure.findFirst({ where: { tenantId: ctx.tenantId, ...(action === "close" ? { requestKey: input.requestKey } : { reopenRequestKey: input.requestKey }) }, include: historyInclude });
       if (existing) {
         if (existing.purchaseOrderId !== initial.id || (action === "close" ? existing.requestHash : existing.reopenRequestHash) !== requestHash) throw new ServiceError("CONFLICT", "La clave de operación ya se usó con otra solicitud");

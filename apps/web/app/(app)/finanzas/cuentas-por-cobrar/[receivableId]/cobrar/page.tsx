@@ -4,8 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { CollectionForm } from "@/features/collections";
 import { getCurrentUser } from "@/lib/auth";
 import { PageShell } from "@/components/layout/page-shell";
-import { can } from "@bloqer/domain";
-import { getCompanyReceivableById, getTenantModuleGate, listSelectableTreasuryAccounts, ServiceError } from "@bloqer/services";
+import { canEditCompanyAr, getCompanyReceivableById, getTenantModuleGate, listSelectableTreasuryAccounts, ServiceError } from "@bloqer/services";
 import { isReceivablesFieldViewport, parseViewportHint, VIEWPORT_COOKIE } from "@/lib/viewport-hint-cookie";
 
 interface PageProps {
@@ -17,7 +16,7 @@ export default async function FinanzasCobrarReceivablePage({ params }: PageProps
   if (!current?.tenantCtx) redirect("/login");
 
   const { receivableId } = await params;
-  if (!can(current.tenantCtx.roles, "EDIT", "AR")) {
+  if (!canEditCompanyAr(current.tenantCtx.roles)) {
     redirect(`/finanzas/cuentas-por-cobrar/${receivableId}`);
   }
 

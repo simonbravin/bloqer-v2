@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import type { ProcurementDocumentReview } from "@bloqer/validators";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -23,10 +24,11 @@ import { useProcurementAction } from "../lib/use-procurement-action";
 type Props = {
   prId: string;
   projectId: string;
+  review: ProcurementDocumentReview;
 };
 
 /** Devolver SC SUBMITTED → DRAFT when no quotes/OC ([BR-PUR-025]). */
-export function PurchaseRequestReturnActions({ prId, projectId }: Props) {
+export function PurchaseRequestReturnActions({ prId, projectId, review }: Props) {
   const router = useRouter();
   const { pending, run: startTransition, isRunning } = useProcurementAction();
   const [returnOpen, setReturnOpen] = useState(false);
@@ -41,7 +43,7 @@ export function PurchaseRequestReturnActions({ prId, projectId }: Props) {
     }
     startTransition(async () => {
       setError(null);
-      const res = await returnPurchaseRequestAction(prId, projectId, trimmed);
+      const res = await returnPurchaseRequestAction(prId, projectId, trimmed, review);
       if ("error" in res) {
         setError(res.error);
         return;

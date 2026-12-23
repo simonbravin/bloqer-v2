@@ -49,6 +49,7 @@ export function PurchaseReceiptTable({
                   title={r.code}
                 >
                   {r.code}
+                  {r.companyName && <span className="block max-w-48 whitespace-normal break-words font-sans text-xs text-muted-foreground">{r.companyName}</span>}
                 </Link>
               </TableCell>
               <TableCell className="font-mono text-sm">
@@ -60,6 +61,7 @@ export function PurchaseReceiptTable({
               </TableCell>
               <TableCell className={cn(tableNameCellClass, "font-medium")} title={r.supplierName}>
                 {r.supplierName}
+                {r.quantitySummary && <span className="block max-w-80 truncate text-xs font-normal text-muted-foreground" title={r.quantitySummary}>{r.quantitySummary}</span>}
               </TableCell>
               <TableCell className="text-sm text-muted-foreground">
                 {formatDbDate(r.receiptDate)}

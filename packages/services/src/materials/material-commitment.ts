@@ -253,6 +253,9 @@ export async function loadMaterialApuCommitments(
     const view = serializeApuCommitment(agg);
     return {
       ...view,
+      // Awarded SC lines move to the OC. Without that source their absence
+      // is not evidence of an uncovered need.
+      shortfallQty: canReadRequests && canReadOrders ? view.shortfallQty : null,
       needCost: serializeMoneyDecimal(agg.needCost),
     };
   });

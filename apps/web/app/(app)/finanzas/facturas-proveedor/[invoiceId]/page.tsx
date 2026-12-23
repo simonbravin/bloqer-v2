@@ -2,6 +2,7 @@ import { SupplierInvoiceFiscalReference } from "@/features/ap/components/supplie
 import { formatDate } from "@/lib/format";
 import { formatMoneyAmount, formatQtyFromString, formatRatePctFromString, formatUnitPriceFromString, isPositiveMoneyAmount } from "@/lib/format-money";
 import Link from "next/link";
+import { supplierAccountHref } from "@/features/ap/lib/supplier-account-links";
 import { notFound, redirect } from "next/navigation";
 import {
   Table,
@@ -13,7 +14,7 @@ import {
 } from "@/components/ui/table";
 import { TableScroll } from "@/components/ui/table-scroll";
 import { PayableStatusBadge, SupplierInvoiceStatusBadge, supplierInvoiceProcessSteps } from "@/features/ap";
-import { formatInvoiceLetterBadge, IIBB_PERCEPTION_LABEL_ES, can, fiscalDocumentKindLabel } from "@bloqer/domain";
+import { formatInvoiceLetterBadge, IIBB_PERCEPTION_LABEL_ES, fiscalDocumentKindLabel } from "@bloqer/domain";
 import { DocumentClassBadge } from "@/features/finance/components/document-class-badge";
 import { FiscalDocumentKindBadge } from "@/features/finance/components/fiscal-document-kind-badge";
 import { EntityDocumentsPanel } from "@/features/documents";
@@ -28,6 +29,7 @@ import {
   canRegisterApPayment,
   getTenantModuleGate,
   ServiceError,
+  canEditCompanyAp,
 } from "@bloqer/services";
 import { PageShell } from "@/components/layout/page-shell";
 import {
@@ -42,6 +44,7 @@ import { Button } from "@/components/ui/button";
 import { ReasonActionButton } from "@/components/feedback/reason-action-button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ProcessStepper } from "@/components/ui/process-stepper";
+import { supplierNoteDialogIdentity } from "@/features/ap/lib/supplier-invoice-draft-creation";
 import { CreateFiscalNoteDialog } from "@/features/finance/components/create-fiscal-note-dialog";
 import { RelatedFiscalNotesPanel } from "@/features/finance/components/related-fiscal-notes-panel";
 import { compareDecimal } from "@bloqer/utils";
@@ -99,7 +102,7 @@ export default async function FinanzasFacturaProveedorDetailPage({
 
   const invoiceAttachments = await listEntityDocuments("SUPPLIER_INVOICE", invoiceId, ctx, {});
   const storageConfigured = isStorageConfigured();
-  const canEditAp = can(current.tenantCtx.roles, "EDIT", "AP");
+  const canEditAp = canEditCompanyAp(current.tenantCtx.roles);
   const canEditAttachments = canEditAp;
 
   const isDraft = invoice.status === "DRAFT";
@@ -129,11 +132,15 @@ export default async function FinanzasFacturaProveedorDetailPage({
       payable!.status === "PARTIAL" ||
       payable!.status === "OVERDUE");
 
+  const noteDialog = supplierNoteDialogIdentity(ctx, invoice.companyId, null, invoiceId);
   return (
     <PageShell variant="detail" className="space-y-6" breadcrumbLabel={invoice.code}>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="text-2xl font-bold tracking-tight">{invoice.code}</h1>
+          {!ctx.companyId && invoice.companyName && (
+            <span className="break-words text-sm font-medium text-muted-foreground">{invoice.companyName}</span>
+          )}
           <SupplierInvoiceStatusBadge status={invoice.status} />
           <FiscalDocumentKindBadge documentKind={kind} />
           {formatInvoiceLetterBadge(invoice.invoiceLetter) ? (
@@ -175,21 +182,27 @@ export default async function FinanzasFacturaProveedorDetailPage({
             )}
             {canIssueNc ? (
               <CreateFiscalNoteDialog
+                key={noteDialog.keyFor("CREDIT_NOTE")}
                 kind="CREDIT_NOTE"
                 parentInvoiceId={invoiceId}
                 parentCode={invoice.code}
                 currency={invoice.currency}
                 openBalance={payable!.balanceDue}
                 scope={{ type: "company-ap" }}
+                supplierActor={noteDialog.actor}
+                supplierCompanyId={invoice.companyId}
               />
             ) : null}
             {canIssueNd ? (
               <CreateFiscalNoteDialog
+                key={noteDialog.keyFor("DEBIT_NOTE")}
                 kind="DEBIT_NOTE"
                 parentInvoiceId={invoiceId}
                 parentCode={invoice.code}
                 currency={invoice.currency}
                 scope={{ type: "company-ap" }}
+                supplierActor={noteDialog.actor}
+                supplierCompanyId={invoice.companyId}
               />
             ) : null}
             {(isDraft || isIssued) && !isCancelled && (
@@ -255,6 +268,7 @@ export default async function FinanzasFacturaProveedorDetailPage({
           <div>
             <p className="text-muted-foreground">Proveedor</p>
             <p className="font-medium">{invoice.supplierName}</p>
+            <Link className="inline-flex min-h-9 items-center text-sm text-primary underline" href={supplierAccountHref(null, invoice)}>Ver cuenta corriente</Link>
           </div>
           <div>
             <p className="text-muted-foreground">Moneda</p>

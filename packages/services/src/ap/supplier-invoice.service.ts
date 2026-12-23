@@ -1,10 +1,12 @@
-import { assertAllocationOrigins, assertConsolidatedCoverage, assertOrderAllocationModules, assertReceiptCoverage, assertRemainingSharedCoverage, assertPerceptionTotal, assertReviewedIssueVersion, lockBillingOrders, orderAllocationInclude, type OrderPerception } from "./invoice-order-allocations";
+import { assertInvoiceOrderSelection, assertAllocationOrigins, assertConsolidatedCoverage, assertOrderAllocationModules, assertReceiptCoverage, assertRemainingSharedCoverage, assertPerceptionTotal, assertReviewedIssueVersion, lockBillingOrders, orderAllocationInclude, type OrderPerception } from "./invoice-order-allocations";
 import { reviewedFiscalReference } from "./intake-fiscal-reference";
 import { Prisma, prisma, SupplierInvoice, type CostCategory } from "@bloqer/database";
 import { DEFAULT_IIBB_PERCEPTION_RATE_PCT } from "@bloqer/domain";
-import { americasCurrencyCodeSchema, createSupplierInvoiceSchema, updateSupplierInvoiceSchema, type CreateSupplierInvoiceInput, type UpdateSupplierInvoiceInput } from "@bloqer/validators";
+import { americasCurrencyCodeSchema, createSupplierInvoiceSchema, manualSupplierInvoiceAttemptSchema, recoverSupplierInvoiceAttemptSchema, updateSupplierInvoiceSchema, type CreateSupplierInvoiceInput, type ManualSupplierInvoiceAttempt, type RecoverSupplierInvoiceAttempt, type UpdateSupplierInvoiceInput } from "@bloqer/validators";
+import { assertManualDraftReplay, lockInvoiceAttempt, manualDraftIntent } from "../idempotency/manual-draft";
+import { assertWebInvoiceOriginal } from "./invoice-original";
 import { parseApInput, requireApCancellationReason } from "./ap-input";
-import { apInvoiceParents, apInvoiceLineParents, assertApInvoiceLineParents, assertApReadRoot, assertApInvoiceParents, assertApPayeeInTransaction, assertApPayableMatchesInvoice, assertApTransactionModules, stripApParents } from "./ap-integrity";
+import { apInvoiceParents, apInvoiceLineParents, assertApCashAuthority, assertApDocumentAuthority, assertApInvoiceLineParents, assertApReadRoot, assertApInvoiceParents, assertApPayeeInTransaction, assertApPayableMatchesInvoice, assertApTransactionModules, requireApProjectReadScope, stripApParents } from "./ap-integrity";
 import { auditAp } from "./ap-audit";
 import { assertInvoiceLetterOnIssue } from "../finance/invoice-letter-guards";
 import { assertInvoiceLetterTaxConsistencyOnIssue } from "../finance/invoice-letter-tax-guards";
@@ -12,6 +14,7 @@ import { assertNonnegativeInvoiceTaxes } from "../finance/invoice-tax-guards";
 import { resolveSuggestedApInvoiceLetter } from "../finance/resolve-suggested-invoice-letter";
 import { assertApTenantModule } from "../tenant-modules/tenant-module-enforcement";
 import { isCrossCompany } from "../company-scope";
+import { resolveActiveCompanyId, resolveDefaultCompanyIdForTenant } from "../company/company.service";
 import { ServiceContext, ServiceError } from "../types";
 import { assertCanCancelSupplierInvoice } from "./supplier-invoice-cancel-guards";
 import { supplierInvoiceListStatusWhere } from "./supplier-invoice-list-status";
@@ -28,16 +31,16 @@ import { notifyPayableReadyToPay } from "./ap-notifications.service";
 import { calcLine, recalcSupplierInvoiceTotals } from "./supplier-invoice-calc.service";
 import { indexStoredDocumentLines, resolveInvoiceLineMoney, parseDiscountPct } from "../finance/invoice-line-money";
 import { assertProjectAllowsOperationalMutation, lockProjectForOperationalMutation } from "../project/project-operational-guard";
-import { requireProjectAccess, requireProjectAccessIfPresent } from "../security/access";
+import { requireProjectAccessIfPresent } from "../security/access";
 
 import { computeDocumentFxAmounts } from "../finance/fx-amount.service";
 import { serializeFxRateDecimal, serializeMoneyDecimal, serializeQtyDecimal, serializeRatePctDecimal, serializeUnitPriceDecimal } from "../finance/money-decimal";
-import { getCompanyProcurementSettingsForProject } from "../procurement/company-procurement-settings.service";
+import { getCompanyProcurementSettings } from "../procurement/company-procurement-settings.service";
 import { assertProjectApDirectSpendAllowed } from "../procurement/procurement-policy.service";
 import { assertCostAnalysisLineForWbs, assertWbsLineForProject, assertPurchaseOrderRelations, procurementOrderParentScopeInclude } from "../procurement/procurement-wbs";
 import { loadWbsDominantCostTypes, resolveLineCostType } from "../cost-control/cost-type";
 import { ensureDraftJournalFromSupplierInvoice } from "../accounting/accounting-auto-draft.service";
-import { ensureDraftJournalsFromInvoiceAdvances } from "../accounting/supplier-advance-journal.service";
+import { ensureAdvanceDraftsAfterCommit } from "../accounting/supplier-advance-journal.service";
 import { applySupplierAdvancesAtIssue, releaseSupplierAdvancesOnInvoiceCancel } from "./supplier-advance-application";
 import {
   assertJournalAllowsOperationalCancel,
@@ -232,6 +235,7 @@ export type SupplierInvoiceView = Omit<
   code: string;
   lines: SupplierInvoiceLineView[];
   supplierName: string;
+  companyName?: string;
   subcontractCertificationCode: string | null;
   subcontractId: string | null;
 } & FinancialClassFields;
@@ -249,7 +253,7 @@ export type SupplierInvoiceListPayable = {
 export async function assertSupplierInvoiceLinesWbs(
   projectId: string | null,
   lines: Array<{ wbsNodeId?: string | null }>,
-  tenantId: string,
+  ctx: ServiceContext,
   db: Prisma.TransactionClient = prisma,
 ): Promise<void> {
   if (!projectId) {
@@ -270,7 +274,7 @@ export async function assertSupplierInvoiceLinesWbs(
         "Cada línea de factura de proyecto debe imputar a una partida EDT",
       );
     }
-    await assertWbsLineForProject(line.wbsNodeId, projectId, tenantId, { db });
+    await assertWbsLineForProject(line.wbsNodeId, projectId, ctx.tenantId, { db, ctx });
   }
 }
 
@@ -385,13 +389,16 @@ export async function assertInvoicePurchaseOrderScope(
   db: Prisma.TransactionClient = prisma,
 ): Promise<void> {
   if (!invoice.purchaseOrderId) return;
-  const po = await db.purchaseOrder.findUnique({ where: { id: invoice.purchaseOrderId }, include: procurementOrderParentScopeInclude });
-  if (!po) throw new ServiceError("NOT_FOUND", "Orden de compra no encontrada");
-  if (po.tenantId !== invoice.tenantId || po.companyId !== invoice.companyId) {
-    throw new ServiceError("FORBIDDEN", "La orden de compra no pertenece a la empresa de la factura");
-  }
-  if (!invoice.projectId || po.projectId !== invoice.projectId || po.supplierContactId !== invoice.supplierContactId || po.currency !== invoice.currency) {
-    throw new ServiceError("CONFLICT", "La orden y la factura deben corresponder a la misma obra, proveedor y moneda");
+  if (!invoice.projectId) throw new ServiceError("CONFLICT", "Una OC solo puede vincularse a una factura de obra");
+  // Scope the lookup before checking supplier, currency or status. An inaccessible OC
+  // must never disclose its commercial terms through a different error.
+  const po = await db.purchaseOrder.findFirst({
+    where: { id: invoice.purchaseOrderId, tenantId: invoice.tenantId, companyId: invoice.companyId, projectId: invoice.projectId },
+    include: procurementOrderParentScopeInclude,
+  });
+  if (!po) throw new ServiceError("FORBIDDEN", "La orden de compra no está disponible para esta empresa y obra");
+  if (po.supplierContactId !== invoice.supplierContactId || po.currency !== invoice.currency) {
+    throw new ServiceError("CONFLICT", "La orden y la factura deben corresponder al mismo proveedor y moneda");
   }
   assertPurchaseOrderLinkableForAp(po.status);
   assertPurchaseOrderRelations(po);
@@ -408,6 +415,12 @@ export function assertSupplierInvoiceEditable(invoice: SupplierInvoice): void {
 
 // ─── Read ─────────────────────────────────────────────────────────────────────
 
+const invoiceCompany = { select: { ...apInvoiceParents.company.select, name: true, legalName: true } } as const;
+
+function invoiceCompanyName(company: { legalName: string | null; name: string }) {
+  return company.legalName?.trim() || company.name;
+}
+
 export async function getSupplierInvoiceById(
   id: string,
   ctx: ServiceContext,
@@ -422,6 +435,7 @@ export async function getSupplierInvoiceById(
     where: { id },
     include: {
       ...apInvoiceParents,
+      company: invoiceCompany,
       lines: { orderBy: { sortOrder: "asc" }, include: apInvoiceLineParents },
       replacesSupplierInvoice: { select: replacementLinkSelect },
       replacementSupplierInvoice: { select: replacementLinkSelect },
@@ -455,6 +469,7 @@ export async function getSupplierInvoiceById(
   }).sort((a, b) => a.code.localeCompare(b.code, "es", { numeric: true }));
   const { replacesSupplierInvoice, replacementSupplierInvoice, ...header } = inv;
   return { ...serializeInvoice(header), allocatedPurchaseOrderIds: orderShares.map(row => row.purchaseOrderId), orderShares,
+    companyName: inv.projectId && !ctx.companyId ? invoiceCompanyName(inv.company) : undefined,
     originalInvoice: invoiceReplacementLink(inv, replacesSupplierInvoice),
     replacementInvoice: invoiceReplacementLink(inv, replacementSupplierInvoice) };
 }
@@ -519,6 +534,19 @@ function supplierInvoiceSearchWhere(search: string): Prisma.SupplierInvoiceWhere
   };
 }
 
+/** Class predicates can contain projectId or OR. Never merge them over the
+ * authorized scope or the supplier/number search, even for corporate lists. */
+function supplierInvoiceListWhere(filters?: ProjectSupplierInvoiceListFilters): Prisma.SupplierInvoiceWhereInput {
+  const search = filters?.search?.trim();
+  const classCode = parseSupplierInvoiceClassFilter(filters?.class);
+  return {
+    ...supplierInvoiceListStatusWhere(filters),
+    ...(search ? supplierInvoiceSearchWhere(search) : {}),
+    ...(classCode ? { AND: [supplierInvoiceClassWhere(classCode)] } : {}),
+    ...(filters?.documentKind ? { documentKind: filters.documentKind } : {}),
+  };
+}
+
 export async function listSupplierInvoicesByProject(
   projectId: string,
   ctx: ServiceContext,
@@ -528,23 +556,17 @@ export async function listSupplierInvoicesByProject(
   if (!canViewApProjectArea(ctx.roles)) {
     throw new ServiceError("FORBIDDEN", "Sin permisos para ver facturas de proveedor");
   }
-  await requireProjectAccess(projectId, ctx);
+  const scope = await requireApProjectReadScope(projectId, ctx);
 
   const { skip, take } = resolvePagination({
     page: filters?.page,
     pageSize: filters?.pageSize,
   });
 
-  const search = filters?.search?.trim();
-  const classCode = parseSupplierInvoiceClassFilter(filters?.class);
   const where: Prisma.SupplierInvoiceWhereInput = {
-    projectId,
-    tenantId: ctx.tenantId,
-    ...supplierInvoiceListStatusWhere(filters),
+    ...scope,
+    ...supplierInvoiceListWhere(filters),
     ...(filters?.excludeConsolidated ? { orderAllocations: { none: {} } } : {}),
-    ...(search ? supplierInvoiceSearchWhere(search) : {}),
-    ...(classCode ? supplierInvoiceClassWhere(classCode) : {}),
-    ...(filters?.documentKind ? { documentKind: filters.documentKind } : {}),
   };
 
   const issueDir = filters?.sortDir === "asc" ? "asc" : "desc";
@@ -554,6 +576,7 @@ export async function listSupplierInvoicesByProject(
       where,
       include: {
         ...apInvoiceParents,
+        company: invoiceCompany,
         payable: true,
         lines: {
           where: { purchaseOrderLineId: { not: null } },
@@ -572,7 +595,11 @@ export async function listSupplierInvoicesByProject(
     assertApReadRoot(invoice, ctx);
     if (invoice.payable) assertApPayableMatchesInvoice(invoice.payable, invoice, invoice.payable.status !== "CANCELLED");
   });
-  return { data: invoices.map(serializeInvoiceListRow), total };
+  const data = invoices.map(invoice => ({
+    ...serializeInvoiceListRow(invoice),
+    companyName: invoiceCompanyName(invoice.company),
+  }));
+  return { data, total };
 }
 
 export async function countOpenSupplierInvoicesByProject(
@@ -583,12 +610,11 @@ export async function countOpenSupplierInvoicesByProject(
   if (!canViewApProjectArea(ctx.roles)) {
     throw new ServiceError("FORBIDDEN", "Sin permisos para ver facturas de proveedor");
   }
-  await requireProjectAccess(projectId, ctx);
+  const scope = await requireApProjectReadScope(projectId, ctx);
 
   return prisma.supplierInvoice.count({
     where: {
-      projectId,
-      tenantId: ctx.tenantId,
+      ...scope,
       status: "ISSUED",
       documentKind: "INVOICE",
     },
@@ -631,14 +657,12 @@ export async function listCompanySupplierInvoices(
     pageSize: filters?.pageSize,
   });
 
-  const search = filters?.search?.trim();
-  const classCode = parseSupplierInvoiceClassFilter(filters?.class);
   const where: Prisma.SupplierInvoiceWhereInput = {
     tenantId:  ctx.tenantId,
     projectId: null,
     // SupplierInvoice.companyId es NOT NULL → scope directo por empresa.
     ...(ctx.companyId ? { companyId: ctx.companyId } : {}),
-    ...supplierInvoiceListStatusWhere(filters),
+    ...supplierInvoiceListWhere(filters),
     ...(filters?.supplierContactId ? { supplierContactId: filters.supplierContactId } : {}),
     ...(filters?.issueDateFrom || filters?.issueDateTo
       ? {
@@ -648,9 +672,6 @@ export async function listCompanySupplierInvoices(
           },
         }
       : {}),
-    ...(search ? supplierInvoiceSearchWhere(search) : {}),
-    ...(classCode ? supplierInvoiceClassWhere(classCode) : {}),
-    ...(filters?.documentKind ? { documentKind: filters.documentKind } : {}),
   };
 
   const issueDir = filters?.sortDir === "asc" ? "asc" : "desc";
@@ -660,6 +681,7 @@ export async function listCompanySupplierInvoices(
       where,
       include: {
         ...apInvoiceParents,
+        company: invoiceCompany,
         payable: true,
         lines: {
           where: { purchaseOrderLineId: { not: null } },
@@ -678,7 +700,10 @@ export async function listCompanySupplierInvoices(
     assertApReadRoot(invoice, ctx);
     if (invoice.payable) assertApPayableMatchesInvoice(invoice.payable, invoice, invoice.payable.status !== "CANCELLED");
   });
-  const data = invoices.map(serializeInvoiceListRow);
+  const data = invoices.map(invoice => ({
+    ...serializeInvoiceListRow(invoice),
+    ...(!ctx.companyId ? { companyName: invoiceCompanyName(invoice.company) } : {}),
+  }));
   return { data, total };
 }
 
@@ -698,6 +723,7 @@ export async function getCompanySupplierInvoiceById(
     where: { id },
     include: {
       ...apInvoiceParents,
+      company: invoiceCompany,
       lines: { orderBy: { sortOrder: "asc" }, include: apInvoiceLineParents },
     },
   });
@@ -711,36 +737,109 @@ export async function getCompanySupplierInvoiceById(
   }
   assertApReadRoot(inv, ctx);
   assertApInvoiceLineParents(inv, inv.lines);
-  return serializeInvoice(inv);
+  return { ...serializeInvoice(inv), ...(!ctx.companyId ? { companyName: invoiceCompanyName(inv.company) } : {}) };
 }
 
 // ─── Resolve company (AP) ─────────────────────────────────────────────────────
 
-/** companyId anchor: membership company, else project.company, else first ACTIVE company in tenant. */
+/** D-092. A shared project or a corporate invoice cannot choose an arbitrary company. */
 export async function resolveCompanyIdForAp(
   projectId: string | null | undefined,
   ctx: ServiceContext,
 ): Promise<string> {
-  if (ctx.companyId) return ctx.companyId;
-  if (projectId) {
-    const project = await prisma.project.findUnique({
-      where: { id: projectId },
-      select: { companyId: true },
-    });
-    if (project?.companyId) return project.companyId;
+  const project = projectId ? await assertProjectAllowsOperationalMutation(projectId, ctx) : null;
+  const companyId = await resolveActiveCompanyId(ctx, project?.companyId);
+  if (!companyId) throw new ServiceError("CONFLICT", "Necesitás una empresa activa identificada para cargar la factura.");
+  return companyId;
+}
+
+/** A global reviewer may operate on a specific invoice in a shared worksite.
+ * The invoice fixes its destination. Never substitute the tenant's default company. */
+async function lockInvoiceDestination(
+  tx: Prisma.TransactionClient, invoice: { tenantId: string; companyId: string; projectId: string | null }, ctx: ServiceContext,
+) {
+  if (invoice.tenantId !== ctx.tenantId || isCrossCompany(invoice.companyId, ctx)) {
+    throw new ServiceError("FORBIDDEN", "La factura no está disponible para esta empresa");
   }
-  const company = await prisma.company.findFirst({
-    where: { tenantId: ctx.tenantId, status: "ACTIVE" },
-    orderBy: { createdAt: "asc" },
-  });
-  if (!company) throw new ServiceError("CONFLICT", "No hay empresa activa para registrar la factura");
-  return company.id;
+  await lockNewInvoiceCompany(tx, invoice.projectId, invoice.companyId, { ...ctx, companyId: invoice.companyId });
+}
+
+/** Revalidate the target after acquiring the same locks used for invoice numbering. */
+export async function lockNewInvoiceCompany(
+  tx: Prisma.TransactionClient, projectId: string | null, companyId: string, ctx: ServiceContext,
+) {
+  const project = projectId ? await lockProjectForOperationalMutation(tx, projectId, ctx) : null;
+  await tx.$queryRaw`SELECT id FROM companies WHERE id = ${companyId} AND "tenantId" = ${ctx.tenantId} FOR NO KEY UPDATE`;
+  const current = await resolveDefaultCompanyIdForTenant(ctx.tenantId, project?.companyId ?? ctx.companyId, tx);
+  if (current !== companyId || isCrossCompany(companyId, ctx)) {
+    throw new ServiceError("CONFLICT", "Cambió la empresa de la factura. Volvé a abrir el formulario.");
+  }
+}
+
+/** Check a lost response without resubmitting any financial data. A capture
+ * may resume its upload only against its own original creation and digest. */
+export async function recoverSupplierInvoiceAttempt(
+  projectId: string | null, attempt: RecoverSupplierInvoiceAttempt, ctx: ServiceContext,
+) {
+  await assertApTenantModule(ctx);
+  if (!canMutateApForScope(ctx.roles, projectId)) {
+    throw new ServiceError("FORBIDDEN", "Sin permisos para recuperar facturas de proveedor.");
+  }
+  const data = parseApInput(recoverSupplierInvoiceAttemptSchema, attempt);
+  const key = data.idempotencyKey.toLowerCase();
+  const paymentKey = data.paymentKey?.toLowerCase();
+  const manual = data.kind === "MANUAL";
+  const consolidated = data.kind === "ORDERS" || data.kind === "ORDERS_PAID";
+  const companyId = await resolveCompanyIdForAp(projectId, ctx);
+  const scope = { tenantId: ctx.tenantId, companyId, projectId };
+  const conflict = () => new ServiceError("CONFLICT", "El intento no coincide con la factura o el pago. Revisá el listado antes de continuar.");
+  return prisma.$transaction(async tx => {
+    await lockNewInvoiceCompany(tx, projectId, companyId, ctx);
+    await lockInvoiceAttempt(tx, ctx.tenantId, key);
+    if (paymentKey) await assertApCashAuthority(tx, ctx, scope);
+    else await assertApDocumentAuthority(tx, ctx, scope);
+    // A manual UUID is the document ID. A consolidated or paid UUID lives
+    // in idempotencyKey. Never adopt an operation from a different path.
+    const rows = await tx.supplierInvoice.findMany({
+      where: { ...scope, createdBy: ctx.actorUserId, documentKind: "INVOICE",
+        OR: [{ id: key }, { idempotencyKey: key }] },
+      select: { id: true, idempotencyKey: true, purchaseOrderId: true, _count: { select: { orderAllocations: true } } },
+    });
+    const invoice = rows[0];
+    if (!invoice) return { id: null };
+    if (rows.length !== 1 || (manual ? invoice.id !== key || invoice.idempotencyKey !== null : invoice.idempotencyKey !== key) ||
+        consolidated !== (invoice._count.orderAllocations > 0)) throw conflict();
+    if (invoice.purchaseOrderId || consolidated) await assertInvoiceOrderSelection(tx, ctx);
+    const logs = await tx.auditLog.findMany({
+      where: { ...scope, entityId: invoice.id, actorUserId: ctx.actorUserId, entityType: "SupplierInvoice",
+        action: { in: ["supplier_invoice.created", "supplier_invoice.registered_expense"] } },
+      select: { action: true, after: true },
+    });
+    const created = logs.find(row => row.action === "supplier_invoice.created")?.after as Prisma.JsonObject | undefined;
+    const expense = logs.find(row => row.action === "supplier_invoice.registered_expense")?.after as Prisma.JsonObject | undefined;
+    const origin = manual || consolidated ? created : expense;
+    if (!origin || (manual && typeof origin.requestHash !== "string") || Boolean(paymentKey) !== Boolean(expense) ||
+        (data.sourceSha256 && origin.sourceSha256 !== data.sourceSha256)) throw conflict();
+    if (paymentKey && expense) {
+      // The original payment, or the advance that covered it, must be the
+      // one reviewed. An independent payment made later is never substituted.
+      if (expense.paid === true && typeof expense.paymentId === "string") {
+        const payment = await tx.payment.findFirst({
+          where: { ...scope, supplierInvoiceId: invoice.id, id: expense.paymentId,
+            idempotencyKey: paymentKey, createdBy: ctx.actorUserId }, select: { id: true },
+        });
+        if (!payment) throw conflict();
+      } else if (expense.paid !== false || expense.coveredPaymentKey !== paymentKey ||
+          typeof expense.coveredPaymentFingerprint !== "string") throw conflict();
+    }
+    return { id: invoice.id };
+  }, { maxWait: 10_000, timeout: 30_000 });
 }
 
 // ─── Mutations ────────────────────────────────────────────────────────────────
 
 export async function createSupplierInvoice(
-  input: CreateSupplierInvoiceInput,
+  input: CreateSupplierInvoiceInput & { manualAttempt?: ManualSupplierInvoiceAttempt },
   ctx: ServiceContext,
   options?: {
     /**
@@ -752,6 +851,8 @@ export async function createSupplierInvoice(
     tx?: Prisma.TransactionClient;
     /** Explicit origins for a consolidated invoice, validated again under lock. */
     orderAllocations?: OrderPerception[];
+    /** Original selected with an internally composed invoice. */
+    sourceSha256?: string | null;
     bypassApMutateGate?: boolean;
     trustedSystemPath?: "receipt-auto-draft";
   },
@@ -767,49 +868,25 @@ export async function createSupplierInvoice(
   if (!systemBypass && !canMutateApForScope(ctx.roles, projectId)) {
     throw new ServiceError("FORBIDDEN", "Sin permisos para crear facturas de proveedor");
   }
+  const manual = input.manualAttempt === undefined ? null : parseApInput(manualSupplierInvoiceAttemptSchema, input.manualAttempt);
   input = parseApInput(createSupplierInvoiceSchema, input);
 
-  if (projectId) {
-    await assertProjectAllowsOperationalMutation(projectId, ctx);
-    const project = await db.project.findUnique({
-      where: { id: projectId },
-      select: { tenantId: true, companyId: true },
-    });
-    if (!project) throw new ServiceError("NOT_FOUND", "Proyecto no encontrado");
-    if (project.tenantId !== ctx.tenantId) throw new ServiceError("FORBIDDEN", "Cross-tenant access denied");
-    if (isCrossCompany(project.companyId, ctx)) {
-      throw new ServiceError("FORBIDDEN", "El proyecto no pertenece a la empresa activa");
-    }
-  }
+  const companyId = await resolveCompanyIdForAp(projectId, ctx);
+  const invoiceCtx = { ...ctx, companyId };
+  const scope = { tenantId: ctx.tenantId, companyId, projectId };
+  const sourceSha256 = manual?.sourceSha256 ?? options?.sourceSha256;
+  const intent = manual ? manualDraftIntent(manual.idempotencyKey, {
+    ...scope, actorUserId: ctx.actorUserId, input, sourceSha256: sourceSha256 ?? null,
+  }) : null;
 
   // BR-AP-001: payee is SUPPLIER, or EMPLOYEE when there is no PO ([D-089])
   await assertApInvoicePayee(input.supplierContactId, ctx.tenantId, {
     linkedToPurchaseOrder: linkedToOrder,
   });
 
-  // Optional PO link: only when invoice is project-scoped (OC always belongs to a project)
-  if (input.purchaseOrderId) {
-    if (!projectId) {
-      throw new ServiceError("CONFLICT", "Una orden de compra solo puede vincularse a una factura con proyecto");
-    }
-    const po = await db.purchaseOrder.findUnique({ where: { id: input.purchaseOrderId } });
-    if (!po) throw new ServiceError("NOT_FOUND", "Orden de compra no encontrada");
-    if (po.tenantId !== ctx.tenantId) throw new ServiceError("FORBIDDEN", "Cross-tenant access denied");
-    assertPurchaseOrderLinkableForAp(po.status);
-    if (po.projectId !== projectId) {
-      throw new ServiceError("CONFLICT", "La orden de compra no pertenece al mismo proyecto");
-    }
-    if (po.supplierContactId !== input.supplierContactId) {
-      throw new ServiceError("CONFLICT", "La orden de compra corresponde a un proveedor diferente");
-    }
-    if (po.currency !== (input.currency ?? "ARS")) {
-      throw new ServiceError("CONFLICT", "La moneda de la factura no coincide con la de la orden de compra");
-    }
-  }
-
-  const companyId = await resolveCompanyIdForAp(projectId, ctx);
   const invoiceOrderScope = { tenantId: ctx.tenantId, companyId, projectId,
     supplierContactId: input.supplierContactId, currency: input.currency ?? "ARS", purchaseOrderId: input.purchaseOrderId };
+  if (linkedToOrder && !systemBypass) await assertInvoiceOrderSelection(db, ctx);
   await assertInvoicePurchaseOrderScope(invoiceOrderScope, db);
 
   const suggestedLetter =
@@ -822,33 +899,14 @@ export async function createSupplierInvoice(
   const forceZeroTax = suggestedLetter === "C" || suggestedLetter === "E";
   const pricesIncludeTax = forceZeroTax ? false : Boolean(input.pricesIncludeTax);
 
-  let invoiceTotal = new Prisma.Decimal(0);
-  for (const line of input.lines) {
-    const qty = new Prisma.Decimal(line.quantity);
-    const price = new Prisma.Decimal(line.unitPrice);
-    const rate = new Prisma.Decimal(forceZeroTax ? "0" : (line.taxRate ?? "0"));
-    invoiceTotal = invoiceTotal.plus(
-      resolveInvoiceLineMoney({
-        quantity: qty,
-        unitPrice: price,
-        taxRate: rate,
-        discountPct: parseDiscountPct(line.discountPct),
-        pricesIncludeTax,
-      }).lineTotal,
-    );
-  }
-  const estimatedFx = computeDocumentFxAmounts(
+  const { fxRate } = computeDocumentFxAmounts(
     input.currency ?? "ARS",
-    invoiceTotal,
+    new Prisma.Decimal(0),
     input.fxRate ? new Prisma.Decimal(input.fxRate) : null,
   );
-  if (projectId && !linkedToOrder) {
-    const settings = await getCompanyProcurementSettingsForProject(projectId, ctx);
-    assertProjectApDirectSpendAllowed(settings, estimatedFx.amountArs, ctx);
-  }
 
   assertAutomaticInvoiceLineLinks({ internalNotes: input.internalNotes ?? null, notes: input.notes ?? null }, input.lines);
-  await assertSupplierInvoiceLinesWbs(projectId, input.lines, ctx.tenantId);
+  await assertSupplierInvoiceLinesWbs(projectId, input.lines, invoiceCtx);
   if (!allocations) await assertSupplierInvoiceLinesPoLink(
     projectId,
     input.purchaseOrderId,
@@ -859,19 +917,40 @@ export async function createSupplierInvoice(
   const lineCostTypes = await resolveInvoiceLineCostTypes(input.lines, ctx.tenantId);
 
   const writeInvoice = async (tx: Prisma.TransactionClient) => {
-    if (projectId) await lockProjectForOperationalMutation(tx, projectId, ctx);
-    await tx.$queryRaw`SELECT id FROM companies WHERE id = ${companyId} AND "tenantId" = ${ctx.tenantId} FOR NO KEY UPDATE`;
+    await lockNewInvoiceCompany(tx, projectId, companyId, ctx);
     await assertApTransactionModules(tx, ctx);
     await assertApInvoiceParents(invoiceOrderScope, tx);
     await assertApPayeeInTransaction(tx, input.supplierContactId, ctx.tenantId, linkedToOrder);
+    if (linkedToOrder && !systemBypass) await assertInvoiceOrderSelection(tx, ctx);
+    if (intent) {
+      await lockInvoiceAttempt(tx, ctx.tenantId, intent.id);
+      await assertApDocumentAuthority(tx, ctx, scope);
+      const otherFlow = await tx.supplierInvoice.findFirst({
+        where: { tenantId: ctx.tenantId, idempotencyKey: intent.id }, select: { id: true },
+      });
+      if (otherFlow) throw new ServiceError("CONFLICT", "Este intento ya corresponde a otra operación. Revisá el listado.");
+      const prior = await tx.supplierInvoice.findFirst({
+        where: { ...scope, id: intent.id, createdBy: ctx.actorUserId, documentKind: "INVOICE" },
+        include: { ...apInvoiceParents, lines: { orderBy: { sortOrder: "asc" }, include: apInvoiceLineParents } },
+      });
+      if (prior) {
+        await assertManualDraftReplay(tx, ctx, { ...intent, companyId, projectId,
+          entityType: "SupplierInvoice", action: "supplier_invoice.created" });
+        if (prior.purchaseOrderId) await assertInvoiceOrderSelection(tx, ctx);
+        assertApReadRoot(prior, ctx);
+        assertApInvoiceLineParents(prior, prior.lines);
+        return prior;
+      }
+    }
     await assertInvoicePurchaseOrderScope(invoiceOrderScope, tx);
-    await assertSupplierInvoiceLinesWbs(projectId, input.lines, ctx.tenantId, tx);
+    await assertSupplierInvoiceLinesWbs(projectId, input.lines, invoiceCtx, tx);
     await assertSupplierInvoiceLinesApu(projectId, input.lines, ctx.tenantId, tx);
     if (allocations) await assertConsolidatedCoverage(tx, invoiceOrderScope, allocations, input.lines);
     else {
       await assertSupplierInvoiceLinesPoLink(projectId, input.purchaseOrderId, input.lines, ctx.tenantId, tx);
       await assertRemainingSharedCoverage(tx, invoiceOrderScope, input.lines);
     }
+    if (sourceSha256) await assertWebInvoiceOriginal(tx, scope, sourceSha256);
     // INVOICE numbering is company-wide, shared with automatic subcontract drafts.
     const maxNum = await tx.supplierInvoice.aggregate({
       where: { tenantId: ctx.tenantId, companyId, documentKind: "INVOICE" },
@@ -880,6 +959,7 @@ export async function createSupplierInvoice(
     const number = (maxNum._max.number ?? 0) + 1;
     const created = await tx.supplierInvoice.create({
       data: {
+        ...(intent ? { id: intent.id } : {}),
         tenantId:          ctx.tenantId,
         companyId,
         projectId:         projectId,
@@ -888,7 +968,7 @@ export async function createSupplierInvoice(
         issueDate:         new Date(input.issueDate),
         dueDate:           new Date(input.dueDate),
         currency:          input.currency ?? "ARS",
-        fxRate: estimatedFx.fxRate,
+        fxRate,
         invoiceLetter:     suggestedLetter,
         iibbPerceptionRate: new Prisma.Decimal(input.iibbPerceptionRate ?? DEFAULT_IIBB_PERCEPTION_RATE_PCT),
         notes:             input.notes ?? null,
@@ -941,6 +1021,12 @@ export async function createSupplierInvoice(
       },
     });
 
+    // BR-APR-005 applies to the final local-currency total, including IIBB.
+    if (projectId && !linkedToOrder) {
+      const settings = await getCompanyProcurementSettings(companyId, ctx, tx);
+      const fx = computeDocumentFxAmounts(inv.currency, inv.totalAmount, inv.fxRate);
+      assertProjectApDirectSpendAllowed(settings, fx.amountArs, ctx);
+    }
     if (allocations) {
       assertPerceptionTotal(allocations, inv.iibbPerceptionAmount);
       await tx.supplierInvoiceOrderAllocation.createMany({ data: allocations.map(row => ({
@@ -953,14 +1039,21 @@ export async function createSupplierInvoice(
       "SupplierInvoice",
       inv.id,
       { projectId: inv.projectId, companyId: inv.companyId },
-      { after: { number: inv.number, projectId: inv.projectId }, tx },
+      { after: { number: inv.number, projectId: inv.projectId,
+        ...(intent ? { requestHash: intent.requestHash } : {}), ...(sourceSha256 ? { sourceSha256 } : {}) }, tx },
     );
-
+    await assertApDocumentAuthority(tx, ctx, scope, { procurement: linkedToOrder && !systemBypass });
     return inv;
   };
   const inv = options?.tx
     ? await writeInvoice(options.tx)
-    : await prisma.$transaction(writeInvoice, { maxWait: 10_000, timeout: 30_000 });
+    : await prisma.$transaction(writeInvoice, { maxWait: 10_000, timeout: 30_000 }).catch(error => {
+        if (intent && error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+          // A conflicting UUID outside the actor's scope is never a recoverable result.
+          throw new ServiceError("CONFLICT", "No se pudo usar este intento. Revisá el listado antes de iniciar otra carga.");
+        }
+        throw error;
+      });
 
   return serializeInvoice(inv);
 }
@@ -1028,6 +1121,9 @@ export async function updateSupplierInvoice(
     ? reviewedFiscalReference(input.fiscalReference, input.invoiceLetter !== undefined ? input.invoiceLetter : existing.invoiceLetter) : null;
 
 
+  const selectingOrder = (input.purchaseOrderId !== undefined && input.purchaseOrderId !== existing.purchaseOrderId) ||
+    Boolean(existing.purchaseOrderId && input.lines);
+  if (selectingOrder) await assertInvoiceOrderSelection(prisma, ctx);
   if (input.purchaseOrderId !== undefined) {
     assertAutoFromPoKeepsPurchaseOrderLink({
       internalNotes: existing.internalNotes,
@@ -1076,21 +1172,6 @@ export async function updateSupplierInvoice(
     await assertApInvoicePayee(input.supplierContactId, ctx.tenantId, {
       linkedToPurchaseOrder: Boolean(poId),
     });
-    if (poId) {
-      const po = await prisma.purchaseOrder.findUnique({
-        where: { id: poId },
-        select: { supplierContactId: true, tenantId: true },
-      });
-      if (!po || po.tenantId !== ctx.tenantId) {
-        throw new ServiceError("NOT_FOUND", "Orden de compra no encontrada");
-      }
-      if (po.supplierContactId !== input.supplierContactId) {
-        throw new ServiceError(
-          "CONFLICT",
-          "La orden de compra corresponde a un proveedor diferente",
-        );
-      }
-    }
   }
 
   await assertInvoicePurchaseOrderScope({ ...existing,
@@ -1098,30 +1179,9 @@ export async function updateSupplierInvoice(
     purchaseOrderId: input.purchaseOrderId !== undefined ? input.purchaseOrderId : existing.purchaseOrderId,
   });
 
-  // Optional PO link validation on update
-  if (input.purchaseOrderId !== undefined && input.purchaseOrderId !== null) {
-    if (!existing.projectId) {
-      throw new ServiceError("CONFLICT", "No se puede vincular una orden de compra a una factura corporativa sin proyecto");
-    }
-    const po = await prisma.purchaseOrder.findUnique({ where: { id: input.purchaseOrderId } });
-    if (!po) throw new ServiceError("NOT_FOUND", "Orden de compra no encontrada");
-    if (po.tenantId !== ctx.tenantId) throw new ServiceError("FORBIDDEN", "Cross-tenant access denied");
-    assertPurchaseOrderLinkableForAp(po.status);
-    if (po.projectId !== existing.projectId) {
-      throw new ServiceError("CONFLICT", "La orden de compra no pertenece al mismo proyecto");
-    }
-    const supplierToCheck = input.supplierContactId ?? existing.supplierContactId;
-    if (po.supplierContactId !== supplierToCheck) {
-      throw new ServiceError("CONFLICT", "La orden de compra corresponde a un proveedor diferente");
-    }
-    if (po.currency !== existing.currency) {
-      throw new ServiceError("CONFLICT", "La moneda de la factura no coincide con la de la orden de compra");
-    }
-  }
-
   if (input.lines) {
       assertAutomaticInvoiceLineLinks(existing, input.lines);
-      await assertSupplierInvoiceLinesWbs(existing.projectId, input.lines, ctx.tenantId);
+      await assertSupplierInvoiceLinesWbs(existing.projectId, input.lines, { ...ctx, companyId: existing.companyId });
       const poId =
         input.purchaseOrderId !== undefined ? input.purchaseOrderId : existing.purchaseOrderId;
       await assertSupplierInvoiceLinesPoLink(
@@ -1156,15 +1216,16 @@ export async function updateSupplierInvoice(
     : [];
 
   const inv = await prisma.$transaction(async (tx) => {
-    if (existing.projectId) await lockProjectForOperationalMutation(tx, existing.projectId, ctx);
-    await tx.$queryRaw`SELECT id FROM companies WHERE id = ${existing.companyId} AND "tenantId" = ${ctx.tenantId} FOR NO KEY UPDATE`;
-    await assertApTransactionModules(tx, ctx);
+    await lockInvoiceDestination(tx, existing, ctx);
+    await assertApDocumentAuthority(tx, ctx, existing);
     const nextScope = { ...existing, supplierContactId: input.supplierContactId ?? existing.supplierContactId,
       purchaseOrderId: input.purchaseOrderId !== undefined ? input.purchaseOrderId : existing.purchaseOrderId };
+    if (selectingOrder) await assertInvoiceOrderSelection(tx, ctx);
+    await assertInvoicePurchaseOrderScope(nextScope, tx);
     await assertApInvoiceParents(nextScope, tx);
     await assertApPayeeInTransaction(tx, nextScope.supplierContactId, ctx.tenantId, Boolean(nextScope.purchaseOrderId));
     if (input.lines) {
-      await assertSupplierInvoiceLinesWbs(existing.projectId, input.lines, ctx.tenantId, tx);
+      await assertSupplierInvoiceLinesWbs(existing.projectId, input.lines, { ...ctx, companyId: existing.companyId }, tx);
       await assertSupplierInvoiceLinesApu(existing.projectId, input.lines, ctx.tenantId, tx);
       await assertSupplierInvoiceLinesPoLink(existing.projectId, nextScope.purchaseOrderId, input.lines, ctx.tenantId, tx);
     }
@@ -1173,17 +1234,14 @@ export async function updateSupplierInvoice(
         select: { purchaseOrderLineId: true, quantity: true, wbsNodeId: true } });
       await assertRemainingSharedCoverage(tx, nextScope, lines, id);
     }
-    await assertInvoicePurchaseOrderScope({ ...existing,
-      supplierContactId: input.supplierContactId ?? existing.supplierContactId,
-      purchaseOrderId: input.purchaseOrderId !== undefined ? input.purchaseOrderId : existing.purchaseOrderId,
-    }, tx);
     const nextPurchaseOrderId =
       input.purchaseOrderId !== undefined ? input.purchaseOrderId : undefined;
 
     // Claim the exact preview: another partial edit must not combine a stale
     // supplier/OC validation with the header that was changed while waiting.
     const headerClaim = await tx.supplierInvoice.updateMany({
-      where: { id, tenantId: ctx.tenantId, status: "DRAFT", updatedAt: existing.updatedAt },
+      where: { id, tenantId: ctx.tenantId, companyId: existing.companyId, projectId: existing.projectId,
+        status: "DRAFT", updatedAt: existing.updatedAt },
       data: {
         ...(input.invoiceLetter !== undefined && input.invoiceLetter !== existing.invoiceLetter
           ? { fiscalReferenceReviewedAt: null, fiscalReferenceReviewedBy: null } : {}),
@@ -1299,6 +1357,12 @@ export async function updateSupplierInvoice(
       },
     });
 
+    if (!isFiscalNote && inv.projectId && !inv.purchaseOrderId &&
+        (input.lines || input.iibbPerceptionRate !== undefined || input.fxRate !== undefined || input.purchaseOrderId !== undefined)) {
+      const settings = await getCompanyProcurementSettings(inv.companyId, ctx, tx);
+      assertProjectApDirectSpendAllowed(settings, computeDocumentFxAmounts(inv.currency, inv.totalAmount, inv.fxRate).amountArs, ctx);
+    }
+
     if (isCreditNote) {
       if (!existing.referencedSupplierInvoiceId) {
         throw new ServiceError("VALIDATION", "La NC requiere factura de referencia.");
@@ -1337,7 +1401,8 @@ export async function updateSupplierInvoice(
       { projectId: inv.projectId, companyId: inv.companyId },
       { after: { number: inv.number }, tx },
     );
-
+    // The supplier and document locks may have blocked after the initial check.
+    await assertApDocumentAuthority(tx, ctx, existing, { procurement: selectingOrder });
     return inv;
   }, { maxWait: 10_000, timeout: 30_000 });
 
@@ -1362,7 +1427,6 @@ export async function issueSupplierInvoice(
       projectId: true,
       companyId: true,
       purchaseOrderId: true,
-      _count: { select: { orderAllocations: true } },
       supplierContactId: true,
       internalNotes: true,
       notes: true,
@@ -1372,6 +1436,9 @@ export async function issueSupplierInvoice(
   if (invPreview.tenantId !== ctx.tenantId) throw new ServiceError("FORBIDDEN", "Cross-tenant access denied");
   if (isCrossCompany(invPreview.companyId, ctx)) {
     throw new ServiceError("FORBIDDEN", "La factura no pertenece a la empresa activa");
+  }
+  if (projectScopeId !== undefined && invPreview.projectId !== projectScopeId) {
+    throw new ServiceError("FORBIDDEN", "La factura no pertenece a este proyecto");
   }
   if (!canMutateApForScope(ctx.roles, invPreview.projectId)) {
     throw new ServiceError("FORBIDDEN", "Sin permisos para emitir facturas de proveedor");
@@ -1388,35 +1455,9 @@ export async function issueSupplierInvoice(
     action: "issue",
   });
 
-  if (invPreview.purchaseOrderId) {
-    const po = await db.purchaseOrder.findUnique({
-      where: { id: invPreview.purchaseOrderId },
-      select: { status: true, tenantId: true, projectId: true, supplierContactId: true },
-    });
-    if (!po || po.tenantId !== ctx.tenantId) {
-      throw new ServiceError("NOT_FOUND", "Orden de compra no encontrada");
-    }
-    assertPurchaseOrderLinkableForAp(po.status);
-    if (invPreview.projectId && po.projectId !== invPreview.projectId) {
-      throw new ServiceError("CONFLICT", "La orden de compra no pertenece al mismo proyecto");
-    }
-    if (po.supplierContactId !== invPreview.supplierContactId) {
-      throw new ServiceError(
-        "CONFLICT",
-        "La orden de compra corresponde a un proveedor diferente",
-      );
-    }
-  }
-
-  const directSpendSettings =
-    invPreview.projectId && !invPreview.purchaseOrderId && !invPreview._count?.orderAllocations
-      ? await getCompanyProcurementSettingsForProject(invPreview.projectId, ctx)
-      : null;
-
   const writeIssue = async (tx: Prisma.TransactionClient) => {
-    if (invPreview.projectId) await lockProjectForOperationalMutation(tx, invPreview.projectId, ctx);
-    await tx.$queryRaw`SELECT id FROM companies WHERE id = ${invPreview.companyId} AND "tenantId" = ${ctx.tenantId} FOR NO KEY UPDATE`;
-    await assertApTransactionModules(tx, ctx);
+    await lockInvoiceDestination(tx, invPreview, ctx);
+    await assertApDocumentAuthority(tx, ctx, invPreview);
     const inv = await tx.supplierInvoice.findUnique({
       where: { id },
       include: {
@@ -1427,8 +1468,8 @@ export async function issueSupplierInvoice(
     });
     if (!inv) throw new ServiceError("NOT_FOUND", "Factura no encontrada");
     if (inv.tenantId !== ctx.tenantId) throw new ServiceError("FORBIDDEN", "Cross-tenant access denied");
-    if (projectScopeId !== undefined && inv.projectId !== projectScopeId) {
-      throw new ServiceError("FORBIDDEN", "La factura no pertenece a este proyecto");
+    if (inv.companyId !== invPreview.companyId || inv.projectId !== invPreview.projectId) {
+      throw new ServiceError("CONFLICT", "Cambió la empresa o la obra de la factura. Recargá antes de emitir.");
     }
     if (inv.status !== "DRAFT") {
       throw new ServiceError("CONFLICT", "Solo se pueden emitir facturas en estado Borrador");
@@ -1463,7 +1504,7 @@ export async function issueSupplierInvoice(
       throw new ServiceError("CONFLICT", "La factura debe tener al menos una línea");
     }
     assertAutomaticInvoiceLineLinks(inv, lines);
-    await assertSupplierInvoiceLinesWbs(inv.projectId, lines, ctx.tenantId, tx);
+    await assertSupplierInvoiceLinesWbs(inv.projectId, lines, { ...ctx, companyId: inv.companyId }, tx);
     await assertSupplierInvoiceLinesApu(inv.projectId, lines, ctx.tenantId, tx);
     if (inv.orderAllocations?.length) await assertConsolidatedCoverage(tx, inv, inv.orderAllocations, lines, id);
     else await assertSupplierInvoiceLinesPoLink(
@@ -1494,19 +1535,16 @@ export async function issueSupplierInvoice(
       taxAmount: refreshed.taxAmount,
     });
 
-    const { computeDocumentFxAmounts } = await import("../finance/fx-amount.service");
     const fx = computeDocumentFxAmounts(refreshed.currency, refreshed.totalAmount, refreshed.fxRate);
 
     // Re-gate direct AP spend on issue ([BR-APR-005]) — create alone is not enough if lines were edited.
     if (refreshed.projectId && !refreshed.purchaseOrderId && !inv.orderAllocations?.length) {
-      const settings =
-        directSpendSettings ??
-        (await getCompanyProcurementSettingsForProject(refreshed.projectId, ctx));
+      const settings = await getCompanyProcurementSettings(inv.companyId, ctx, tx);
       assertProjectApDirectSpendAllowed(settings, fx.amountArs, ctx);
     }
 
     const issued = await tx.supplierInvoice.updateMany({
-      where: { id, tenantId: ctx.tenantId, status: "DRAFT" },
+      where: { id, tenantId: ctx.tenantId, companyId: inv.companyId, projectId: inv.projectId, status: "DRAFT" },
       data: {
         status: "ISSUED",
         fxRate: fx.fxRate,
@@ -1555,7 +1593,7 @@ export async function issueSupplierInvoice(
       { projectId: result.projectId, companyId: result.companyId },
       { after: { number: result.number, status: "ISSUED" }, tx },
     );
-
+    await assertApDocumentAuthority(tx, ctx, inv, { procurement: Boolean(inv.orderAllocations?.length) });
     return result;
   };
   // The compound payment completes accounting and notifications after its outer commit.
@@ -1563,7 +1601,7 @@ export async function issueSupplierInvoice(
   const result = await prisma.$transaction(writeIssue, { maxWait: 10_000, timeout: 30_000 });
 
   await ensureDraftJournalFromSupplierInvoice(result.id, ctx);
-  await ensureDraftJournalsFromInvoiceAdvances(result.id, ctx);
+  await ensureAdvanceDraftsAfterCommit(result.id, ctx);
 
   if (result.projectId) {
     try {
@@ -1654,12 +1692,14 @@ export async function cancelSupplierInvoice(
   }
 
   const writeCancellation = async (tx: Prisma.TransactionClient) => {
-    if (invPreview.projectId) await lockProjectForOperationalMutation(tx, invPreview.projectId, ctx);
-    await tx.$queryRaw`SELECT id FROM companies WHERE id = ${invPreview.companyId} AND "tenantId" = ${ctx.tenantId} FOR NO KEY UPDATE`;
-    await assertApTransactionModules(tx, ctx);
+    await lockInvoiceDestination(tx, invPreview, ctx);
+    await assertApDocumentAuthority(tx, ctx, invPreview);
     const inv = await tx.supplierInvoice.findUnique({ where: { id }, include: { orderAllocations: orderAllocationInclude } });
     if (!inv) throw new ServiceError("NOT_FOUND", "Factura no encontrada");
     if (inv.tenantId !== ctx.tenantId) throw new ServiceError("FORBIDDEN", "Cross-tenant access denied");
+    if (inv.companyId !== invPreview.companyId || inv.projectId !== invPreview.projectId) {
+      throw new ServiceError("CONFLICT", "Cambió la empresa o la obra de la factura. Recargá antes de anular.");
+    }
     if (projectScopeId !== undefined && inv.projectId !== projectScopeId) {
       throw new ServiceError("FORBIDDEN", "La factura no pertenece a este proyecto");
     }
@@ -1756,7 +1796,7 @@ export async function cancelSupplierInvoice(
     }
 
     const flipped = await tx.supplierInvoice.updateMany({
-      where: { id, tenantId: ctx.tenantId, status: inv.status },
+      where: { id, tenantId: ctx.tenantId, companyId: inv.companyId, projectId: inv.projectId, status: inv.status },
       data: { status: "CANCELLED", updatedBy: ctx.actorUserId },
     });
     assertOptimisticRowUpdate(
@@ -1781,7 +1821,7 @@ export async function cancelSupplierInvoice(
       { after: { number: inv.number, status: "CANCELLED", cancellationReason }, tx },
     );
     await cancelDraftJournalOnOperationalCancel(ctx, glParams, tx);
-
+    await assertApDocumentAuthority(tx, ctx, inv, { procurement: Boolean(inv.orderAllocations?.length) });
     return result;
   };
   const result = options?.tx ? await writeCancellation(options.tx)

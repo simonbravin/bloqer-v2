@@ -11,17 +11,22 @@ import {
   type SupplierInvoiceDocumentPreview,
   type SupplierInvoicePreviewMime,
 } from "@bloqer/ai";
-import { Prisma } from "@bloqer/database";
+import { Prisma, prisma } from "@bloqer/database";
+import { can, matchInvoiceSupplier, type InvoiceSupplierMatch } from "@bloqer/domain";
 import { americasCurrencyCodeSchema } from "@bloqer/validators";
 import { z } from "zod";
 import { ServiceError, type ServiceContext } from "../types";
+import { canViewProcurementProjectArea } from "../procurement/procurement-access";
+import { getTenantModuleGate } from "../tenant-modules/tenant-module.service";
 import { assertApTenantModule } from "../tenant-modules/tenant-module-enforcement";
 import { assertProjectAllowsOperationalMutation } from "../project/project-operational-guard";
 import { assertUploadContentMatchesDeclaredMime } from "../documents/sniff-upload-content";
 import { resolveInvoiceLineMoney } from "../finance/invoice-line-money";
 import { headerTotalsWithIibbPerception } from "../finance/document-header-tax";
 import { canMutateApForScope } from "./ap-access";
+import { intakeContext } from "./document-intake-access";
 import { resolveCompanyIdForAp } from "./supplier-invoice.service";
+import { invoiceBuyerCheck } from "./invoice-buyer-check";
 import { assertDocumentIntakeReadingSource } from "./document-intake.service";
 
 /** No entity ids or commands from the model can enter this input. Context comes from session. */
@@ -31,9 +36,50 @@ export type SupplierInvoiceDocumentPreviewInput = {
   bytes: Uint8Array;
   signal?: AbortSignal;
   intakeId?: string;
+  /** The web chat reviews the original before explicitly saving it to the intake inbox. */
+  forChat?: boolean;
 };
 
+/** Directory matches are added only by Bloqer after parsing. The model never receives the directory. */
+export type InvoiceReadPreview = SupplierInvoiceDocumentPreview & { supplierMatch?: InvoiceSupplierMatch; buyerTaxId?: string | null };
+
+// Read the current membership, company, project ACL and module settings together.
+// Never keep a transaction open while waiting on a provider or the directory.
+async function assertCurrentReader(ctx: ServiceContext, projectId: string | null, review: boolean) {
+  const { tenantId, companyId } = ctx;
+  const denied = () => new ServiceError("FORBIDDEN", "Cambió el acceso a la lectura. Volvé a abrir la carga.");
+  if (!companyId) throw denied();
+  const actor = await prisma.$transaction(tx => intakeContext(tx, { tenantId, companyId, projectId }, ctx,
+    review ? "EDIT_REVIEW" : "EDIT"));
+  if (!ctx.roles.every(role => actor.roles.includes(role))) throw denied();
+}
+
+async function canMatchIssuer(ctx: ServiceContext, projectId: string | null) {
+  if (!can(ctx.roles, "VIEW", "DIRECTORY") || (projectId && !canViewProcurementProjectArea(ctx.roles))) return false;
+  const gate = await getTenantModuleGate(ctx);
+  return gate.isEnabled("DIRECTORY") && (!projectId ||
+    (gate.isEnabled("PROCUREMENT") && gate.isEnabled("PROJECTS") && gate.isEnabled("BUDGETS")));
+}
+
+/** Internal to AP. Only call after the file and AP workspace have been authorized. */
+export async function matchAuthorizedIssuer(
+  preview: Pick<SupplierInvoiceDocumentPreview, "supplierTaxId" | "supplierName">, projectId: string | null, ctx: ServiceContext,
+): Promise<InvoiceSupplierMatch | undefined> {
+  if (!await canMatchIssuer(ctx, projectId)) return;
+  // The Directory is tenant-wide (D-016). Company and project authorize this specific AP reading.
+  const suppliers = await prisma.contact.findMany({
+    where: { tenantId: ctx.tenantId, status: "ACTIVE",
+      roles: { some: { tenantId: ctx.tenantId, role: "SUPPLIER", status: "ACTIVE" } } },
+    select: { id: true, legalName: true, fantasyName: true, country: true, taxId: true, taxIdType: true },
+    orderBy: [{ legalName: "asc" }, { id: "asc" }],
+  });
+  return matchInvoiceSupplier(preview, suppliers);
+}
+
 type PreviewDependencies = {
+  matchIssuer?: typeof matchAuthorizedIssuer;
+  canMatchIssuer?: typeof canMatchIssuer;
+  assertReader?: typeof assertCurrentReader;
   admit: (ctx: ServiceContext) => Promise<void>;
   enabled: () => boolean;
   assertModule: typeof assertApTenantModule;
@@ -44,6 +90,7 @@ type PreviewDependencies = {
 };
 
 const defaults: PreviewDependencies = {
+  matchIssuer: matchAuthorizedIssuer,
   admit: admitAiRequest,
   enabled: isSupplierInvoicePreviewEnabled,
   assertModule: assertApTenantModule,
@@ -73,7 +120,7 @@ export function buildSupplierInvoiceDocumentPreview(
   const blockingReasons: string[] = [];
   const reviewReasons: string[] = [];
   const warnings = [
-    "Revisá el original y elegí el proveedor manualmente; la lectura puede contener errores.",
+    "Verificá el proveedor y los importes contra el original antes de guardar.",
     intake ? "Comprobá la referencia fiscal contra el original antes de confirmarla." : "La referencia fiscal es informativa: no se guarda como número fiscal ni verifica duplicados. Revisá el listado antes de crear el borrador.",
   ];
   if (intake) {
@@ -177,7 +224,7 @@ export async function previewSupplierInvoiceDocument(
   input: SupplierInvoiceDocumentPreviewInput,
   ctx: ServiceContext,
   dependencies: PreviewDependencies = defaults,
-): Promise<SupplierInvoiceDocumentPreview> {
+): Promise<InvoiceReadPreview> {
   if (!dependencies.enabled()) throw new ServiceError("FORBIDDEN", "La lectura de comprobantes con IA no está habilitada.");
   if (!ctx.actorUserId || !ctx.tenantId) throw new ServiceError("UNAUTHORIZED", "Sesión requerida.");
   const projectResult = z.string().guid().nullable().safeParse(input.projectId);
@@ -188,7 +235,13 @@ export async function previewSupplierInvoiceDocument(
     throw new ServiceError("FORBIDDEN", "Sin permisos para preparar facturas de proveedor.");
   }
   if (projectId) await dependencies.assertProject(projectId, ctx);
-  await dependencies.resolveCompany(projectId, ctx);
+  const companyId = await dependencies.resolveCompany(projectId, ctx);
+  if (ctx.companyId && companyId !== ctx.companyId) {
+    throw new ServiceError("CONFLICT", "Cambió la empresa de la lectura. Volvé a abrir la carga.");
+  }
+  const reader = ctx.companyId ? ctx : { ...ctx, companyId };
+  const assertReader = dependencies.assertReader ?? assertCurrentReader;
+  const review = input.intakeId !== undefined || input.forChat === true;
 
   if (input.bytes.byteLength === 0 || input.bytes.byteLength > SUPPLIER_INVOICE_PREVIEW_MAX_BYTES) {
     throw new ServiceError("VALIDATION", "Elegí un comprobante de hasta 3 MiB.");
@@ -196,23 +249,66 @@ export async function previewSupplierInvoiceDocument(
   if (!(SUPPLIER_INVOICE_PREVIEW_MIME_TYPES as readonly string[]).includes(input.mimeType)) {
     throw new ServiceError("VALIDATION", "Este piloto admite PDF, JPEG, PNG o WebP.");
   }
-  if (input.intakeId !== undefined) await assertDocumentIntakeReadingSource(input.intakeId, projectId, input.mimeType, input.bytes, ctx);
+  const personal = input.intakeId !== undefined && await assertDocumentIntakeReadingSource(input.intakeId, projectId, input.mimeType, input.bytes, reader);
   try {
     await assertUploadContentMatchesDeclaredMime(Buffer.from(input.bytes), input.mimeType);
   } catch {
     throw new ServiceError("VALIDATION", "El contenido del archivo no coincide con un PDF, JPEG, PNG o WebP válido.");
   }
   const config = dependencies.config();
+  // AP access can stay valid while the specific intake is discarded, finalized
+  // or loses its WhatsApp link. Recheck both after asynchronous boundaries.
+  const recheck = async () => {
+    await assertReader(reader, projectId, review);
+    if (input.intakeId !== undefined) {
+      await assertDocumentIntakeReadingSource(input.intakeId, projectId, input.mimeType, input.bytes, reader);
+    }
+  };
   // AbortSignal timeout bounds the single provider call; cancellation never creates a draft.
   const timeout = AbortSignal.timeout(Math.min(config.timeoutMs, 60_000));
   const signal = input.signal ? AbortSignal.any([input.signal, timeout]) : timeout;
   signal.throwIfAborted();
+  await assertReader(reader, projectId, review);
   await dependencies.admit(ctx);
+  // Quota admission may wait on another request. Check again before sending bytes.
+  await recheck();
   signal.throwIfAborted();
   const extraction = await extractSupplierInvoiceDocument({
     provider: dependencies.provider(), model: config.model,
     mimeType: input.mimeType as SupplierInvoicePreviewMime,
     bytes: input.bytes, signal,
   });
-  return buildSupplierInvoiceDocumentPreview(extraction, input.intakeId !== undefined);
+  await recheck();
+  const preview: InvoiceReadPreview = buildSupplierInvoiceDocumentPreview(extraction, review);
+  if (personal && input.intakeId) {
+    const company = await prisma.company.findFirst({ where: { id: companyId, tenantId: ctx.tenantId, status: "ACTIVE" },
+      select: { fiscalId: true } });
+    if (!company) throw new ServiceError("FORBIDDEN", "Revisá la empresa del ingreso.");
+    const buyer = invoiceBuyerCheck(preview.buyerTaxId, company.fiscalId);
+    if (buyer === "mismatch") {
+      preview.canApply = false;
+      preview.reviewReasons.push("El CUIT del receptor no coincide con esta empresa. Revisá el original.");
+    } else if (buyer === "review") {
+      preview.reviewReasons.push("Verificá que el comprobante esté emitido a esta empresa.");
+    }
+  }
+  // Only the chat verification service consumes the transient buyer identifier.
+  if (!input.forChat) delete preview.buyerTaxId;
+  if (preview.canApply && preview.documentKind === "INVOICE" && dependencies.matchIssuer && (preview.supplierName || preview.supplierTaxId)) {
+    try {
+      const match = await dependencies.matchIssuer(preview, projectId, reader);
+      if (match) preview.supplierMatch = match;
+    } catch (error) {
+      if (error instanceof ServiceError) throw error;
+      // A directory lookup failure must not lose the paid extraction or select an unverified payee.
+      preview.reviewReasons.push("No pudimos consultar el Directorio. Elegí el proveedor manualmente.");
+    }
+    // A direct AP reading remains available without a directory match. Returning
+    // directory data requires the current source permissions, even after a slow lookup.
+    await recheck();
+    if (!review && preview.supplierMatch && !await (dependencies.canMatchIssuer ?? canMatchIssuer)(reader, projectId)) {
+      delete preview.supplierMatch;
+    }
+  } else if (personal) await recheck();
+  return preview;
 }

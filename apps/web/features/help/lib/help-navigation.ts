@@ -28,6 +28,7 @@ export function getHelpNavigation(
       case "/directorio/nuevo": return company.has("/directorio") && can(roles, "EDIT", "DIRECTORY");
       case "/configuracion/equipo/invitar": return enabled("USERS_PERMISSIONS") && can(roles, "EDIT", "USERS_PERMISSIONS");
       case "/configuracion/whatsapp/respuestas": return company.has("/configuracion/whatsapp");
+      case "/finanzas/cuentas-por-pagar/proveedores": return company.has("/finanzas/cuentas-por-pagar");
       case "/finanzas/anticipos-proveedor": return company.has("/finanzas/facturas-proveedor");
       case "/ingreso-documental": return enabled("AP") && can(roles, "VIEW", "AP");
       case "/reportes/portafolio": return getCompanyReportAccess(roles, gate).canPortfolio;
@@ -52,6 +53,7 @@ export function getHelpNavigation(
     switch (path) {
       case "/documentos/indice-entrega":
       case "/documentos/buscar": return project.has("/documentos");
+      case "/cuentas-por-pagar/proveedores": return reports.canAp;
       case "/anticipos-proveedor": return reports.canAp;
       case "/libro-obra/nuevo": return canOperate && listFieldQuickActions(roles, enabled).some(action => action.id === "jobsiteLog");
       case "/facturas/anticipo/nueva":

@@ -965,7 +965,7 @@ model OverheadAutoPeriodSnapshot {
   project     Project             @relation(fields: [projectId], references: [id])
   periodClose OverheadPeriodClose @relation(fields: [periodCloseId], references: [id], onDelete: Cascade)
 
-  @@unique([tenantId, companyId, period, projectId])
+  @@unique([tenantId, companyId, period, projectId], map: "overhead_auto_period_snapshots_tenantId_companyId_period_projec")
   @@index([tenantId, companyId, period])
   @@index([periodCloseId])
   @@map("overhead_auto_period_snapshots")
@@ -974,6 +974,9 @@ model OverheadAutoPeriodSnapshot {
 // ─── RBAC ─────────────────────────────────────────────────────────────────────
 
 model UserMembership {
+  whatsappRequests WhatsAppLinkRequest[] @relation("WhatsAppRequestHolder")
+  whatsappDecisions WhatsAppLinkRequest[] @relation("WhatsAppRequestReviewer")
+  whatsappLinks WhatsAppUserLink[] @relation("WhatsAppLinkHolder")
   createdChangeOrders ChangeOrder[] @relation("ChangeOrderAuthor")
   preparedContracts Contract[] @relation("ContractAuthor")
   activatedContracts Contract[] @relation("ContractActivator")
@@ -1188,6 +1191,7 @@ model SubcontractorProfile {
 // BR-PROJ-003: COMPLETED/CANCELLED projects are read-only.
 
 model Project {
+  whatsAppInvoiceReceipts WhatsAppInvoiceReceipt[]
   changeOrders ChangeOrder[]
   contracts Contract[]
   addenda Addendum[]
@@ -1296,7 +1300,7 @@ model ProjectMembership {
   userId    String
   createdBy String?
   createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  updatedAt DateTime @default(now()) @updatedAt
 
   tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
@@ -2021,6 +2025,7 @@ model BankReconciliation {
 
   @@index([tenantId, accountId, status])
   @@index([tenantId, periodStart, periodEnd])
+  @@index([companyId])
   @@map("bank_reconciliations")
 }
 
@@ -2244,7 +2249,7 @@ model SupplierInvoiceOrderAllocation {
 
   tenant        Tenant          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   invoice       SupplierInvoice @relation(fields: [tenantId, invoiceId], references: [tenantId, id], onDelete: Restrict)
-  purchaseOrder PurchaseOrder   @relation(fields: [tenantId, purchaseOrderId], references: [tenantId, id], onDelete: Restrict)
+  purchaseOrder PurchaseOrder   @relation(fields: [tenantId, purchaseOrderId], references: [tenantId, id], onDelete: Restrict, map: "supplier_invoice_order_allocation_tenantId_purchaseOrderId_fkey")
 
   @@id([tenantId, invoiceId, purchaseOrderId])
   @@index([tenantId, purchaseOrderId])
@@ -2689,7 +2694,7 @@ model ProcurementQuoteLine {
   purchaseRequestLine PurchaseRequestLine @relation(fields: [purchaseRequestLineId], references: [id])
   purchaseOrderLines  PurchaseOrderLine[] @relation("PoLineFromQuoteLine")
 
-  @@unique([procurementQuoteId, purchaseRequestLineId])
+  @@unique([procurementQuoteId, purchaseRequestLineId], map: "procurement_quote_lines_procurementQuoteId_purchaseRequestLineI")
   @@index([procurementQuoteId])
   @@map("procurement_quote_lines")
 }
@@ -3893,7 +3898,7 @@ model UserNotificationEmailPreference {
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@unique([tenantId, userId, category])
+  @@unique([tenantId, userId, category], map: "user_notification_email_preferences_tenantId_userId_category_ke")
   @@index([tenantId, userId])
   @@map("user_notification_email_preferences")
 }
@@ -4036,9 +4041,127 @@ model WhatsAppConnection {
   deliveries WhatsAppDelivery[]
   events WhatsAppDeliveryEvent[]
   inboundMessages WhatsAppInboundMessage[]
+  linkRequests WhatsAppLinkRequest[]
+  userLinks WhatsAppUserLink[]
   @@unique([tenantId, companyId, id])
   @@index([tenantId, companyId, createdAt])
   @@map("whatsapp_connections")
+}
+
+/// D-165 / ADR-033. Never persist an OTP, raw identity or a web session token.
+enum WhatsAppLinkStatus {
+  VERIFYING
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+  CANCELLED
+  EXPIRED
+  LOCKED
+  FAILED
+}
+
+model WhatsAppLinkRequest {
+  id String @id @default(uuid())
+  tenantId String
+  companyId String
+  connectionId String
+  userId String
+  requestKey String
+  replacesLinkId String?
+  status WhatsAppLinkStatus @default(VERIFYING)
+  phoneDigest String @db.VarChar(64)
+  phoneSuffix String @db.VarChar(4)
+  senderDigest String? @db.VarChar(64)
+  originDigest String @db.VarChar(64)
+  sessionDigest String? @db.VarChar(64)
+  codeDigest String? @db.VarChar(64)
+  attempts Int @default(0)
+  expiresAt DateTime
+  callbackToken String @unique
+  providerMessageId String? @db.VarChar(512)
+  acceptedAt DateTime?
+  deliveredAt DateTime?
+  codeVerifiedAt DateTime?
+  verifiedAt DateTime?
+  decidedAt DateTime?
+  decidedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  createdBy String
+  updatedBy String?
+  connection WhatsAppConnection @relation(fields: [tenantId, companyId, connectionId], references: [tenantId, companyId, id], onDelete: Restrict, onUpdate: Restrict, map: "wa_request_connection_fk")
+  holder UserMembership @relation("WhatsAppRequestHolder", fields: [userId, tenantId], references: [userId, tenantId], onDelete: Restrict, onUpdate: Restrict, map: "wa_request_holder_fk")
+  reviewer UserMembership? @relation("WhatsAppRequestReviewer", fields: [decidedBy, tenantId], references: [userId, tenantId], onDelete: Restrict, onUpdate: Restrict, map: "wa_request_reviewer_fk")
+  previous WhatsAppUserLink? @relation("WhatsAppReplacement", fields: [tenantId, companyId, connectionId, userId, replacesLinkId], references: [tenantId, companyId, connectionId, userId, id], onDelete: Restrict, onUpdate: Restrict, map: "wa_request_previous_fk")
+  result WhatsAppUserLink? @relation("WhatsAppAuthorization")
+  @@unique([tenantId, companyId, connectionId, userId, id], map: "wa_request_identity_key")
+  @@unique([tenantId, companyId, userId, requestKey], map: "wa_request_retry_key")
+  @@unique([connectionId, providerMessageId], map: "wa_request_message_key")
+  @@index([tenantId, companyId, status, expiresAt], map: "wa_request_inbox_idx")
+  @@index([connectionId, phoneDigest, createdAt])
+  @@index([tenantId, originDigest, createdAt])
+  @@map("whatsapp_link_requests")
+}
+
+model WhatsAppUserLink {
+  id String @id @default(uuid())
+  tenantId String
+  companyId String
+  connectionId String
+  userId String
+  requestId String
+  phoneDigest String @db.VarChar(64)
+  phoneSuffix String @db.VarChar(4)
+  senderDigest String @db.VarChar(64)
+  revokedAt DateTime?
+  revokedBy String?
+  revocationReason String? @db.VarChar(40)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  createdBy String
+  updatedBy String?
+  connection WhatsAppConnection @relation(fields: [tenantId, companyId, connectionId], references: [tenantId, companyId, id], onDelete: Restrict, onUpdate: Restrict, map: "wa_link_connection_fk")
+  holder UserMembership @relation("WhatsAppLinkHolder", fields: [userId, tenantId], references: [userId, tenantId], onDelete: Restrict, onUpdate: Restrict, map: "wa_link_holder_fk")
+  request WhatsAppLinkRequest @relation("WhatsAppAuthorization", fields: [tenantId, companyId, connectionId, userId, requestId], references: [tenantId, companyId, connectionId, userId, id], onDelete: Restrict, onUpdate: Restrict, map: "wa_link_request_fk")
+  invoiceReceipts WhatsAppInvoiceReceipt[]
+  replacements WhatsAppLinkRequest[] @relation("WhatsAppReplacement")
+  @@unique([tenantId, companyId, connectionId, userId, id], map: "wa_link_identity_key")
+  @@unique([tenantId, companyId, connectionId, userId, requestId], map: "wa_link_request_key")
+  @@map("whatsapp_user_links")
+}
+
+/// D-166. A private receipt has no AP scope until its owner chooses a destination.
+model WhatsAppInvoiceReceipt {
+  id String @id @default(uuid())
+  tenantId String
+  companyId String
+  connectionId String
+  linkId String
+  userId String
+  providerMessageId String @db.VarChar(512)
+  mediaId String @db.VarChar(40)
+  payloadHash String @db.VarChar(64)
+  sha256 String @db.VarChar(64)
+  mimeType String @db.VarChar(32)
+  sizeBytes Int?
+  occurredAt DateTime
+  storedAt DateTime?
+  discardedAt DateTime?
+  projectId String?
+  intakeId String?
+  finalizedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  createdBy String
+  updatedBy String?
+  link WhatsAppUserLink @relation(fields: [tenantId, companyId, connectionId, userId, linkId], references: [tenantId, companyId, connectionId, userId, id], onDelete: Restrict, onUpdate: Restrict, map: "wa_invoice_link_fk")
+  intake DocumentIntakeItem? @relation(fields: [tenantId, intakeId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict, map: "wa_invoice_intake_fk")
+  project Project? @relation(fields: [tenantId, projectId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict, map: "wa_invoice_project_fk")
+  @@unique([connectionId, providerMessageId], map: "wa_invoice_message_key")
+  @@unique([tenantId, intakeId], map: "wa_invoice_intake_key")
+  @@index([tenantId, companyId, userId, storedAt], map: "wa_invoice_owner_idx")
+  @@index([tenantId, companyId, projectId, sha256], map: "wa_invoice_digest_idx")
+  @@map("whatsapp_invoice_receipts")
 }
 
 model WhatsAppRecipient {
@@ -4158,7 +4281,7 @@ model WhatsAppDeliveryEvent {
   @@unique([connectionId, eventHash])
   @@index([tenantId, companyId, connectionId, providerMessageId])
   @@index([tenantId, companyId, connectionId, callbackToken])
-  @@index([attemptId, providerStatus, occurredAt])
+  @@index([attemptId, providerStatus, occurredAt], map: "whatsapp_delivery_events_attemptId_providerStatus_occurredAt_id")
   @@map("whatsapp_delivery_events")
 }
 
@@ -4196,6 +4319,7 @@ model WhatsAppInboundMessage {
 
 /// D-154 / ADR-024: one durable reviewed manual AP INVOICE ARS creation intent.
 model DocumentIntakeItem {
+  whatsAppReceipt WhatsAppInvoiceReceipt?
   id String @id @default(uuid())
   tenantId String
   companyId String

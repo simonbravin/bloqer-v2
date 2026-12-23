@@ -61,7 +61,7 @@ describe(
             data: { id: companyId, tenantId, name: "Synthetic D130 company" },
           });
           await tx.user.create({
-            data: { id: actorId, email: `audit-unit-${actorId}@example.test` },
+            data: { id: actorId, status: "ACTIVE", email: `audit-unit-${actorId}@example.test` },
           });
           await tx.userMembership.create({
             data: { tenantId, companyId, userId: actorId, roles: ["OWNER"] },

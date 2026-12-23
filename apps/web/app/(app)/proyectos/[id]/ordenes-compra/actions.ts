@@ -20,6 +20,10 @@ import {
 } from "@bloqer/services";
 import {
   type PurchaseOrderClosureInput,
+  type ProcurementDocumentReview,
+  type PurchaseOrderApprovalReview,
+  procurementDocumentReviewSchema,
+  purchaseOrderApprovalReviewSchema,
   createPurchaseOrderSchema,
   updatePurchaseOrderSchema,
   createPurchaseReceiptSchema,
@@ -32,8 +36,10 @@ import {
   type UpdatePurchaseReceiptInput,
 } from "@bloqer/validators";
 import { getCurrentUser } from "@/lib/auth";
+import { formatMoneyAmount } from "@/lib/format-money";
 import { revalidateProjectCostAndFinancePaths } from "@/lib/revalidate-project-paths";
 import { revalidateProcurementPaths } from "@/features/procurement/lib/revalidate-procurement-paths";
+import type { ProcurementDraftActor } from "@/features/procurement/procurement-draft-actions";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 
@@ -66,11 +72,23 @@ async function assertPoBelongsToProject(
   poId: string,
   projectId: string,
   ctx: Awaited<ReturnType<typeof getCtx>>,
-): Promise<{ error: string } | null> {
+  review?: ProcurementDocumentReview,
+): Promise<{ error: string; stale?: boolean } | null> {
   try {
     const po = await getPurchaseOrderById(poId, ctx);
     if (po.projectId !== projectId) {
       return { error: "La orden de compra no pertenece a este proyecto" };
+    }
+    if (review) {
+      if (review.id !== po.id || review.projectId !== po.projectId || review.companyId !== po.companyId) {
+        return { error: "Volvé a abrir la orden para verificar la empresa y la obra." };
+      }
+      if (review.expectedUpdatedAt !== po.updatedAt.toISOString()) {
+        return {
+          stale: true,
+          error: `La orden cambió. El total vigente es ${po.currency} ${formatMoneyAmount(po.totalAmount)}. Recargá y revisá las líneas antes de continuar.`,
+        };
+      }
     }
     return null;
   } catch (err) {
@@ -80,20 +98,26 @@ async function assertPoBelongsToProject(
 
 export async function createPurchaseOrderAction(
   projectId: string,
-  data: CreatePurchaseOrderInput,
-): Promise<{ id: string } | { error: string }> {
+  data: CreatePurchaseOrderInput & { idempotencyKey: string },
+  expectedCompanyId: string,
+  actor: ProcurementDraftActor,
+): Promise<{ id: string } | { error: string; verify?: boolean }> {
   const ctx = await getCtx();
+  if (!expectedCompanyId) return { error: "Volvé a abrir la orden para verificar la empresa." };
   const parsed = createPurchaseOrderSchema.safeParse(data);
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
   if (parsed.data.projectId !== projectId) {
     return { error: "La orden no pertenece a este proyecto" };
   }
+  if (!parsed.data.idempotencyKey || actor?.actorUserId !== ctx.actorUserId || actor?.tenantId !== ctx.tenantId) {
+    return { error: "Volvé a abrir Nueva OC para verificar la cuenta y el intento de guardado." };
+  }
   try {
-    const po = await createPurchaseOrder(parsed.data, ctx);
-    revalidatePO(projectId);
+    const po = await createPurchaseOrder(parsed.data, ctx, expectedCompanyId);
+    revalidatePO(projectId, po.id);
     return { id: po.id };
   } catch (err) {
-    return handle(err);
+    return { ...handle(err), verify: !(err instanceof ServiceError) || err.code === "CONFLICT" };
   }
 }
 
@@ -101,14 +125,17 @@ export async function updatePurchaseOrderAction(
   poId: string,
   projectId: string,
   data: UpdatePurchaseOrderInput,
+  review: ProcurementDocumentReview,
 ): Promise<{ id: string } | { error: string }> {
   const ctx = await getCtx();
-  const mismatch = await assertPoBelongsToProject(poId, projectId, ctx);
+  const reviewed = procurementDocumentReviewSchema.safeParse(review);
+  if (!reviewed.success) return { error: "Volvé a abrir la orden para revisar los datos." };
+  const mismatch = await assertPoBelongsToProject(poId, projectId, ctx, reviewed.data);
   if (mismatch) return mismatch;
   const parsed = updatePurchaseOrderSchema.safeParse(data);
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
   try {
-    const po = await updatePurchaseOrder(poId, parsed.data, ctx);
+    const po = await updatePurchaseOrder(poId, parsed.data, ctx, reviewed.data);
     revalidatePO(projectId, poId);
     return { id: po.id };
   } catch (err) {
@@ -119,12 +146,17 @@ export async function updatePurchaseOrderAction(
 export async function submitPurchaseOrderAction(
   poId: string,
   projectId: string,
+  review: PurchaseOrderApprovalReview,
 ): Promise<{ ok: true } | { error: string }> {
   const ctx = await getCtx();
-  const mismatch = await assertPoBelongsToProject(poId, projectId, ctx);
+  const reviewed = purchaseOrderApprovalReviewSchema.safeParse(review);
+  if (!reviewed.success) return { error: "Volvé a abrir la orden para revisar los datos." };
+  const mismatch = await assertPoBelongsToProject(poId, projectId, ctx, reviewed.data);
+  // Submission errors travel through the redirect URL. Keep commercial data out of it.
+  if (mismatch?.stale) return { error: "La orden cambió. Revisá las líneas y el total actual antes de volver a enviarla." };
   if (mismatch) return mismatch;
   try {
-    await submitPurchaseOrder(poId, ctx);
+    await submitPurchaseOrder(poId, ctx, reviewed.data);
     revalidatePO(projectId, poId);
     return { ok: true };
   } catch (err) {
@@ -135,12 +167,15 @@ export async function submitPurchaseOrderAction(
 export async function approvePurchaseOrderAction(
   poId: string,
   projectId: string,
+  review: PurchaseOrderApprovalReview,
 ): Promise<{ ok: true } | { error: string }> {
   const ctx = await getCtx();
-  const mismatch = await assertPoBelongsToProject(poId, projectId, ctx);
+  const reviewed = purchaseOrderApprovalReviewSchema.safeParse(review);
+  if (!reviewed.success) return { error: "Volvé a abrir la orden para revisar los datos." };
+  const mismatch = await assertPoBelongsToProject(poId, projectId, ctx, reviewed.data);
   if (mismatch) return mismatch;
   try {
-    await approvePurchaseOrder(poId, ctx);
+    await approvePurchaseOrder(poId, ctx, reviewed.data);
     revalidatePO(projectId, poId);
     return { ok: true };
   } catch (err) {
@@ -152,14 +187,17 @@ export async function returnPurchaseOrderAction(
   poId: string,
   projectId: string,
   reason: string,
+  review: ProcurementDocumentReview,
 ): Promise<{ ok: true } | { error: string }> {
   const ctx = await getCtx();
-  const mismatch = await assertPoBelongsToProject(poId, projectId, ctx);
+  const reviewed = procurementDocumentReviewSchema.safeParse(review);
+  if (!reviewed.success) return { error: "Volvé a abrir la orden para revisar los datos." };
+  const mismatch = await assertPoBelongsToProject(poId, projectId, ctx, reviewed.data);
   if (mismatch) return mismatch;
   const parsed = returnPurchaseOrderSchema.safeParse({ reason });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
   try {
-    await returnPurchaseOrder(poId, parsed.data.reason, ctx);
+    await returnPurchaseOrder(poId, parsed.data.reason, ctx, reviewed.data);
     revalidatePO(projectId, poId);
     return { ok: true };
   } catch (err) {
@@ -170,15 +208,18 @@ export async function returnPurchaseOrderAction(
 export async function confirmPurchaseOrderAction(
   poId: string,
   projectId: string,
-  data: { fxRate?: string } = {},
+  data: { fxRate?: string },
+  review: ProcurementDocumentReview,
 ): Promise<{ ok: true } | { error: string }> {
   const ctx = await getCtx();
-  const mismatch = await assertPoBelongsToProject(poId, projectId, ctx);
+  const reviewed = procurementDocumentReviewSchema.safeParse(review);
+  if (!reviewed.success) return { error: "Volvé a abrir la orden para revisar los datos." };
+  const mismatch = await assertPoBelongsToProject(poId, projectId, ctx, reviewed.data);
   if (mismatch) return mismatch;
   const parsed = confirmPurchaseOrderSchema.safeParse(data);
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Tipo de cambio inválido" };
   try {
-    await confirmPurchaseOrder(poId, ctx, parsed.data);
+    await confirmPurchaseOrder(poId, ctx, parsed.data, reviewed.data);
     revalidatePO(projectId, poId);
     return { ok: true };
   } catch (err) {
@@ -189,12 +230,15 @@ export async function confirmPurchaseOrderAction(
 export async function authorizeAndCommitPurchaseOrderAction(
   poId: string,
   projectId: string,
+  review: ProcurementDocumentReview,
 ): Promise<{ ok: true } | { error: string }> {
   const ctx = await getCtx();
-  const mismatch = await assertPoBelongsToProject(poId, projectId, ctx);
+  const reviewed = procurementDocumentReviewSchema.safeParse(review);
+  if (!reviewed.success) return { error: "Volvé a abrir la orden para revisar los datos." };
+  const mismatch = await assertPoBelongsToProject(poId, projectId, ctx, reviewed.data);
   if (mismatch) return mismatch;
   try {
-    await authorizeAndCommitPurchaseOrder(poId, ctx);
+    await authorizeAndCommitPurchaseOrder(poId, ctx, reviewed.data);
     revalidatePO(projectId, poId);
     return { ok: true };
   } catch (err) {
@@ -205,12 +249,15 @@ export async function authorizeAndCommitPurchaseOrderAction(
 export async function cancelPurchaseOrderAction(
   poId: string,
   projectId: string,
+  review: ProcurementDocumentReview,
 ): Promise<{ ok: true } | { error: string }> {
   const ctx = await getCtx();
-  const mismatch = await assertPoBelongsToProject(poId, projectId, ctx);
+  const reviewed = procurementDocumentReviewSchema.safeParse(review);
+  if (!reviewed.success) return { error: "Volvé a abrir la orden para revisar los datos." };
+  const mismatch = await assertPoBelongsToProject(poId, projectId, ctx, reviewed.data);
   if (mismatch) return mismatch;
   try {
-    await cancelPurchaseOrder(poId, ctx);
+    await cancelPurchaseOrder(poId, ctx, reviewed.data);
     revalidatePO(projectId, poId);
     return { ok: true };
   } catch (err) {
@@ -247,8 +294,10 @@ export async function updatePurchaseReceiptAction(
   projectId: string,
   purchaseOrderId: string,
   data: UpdatePurchaseReceiptInput,
-): Promise<{ id: string } | { error: string }> {
+  expectedUpdatedAt: string,
+): Promise<{ id: string; updatedAt: string } | { error: string }> {
   const ctx = await getCtx();
+  if (typeof expectedUpdatedAt !== "string" || !expectedUpdatedAt) return { error: "Volvé a abrir la recepción para revisar los datos." };
   const parsed = updatePurchaseReceiptSchema.safeParse(data);
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
   try {
@@ -256,7 +305,7 @@ export async function updatePurchaseReceiptAction(
     if (existing.projectId !== projectId || existing.purchaseOrderId !== purchaseOrderId) {
       return { error: "La recepción no pertenece a este proyecto u orden" };
     }
-    const receipt = await updatePurchaseReceipt(receiptId, parsed.data, ctx);
+    const receipt = await updatePurchaseReceipt(receiptId, parsed.data, ctx, expectedUpdatedAt);
     revalidateProcurementPaths(projectId);
     revalidatePath(`/proyectos/${projectId}/recepciones`);
     revalidatePath(`/proyectos/${projectId}/recepciones/${receiptId}`);
@@ -264,7 +313,7 @@ export async function updatePurchaseReceiptAction(
     revalidatePath("/pendientes");
     revalidatePath(`/proyectos/${projectId}/pendientes`);
     revalidateProjectCostAndFinancePaths(projectId);
-    return { id: receipt.id };
+    return { id: receipt.id, updatedAt: receipt.updatedAt.toISOString() };
   } catch (err) {
     return handle(err);
   }
@@ -274,14 +323,17 @@ export async function confirmPurchaseReceiptAction(
   receiptId: string,
   projectId: string,
   purchaseOrderId: string,
+  expectedUpdatedAt: string,
 ): Promise<{ ok: true; autoDraftApWarning?: string } | { error: string }> {
   const ctx = await getCtx();
+  if (typeof expectedUpdatedAt !== "string" || !expectedUpdatedAt) return { error: "Volvé a abrir la recepción para revisar los datos." };
   try {
     const receipt = await getPurchaseReceiptById(receiptId, ctx);
     if (receipt.projectId !== projectId || receipt.purchaseOrderId !== purchaseOrderId) {
       return { error: "La recepción no pertenece a este proyecto u orden" };
     }
-    const confirmed = await confirmPurchaseReceipt(receiptId, ctx);
+    const confirmed = await confirmPurchaseReceipt(receiptId, ctx, expectedUpdatedAt);
+    revalidatePath("/inventario", "layout");
     revalidateProcurementPaths(projectId);
     revalidatePath(`/proyectos/${projectId}/recepciones`);
     revalidatePath(`/proyectos/${projectId}/recepciones/${receiptId}`);
@@ -305,14 +357,17 @@ export async function cancelPurchaseReceiptAction(
   receiptId: string,
   projectId: string,
   purchaseOrderId: string,
+  expectedUpdatedAt: string,
 ): Promise<{ ok: true } | { error: string }> {
   const ctx = await getCtx();
+  if (typeof expectedUpdatedAt !== "string" || !expectedUpdatedAt) return { error: "Volvé a abrir la recepción para revisar los datos." };
   try {
     const receipt = await getPurchaseReceiptById(receiptId, ctx);
     if (receipt.projectId !== projectId || receipt.purchaseOrderId !== purchaseOrderId) {
       return { error: "La recepción no pertenece a este proyecto u orden" };
     }
-    await cancelPurchaseReceipt(receiptId, ctx);
+    await cancelPurchaseReceipt(receiptId, ctx, expectedUpdatedAt);
+    revalidatePath("/inventario", "layout");
     revalidateProcurementPaths(projectId);
     revalidatePath(`/proyectos/${projectId}/recepciones`);
     revalidatePath(`/proyectos/${projectId}/recepciones/${receiptId}`);

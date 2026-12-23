@@ -3,6 +3,7 @@ export type PurchaseOrderListItem = {
   currentTotalAmount?: string;
   id: string;
   code: string;
+  companyName?: string | null;
   supplierName: string;
   issueDate: Date;
   expectedDeliveryDate: Date | null;

@@ -1,3 +1,4 @@
+import { isSameOriginAiRequest } from "../../../lib/ai-request-origin";
 import { aiQuotaErrorResponse } from "../../../lib/ai-rate-limit";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -16,9 +17,12 @@ type PreviewInput = { projectId: string | null; mimeType: string; bytes: Uint8Ar
 const MAX_FILE = 3 * 1024 * 1024;
 
 function loadRoute() {
-  const context = { tenantId: "session-tenant", actorUserId: "session-actor", companyId: "session-company", roles: ["OWNER"] };
+  const context = { tenantId: "session-tenant", actorUserId: "session-actor", companyId: "session-company" as string | null, roles: ["OWNER"] };
   const state = {
-    signedIn: true, enabled: true, quota: true, error: null as Error | null,
+    signedIn: true, enabled: true, quota: true, chat: true, storage: true, logoutOnRead: false,
+    session: context, intakeCompanyId: null as string | null, afterRead: null as (() => void) | null,
+    blockedSite: false,
+    resume: [] as Array<string | null>, error: null as Error | null,
     calls: [] as Array<{ input: PreviewInput; context: unknown }>,
     capabilityCalls: 0, rateCalls: [] as unknown[],
   };
@@ -28,16 +32,38 @@ function loadRoute() {
       SUPPLIER_INVOICE_PREVIEW_MAX_BYTES: MAX_FILE,
       userFacingAiProviderErrorMessage: () => "No se pudo completar la lectura.",
     },
+    "@bloqer/ai/env": { isBloqerAiEnabled: () => state.chat },
+    "@bloqer/config": { isStorageConfigured: () => state.storage },
     "@bloqer/services": {
       ServiceError: FakeServiceError,
+      documentIntakeSession: async (_id: string, session: typeof context) => ({
+        ctx: { ...session, companyId: state.intakeCompanyId ?? session.companyId }, destination: null,
+      }),
+      readInvoiceCaptureScope: (scope: string | null) => scope && JSON.parse(scope),
+      supplierInvoiceCaptureContext: (ctx: typeof context, scope: typeof context & { projectId: string | null } | null, projectId: string | null) => {
+        if (state.blockedSite) throw new FakeServiceError("FORBIDDEN", "Sin acceso");
+        if (scope?.companyId !== ctx.companyId || scope?.projectId !== projectId) throw new FakeServiceError("CONFLICT", "Cambió la empresa");
+        return ctx;
+      },
+      invoiceChatContext: (expected: typeof context) => {
+        if (expected.companyId !== context.companyId) throw new FakeServiceError("FORBIDDEN", "Sin acceso");
+        return context;
+      },
+      sealInvoiceChatReading: (_scope: unknown, _preview: unknown, _bytes: Uint8Array, _ctx: unknown, id: string | null) => {
+        state.resume.push(id);
+        return { reading: null, preview: { canApply: false } };
+      },
       supplierInvoiceDocumentPreviewAvailable: () => { state.capabilityCalls += 1; return state.enabled; },
       previewSupplierInvoiceDocument: async (input: PreviewInput, ctx: unknown) => {
         if (!state.quota) throw { code: "AI_QUOTA_EXCEEDED", retryAfterSec: 7 }; state.calls.push({ input, context: ctx });
         if (state.error) throw state.error;
+        if (state.logoutOnRead) state.signedIn = false;
+        state.afterRead?.();
         return { canApply: false, blockingReasons: ["Fixture"], warnings: [] };
       },
     },
-    "@/lib/tenant-service-context": { buildTenantServiceContext: async () => state.signedIn ? context : null },
+    "@/lib/tenant-service-context": { buildTenantServiceContext: async () => state.signedIn ? state.session : null },
+    "@/lib/ai-request-origin": { isSameOriginAiRequest },
     "@/lib/ai-rate-limit": { aiQuotaErrorResponse },
   };
   const code = ts.transpileModule(readFileSync(new URL("../../../app/api/ai/supplier-invoice-preview/route.ts", import.meta.url), "utf8"), {
@@ -62,7 +88,9 @@ function formRequest(options: { projectId?: string; origin?: string; extra?: str
   if (options.projectId !== undefined) form.append("projectId", options.projectId);
   if (options.extra) form.append(options.extra, "untrusted");
   return new Request("https://bloqer.test/api/ai/supplier-invoice-preview", {
-    method: "POST", body: form, headers: { Origin: options.origin ?? "https://bloqer.test" },
+    method: "POST", body: form, headers: { Origin: options.origin ?? "https://bloqer.test",
+      "x-bloqer-invoice-scope": JSON.stringify({ tenantId: "session-tenant", actorUserId: "session-actor",
+        activeCompanyId: "session-company", companyId: "session-company", projectId: options.projectId || null }) },
   });
 }
 
@@ -95,6 +123,117 @@ describe("supplier invoice preview HTTP boundary (mocked dependencies)", () => {
     assert.equal((await route.POST(request)).status, 403);
     assert.equal(route.state.capabilityCalls, 0);
     assert.equal(route.state.calls.length, 0);
+  });
+
+  it("rejects a stale or missing capture before sending a direct invoice to the provider", async () => {
+    const route = loadRoute();
+    for (const scope of [null, { companyId: "other", projectId: null }, { companyId: "session-company", projectId: "other" }]) {
+      const request = formRequest();
+      if (scope) request.headers.set("x-bloqer-invoice-scope", JSON.stringify({ ...route.context, activeCompanyId: route.context.companyId, ...scope }));
+      else request.headers.delete("x-bloqer-invoice-scope");
+      assert.equal((await route.POST(request)).status, 409);
+    }
+    assert.equal(route.state.calls.length, 0);
+  });
+
+  it("T33 rejects an intake from an earlier user, tenant, company or project before reading", async () => {
+    const route = loadRoute();
+    const projectId = "00000000-0000-4000-8000-000000000001";
+    for (const patch of [null, { actorUserId: "other" }, { tenantId: "other" }, { companyId: "other" },
+      { activeCompanyId: null }, { projectId: null }]) {
+      const request = formRequest({ projectId, extra: "intakeId" });
+      if (patch) request.headers.set("x-bloqer-invoice-scope", JSON.stringify({
+        ...route.context, projectId, activeCompanyId: route.context.companyId, ...patch,
+      }));
+      else request.headers.delete("x-bloqer-invoice-scope");
+      assert.equal((await route.POST(request)).status, 409);
+    }
+    assert.equal(route.state.calls.length, 0);
+    assert.equal((await route.POST(formRequest({ projectId, extra: "intakeId" }))).status, 200);
+  });
+
+  it("T33 rechecks direct, intake and chat session identity after extraction", async () => {
+    for (const source of ["direct", "intake", "chat"]) {
+      const { state, context, POST } = loadRoute();
+      for (const patch of [null, { actorUserId: "other" }, { tenantId: "other" }, { companyId: "other" }, { roles: ["VIEWER"] }]) {
+        state.session = context;
+        state.signedIn = true;
+        state.afterRead = () => {
+          if (patch) state.session = { ...context, ...patch };
+          else state.signedIn = false;
+        };
+        const request = formRequest({ extra: source === "intake" ? "intakeId" : undefined });
+        if (source === "chat") request.headers.set("x-bloqer-invoice-chat", "1");
+        const response = await POST(request);
+        assert.equal(response.status, 403);
+        assert.equal(response.headers.get("Cache-Control"), "no-store");
+        assert.deepEqual(Object.keys(await response.json()), ["error"]);
+      }
+      assert.equal(state.calls.length, 5);
+      assert.equal(state.resume.length, 0);
+    }
+  });
+
+  it("T33 blocks a revoked worksite and honors only the same effective WhatsApp company for a global user", async () => {
+    const { state, context, POST } = loadRoute();
+    const projectId = "00000000-0000-4000-8000-000000000001";
+    state.afterRead = () => { state.blockedSite = true; };
+    assert.equal((await POST(formRequest({ projectId }))).status, 403);
+    state.blockedSite = false;
+    state.session = { ...context, companyId: null };
+    state.intakeCompanyId = context.companyId;
+    const read = () => {
+      const request = formRequest({ projectId, extra: "intakeId" });
+      request.headers.set("x-bloqer-invoice-scope", JSON.stringify({ ...context, projectId, activeCompanyId: null }));
+      return POST(request);
+    };
+    state.afterRead = null;
+    assert.equal((await read()).status, 200);
+    state.afterRead = () => { state.intakeCompanyId = "other"; };
+    assert.equal((await read()).status, 409);
+    assert.equal((await read()).status, 409);
+    assert.equal(state.calls.length, 3);
+  });
+
+  it("chat pins its project and authorization before reading and never accepts an intake or a confirmation as input", async () => {
+    const route = loadRoute();
+    for (const extra of ["intakeId", "confirm", "actorUserId", undefined]) {
+      const request = formRequest({ extra });
+      request.headers.set("x-bloqer-invoice-chat", "1");
+      if (!extra) request.headers.set("x-bloqer-invoice-scope", JSON.stringify({ companyId: "session-company", projectId: "other" }));
+      assert.ok((await route.POST(request)).status >= 400);
+    }
+    assert.equal(route.state.calls.length, 0);
+    const request = formRequest();
+    request.headers.set("x-bloqer-invoice-chat", "1");
+    assert.equal((await route.POST(request)).status, 200);
+    assert.equal(route.state.calls.length, 1);
+    assert.equal(Reflect.get(route.state.calls[0]!.input, "forChat"), true);
+  });
+
+  it("requires the chat and storage before reading and a live session before returning a recovered review", async () => {
+    const route = loadRoute();
+    const id = "40000000-0000-4000-8000-000000000100";
+    const read = () => {
+      const request = formRequest();
+      request.headers.set("x-bloqer-invoice-chat", "1");
+      request.headers.set("x-bloqer-resume-intake", id);
+      return route.POST(request);
+    };
+    for (const capability of ["chat", "storage"] as const) {
+      route.state[capability] = false;
+      assert.equal((await read()).status, 403);
+      route.state[capability] = true;
+    }
+    assert.equal(route.state.calls.length, 0);
+    assert.equal((await read()).status, 200);
+    assert.deepEqual(route.state.resume, [id]);
+    assert.equal(Reflect.has(route.state.calls[0]!.input, "intakeId"), false);
+    route.state.logoutOnRead = true;
+    const response = await read();
+    assert.equal(response.status, 403);
+    assert.equal(response.headers.get("Cache-Control"), "no-store");
+    assert.deepEqual(route.state.resume, [id]);
   });
 
   it("shares the session tenant/user quota and returns Retry-After", async () => {

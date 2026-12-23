@@ -211,9 +211,9 @@ Cada regla tiene un ID `BR-<área>-NNN`. Citala así: `[BR-CERT-002]`.
 - **Origen:** [D-020], [D-050](../00-product/DECISION_LOG.md), [D-067](../00-product/DECISION_LOG.md).
 
 ### BR-PUR-013 — Cierre parcial de OC
-- **Implementación:** desarrollo separado pendiente por D-128 (Owner, AG-06). La regla siguiente expresa el objetivo funcional; no es una acción disponible ni autoriza editar cantidades/importes confirmados para simular el cierre. La representación y fórmula exacta deben aprobarse antes del código.
-- **Regla:** una OC en `PARTIALLY_RECEIVED` (o `CONFIRMED` con saldo pendiente que no se recibirá) puede **cerrarse** dejando el saldo sin recibir: el `committed_amount` abierto se reduce al monto efectivamente comprometido/recibido según política de reporting; no se anula si ya hay recepciones confirmadas o facturas activas (usar cierre, no `CANCELLED`).
-- **Origen:** [D-050](../00-product/DECISION_LOG.md).
+- **Implementación vigente** según [D-155](../00-product/DECISION_LOG.md#d-155--cierre-completo-de-saldo-de-oc-y-reapertura-auditada) y ADR-025. La definición antes pendiente en D-128 se refiere a una orden con entrega parcial o sin entregas.
+- **Regla** En una OC `PARTIALLY_RECEIVED` o `CONFIRMED`, OWNER/ADMIN con permisos, módulos y política vigentes pueden cerrar **todo el saldo no recibido**. La acción exige revisión y motivo. Conserva el documento, el estado físico y las obligaciones. Reduce el compromiso vigente según las [fórmulas de cierre](../04-formulas/PURCHASE_ORDER_CLOSURE_FORMULAS.md). Para recibir nuevamente o revertir una recepción confirmada hace falta reabrir todo el saldo.
+- **Origen** [D-050 y D-155](../00-product/DECISION_LOG.md).
 
 ### BR-PUR-014 — Periodo cerrado en compras
 - **Alcance vigente (D-078):** el cierre bloquea movimientos de tesorería y asientos GL por su fecha. La validación cruzada de documentos operativos (OC, recepción, factura sin efecto de tesorería/GL) permanece **diferida**, conforme a PERIOD_CLOSE_AND_LOCKS. No se agrega un bloqueo operativo por analogía; los efectos financieros sí respetan su cierre. La regla amplia anterior se conserva como objetivo de extensión, sin declarar implementado ese control.

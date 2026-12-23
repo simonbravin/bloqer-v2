@@ -7,13 +7,14 @@ import { Button } from "@/components/ui/button";
 import { PendingEvidencePicker } from "@/features/documents/components/pending-evidence-picker";
 import { PendingEvidenceRetryPanel } from "@/features/documents/components/pending-evidence-retry-panel";
 import { usePendingEntityEvidence } from "@/features/documents/lib/use-pending-entity-evidence";
-import type { PurchaseOrderLineView } from "@bloqer/services";
+import type { ReceiptOrderItem } from "../lib/receipt-quantities";
 
 type Props = {
   projectId: string;
   purchaseOrderId: string;
   purchaseOrderCode: string;
-  poLines: PurchaseOrderLineView[];
+  supplierName: string;
+  poLines: ReceiptOrderItem[];
   warehouseOptions?: WarehouseOption[];
   existingDraftReceiptId?: string | null;
 };
@@ -22,6 +23,7 @@ export function ReceiptCreateComposer({
   projectId,
   purchaseOrderId,
   purchaseOrderCode,
+  supplierName,
   poLines,
   warehouseOptions,
   existingDraftReceiptId,
@@ -83,7 +85,9 @@ export function ReceiptCreateComposer({
       projectId={projectId}
       purchaseOrderId={purchaseOrderId}
       purchaseOrderCode={purchaseOrderCode}
+      supplierName={supplierName}
       poLines={poLines}
+      evidenceFiles={evidence.files.map(item => item.file)}
       warehouseOptions={warehouseOptions}
       onCreated={evidence.handleCreated}
       onDocumentApplied={file => evidence.setFiles(current => current.some(item => item.file === file)
@@ -93,7 +97,7 @@ export function ReceiptCreateComposer({
           files={evidence.files}
           onChange={evidence.setFiles}
           title="Foto / remito"
-          description="Evidencia de entrega: foto del material, remito o etiqueta. Se sube al guardar el borrador."
+          description="Los archivos se suben al guardar el borrador."
           emptyLabel="Todavía no hay foto ni remito."
           fileInputTestId="receipt-evidence-file"
         />

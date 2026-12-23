@@ -2,11 +2,13 @@ import { PurchaseOrderStatus, PurchaseRequestStatus } from "@bloqer/database";
 import { ServiceError } from "../types";
 
 export type PurchaseRequestSearch = {
+  number?: number;
   status?: string;
   limit?: number;
 };
 
 export type PurchaseOrderSearch = PurchaseRequestSearch & {
+  supplier?: string;
   pendingApproval?: boolean;
   pendingReceipt?: boolean;
 };
