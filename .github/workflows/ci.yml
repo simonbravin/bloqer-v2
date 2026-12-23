@@ -154,7 +154,7 @@ jobs:
 
       - name: Upload public smoke evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: public-smoke-${{ github.sha }}
           path: |
@@ -197,7 +197,7 @@ jobs:
 
       - name: Upload authenticated smoke evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: authenticated-smoke-${{ github.sha }}
           path: |
