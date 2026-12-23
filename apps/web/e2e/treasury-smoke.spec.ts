@@ -9,19 +9,21 @@ test.describe("Phase 5 finance smoke", () => {
 
   test("login → tesorería loads", async ({ page }) => {
     await page.goto("/login");
-    await page.getByLabel(/correo|email/i).fill(email!);
-    await page.getByLabel(/contraseña|password/i).fill(password!);
-    await page.getByRole("button", { name: /ingresar|entrar|iniciar/i }).click();
-    await page.waitForURL((url) => !url.pathname.includes("/login"), { timeout: 30_000 });
+    await expect(page).toHaveURL("/login");
+    await page.getByLabel("Email", { exact: true }).fill(email!);
+    await page.getByLabel("Contraseña", { exact: true }).fill(password!);
+    await page.getByRole("button", { name: "Iniciar sesión", exact: true }).click();
+    await expect(page).toHaveURL("/dashboard", { timeout: 30_000 });
 
     await page.goto("/tesoreria");
-    await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 20_000 });
-    await expect(page).toHaveURL(/\/tesoreria/);
+    await expect(page.getByRole("heading", { level: 1, name: "Tesorería", exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(page).toHaveURL("/tesoreria");
   });
 
   test("unauthenticated dashboard redirects to login", async ({ page }) => {
     await page.context().clearCookies();
     await page.goto("/dashboard");
-    await expect(page).toHaveURL(/\/login/);
+    await expect(page).toHaveURL(url => url.pathname === "/login");
+    await expect(page.getByLabel("Email", { exact: true })).toBeVisible();
   });
 });

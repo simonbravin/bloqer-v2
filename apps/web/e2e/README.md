@@ -26,26 +26,23 @@ Estos tests no acreditan el proveedor IA, CORS o almacenamiento remoto en el ent
 
 Ubicación canónica: `apps/web/e2e` ([`PENDING_ARCHITECTURE_ITEMS.md`](../../../docs/bloqer2.0/08-architecture/PENDING_ARCHITECTURE_ITEMS.md) P-REP-03).
 
-## Happy path
+## Tesorería y acceso sin sesión
 
-1. Login con credenciales.
-2. Navegar a Tesorería (`/tesoreria`).
+`treasury-smoke.spec.ts` comprueba que el usuario de prueba inicia sesión, llega al panel y puede abrir Tesorería. En otro contexto sin sesión, comprueba que entrar a `/dashboard` abre el formulario de ingreso.
 
-## Cómo correr
+En cada corrida de GitHub Actions, el paso **Treasury E2E with disposable app and Postgres** de `quality` ejecuta ambos casos en Chromium. Usa `playwright-treasury.config.ts`, el build aislado, una nueva copia de la plantilla de Postgres y el usuario sintético con contraseña generada para esa corrida. La URL de la aplicación se fija en `http://127.0.0.1:3101`. El informe queda en el subdirectorio `treasury` del reporte autenticado. No requiere secretos del repositorio.
+
+### Staging externo opcional
+
+Para una segunda ejecución contra una instalación de prueba desplegada, configurá los tres secretos de Actions `E2E_BASE_URL`, `E2E_USER_EMAIL` y `E2E_USER_PASSWORD`. El job `e2e` usa la configuración general y una cuenta de prueba con acceso a Tesorería. Si falta algún secreto se omite únicamente esa ejecución externa. La prueba aislada no acredita el despliegue externo.
+
+Para ejecutar sobre una aplicación de prueba ya levantada, proporcioná esas variables en el entorno del proceso y corré desde la raíz
 
 ```bash
-# App ya levantada (staging o local)
-export E2E_BASE_URL=https://staging.example.com
-export E2E_USER_EMAIL=...
-export E2E_USER_PASSWORD=...
-pnpm --filter @bloqer/web test:e2e
+pnpm --filter @bloqer/web test:e2e treasury-smoke.spec.ts --trace=off
 ```
 
-Sin esas variables, el spec se **omite** (`test.skip`) para no romper CI local.
-
-## CI
-
-Job `e2e` en `.github/workflows/ci.yml` solo corre si existen secrets `E2E_BASE_URL`, `E2E_USER_EMAIL`, `E2E_USER_PASSWORD`.
+Sin esas variables, la configuración general omite los dos casos. La configuración aislada de CI falla si falta la cuenta de prueba o si la URL es distinta de la esperada.
 
 ## Smoke público obligatorio, sin credenciales
 
