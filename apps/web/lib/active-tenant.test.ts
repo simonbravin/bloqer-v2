@@ -185,6 +185,33 @@ test("email correction offers credentials only, while regular login keeps Google
   assert.match(render(false), /Continuar con Google.*Registrate/);
 });
 
+test("platform requests use the current operator and reject expired or switched sessions", async () => {
+  let operator: string | null = "admin";
+  const calls: string[] = [];
+  const { requestAccountAccessAction } = loadModule<typeof import("../app/(platform)/platform-account-actions")>(
+    "../app/(platform)/platform-account-actions.ts", {
+      "@/lib/auth": { getSession: async () => operator ? { user: { id: operator } } : null },
+      "@bloqer/services": {
+        ServiceError: Error,
+        requestPlatformAccountAccess: async (input: { operation: string }, ctx: { actorUserId: string }) => {
+          calls.push(ctx.actorUserId + "/" + input.operation);
+          return { message: "ok" };
+        },
+      },
+    },
+  );
+  const target = { tenantId: "tenant", membershipId: "member", userId: "holder", email: "old@example.org", operatorId: "admin" };
+  const form = new FormData();
+  form.set("operation", "change");
+  form.set("newEmail", "new@example.org");
+  assert.equal((await requestAccountAccessAction(target, {}, form)).message, "ok");
+  for (const nextOperator of [null, "other"]) {
+    operator = nextOperator;
+    assert.ok((await requestAccountAccessAction(target, {}, form)).error);
+  }
+  assert.deepEqual(calls, ["admin/change"]);
+});
+
 test("confirmation asks for a fresh login without reporting an expired link or clearing its cookie", async () => {
   class ServiceError extends Error { constructor(readonly code: string) { super(code); } }
   let code = "UNAUTHORIZED";

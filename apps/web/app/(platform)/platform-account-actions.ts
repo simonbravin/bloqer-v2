@@ -3,7 +3,7 @@
 import { requestPlatformAccountAccess, ServiceError } from "@bloqer/services";
 import { getSession } from "@/lib/auth";
 
-type Result = { message?: string; error?: string; reauthenticate?: boolean };
+type Result = { message?: string; error?: string };
 
 export async function requestAccountAccessAction(
   target: { tenantId: string; membershipId: string; userId: string; email: string; operatorId: string },
@@ -17,12 +17,10 @@ export async function requestAccountAccessAction(
   try {
     return await requestPlatformAccountAccess({
       ...target, operation: form.get("operation"), newEmail: form.get("newEmail"),
-    }, {
-      actorUserId: user.id, loginInstance: user.loginInstance, verifiedLoginAt: user.verifiedLoginAt,
-    });
+    }, { actorUserId: user.id });
   } catch (error) {
     if (error instanceof ServiceError) {
-      return { error: error.message, reauthenticate: error.code === "UNAUTHORIZED" };
+      return { error: error.message };
     }
     return { error: "No se pudo comprobar el envío. Actualizá la página antes de reintentar." };
   }

@@ -410,7 +410,7 @@ En **Políticas → Notificaciones**, **Hora mínima del resumen** ofrece las ho
 
 #### 2.1.1 Corregir el correo de acceso o enviar un restablecimiento
 
-Desde la consola de plataforma, abrí **Organizaciones → elegí la organización → Usuarios → Gestionar acceso** (`/platform/tenants/[tenantId]/users`). Solo un superadministrador puede iniciar estas solicitudes para una cuenta activa y verificada con membresía y organización activas. Si aparece **Verificar mi identidad para continuar**, volvé a ingresar con la misma cuenta y abrí de nuevo el diálogo. La verificación dura cinco minutos.
+Desde la consola de plataforma, abrí **Organizaciones → elegí la organización → Usuarios → Gestionar acceso** (`/platform/tenants/[tenantId]/users`). Con tu sesión vigente de superadministrador podés enviar los enlaces directamente, sin volver a identificarte. La cuenta destinataria debe estar activa y verificada, con membresía y organización activas.
 
 1. Para corregir una dirección, completá **Nuevo correo de acceso** y elegí **Enviar verificación**. El correo debe estar disponible. La cuenta mantiene su dirección anterior mientras la solicitud esté pendiente.
 2. La persona abre **Revisar cambio de correo** desde el buzón nuevo. En `/confirmar-cambio-email` ingresa con su correo anterior y contraseña actual, escribe la dirección nueva y elige **Confirmar cambio de correo**. Si hay otra sesión abierta, puede elegir **Cerrar sesión y cambiar de cuenta**. No necesita recibir mensajes en el buzón anterior. Si no puede iniciar sesión, este enlace por sí solo no permite recuperar la cuenta.

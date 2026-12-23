@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
-import { freshLogin, listPlatformTenantUsers, ServiceError } from "@bloqer/services";
+import { listPlatformTenantUsers, ServiceError } from "@bloqer/services";
 import { PageShell } from "@/components/layout/page-shell";
 import { getPlatformServiceContext } from "@/lib/platform-service-context";
 import { formatMembershipStatusLabel, formatUserAccountStatusLabel } from "@/lib/tenant-status-label";
@@ -98,8 +98,6 @@ export default async function PlatformTenantUsersPage({ params }: PageProps) {
                         userId={r.userId}
                         email={r.email}
                         operatorId={session.user.id}
-                        operatorEmail={session.user.email ?? ""}
-                        fresh={freshLogin(session.user)}
                       />
                     )}
                   </TableCell>

@@ -40,7 +40,7 @@ function fixture(t: TestContext, delivery: "accepted" | "unconfirmed" | "rejecte
     return Response.json({ id: "simulated" });
   });
   const proof = { verifiedLoginAt: Date.now(), loginInstance: randomUUID() };
-  const admin = { ...proof, actorUserId: randomUUID() };
+  const admin = { actorUserId: randomUUID() };
   const target = {
     userId: randomUUID(), membershipId: randomUUID(), tenantId: randomUUID(),
     operation: "change", email: "old@example.org", newEmail: "next@example.org",
@@ -116,13 +116,17 @@ function fixture(t: TestContext, delivery: "accepted" | "unconfirmed" | "rejecte
   return { state, request, confirm, target, holder, admin, messages, user, audits, token, rows: () => tokens };
 }
 
-test("the holder confirms once, keeps the same user and receives notices on both addresses", async t => {
+test("the admin requests without a second login while only the recently authenticated holder can confirm", async t => {
   const f = fixture(t);
   const response = await f.request();
   assert.equal(f.user.email, f.target.email);
   assert.equal(f.messages[0]?.to, f.target.newEmail);
   assert.match(f.messages[0]!.text, /confirmar-cambio-email/);
   const token = f.token();
+  await assert.rejects(() => confirmAccountEmailChange({ token, newEmail: f.target.newEmail },
+    { ...f.holder, verifiedLoginAt: 0 }), { code: "UNAUTHORIZED" });
+  assert.equal(f.user.email, f.target.email);
+  assert.equal(f.rows().length, 1);
   assert.ok(!JSON.stringify([response, f.rows(), f.audits]).includes(token));
   await assert.rejects(f.request, /90 segundos/);
   await assert.rejects(() => confirmAccountEmailChange({ token, newEmail: f.target.newEmail },
@@ -139,14 +143,13 @@ test("the holder confirms once, keeps the same user and receives notices on both
   await assert.rejects(f.confirm);
 });
 
-test("requires recent platform authority, the right membership and an eligible destination", async t => {
+test("requires current platform authority, the right membership and an eligible destination", async t => {
   const f = fixture(t);
   for (const target of [
     { ...f.target, tenantId: randomUUID() }, { ...f.target, membershipId: randomUUID() },
     { ...f.target, newEmail: "Admin@example.org" }, { ...f.target, newEmail: f.target.email },
   ]) await assert.rejects(() => requestPlatformAccountAccess(target, f.admin));
-  await assert.rejects(() => requestPlatformAccountAccess(f.target, { ...f.admin, verifiedLoginAt: 0 }));
-  await assert.rejects(() => requestPlatformAccountAccess(f.target, { ...f.admin, actorUserId: randomUUID() }));
+  await assert.rejects(() => requestPlatformAccountAccess(f.target, { actorUserId: randomUUID() }), { code: "FORBIDDEN" });
   f.user.platformAdmin.active = true;
   await assert.rejects(f.request);
   f.user.platformAdmin.active = false;

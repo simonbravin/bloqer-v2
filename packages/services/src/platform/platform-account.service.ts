@@ -16,7 +16,6 @@ import { accessProfileSelect, getAccountAccessOptions } from "./platform-account
 import { createPlatformAuditLog } from "./platform-audit.service";
 import { assertPlatformAccess, type PlatformServiceContext } from "./platform-auth.service";
 
-type AccessContext = PlatformServiceContext & LoginProof;
 type Target = ReturnType<typeof platformAccountRequestSchema.parse>;
 const invalidLink = () => new ServiceError("CONFLICT",
   "Revisá la cuenta y el correo nuevo. El enlace puede haber vencido o haberse usado.");
@@ -49,8 +48,7 @@ async function checkTarget(tx: Prisma.TransactionClient, target: Target, actorUs
   return member.user.passwordUpdatedAt?.toISOString() ?? null;
 }
 
-export async function requestPlatformAccountAccess(input: unknown, ctx: AccessContext) {
-  requireFreshLogin(ctx);
+export async function requestPlatformAccountAccess(input: unknown, ctx: PlatformServiceContext) {
   const parsed = platformAccountRequestSchema.safeParse(input);
   if (!parsed.success) throw new ServiceError("VALIDATION", "Revisá los datos de la cuenta y el correo.");
   const target = parsed.data;

@@ -1,12 +1,12 @@
 {
   "version": "2",
-  "generatedAt": "2026-12-23T16:09:47.078Z",
-  "sourceHash": "914380cd0effcdf12fc701d03de296bfceae60f05f74c4b6f7fc9e161fc34160",
+  "generatedAt": "2026-12-23T18:46:42.912Z",
+  "sourceHash": "6b45d1c889842e4934ab23a26145c7c3c2b5532011ae3b5d1ade0e53573403dc",
   "sources": [
     {
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
-      "sha256": "4f453a1a1a58de95fb6217136390b2a149b73b92e9a8a98168a9fd890949a52f",
-      "bytes": 350544
+      "sha256": "e699de31071fabac4ea4f988c3ee7d84a0028de3ddbb5b1dd527e795b4ba7830",
+      "bytes": 350458
     },
     {
       "path": "docs/bloqer2.0/00-product/GLOSSARY.md",
@@ -606,7 +606,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "2. Usuarios, roles y permisos (nivel empresa)",
-      "text": "- **Tenant suspendido:** no se puede aceptar una invitación a una empresa inactiva; el mensaje lo indica en pantalla.\n\n<!-- capture:05 invitar-usuario -->\n![Bloqer — Invitar usuario](./guides/assets/screenshots/05-invitar-usuario.png)\n\n*Invitar usuario.*\n\n<!-- capture:06 aceptar-invitacion -->\n![Bloqer — Aceptar invitación](./guides/assets/screenshots/06-aceptar-invitacion.png)\n\n*Aceptar invitación.*\n\n#### 2.1.1 Corregir el correo de acceso o enviar un restablecimiento\n\nDesde la consola de plataforma, abrí **Organizaciones → elegí la organización → Usuarios → Gestionar acceso** (`/platform/tenants/[tenantId]/users`). Solo un superadministrador puede iniciar estas solicitudes para una cuenta activa y verificada con membresía y organización activas. Si aparece **Verificar mi identidad para continuar**, volvé a ingresar con la misma cuenta y abrí de nuevo el diálogo. La verificación dura cinco minutos.\n\n1. Para corregir una dirección, completá **Nuevo correo de acceso** y elegí **Enviar verificación**. El correo debe estar disponible. La cuenta mantiene su dirección anterior mientras la solicitud esté pendiente.\n2. La persona abre **Revisar cambio de correo** desde el buzón nuevo. En "
+      "text": "- **Tenant suspendido:** no se puede aceptar una invitación a una empresa inactiva; el mensaje lo indica en pantalla.\n\n<!-- capture:05 invitar-usuario -->\n![Bloqer — Invitar usuario](./guides/assets/screenshots/05-invitar-usuario.png)\n\n*Invitar usuario.*\n\n<!-- capture:06 aceptar-invitacion -->\n![Bloqer — Aceptar invitación](./guides/assets/screenshots/06-aceptar-invitacion.png)\n\n*Aceptar invitación.*\n\n#### 2.1.1 Corregir el correo de acceso o enviar un restablecimiento\n\nDesde la consola de plataforma, abrí **Organizaciones → elegí la organización → Usuarios → Gestionar acceso** (`/platform/tenants/[tenantId]/users`). Con tu sesión vigente de superadministrador podés enviar los enlaces directamente, sin volver a identificarte. La cuenta destinataria debe estar activa y verificada, con membresía y organización activas.\n\n1. Para corregir una dirección, completá **Nuevo correo de acceso** y elegí **Enviar verificación**. El correo debe estar disponible. La cuenta mantiene su dirección anterior mientras la solicitud esté pendiente.\n2. La persona abre **Revisar cambio de correo** desde el buzón nuevo. En `/confirmar-cambio-email` ingresa con su correo anterior y contraseña actual, escrib"
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#63",
@@ -614,7 +614,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "2. Usuarios, roles y permisos (nivel empresa)",
-      "text": "`/confirmar-cambio-email` ingresa con su correo anterior y contraseña actual, escribe la dirección nueva y elige **Confirmar cambio de correo**. Si hay otra sesión abierta, puede elegir **Cerrar sesión y cambiar de cuenta**. No necesita recibir mensajes en el buzón anterior. Si no puede iniciar sesión, este enlace por sí solo no permite recuperar la cuenta."
+      "text": "e la dirección nueva y elige **Confirmar cambio de correo**. Si hay otra sesión abierta, puede elegir **Cerrar sesión y cambiar de cuenta**. No necesita recibir mensajes en el buzón anterior. Si no puede iniciar sesión, este enlace por sí solo no permite recuperar la cuenta."
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#64",

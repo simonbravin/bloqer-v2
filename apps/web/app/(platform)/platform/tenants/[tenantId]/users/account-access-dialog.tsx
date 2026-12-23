@@ -10,7 +10,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AuthAlert } from "@/features/auth/components/auth-alert";
-import { Reauthenticate } from "@/features/auth/components/reauthenticate";
 
 type Props = {
   tenantId: string;
@@ -18,8 +17,6 @@ type Props = {
   userId: string;
   email: string;
   operatorId: string;
-  operatorEmail: string;
-  fresh: boolean;
   canChangeEmail: boolean;
 };
 
@@ -42,17 +39,9 @@ export function AccountAccessDialog(props: Props) {
   );
 }
 
-function AccessForms({ operatorEmail, fresh, canChangeEmail, ...target }: Props) {
+function AccessForms({ canChangeEmail, ...target }: Props) {
   const id = useId();
   const [result, submit, pending] = useActionState(requestAccountAccessAction.bind(null, target), {});
-  if (!fresh || result.reauthenticate) {
-    return (
-      <div className="space-y-3">
-        <p className="break-words text-sm">Verificá tu cuenta de administrador <strong>{operatorEmail}</strong> para continuar.</p>
-        <Reauthenticate email={operatorEmail} />
-      </div>
-    );
-  }
   return (
     <div className="space-y-5 text-sm">
       <p className="text-muted-foreground">

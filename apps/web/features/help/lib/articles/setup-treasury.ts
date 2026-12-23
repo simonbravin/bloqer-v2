@@ -77,6 +77,7 @@ export const SETUP_ARTICLES: HelpArticle[] = [
       "La contraseña nueva requiere 10 caracteres, una letra y un número. El máximo es 72 bytes: acortala si incluye acentos o emojis.",
       "Si olvidaste la contraseña, usá Recuperar contraseña. Un superadministrador también puede enviarte el enlace desde Organizaciones → Usuarios → Gestionar acceso → Enviar enlace de restablecimiento.",
       "Para corregir el correo, pedile a la administración de plataforma que use Gestionar acceso → Nuevo correo de acceso → Enviar verificación. Abrí el enlace en el buzón nuevo, ingresá con el correo anterior y la contraseña actual, escribí la dirección nueva y elegí Confirmar cambio de correo.",
+      "Con una sesión vigente de superadministrador podés enviar el enlace desde Gestionar acceso sin volver a identificarte. Solo la persona titular confirma el cambio desde el correo nuevo con un ingreso reciente a su cuenta.",
       "Si ves otra cuenta al confirmar el cambio, usá Cerrar sesión y cambiar de cuenta. Si el envío quedó sin confirmar, revisá el buzón antes de pedir otro enlace.",
       "Si aparece Acceso al espacio no disponible, pedile a un administrador que revise organización, empresa y roles. Podés aceptar otras invitaciones pendientes o Cerrar sesión para cambiar de cuenta.",
     ],
