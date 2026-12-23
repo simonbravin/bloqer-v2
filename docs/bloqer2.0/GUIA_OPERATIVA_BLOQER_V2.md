@@ -408,6 +408,21 @@ En **Políticas → Notificaciones**, **Hora mínima del resumen** ofrece las ho
 
 *Aceptar invitación.*
 
+#### 2.1.1 Corregir el correo de acceso o enviar un restablecimiento
+
+Desde la consola de plataforma, abrí **Organizaciones → elegí la organización → Usuarios → Gestionar acceso** (`/platform/tenants/[tenantId]/users`). Solo un superadministrador puede iniciar estas solicitudes para una cuenta activa y verificada con membresía y organización activas. Si aparece **Verificar mi identidad para continuar**, volvé a ingresar con la misma cuenta y abrí de nuevo el diálogo. La verificación dura cinco minutos.
+
+1. Para corregir una dirección, completá **Nuevo correo de acceso** y elegí **Enviar verificación**. El correo debe estar disponible. La cuenta mantiene su dirección anterior mientras la solicitud esté pendiente.
+2. La persona abre **Revisar cambio de correo** desde el buzón nuevo. En `/confirmar-cambio-email` ingresa con su correo anterior y contraseña actual, escribe la dirección nueva y elige **Confirmar cambio de correo**. Si hay otra sesión abierta, puede elegir **Cerrar sesión y cambiar de cuenta**. No necesita recibir mensajes en el buzón anterior. Si no puede iniciar sesión, este enlace por sí solo no permite recuperar la cuenta.
+3. Bloqer cierra las sesiones y envía un aviso a ambas direcciones. La persona vuelve a ingresar con la dirección nueva y su contraseña habitual. Conserva el historial, los proyectos y los roles en todas las organizaciones. Para modificar roles usá **Configuración → Equipo**.
+4. Para restablecer la contraseña, actualizá la lista, comprobá la dirección vigente en **Gestionar acceso** y elegí **Enviar enlace de restablecimiento**. La persona elige su contraseña en `/restablecer-contrasena` y recibe un aviso cuando la cambia. El administrador no ve el enlace ni la contraseña.
+
+Los enlaces duran una hora y son de un solo uso. Esperá 90 segundos entre envíos del mismo tipo. Un reenvío reemplaza el enlace anterior. Restablecer la contraseña invalida una corrección pendiente. Si no reconocés un aviso de cambio, contactá de inmediato a la administración de tu organización. Las cuentas de superadministración quedan fuera del panel de acceso y las vinculadas a Google no permiten corregir el correo desde aquí.
+
+Si el proveedor no confirma el envío, revisá el buzón antes de pedir otro enlace. El primero sigue siendo válido si llegó. Si Bloqer muestra **Verificar mi identidad para continuar** durante la confirmación, volvé a identificarte con la cuenta actual.
+
+En **Registro de actividad** (`/platform/registro`) podés filtrar por **Cambio de correo solicitado**, **Cambio de correo confirmado** y **Restablecimiento de contraseña solicitado**. El registro de solicitud acredita que se generó el enlace. La recepción depende del proveedor y del buzón.
+
 ### 2.2 Roles disponibles (enum `UserRole`)
 
 | Ámbito | Roles |

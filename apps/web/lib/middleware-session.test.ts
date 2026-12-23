@@ -5,6 +5,7 @@ import { runInNewContext } from "node:vm";
 import { NextRequest, NextResponse } from "next/server";
 import ts from "typescript";
 import * as callbackUrls from "./auth-callback-url";
+import * as emailChangeCookie from "./email-change-cookie";
 import * as invitationCookie from "./invitation-accept-token-cookie";
 import * as sessionResponse from "./session-response";
 
@@ -23,6 +24,7 @@ const modules: Record<string, unknown> = {
     return response;
   } },
   "@/lib/auth-callback-url": callbackUrls,
+  "@/lib/email-change-cookie": emailChangeCookie,
   "@/lib/invitation-accept-token-cookie": invitationCookie,
   "@/lib/session-response": sessionResponse,
   "next/server": { NextResponse },
@@ -107,4 +109,23 @@ test("T38 old background reads cannot replace a login while normal navigation ke
       assert.deepEqual(res.headers.getSetCookie(), ["preference=example; Path=/"]);
     }
   }
+});
+test("email change keeps the bearer out of callbacks and requires the current login", async () => {
+  const path = emailChangeCookie.EMAIL_CHANGE_PATH;
+  const token = "a".repeat(43);
+  const landing = await request(null, path + "?token=" + token);
+  assert.equal(landing.status, 307);
+  assert.equal(landing.headers.get("location"), "https://portal.example.invalid" + path);
+  assert.equal(landing.headers.get("referrer-policy"), "no-referrer");
+  const cookie = landing.cookies.get(emailChangeCookie.EMAIL_CHANGE_COOKIE);
+  assert.equal(cookie?.value, token);
+  assert.equal(cookie?.httpOnly, true);
+  assert.equal(cookie?.path, path);
+  const login = await request(null, path);
+  assert.equal(new URL(login.headers.get("location")!).searchParams.get("callbackUrl"), path);
+  const invalid = await request(null, path + "?token=bad");
+  assert.equal(invalid.cookies.get(emailChangeCookie.EMAIL_CHANGE_COOKIE)?.maxAge, 0);
+  const authorized = await request({ user: { id: "member" } }, path);
+  assert.equal(authorized.status, 200);
+  assert.match(authorized.headers.get("cache-control")!, /no-store/);
 });

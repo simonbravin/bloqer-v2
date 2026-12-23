@@ -17,5 +17,5 @@ export {
   renderNotificationDigestEmailText,
 } from "./templates/notification-digest-email";
 export type { NotificationDigestEmailInput } from "./templates/notification-digest-email";
-export { renderAuthEmailHtml, renderAuthEmailText } from "./templates/auth-email";
+export { renderAuthEmailHtml, renderAuthEmailText, renderSecurityNotice } from "./templates/auth-email";
 export type { AuthEmailTemplateInput } from "./templates/auth-email";

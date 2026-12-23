@@ -5,6 +5,7 @@ import { runInNewContext } from "node:vm";
 import { ArrowRight } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
+import * as React from "react";
 import type { ReactNode } from "react";
 import * as jsxRuntime from "react/jsx-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -13,6 +14,8 @@ import { isUuid } from "@bloqer/utils";
 import { Button } from "@/components/ui/button";
 import * as card from "@/components/ui/card";
 import * as callbackUrls from "./auth-callback-url";
+import * as emailChangeCookie from "./email-change-cookie";
+import * as invitationAuth from "./invitation-auth";
 import { LAST_PROJECT_COOKIE } from "./last-project-cookie";
 import { cn } from "./utils";
 
@@ -93,7 +96,7 @@ test("the sign-out action clears both organization and project preferences plus 
 test("T38 signs out before opening the same-origin login even if clearing preferences fails", async () => {
   for (const fail of [false, true]) {
     const calls: string[] = [];
-    const { signOutOfWorkspace } = loadModule<{ signOutOfWorkspace: () => Promise<void> }>("./sign-out-of-workspace.ts", {
+    const { signOutOfWorkspace } = loadModule<{ signOutOfWorkspace: (callbackUrl?: string) => Promise<void> }>("./sign-out-of-workspace.ts", {
       sonner: { toast: { error: () => assert.fail("Unexpected sign-out failure") } },
       "./jobsite-draft-session": { endJobsiteDraftSession: () => calls.push("close") },
       "./auth-session-actions": { clearActiveTenantCookieAction: async () => {
@@ -108,6 +111,9 @@ test("T38 signs out before opening the same-origin login even if clearing prefer
     }, { window: { location: { replace: (target: string) => calls.push(target) } } });
     await signOutOfWorkspace();
     assert.deepEqual(calls, ["close", "clear", "signOut", "/login?signOut=1"]);
+    calls.length = 0;
+    await signOutOfWorkspace(emailChangeCookie.EMAIL_CHANGE_PATH);
+    assert.deepEqual(calls, ["close", "clear", "signOut", "/login?signOut=1&callbackUrl=%2Fconfirmar-cambio-email"]);
   }
 });
 
@@ -138,6 +144,7 @@ test("login never sends an account switch error or incomplete logout back to the
     "@/features/auth/components/auth-alert": { AuthAlert: "alert" },
     "@/lib/auth": { getSession: async () => signedIn ? { user: { id: "a", email: "a@example.com" } } : null },
     "@/lib/auth-callback-url": callbackUrls,
+    "@/lib/email-change-cookie": emailChangeCookie,
   });
   const render = (params: Record<string, string>) => page({ searchParams: Promise.resolve(params) });
   for (const error of ["PreviousSession", "GoogleAccountMismatch", "OAuthAccountNotLinked", "OAuthCallbackError"]) {
@@ -146,10 +153,67 @@ test("login never sends an account switch error or incomplete logout back to the
     assert.match(result, /a@example.com/);
   }
   assert.match(JSON.stringify(await render({ signOut: "1" })), /"type":"previous"/);
+  const callbackUrl = emailChangeCookie.EMAIL_CHANGE_PATH;
+  assert.match(JSON.stringify(await render({ signOut: "1", callbackUrl })), /"callbackUrl":"\/confirmar-cambio-email"/);
   await assert.rejects(render({ callbackUrl: "/proyectos" }), /proyectos/);
   signedIn = false;
   assert.match(JSON.stringify(await render({ error: "PreviousSession" })), /"type":"previous"/);
   assert.match(JSON.stringify(await render({ signOut: "1" })), /"type":"login"/);
+  const change = JSON.stringify(await render({ callbackUrl }));
+  assert.match(change, /"confirmingEmail":true/);
+  assert.doesNotMatch(change, /Google/);
+  assert.match(JSON.stringify(await render({})), /"confirmingEmail":false/);
+});
+
+test("email correction offers credentials only, while regular login keeps Google and registration", () => {
+  const { LoginForm } = loadModule<typeof import("../features/auth/components/login-form")>(
+    "../features/auth/components/login-form.tsx", {
+      react: React, "react/jsx-runtime": jsxRuntime, "@uidotdev/usehooks": { useIsClient: () => true },
+      "next-auth/react": {}, "next/navigation": { useSearchParams: () => new URLSearchParams() },
+      "next/link": { default: "a" }, "@/lib/jobsite-draft-session": {}, "@/lib/sign-out-of-workspace": {},
+      "@/lib/invitation-auth": invitationAuth, "@/lib/auth-callback-url": callbackUrls,
+      "@/features/auth/components/auth-alert": { AuthAlert: "p" },
+      "@/features/auth/components/google-icon": { GoogleIcon: "i" },
+      "@/features/auth/components/password-field": { PasswordField: "input" },
+      "@/components/ui/input": { Input: "input" }, "@/components/ui/label": { Label: "label" },
+      "@/components/ui/button": { Button: "button" },
+    },
+  );
+  const render = (confirmingEmail: boolean) => renderToStaticMarkup(React.createElement(LoginForm, { confirmingEmail }));
+  assert.match(render(true), /name="password"/);
+  assert.doesNotMatch(render(true), /Google|Registrate/);
+  assert.match(render(false), /Continuar con Google.*Registrate/);
+});
+
+test("confirmation asks for a fresh login without reporting an expired link or clearing its cookie", async () => {
+  class ServiceError extends Error { constructor(readonly code: string) { super(code); } }
+  let code = "UNAUTHORIZED";
+  let submitted!: (data: FormData) => Promise<void>;
+  function capture(type: string, props: { action?: typeof submitted }) {
+    if (type === "form" && props.action) submitted = props.action;
+    return jsx(type, props);
+  }
+  const { default: page } = loadModule<typeof import("../app/(auth)/confirmar-cambio-email/page")>(
+    "../app/(auth)/confirmar-cambio-email/page.tsx", {
+      "react/jsx-runtime": { jsx: capture, jsxs: capture },
+      "next/headers": { cookies: async () => ({
+        has: () => true, get: () => ({ value: "test-only" }), set: () => assert.fail("cookie cleared"),
+      }) },
+      "next/navigation": { redirect: (target: string) => { throw new Error(target); } },
+      "@bloqer/services": {
+        ServiceError, freshLogin: () => true, confirmAccountEmailChange: async () => { throw new ServiceError(code); },
+      },
+      "@/lib/auth": { getSession: async () => ({ user: { id: "holder" } }) },
+      "@/lib/email-change-cookie": emailChangeCookie,
+      "@/components/ui/button": {}, "@/components/ui/input": {}, "@/components/ui/label": {},
+      "@/features/auth/components/auth-card": {}, "@/features/auth/components/auth-alert": {},
+      "@/features/auth/components/login-form": {}, "@/features/auth/components/reauthenticate": {},
+    },
+  );
+  await page({ searchParams: Promise.resolve({}) });
+  await assert.rejects(submitted(new FormData()), { message: emailChangeCookie.EMAIL_CHANGE_PATH });
+  code = "CONFLICT";
+  await assert.rejects(submitted(new FormData()), { message: emailChangeCookie.EMAIL_CHANGE_PATH + "?error=invalid" });
 });
 
 test("the private shell closes for a different actor or explicit logout, not a transient offline reading", () => {

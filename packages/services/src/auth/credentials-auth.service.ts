@@ -1,13 +1,7 @@
 import "server-only";
 
 import { compare, hash } from "bcryptjs";
-import { getPublicAppBaseUrl, isEmailConfigured } from "@bloqer/config";
-import { Prisma, prisma, type UserStatus } from "@bloqer/database";
-import {
-  renderAuthEmailHtml,
-  renderAuthEmailText,
-  sendEmail,
-} from "@bloqer/email";
+import { prisma, type UserStatus } from "@bloqer/database";
 import {
   loginWithEmailPasswordSchema,
   registerWithEmailPasswordSchema,
@@ -23,20 +17,17 @@ import {
   type VerifyEmailTokenInput,
 } from "@bloqer/validators";
 import { normalizeInvitationEmail } from "../tenant-settings/tenant-invitation-shared";
+import { dispatchAuthEmail, dispatchPasswordReset, notifyCredentialChange, type CredentialsEmailDispatch } from "./auth-delivery";
+import { changePrefix, issueLockedAuthToken, lockAuthIdentity } from "./auth-token-store";
 import {
   AUTH_TOKEN_PURPOSE,
-  AUTH_TOKEN_RESEND_COOLDOWN_MS,
   EMAIL_VERIFY_TTL_MS,
   PASSWORD_RESET_TTL_MS,
   authTokenIdentifier,
-  generateRawAuthToken,
   hashAuthToken,
-  type AuthTokenPurpose,
 } from "./credentials-token";
 
 const BCRYPT_COST = 12;
-// Separate lock namespace from first-tenant onboarding (824_014_001).
-const AUTH_TOKEN_ADVISORY_CLASS_ID = 824_014_002;
 
 /** Precomputed bcrypt of a fixed dummy string — keeps compare timing similar when user/hash missing. */
 const DUMMY_PASSWORD_HASH =
@@ -48,13 +39,7 @@ const GENERIC_RESET_OK =
   "Si el email es válido, te enviamos un enlace para restablecer la contraseña.";
 const GENERIC_VERIFY_FAIL = "El enlace no es válido o expiró.";
 
-export type CredentialsEmailDispatch = {
-  dispatched: boolean;
-  /** Absolute link; only returned when email is not configured and not production (dev flash). */
-  flashLink: string | null;
-  skipReason?: "email_not_configured" | "app_url_missing";
-  providerError?: string;
-};
+export type { CredentialsEmailDispatch } from "./auth-delivery";
 
 export type RegisterWithEmailPasswordResult =
   | {
@@ -79,131 +64,16 @@ export type AuthenticateWithPasswordResult =
     }
   | { ok: false; reason: "invalid_credentials" | "unverified" | "inactive" };
 
-function sanitizeEmailSubject(s: string): string {
-  return s.replace(/[\r\n\u2028\u2029]+/g, " ").trim().slice(0, 998);
-}
-
-function isNonProduction(): boolean {
-  return process.env.NODE_ENV !== "production";
-}
-
-function buildAuthLink(path: string, rawToken: string): string | null {
-  const base = getPublicAppBaseUrl()?.replace(/\/$/, "") ?? "";
-  if (!base) return null;
-  const url = new URL(path, `${base}/`);
-  url.searchParams.set("token", rawToken);
-  return url.toString();
-}
-
 async function hashPassword(password: string): Promise<string> {
   return hash(password, BCRYPT_COST);
 }
 
-async function lockAuthIdentity(tx: Prisma.TransactionClient, emailNorm: string): Promise<void> {
-  // One identity lock for both token purposes keeps issuance, consumption and
-  // takeover in the same lock order, including cross-purpose token cleanup.
-  await tx.$executeRaw(
-    Prisma.sql`SELECT pg_advisory_xact_lock(${AUTH_TOKEN_ADVISORY_CLASS_ID}::integer, hashtext(${emailNorm}::text))`,
-  );
-}
-
-function cooldownActive(expiresAt: Date, ttlMs: number): boolean {
-  const issuedAt = expiresAt.getTime() - ttlMs;
-  return Date.now() - issuedAt < AUTH_TOKEN_RESEND_COOLDOWN_MS;
-}
-
-async function issueAuthToken(params: {
-  purpose: AuthTokenPurpose;
-  emailNorm: string;
-  ttlMs: number;
-}): Promise<{ rawToken: string; expires: Date } | { cooldown: true }> {
-  const identifier = authTokenIdentifier(params.purpose, params.emailNorm);
-  return prisma.$transaction(async (tx) => {
-    // Serialize issuance before checking cooldown; concurrent requests must not
-    // both delete/create and leave multiple active links or bypass the cooldown.
-    await lockAuthIdentity(tx, params.emailNorm);
-    const existing = await tx.verificationToken.findFirst({
-      where: { identifier },
-      orderBy: { expires: "desc" },
-    });
-    if (existing && existing.expires > new Date() && cooldownActive(existing.expires, params.ttlMs)) {
-      return { cooldown: true as const };
-    }
-
-    const rawToken = generateRawAuthToken();
-    const tokenHash = hashAuthToken(rawToken);
-    const expires = new Date(Date.now() + params.ttlMs);
-    await tx.verificationToken.deleteMany({ where: { identifier } });
-    await tx.verificationToken.create({
-      data: { identifier, token: tokenHash, expires },
-    });
-    return { rawToken, expires };
-  });
-}
-
-async function dispatchAuthEmail(params: {
-  toEmail: string;
-  subject: string;
-  title: string;
-  body: string;
-  actionLabel: string;
-  linkPath: string;
-  rawToken: string;
-}): Promise<CredentialsEmailDispatch> {
-  const absolute = buildAuthLink(params.linkPath, params.rawToken);
-  if (!absolute) {
-    return { dispatched: false, flashLink: null, skipReason: "app_url_missing" };
-  }
-
-  if (!isEmailConfigured()) {
-    return {
-      dispatched: false,
-      flashLink: isNonProduction() ? absolute : null,
-      skipReason: "email_not_configured",
-    };
-  }
-
-  const html = renderAuthEmailHtml({
-    title: params.title,
-    body: params.body,
-    actionLabel: params.actionLabel,
-    actionUrlAbsolute: absolute,
-  });
-  const text = renderAuthEmailText({
-    title: params.title,
-    body: params.body,
-    actionLabel: params.actionLabel,
-    actionUrlAbsolute: absolute,
-  });
-
-  const res = await sendEmail({
-    to: params.toEmail,
-    subject: sanitizeEmailSubject(params.subject),
-    html,
-    text,
-  });
-
-  if (res.ok && res.provider === "resend") {
-    return { dispatched: true, flashLink: null };
-  }
-
-  return {
-    dispatched: false,
-    flashLink: isNonProduction() ? absolute : null,
-    providerError: res.error ?? "send_failed",
-  };
-}
-
 async function sendEmailVerifyDispatch(emailNorm: string): Promise<CredentialsEmailDispatch> {
-  const issued = await issueAuthToken({
-    purpose: AUTH_TOKEN_PURPOSE.EMAIL_VERIFY,
-    emailNorm,
-    ttlMs: EMAIL_VERIFY_TTL_MS,
+  const issued = await prisma.$transaction(async tx => {
+    await lockAuthIdentity(tx, emailNorm);
+    return issueLockedAuthToken(tx, authTokenIdentifier(AUTH_TOKEN_PURPOSE.EMAIL_VERIFY, emailNorm), EMAIL_VERIFY_TTL_MS);
   });
-
-  if ("cooldown" in issued) {
-    return { dispatched: false, flashLink: null };
-  }
+  if (!issued) return { dispatched: false, flashLink: null };
 
   return dispatchAuthEmail({
     toEmail: emailNorm,
@@ -418,36 +288,15 @@ export async function requestPasswordReset(
   }
 
   const emailNorm = normalizeInvitationEmail(parsed.data.email);
-  const user = await prisma.user.findUnique({
-    where: { email: emailNorm },
-    select: { id: true, status: true },
+  const issued = await prisma.$transaction(async tx => {
+    await lockAuthIdentity(tx, emailNorm);
+    const user = await tx.user.findUnique({ where: { email: emailNorm }, select: { status: true } });
+    if (!user || user.status === "SUSPENDED" || user.status === "INACTIVE") return null;
+    return issueLockedAuthToken(tx, authTokenIdentifier(AUTH_TOKEN_PURPOSE.PASSWORD_RESET, emailNorm), PASSWORD_RESET_TTL_MS);
   });
-
-  // Do not email reset links for disabled accounts (same generic response).
-  if (!user || user.status === "SUSPENDED" || user.status === "INACTIVE") {
-    return { ok: true, message, dispatch: { dispatched: false, flashLink: null } };
-  }
-
-  const issued = await issueAuthToken({
-    purpose: AUTH_TOKEN_PURPOSE.PASSWORD_RESET,
-    emailNorm,
-    ttlMs: PASSWORD_RESET_TTL_MS,
-  });
-
-  if ("cooldown" in issued) {
-    return { ok: true, message, dispatch: { dispatched: false, flashLink: null } };
-  }
-
-  const dispatch = await dispatchAuthEmail({
-    toEmail: emailNorm,
-    subject: "Restablecé tu contraseña en Bloqer",
-    title: "Restablecer contraseña",
-    body: "Usá el enlace para elegir una contraseña nueva. El enlace vence en una hora.",
-    actionLabel: "Elegir contraseña",
-    linkPath: "/restablecer-contrasena",
-    rawToken: issued.rawToken,
-  });
-
+  // Keep the same public response for unknown, disabled and rate-limited accounts.
+  const dispatch = issued ? await dispatchPasswordReset(emailNorm, issued.rawToken)
+    : { dispatched: false, flashLink: null };
   return { ok: true, message, dispatch };
 }
 
@@ -517,10 +366,15 @@ export async function resetPasswordWithToken(
       },
     });
 
-    return { ok: true as const };
+    await tx.verificationToken.deleteMany({
+      where: { identifier: { startsWith: changePrefix(user.id) } },
+    });
+    return { ok: true as const, emailNorm };
   });
 
-  return result;
+  if (!result.ok) return result;
+  await notifyCredentialChange(result.emailNorm, "Se cambió tu contraseña de Bloqer");
+  return { ok: true };
 }
 
 /**

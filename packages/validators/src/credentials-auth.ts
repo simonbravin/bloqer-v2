@@ -85,3 +85,23 @@ export const resetPasswordWithTokenSchema = z
   });
 
 export type ResetPasswordWithTokenInput = z.infer<typeof resetPasswordWithTokenSchema>;
+
+const accountTarget = z.object({
+  tenantId: z.string().guid(),
+  membershipId: z.string().guid(),
+  userId: z.string().guid(),
+  email: emailSchema,
+});
+
+export const platformAccountRequestSchema = z.discriminatedUnion("operation", [
+  accountTarget.extend({ operation: z.literal("reset") }),
+  accountTarget.extend({ operation: z.literal("change"), newEmail: emailSchema }),
+]);
+
+export const accountEmailChangeSchema = accountTarget.extend({
+  actorUserId: z.string().guid(),
+  newEmail: emailSchema,
+  pwdAt: z.string().datetime().nullable(),
+});
+
+export const confirmAccountEmailSchema = verifyEmailTokenSchema.extend({ newEmail: emailSchema });

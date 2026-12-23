@@ -25,7 +25,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-export function PreviousSession({ email, error }: { email?: string | null; error?: string }) {
+export function PreviousSession({ email, error, callbackUrl }: {
+  email?: string | null;
+  error?: string;
+  callbackUrl?: string;
+}) {
   const [pending, setPending] = useState(false);
   return (
     <>
@@ -34,19 +38,20 @@ export function PreviousSession({ email, error }: { email?: string | null; error
       <Button
         type="button"
         className="w-full"
+        variant={callbackUrl ? "outline" : "default"}
         disabled={pending}
         onClick={() => {
           setPending(true);
-          void signOutOfWorkspace().finally(() => setPending(false));
+          void signOutOfWorkspace(callbackUrl).finally(() => setPending(false));
         }}
       >
-        {pending ? "Cerrando sesión…" : "Cerrar sesión"}
+        {pending ? "Cerrando sesión…" : callbackUrl ? "Cerrar sesión y cambiar de cuenta" : "Cerrar sesión"}
       </Button>
     </>
   );
 }
 
-export function LoginForm() {
+export function LoginForm({ confirmingEmail = false }: { confirmingEmail?: boolean }) {
   useEffect(() => {
     try { window.sessionStorage.removeItem(activeJobsiteDraft); } catch { /* Tab storage can be unavailable. */ }
   }, []);
@@ -61,9 +66,10 @@ export function LoginForm() {
     [searchParams],
   );
   const invitedEmail = useMemo(() => {
+    if (confirmingEmail) return "";
     const raw = searchParams.get("invitedEmail")?.trim() ?? "";
     return isPlausibleInvitationEmail(raw) ? normalizeInvitationEmail(raw) : "";
-  }, [searchParams]);
+  }, [confirmingEmail, searchParams]);
   const [email, setEmail] = useState(invitedEmail);
 
   const oauthError = useMemo(
@@ -172,32 +178,36 @@ export function LoginForm() {
         </Button>
       </form>
 
-      <div className="relative py-1">
-        <div className="absolute inset-0 flex items-center">
-          <span className="w-full border-t border-border" />
-        </div>
-        <div className="relative flex justify-center text-xs uppercase tracking-wide">
-          <span className="bg-card px-2 text-muted-foreground">o</span>
-        </div>
-      </div>
+      {!confirmingEmail && (
+        <>
+          <div className="relative py-1">
+            <div className="absolute inset-0 flex items-center">
+              <span className="w-full border-t border-border" />
+            </div>
+            <div className="relative flex justify-center text-xs uppercase tracking-wide">
+              <span className="bg-card px-2 text-muted-foreground">o</span>
+            </div>
+          </div>
 
-      <Button
-        className="w-full gap-2"
-        variant="outline"
-        type="button"
-        disabled={pending !== null}
-        onClick={() => void handleGoogleSignIn()}
-      >
-        <GoogleIcon className="h-4 w-4 shrink-0" />
-        {pending === "google" ? "Abriendo Google…" : "Continuar con Google"}
-      </Button>
+          <Button
+            className="w-full gap-2"
+            variant="outline"
+            type="button"
+            disabled={pending !== null}
+            onClick={() => void handleGoogleSignIn()}
+          >
+            <GoogleIcon className="h-4 w-4 shrink-0" />
+            {pending === "google" ? "Abriendo Google…" : "Continuar con Google"}
+          </Button>
 
-      <p className="text-center text-sm text-muted-foreground">
-        ¿No tenés cuenta?{" "}
-        <Link href="/registro" className="font-medium text-foreground underline-offset-4 hover:underline">
-          Registrate
-        </Link>
-      </p>
+          <p className="text-center text-sm text-muted-foreground">
+            ¿No tenés cuenta?{" "}
+            <Link href="/registro" className="font-medium text-foreground underline-offset-4 hover:underline">
+              Registrate
+            </Link>
+          </p>
+        </>
+      )}
       <p className="text-center text-xs text-muted-foreground">
         Al ingresar aceptás los términos de uso de Bloqer.
       </p>

@@ -1,6 +1,7 @@
 import { auth } from "@bloqer/auth/middleware";
 import { safeCallbackUrl, stripLegacyEsLocalePrefix } from "@/lib/auth-callback-url";
 import { omitSessionCookies } from "@/lib/session-response";
+import { EMAIL_CHANGE_COOKIE, EMAIL_CHANGE_PATH, emailChangeCookieOptions } from "@/lib/email-change-cookie";
 import {
   INVITE_ACCEPT_TOKEN_COOKIE,
   inviteAcceptTokenCookieOptions,
@@ -52,6 +53,20 @@ const authorize: NextMiddleware = auth((req, event: NextFetchEvent) => {
     return NextResponse.redirect(url);
   }
 
+  // Keep the email-change bearer out of login callbacks, HTML and client actions.
+  if (pathname === EMAIL_CHANGE_PATH && req.nextUrl.searchParams.has("token")) {
+    const token = req.nextUrl.searchParams.get("token") ?? "";
+    const redirectRes = NextResponse.redirect(new URL(EMAIL_CHANGE_PATH, req.nextUrl));
+    redirectRes.headers.set("Cache-Control", "private, no-store");
+    redirectRes.headers.set("Referrer-Policy", "no-referrer");
+    if (/^[A-Za-z0-9_-]{43}$/.test(token)) {
+      redirectRes.cookies.set(EMAIL_CHANGE_COOKIE, token, emailChangeCookieOptions);
+    } else {
+      redirectRes.cookies.set(EMAIL_CHANGE_COOKIE, "", { ...emailChangeCookieOptions, maxAge: 0 });
+    }
+    return redirectRes;
+  }
+
   // Stash invite bearer token in httpOnly cookie and strip it from the URL
   // (RSC cannot cookies().set — must happen here or in a route handler).
   if (pathname === "/invitaciones/aceptar") {
@@ -98,7 +113,7 @@ const authorize: NextMiddleware = auth((req, event: NextFetchEvent) => {
     request: { headers: requestHeaders },
   });
   res.headers.set(REQUEST_ID_HEADER, requestId);
-  if (pathname.startsWith("/cotizar/")) {
+  if (pathname.startsWith("/cotizar/") || pathname === EMAIL_CHANGE_PATH) {
     res.headers.set("Cache-Control", "private, no-store, max-age=0");
     res.headers.set("Referrer-Policy", "no-referrer");
     res.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");

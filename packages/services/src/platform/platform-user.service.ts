@@ -1,6 +1,7 @@
 import type { UserRole } from "@bloqer/domain";
 import { prisma, type UserStatus } from "@bloqer/database";
 import { ServiceError } from "../types";
+import { accessProfileSelect, getAccountAccessOptions } from "./platform-account-options";
 import { assertPlatformAccess, type PlatformServiceContext } from "./platform-auth.service";
 
 export type PlatformTenantUserRow = {
@@ -11,6 +12,7 @@ export type PlatformTenantUserRow = {
   roles: UserRole[];
   membershipStatus: string;
   userStatus: UserStatus;
+  access: ReturnType<typeof getAccountAccessOptions>;
 };
 
 export async function listPlatformTenantUsers(
@@ -18,7 +20,7 @@ export async function listPlatformTenantUsers(
   ctx: PlatformServiceContext,
 ): Promise<PlatformTenantUserRow[]> {
   await assertPlatformAccess(ctx);
-  const tenant = await prisma.tenant.findFirst({ where: { id: tenantId }, select: { id: true } });
+  const tenant = await prisma.tenant.findFirst({ where: { id: tenantId }, select: { status: true } });
   if (!tenant) {
     throw new ServiceError("NOT_FOUND", "Tenant no encontrado");
   }
@@ -29,7 +31,7 @@ export async function listPlatformTenantUsers(
       id: true,
       status: true,
       roles: true,
-      user: { select: { id: true, email: true, name: true, status: true } },
+      user: { select: { ...accessProfileSelect, id: true, name: true, status: true } },
     },
   });
   return rows.map((m) => ({
@@ -40,5 +42,10 @@ export async function listPlatformTenantUsers(
     roles:        m.roles as UserRole[],
     membershipStatus: m.status,
     userStatus: m.user.status,
+    access: tenant.status !== "ACTIVE"
+      ? { unavailable: "Organización inactiva", canChangeEmail: false }
+      : m.status !== "ACTIVE" || m.user.status !== "ACTIVE"
+        ? { unavailable: "Acceso inactivo", canChangeEmail: false }
+        : getAccountAccessOptions(m.user),
   }));
 }

@@ -205,10 +205,23 @@ describe("credentials service token and account lifecycle", { concurrency: false
     assert.equal(user.status, "INVITED");
   });
 
-  it("resets the password once, revokes prior links and records the revocation epoch", async () => {
+  it("resets the password once, revokes prior links and sends a single security notice", async t => {
+    const from = process.env.RESEND_FROM_EMAIL;
+    process.env.RESEND_FROM_EMAIL = "test@example.org";
+    process.env.RESEND_API_KEY = "fixture-only";
+    t.after(() => {
+      if (from === undefined) delete process.env.RESEND_FROM_EMAIL;
+      else process.env.RESEND_FROM_EMAIL = from;
+    });
+    const notices: { to: string; subject: string; text: string }[] = [];
+    t.mock.method(globalThis, "fetch", async (_url: unknown, init: RequestInit) => {
+      notices.push(JSON.parse(String(init.body)));
+      return Response.json({ id: "simulated" });
+    });
     addToken(AUTH_TOKEN_PURPOSE.PASSWORD_RESET);
     addToken(AUTH_TOKEN_PURPOSE.PASSWORD_RESET, "b".repeat(43));
     addToken(AUTH_TOKEN_PURPOSE.EMAIL_VERIFY, "c".repeat(43));
+    tokens.push({ identifier: "email-change:user:pending", token: "pending", expires: new Date(Date.now() + 60_000) });
     assert.deepEqual(await resetPasswordWithToken({
       token: rawToken, password, confirmPassword: password,
     }), { ok: true });
@@ -221,6 +234,10 @@ describe("credentials service token and account lifecycle", { concurrency: false
       token: rawToken, password, confirmPassword: password,
     })).ok, false);
     assert.equal(userWrites, 1);
+    assert.equal(notices.length, 1);
+    assert.equal(notices[0]?.to, email);
+    assert.match(notices[0]!.subject, /cambió tu contraseña/);
+    assert.ok(!notices[0]!.text.includes(password) && !notices[0]!.text.includes(rawToken));
   });
 
   it("does not reactivate an account suspended during reset", async () => {

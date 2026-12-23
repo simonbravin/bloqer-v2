@@ -21,8 +21,13 @@ function load<T>(name: string, imports: Record<string, unknown>): T {
 }
 
 function panel() {
+  const reauthentication = load("../auth/components/reauthenticate.tsx", {
+    react: React, "react/jsx-runtime": runtime, "next-auth/react": {},
+    "@/components/ui/button": { Button: "button" }, "@/components/ui/input": { Input: "input" },
+  });
   return load<typeof import("./whatsapp-link-panel")>("whatsapp-link-panel.tsx", {
-    react: React, "react/jsx-runtime": runtime, "next/link": { default: "a" }, "next/navigation": { useRouter: () => ({}) }, "next-auth/react": {},
+    react: React, "react/jsx-runtime": runtime, "next/link": { default: "a" }, "next/navigation": { useRouter: () => ({}) },
+    "@/features/auth/components/reauthenticate": reauthentication,
     "lucide-react": { RefreshCw: "i", Smartphone: "i", ShieldCheck: "i" }, "@/components/ui/button": { Button: "button" },
     "@/components/ui/input": { Input: "input" }, "@/components/ui/label": { Label: "label" }, "./whatsapp-link-actions": {},
   });

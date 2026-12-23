@@ -296,6 +296,7 @@ Leer en este orden:
 - [De la compra al certificado · 15/12/2026](./08-architecture/platform-audit/2026-12-15-ag-06-flujos-obra-lebane.md). Diagnóstico de recorridos a partir de la demo de Lebane, con casos de compra parcial, consulta de saldos y certificación de obra pública.
 - [Revisión competitiva del 28/11/2026](./08-architecture/platform-audit/2026-11-28-competitive-ux-erd.md): correcciones de UX/UI, componentes y coherencia ERD; evidencia local y límites de la comprobación productiva.
 - [Conciliación del programa de automatización](./08-architecture/platform-audit/2026-11-28-automation-scope-reconciliation.md): código publicado frente a diferencias locales, brechas de las diez categorías y evidencia del plan integral de cierre.
+- [Gestión de acceso desde plataforma · 23/12/2026](./08-architecture/platform-audit/2026-12-23-ag-01-gestion-acceso.md). Auditoría local de corrección de correo, recuperación de contraseña y actividad.
 - [Plan de auditoría de plataforma](./08-architecture/PLATFORM_AUDIT_PLAN.md): etapas AG-00–AG-14, cobertura y dependencias para revisar la plataforma o una sola área.
 - [Procedimiento reutilizable](./08-architecture/PLATFORM_AUDIT_RUNBOOK.md): diagnóstico, corrección autorizada, agentes especializados y verificación con evidencia.
 - [Compras e IA · revisión previa al commit del 19/12/2026](./08-architecture/platform-audit/2026-12-19-ag-06-revision-previa-commit.md). Hallazgos clasificados y corregidos en permisos, facturas, pagos, avisos, chat y WhatsApp con pruebas locales.

@@ -43,3 +43,13 @@ export function renderAuthEmailText(input: AuthEmailTemplateInput): string {
 }
 
 export { APP_NAME };
+
+export function renderSecurityNotice(title: string) {
+  const notice = {
+    eyebrow: notificationEyebrow(null),
+    title,
+    body: "Si hiciste este cambio, no necesitás hacer nada más. Si no lo reconocés, contactá de inmediato al administrador de tu organización.",
+    actionUrlAbsolute: null,
+  };
+  return { html: renderTransactionalEmailHtml(notice), text: renderTransactionalEmailText(notice) };
+}

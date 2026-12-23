@@ -14,6 +14,12 @@ Usar **Auth.js / NextAuth** como **primera opción** para autenticación en Next
 - Credentials/`authorize` solo en runtime Node (`packages/auth/src/auth.ts`); middleware edge sin Prisma.
 - Unirse a tenant: solo invitación ([D-064](../00-product/DECISION_LOG.md#d-064--invitación-por-email-al-tenant-q-015)); primer tenant vía `/onboarding` (Phase 14A).
 
+### Corrección del correo de acceso
+
+La consola de plataforma inicia el pedido para una membresía activa. El enlace llega a la dirección nueva. El middleware lo traslada a una cookie HttpOnly limitada a `/confirmar-cambio-email` antes de redirigir al login. Solo se aplica mediante confirmación explícita de la cuenta original. Tanto el operador al solicitar como la persona al confirmar deben acreditar un ingreso reciente. Ver [Usuarios y permisos §22](../02-modules/USERS_AND_PERMISSIONS.md#22-acceso-de-usuarios-desde-la-consola-de-plataforma).
+
+Se reutiliza `VerificationToken` con un prefijo independiente `email-change:<userId>:`. El identificador vincula usuario, organización, membresía, operador, ambas direcciones y versión de contraseña. Solo se guarda el hash del secreto. Vigencia de una hora y espera de 90 segundos entre solicitudes. Al confirmar, se toman los locks de identidad de los dos correos en orden estable y se vuelven a validar los accesos y la disponibilidad. El consumo, la actualización del mismo usuario, la revocación de enlaces anteriores y la auditoría de plataforma comparten transacción. El cambio avanza `passwordUpdatedAt` para invalidar sesiones JWT. El hash de contraseña se conserva. Los avisos de cambio se envían después de confirmar la transacción y un error del proveedor no revierte la operación.
+
 ### Duración de sesión
 
 - Estrategia: **JWT** (`session.strategy = "jwt"` en `packages/auth`).

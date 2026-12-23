@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { clearActiveTenantCookieAction } from "./auth-session-actions";
 import { endJobsiteDraftSession } from "./jobsite-draft-session";
 
-export async function signOutOfWorkspace() {
+export async function signOutOfWorkspace(callbackUrl?: string) {
   endJobsiteDraftSession();
   // An unavailable preferences action must not prevent the actual sign-out.
   await clearActiveTenantCookieAction().catch(() => undefined);
@@ -17,5 +17,6 @@ export async function signOutOfWorkspace() {
   }
   // A resolved signOut can still carry an error URL. Let /login check the
   // actual session on the same origin before it can reopen the old dashboard.
-  window.location.replace("/login?signOut=1");
+  const callback = callbackUrl ? `&callbackUrl=${encodeURIComponent(callbackUrl)}` : "";
+  window.location.replace(`/login?signOut=1${callback}`);
 }

@@ -80,3 +80,9 @@ Evidencia, correcciones y límites de ejecución: [informe AG-01](../08-architec
 ## 21. WhatsApp personal · D-165
 
 Desde Mi perfil cada titular con cuenta y membresía activas puede solicitar el alta o cambio para una empresa autorizada. Una membresía global elige explícitamente entre las empresas disponibles. La verificación requiere ingreso reciente y un código ligado a la misma sesión. Solamente otro ADMIN u OWNER activo de la misma empresa y con gestión de usuarios habilitada puede resolver el pedido verificado. No puede sustituir el número solicitado. El titular y el administrador autorizado pueden bloquear el acceso de inmediato. Desactivar al usuario o la membresía revoca los vínculos respectivos. Los datos de contacto del Directorio y los avisos no confieren acceso. Ver [guía §22.2](../GUIA_OPERATIVA_BLOQER_V2.md#222-mi-whatsapp).
+
+## 22. Acceso de usuarios desde la consola de plataforma
+
+La consola de plataforma permite a un superadministrador con ingreso reciente solicitar la corrección del email de una cuenta activa de Bloqer o enviar el enlace de restablecimiento al correo vigente. El alcance es global. La membresía y el tenant de origen deben estar activos. Los roles de empresa se administran por separado en Equipo. No se gestionan aquí las cuentas de superadministración.
+
+La titular confirma desde el correo nuevo con un ingreso reciente a su cuenta actual. No necesita recibir correo en la dirección anterior. El cambio conserva el ID, el historial y todas las membresías, invalida enlaces y sesiones anteriores y avisa a ambas direcciones. Las cuentas vinculadas a Google quedan fuera de la corrección de email para preservar su identidad externa. El restablecimiento se realiza por enlace de un solo uso y genera un aviso al completar el cambio. La consola registra las solicitudes y la confirmación en la auditoría de plataforma sin claves ni enlaces.

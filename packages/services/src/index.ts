@@ -286,6 +286,7 @@ export * from "./platform/platform-auth.service";
 export * from "./platform/platform-audit.service";
 export * from "./platform/platform-tenant.service";
 export * from "./platform/platform-user.service";
+export * from "./platform/platform-account.service";
 export * from "./tenant-settings/tenant-settings-guards";
 export * from "./tenant-settings/tenant-settings.service";
 export * from "./tenant-settings/tenant-logo.service";
@@ -317,6 +318,7 @@ export * from "./platform/platform-audit-read.service";
 export * from "./platform/platform-operations.service";
 export * from "./onboarding/onboarding.service";
 export * from "./auth/credentials-auth.service";
+export { freshLogin } from "./auth/recent-login";
 export {
   AUTH_TOKEN_PURPOSE,
   authTokenIdentifier,

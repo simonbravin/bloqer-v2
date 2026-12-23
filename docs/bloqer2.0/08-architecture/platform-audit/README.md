@@ -6,6 +6,10 @@ Este registro permite retomar la auditoría global de Bloqer o revisar un área 
 
 **AG-00 a AG-13 publicadas.** [Publicación AG-13](./2026-11-05-ag-13-publication.md), PR #11 y Production `f3b76b37`. [AG-14 cerrada localmente](./2026-11-05-ag-14-cross-regression.md). La revisión integral de UX/UI queda pendiente.
 
+## Identidad · gestión de acceso del 23/12/2026
+
+[Revisión previa al commit de Gestión de acceso](./2026-12-23-ag-01-gestion-acceso.md) sobre `236b1d56`. Incluye correo, restablecimiento, ingreso y acciones de auditoría. Seis correcciones medias y cuatro leves. Pasaron 1.074 pruebas locales. Sin publicación.
+
 ## Integración de Compras, Finanzas y WhatsApp del 22/12/2026
 
 [Revisión de los 538 archivos pendientes](./2026-12-22-integracion-compras-facturas.md) sobre `41bef9ff`. Incluye las pruebas de reintentos y selección en Ingreso documental, renglones de solicitudes, anticipos y recuperación en el chat. En PostgreSQL descartable se aplicaron las 90 migraciones y la comparación con Prisma quedó sin diferencias.

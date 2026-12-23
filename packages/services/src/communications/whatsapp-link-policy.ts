@@ -3,18 +3,19 @@ import { getWhatsAppLinkEnv } from "@bloqer/config";
 import { whatsappRepository as repo, type WhatsAppDb, type WhatsAppLinkRequest, type WhatsAppScope } from "@bloqer/database";
 import { z } from "zod";
 import { log } from "../audit/audit.service";
+import { freshLogin, proofWindow, requireFreshLogin, type LoginProof } from "../auth/recent-login";
 import { getTenantModuleGate } from "../tenant-modules/tenant-module.service";
 import { ServiceError, type ServiceContext } from "../types";
 import { assertWhatsAppActor } from "./whatsapp-access";
 
 export type LinkEnv = NonNullable<ReturnType<typeof getWhatsAppLinkEnv>>;
 export type LinkConnection = WhatsAppScope & { connectionId: string };
-export type LinkSession = ServiceContext & { loginInstance?: string; verifiedLoginAt?: number };
+export type LinkSession = ServiceContext & LoginProof;
 export const openStatus = ["VERIFYING", "PENDING_APPROVAL"] as const;
 export const concealed = { codeDigest: null, sessionDigest: null };
 export const denyLink = () => new ServiceError("FORBIDDEN", "No tenés acceso vigente a esta vinculación.");
 export const changedLink = () => new ServiceError("CONFLICT", "La solicitud cambió o ya no está disponible. Actualizá la página.");
-export const proofWindow = 5 * 60_000;
+export { freshLogin, proofWindow, requireFreshLogin };
 export const approvalWindow = 24 * 60 * 60_000;
 export const companySchema = z.string().uuid();
 
@@ -22,15 +23,6 @@ export function requireLinkEnv() {
   const config = getWhatsAppLinkEnv();
   if (!config) throw new ServiceError("CONFLICT", "La verificación por WhatsApp no está habilitada.");
   return config;
-}
-
-export function freshLogin(ctx: LinkSession, now = Date.now()) {
-  const at = ctx.verifiedLoginAt;
-  return Boolean(ctx.loginInstance && typeof at === "number" && at <= now && now - at < proofWindow);
-}
-
-export function requireFreshLogin(ctx: LinkSession) {
-  if (!freshLogin(ctx)) throw new ServiceError("UNAUTHORIZED", "Volvé a verificar tu identidad en Bloqer.");
 }
 
 export function fingerprint(env: Pick<LinkEnv, "secret">, scope: LinkConnection, kind: "phone" | "sender" | "session" | "code" | "origin", ...values: string[]) {

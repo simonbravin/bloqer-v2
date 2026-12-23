@@ -17,6 +17,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import {
+  platformAccountAuditDetail,
   platformAuditActionLabel,
   PLATFORM_AUDIT_ACTION_LABEL_ES,
 } from "@/features/platform/platform-audit-labels";
@@ -168,8 +169,8 @@ export default async function PlatformRegistroPage({ searchParams }: PageProps) 
                       <span className="text-muted-foreground">—</span>
                     )}
                   </TableCell>
-                  <TableCell className="max-w-[240px] truncate font-mono text-[10px] text-muted-foreground">
-                    {formatMetadata(row.metadata)}
+                  <TableCell className="max-w-[240px] text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                    {platformAccountAuditDetail(row.action, row.metadata) ?? formatMetadata(row.metadata)}
                   </TableCell>
                 </TableRow>
               ))
