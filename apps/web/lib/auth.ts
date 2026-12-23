@@ -4,7 +4,7 @@ import type { Session } from "next-auth";
 import { resolveTenantContext, type TenantContext } from "./tenant";
 
 /**
- * Validates JWT `pwdAt` against DB `passwordUpdatedAt`, rejects disabled accounts,
+ * Validates JWT `pwdAt` against DB `passwordUpdatedAt`, rejects disabled or unverified accounts,
  * and signs out on mismatch (password reset / Google takeover / suspend).
  *
  * Important: invalidation must always return `null` even if `signOut` cannot clear
@@ -22,7 +22,7 @@ export async function getSession(): Promise<Session | null> {
     return null;
   }
 
-  if (!gate || !isLoginEligibleStatus(gate.status)) {
+  if (!gate?.emailVerified || !isLoginEligibleStatus(gate.status)) {
     try {
       await signOut({ redirect: false });
     } catch {

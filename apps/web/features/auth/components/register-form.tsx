@@ -41,9 +41,10 @@ export function RegisterForm() {
           <AuthAlert variant="success">
             <p className="font-medium text-foreground dark:text-emerald-200">Revisá tu correo</p>
             <p className="mt-1">{successMessage}</p>
+            <p className="mt-1">Abrí el enlace y elegí «Confirmar mi email» para poder ingresar a Bloqer.</p>
             {successEmail ? (
               <p className="mt-2 text-xs">
-                Enviado a <span className="font-medium text-foreground">{successEmail}</span>
+                Revisá la bandeja de entrada y el correo no deseado de <span className="font-medium text-foreground">{successEmail}</span>.
               </p>
             ) : null}
           </AuthAlert>

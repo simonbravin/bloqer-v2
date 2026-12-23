@@ -16,7 +16,7 @@ export default async function RegisterPage() {
   return (
     <AuthCard
       title="Crear cuenta"
-      description="Registrate con email y contraseña. Te enviamos un enlace para confirmar tu cuenta."
+      description="Registrate con email y contraseña. Antes de ingresar a Bloqer, tenés que confirmar tu correo desde el enlace que te enviamos."
     >
       <RegisterForm />
     </AuthCard>

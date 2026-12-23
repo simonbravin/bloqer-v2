@@ -83,6 +83,10 @@ Desde Mi perfil cada titular con cuenta y membresía activas puede solicitar el 
 
 ## 22. Acceso de usuarios desde la consola de plataforma
 
+El ingreso a la plataforma requiere cuenta activa y correo verificado. El registro con contraseña requiere confirmar el correo. Con Google se acepta la verificación explícita del mismo correo por el proveedor.
+
+Al crear una cuenta por cualquiera de los dos métodos, Bloqer envía un correo individual a cada superadministrador de plataforma activo con correo verificado. El aviso incluye nombre, correo, método, fecha y estado de verificación al registrarse. Se envía una vez por alta, sin claves ni enlaces de acceso. La confirmación, los reenvíos y los ingresos posteriores no generan avisos de alta. Un error de entrega del aviso se registra sin impedir el alta.
+
 La consola de plataforma permite a un superadministrador con sesión vigente, sin volver a identificarse, solicitar la corrección del email de una cuenta activa de Bloqer o enviar el enlace de restablecimiento al correo vigente. El alcance es global. La membresía y el tenant de origen deben estar activos. Los roles de empresa se administran por separado en Equipo. No se gestionan aquí las cuentas de superadministración.
 
 La titular confirma desde el correo nuevo con un ingreso reciente a su cuenta actual. No necesita recibir correo en la dirección anterior. El cambio conserva el ID, el historial y todas las membresías, invalida enlaces y sesiones anteriores y avisa a ambas direcciones. Las cuentas vinculadas a Google quedan fuera de la corrección de email para preservar su identidad externa. El restablecimiento se realiza por enlace de un solo uso y genera un aviso al completar el cambio. La consola registra las solicitudes y la confirmación en la auditoría de plataforma sin claves ni enlaces.

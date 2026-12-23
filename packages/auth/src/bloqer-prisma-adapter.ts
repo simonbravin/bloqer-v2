@@ -1,6 +1,7 @@
 import { PrismaAdapter } from "@auth/prisma-adapter";
-import { prisma } from "@bloqer/database";
 import type { Adapter, AdapterUser } from "next-auth/adapters";
+import { prisma } from "@bloqer/database";
+import { registerVerifiedGoogleUser } from "@bloqer/services";
 
 /** Same rule as invitation / credentials services — keep User.email canonical. */
 function normalizeEmail(email: string): string {
@@ -17,8 +18,13 @@ export function BloqerPrismaAdapter(): Adapter {
   return {
     ...base,
     async createUser(data) {
-      const email = data.email ? normalizeEmail(data.email) : data.email;
-      return base.createUser!({ ...data, email });
+      if (!data.emailVerified) throw new Error("Missing verified Google email");
+      return registerVerifiedGoogleUser({
+        email: normalizeEmail(data.email),
+        emailVerified: data.emailVerified,
+        name: data.name ?? null,
+        image: data.image ?? null,
+      });
     },
     async getUserByEmail(email) {
       const emailNorm = normalizeEmail(email);

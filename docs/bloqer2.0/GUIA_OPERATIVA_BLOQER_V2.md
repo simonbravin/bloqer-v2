@@ -246,7 +246,10 @@ Caminitos y láminas de compras, subcontrato, certificar, EDT/APU y cronograma e
 
 ### 1.1 Ingreso y navegación
 
-- Acceso en `/login` con **email y contraseña** (registro en `/registro` + verificación de email; recuperación en `/recuperar-contrasena`) o **Google**. No hay segundo factor (2FA) al momento de este relevamiento.
+- Para entrar al panel y al resto de la plataforma necesitás una cuenta activa con **correo verificado**, incluso si tenías una sesión abierta.
+- **Email y contraseña**. Registrate en `/registro`, abrí el enlace que recibiste y elegí **Confirmar mi email**. Si no llega, revisá el correo no deseado y usá **Reenviar email de confirmación**. Después ingresá en `/login`. Para recuperar tu contraseña usá `/recuperar-contrasena`.
+- **Google**. En `/login` elegí **Continuar con Google**. Bloqer acepta la verificación de Google para el mismo correo. Si tu sesión anterior quedó sin verificación, volvé a ingresar con esa cuenta.
+- Cada cuenta nueva genera un aviso por email para los superadministradores activos con correo verificado. Incluye nombre si se informó, correo, fecha y hora de Argentina, método de registro y estado de verificación al crear la cuenta. Los reenvíos y los ingresos posteriores no repiten el aviso.
 - Para cambiar de cuenta, usá **Cerrar sesión** y después **Continuar con Google**. Elegí el correo de tu perfil de Bloqer. Si aparece un aviso de que los correos no coinciden y elegiste el correcto, pedile a soporte que revise la vinculación.
 - Si ves **La sesión sigue abierta** o **No se cambió de cuenta**, comprobá qué correo figura como activo. Usá **Cerrar sesión** y volvé a elegir la cuenta. Si falla el cierre, revisá tu conexión y reintentá antes de compartir el dispositivo.
 - Si otra pestaña avisa **Cambió la sesión**, usá **Revisar la sesión**. Confirmá el correo en el menú del usuario antes de trabajar. Para editar el nombre, volvé a abrir **Mi perfil** con la cuenta correcta. Un formulario abierto para otra cuenta no guarda el cambio.

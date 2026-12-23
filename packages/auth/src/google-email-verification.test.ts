@@ -33,6 +33,7 @@ function loginAttempt(email = "personal@example.com", signedInAs?: string) {
   const config = withGoogleEmailVerification({
     providers: [],
     adapter: {
+      createUser: async (data) => data,
       getUser: async (id) => ({ id, email: id + "@example.com", emailVerified: null }),
       linkAccount: async (link) => { links.push(link.userId); },
     },
@@ -42,6 +43,7 @@ function loginAttempt(email = "personal@example.com", signedInAs?: string) {
     },
   }, async () => signedInAs ? { email: signedInAs } : null);
   return {
+    create: async (userEmail = email) => config.adapter!.createUser!({ ...user, email: userEmail, emailVerified: null }),
     signIn: (userEmail = email, claims: Profile = profile) =>
       config.callbacks!.signIn!({ user: { ...user, email: userEmail }, account, profile: claims }),
     link: async (userId: string) => config.adapter!.linkAccount!({ ...account, userId }),
@@ -53,6 +55,17 @@ function loginAttempt(email = "personal@example.com", signedInAs?: string) {
 }
 
 describe("Google sign-in and account ownership", () => {
+  it("stores verification on the first Google registration only for the proven address in this request", async () => {
+    const attempt = loginAttempt(" Personal@Example.com ");
+    await assert.rejects(attempt.create(), /Google account/);
+    assert.equal(await attempt.signIn(), true);
+    await assert.rejects(attempt.create("work@example.com"), /Google account/);
+    await assert.rejects(loginAttempt().create(), /Google account/);
+    const created = await attempt.create();
+    assert.equal(created.email, "personal@example.com");
+    assert.ok(created.emailVerified instanceof Date);
+  });
+
   it("stops a different existing session before account activation and allows same-account reauthentication", async () => {
     const switched = loginAttempt("personal@example.com", "work@example.com");
     assert.equal(await switched.signIn(), "/login?error=PreviousSession");

@@ -122,19 +122,6 @@ const nodeConfig = {
       return token;
     },
   },
-  events: {
-    async createUser({ user }) {
-      if (!user.id) return;
-      const emailNorm = user.email ? normalizeEmail(user.email) : null;
-      await prisma.user.updateMany({
-        where: { id: user.id, status: { in: ["ACTIVE", "INVITED"] } },
-        data: {
-          status: "ACTIVE",
-          ...(emailNorm && emailNorm !== user.email ? { email: emailNorm } : {}),
-        },
-      });
-    },
-  },
 } satisfies NextAuthConfig;
 
 async function currentLogin(): Promise<{ email?: string | null } | null> {

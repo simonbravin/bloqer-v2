@@ -44,6 +44,35 @@ export function renderAuthEmailText(input: AuthEmailTemplateInput): string {
 
 export { APP_NAME };
 
+export function renderRegistrationNotice(input: {
+  name: string | null;
+  email: string;
+  createdAt: Date;
+  method: "google" | "credentials";
+}) {
+  const title = "Nuevo registro en Bloqer";
+  const registeredAt = input.createdAt.toLocaleString("es-AR", {
+    timeZone: "America/Argentina/Buenos_Aires",
+    dateStyle: "short",
+    timeStyle: "short",
+  });
+  const notice = {
+    eyebrow: notificationEyebrow(null),
+    title,
+    body: input.method === "google"
+      ? "Google confirmó el correo al crear la cuenta."
+      : "Al crear la cuenta, el correo quedó pendiente de confirmación. La persona debe verificarlo para ingresar.",
+    contextFields: [
+      { label: "Nombre", value: input.name?.replace(/\s+/g, " ").trim() || "Sin informar" },
+      { label: "Correo", value: input.email },
+      { label: "Registro", value: input.method === "google" ? "Google" : "Correo y contraseña" },
+      { label: "Fecha y hora (Argentina)", value: registeredAt },
+    ],
+    actionUrlAbsolute: null,
+  };
+  return { subject: title, html: renderTransactionalEmailHtml(notice), text: renderTransactionalEmailText(notice) };
+}
+
 export function renderSecurityNotice(title: string) {
   const notice = {
     eyebrow: notificationEyebrow(null),

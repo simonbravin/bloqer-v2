@@ -318,6 +318,7 @@ export * from "./platform/platform-audit-read.service";
 export * from "./platform/platform-operations.service";
 export * from "./onboarding/onboarding.service";
 export * from "./auth/credentials-auth.service";
+export { registerVerifiedGoogleUser } from "./auth/registration.service";
 export { freshLogin } from "./auth/recent-login";
 export {
   AUTH_TOKEN_PURPOSE,

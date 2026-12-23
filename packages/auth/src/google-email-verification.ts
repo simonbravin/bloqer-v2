@@ -51,6 +51,13 @@ export function withGoogleEmailVerification(
     },
     adapter: {
       ...adapter,
+      async createUser(user) {
+        // Auth.js passes emailVerified: null for OAuth, even after a verified Google sign-in.
+        if (!verifiedEmail || normalized(user.email) !== verifiedEmail) {
+          throw new Error("Google account does not match the registration email");
+        }
+        return adapter.createUser!({ ...user, email: verifiedEmail, emailVerified: new Date() });
+      },
       async linkAccount(account) {
         // For a new Google identity Auth.js can choose the current session's user as the target.
         if (account.provider === "google") {

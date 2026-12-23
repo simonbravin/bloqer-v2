@@ -7,6 +7,7 @@ Usar **Auth.js / NextAuth** como **primera opción** para autenticación en Next
 ### Proveedores (ADR-Auth-Credentials-01)
 
 - **Google OAuth** (primario histórico).
+- En el primer registro, el adaptador guarda `emailVerified` y `ACTIVE` en la misma inserción solo si la solicitud actual acreditó `email_verified === true` para esa dirección. Las cuentas anteriores sin fecha deben acreditar su correo al volver a ingresar.
 - El correo verificado por Google debe coincidir con el del perfil de Bloqer al autorizar el ingreso, vincular la cuenta y emitir la sesión. Se normalizan espacios exteriores y mayúsculas. Una discrepancia bloquea el ingreso y requiere revisar la vinculación existente, sin reasignarla automáticamente.
 - Si hay otra cuenta abierta, el ingreso se detiene antes de activar el perfil elegido. La página de acceso ofrece cerrar la sesión anterior ante un error o una salida incompleta. La reautenticación de la misma cuenta sigue disponible.
 - **Credentials** email + password con verificación de cuenta vía Resend; `passwordHash` en `User` (bcryptjs); sin username-login.
@@ -21,6 +22,8 @@ La consola de plataforma inicia el pedido para una membresía activa. El enlace 
 Se reutiliza `VerificationToken` con un prefijo independiente `email-change:<userId>:`. El identificador vincula usuario, organización, membresía, operador, ambas direcciones y versión de contraseña. Solo se guarda el hash del secreto. Vigencia de una hora y espera de 90 segundos entre solicitudes. Al confirmar, se toman los locks de identidad de los dos correos en orden estable y se vuelven a validar los accesos y la disponibilidad. El consumo, la actualización del mismo usuario, la revocación de enlaces anteriores y la auditoría de plataforma comparten transacción. El cambio avanza `passwordUpdatedAt` para invalidar sesiones JWT. El hash de contraseña se conserva. Los avisos de cambio se envían después de confirmar la transacción y un error del proveedor no revierte la operación.
 
 ### Duración de sesión
+
+El control de sesión en el servidor (`getSession`) exige `User.status = ACTIVE` y `User.emailVerified` presente en la base para acceder a las rutas privadas, incluso con un JWT ya emitido.
 
 - Estrategia: **JWT** (`session.strategy = "jwt"` en `packages/auth`).
 - La navegación de documento renueva la sesión. El middleware omite la renovación para solicitudes en segundo plano y Server Actions. También se omite en `GET /api/auth/session`. Así, una respuesta tardía no restaura la cuenta anterior tras salir o cambiar de cuenta. Se conservan la validación y los cambios de sesión explícitos de Auth.js.

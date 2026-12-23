@@ -306,6 +306,7 @@ test("the private shell closes for a different actor or explicit logout, not a t
 
 test("an authenticated page uses the current profile without rewriting a browser session", async () => {
   let status = "ACTIVE";
+  let emailVerified: Date | null = new Date();
   const { getSession } = loadModule<{
     getSession: () => Promise<{ user: { id: string; name: string; email: string } } | null>;
   }>("./auth.ts", {
@@ -316,7 +317,7 @@ test("an authenticated page uses the current profile without rewriting a browser
     "@bloqer/services": {
       getUserAuthGate: async (id: string) => {
         assert.equal(id, "a");
-        return { status, passwordUpdatedAt: null, name: "Current", email: "a@example.com" };
+        return { status, emailVerified, passwordUpdatedAt: null, name: "Current", email: "a@example.com" };
       },
       isLoginEligibleStatus: (value: string) => value === "ACTIVE",
     },
@@ -325,6 +326,9 @@ test("an authenticated page uses the current profile without rewriting a browser
   const session = await getSession();
   assert.equal(session?.user.name, "Current");
   assert.equal(session?.user.email, "a@example.com");
+  emailVerified = null;
+  assert.equal(await getSession(), null);
+  emailVerified = new Date();
   status = "SUSPENDED";
   assert.equal(await getSession(), null);
 });

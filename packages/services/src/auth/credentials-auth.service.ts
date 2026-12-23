@@ -26,6 +26,7 @@ import {
   authTokenIdentifier,
   hashAuthToken,
 } from "./credentials-token";
+import { notifyNewRegistration, type NewRegistration } from "./registration.service";
 
 const BCRYPT_COST = 12;
 
@@ -118,8 +119,9 @@ export async function registerWithEmailPassword(
   }
 
   const passwordHash = await hashPassword(parsed.data.password);
+  let registration: NewRegistration;
   try {
-    await prisma.user.create({
+    registration = await prisma.user.create({
       data: {
         email: emailNorm,
         name: parsed.data.name ?? null,
@@ -127,6 +129,7 @@ export async function registerWithEmailPassword(
         status: "INVITED",
         emailVerified: null,
       },
+      select: { id: true, email: true, name: true, createdAt: true },
     });
   } catch (e) {
     const code = typeof e === "object" && e && "code" in e ? String((e as { code: unknown }).code) : "";
@@ -141,8 +144,13 @@ export async function registerWithEmailPassword(
     throw e;
   }
 
-  const dispatch = await sendEmailVerifyDispatch(emailNorm);
-  return { ok: true, message: GENERIC_REGISTER_OK, dispatch, email: emailNorm };
+  // Give the customer's confirmation priority over the admin notices at the provider.
+  try {
+    const dispatch = await sendEmailVerifyDispatch(emailNorm);
+    return { ok: true, message: GENERIC_REGISTER_OK, dispatch, email: emailNorm };
+  } finally {
+    await notifyNewRegistration(registration, "credentials");
+  }
 }
 
 export async function resendVerificationEmail(
@@ -467,16 +475,17 @@ export async function takeoverUnverifiedCredentialsStub(params: {
 
 export type UserAuthGate = {
   passwordUpdatedAt: Date | null;
+  emailVerified: Date | null;
   status: UserStatus;
   email: string;
   name: string | null;
 };
 
-/** Session gate: password epoch + account status in one round-trip. */
+/** Read the password epoch, verification and status together for every private session. */
 export async function getUserAuthGate(userId: string): Promise<UserAuthGate | null> {
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { passwordUpdatedAt: true, status: true, email: true, name: true },
+    select: { passwordUpdatedAt: true, emailVerified: true, status: true, email: true, name: true },
   });
   return user ?? null;
 }

@@ -1,12 +1,17 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
 import { compare } from "bcryptjs";
 import type { Prisma, UserStatus } from "@bloqer/database";
 
 const require = createRequire(import.meta.url);
 const { prisma } = require("@bloqer/database") as typeof import("@bloqer/database");
+const { registerVerifiedGoogleUser } = require("./registration.service") as typeof import("./registration.service");
 const {
+  authenticateWithPassword,
+  getUserAuthGate,
+  registerWithEmailPassword,
+  resendVerificationEmail,
   requestPasswordReset,
   resetPasswordWithToken,
   takeoverUnverifiedCredentialsStub,
@@ -151,6 +156,134 @@ describe("credentials service token and account lifecycle", { concurrency: false
   });
 
   afterEach(() => { restore.splice(0).reverse().forEach((reset) => reset()); });
+
+  function registrationFixture(t: TestContext, rejectRecipient?: string) {
+    const env = {
+      AUTH_URL: "https://portal.example.org", RESEND_API_KEY: "fixture-only",
+      RESEND_FROM_EMAIL: "test@example.org", PLATFORM_SUPERADMIN_EMAILS: " ADMIN@example.org ",
+    };
+    for (const [key, value] of Object.entries(env)) {
+      const old = process.env[key];
+      process.env[key] = value;
+      restore.push(() => {
+        if (old === undefined) delete process.env[key];
+        else process.env[key] = old;
+      });
+    }
+    const messages: { to: string; subject: string; text: string; html: string; key: string | null }[] = [];
+    t.mock.method(globalThis, "fetch", async (_url: unknown, init: RequestInit) => {
+      const message = { ...JSON.parse(String(init.body)), key: new Headers(init.headers).get("idempotency-key") };
+      messages.push(message);
+      if (message.to === rejectRecipient) {
+        return Response.json({ name: "validation_error", message: "test" }, { status: 422 });
+      }
+      return Response.json({ id: "simulated" });
+    });
+    let exists = false;
+    stub(prisma.user, "findUnique", async ({ select }: Prisma.UserFindUniqueArgs) => {
+      if (!exists) return null;
+      return Object.fromEntries(Object.entries(user).filter(([key]) => select?.[key as keyof TestUser]));
+    });
+    stub(prisma.user, "create", async ({ data }: Prisma.UserCreateArgs) => {
+      assert.equal(exists, false);
+      exists = true;
+      Object.assign(user, { passwordHash: null }, data);
+      return { ...user, createdAt: new Date("2026-08-21T20:32:00Z") };
+    });
+    stub(prisma.user, "findMany", async ({ where }: Prisma.UserFindManyArgs) => {
+      assert.deepEqual(where, {
+        status: "ACTIVE", emailVerified: { not: null },
+        OR: [
+          { platformAdmin: { is: { active: true } } },
+          { email: { in: ["admin@example.org"], mode: "insensitive" } },
+        ],
+      });
+      return [{ id: "a", email: "admin@example.org" }, { id: "b", email: "second@example.org" }];
+    });
+    return messages;
+  }
+
+  it("sends separate signup notices once, keeps credentials private and requires proof before login", async t => {
+    const messages = registrationFixture(t);
+    const input = { email, password, confirmPassword: password, name: "Example <test>" };
+    assert.equal((await registerWithEmailPassword(input)).ok, true);
+    assert.equal(user.status, "INVITED");
+    assert.equal(user.emailVerified, null);
+    assert.equal(messages.length, 3);
+    const verification = messages.find(m => m.to === email);
+    assert.match(verification!.text, /verificar-email/);
+    const notices = messages.filter(m => m.to !== email);
+    assert.deepEqual(notices.map(m => m.to).sort(), ["admin@example.org", "second@example.org"]);
+    assert.deepEqual(notices.map(m => m.key).sort(), ["registration/user/a", "registration/user/b"]);
+    for (const notice of notices) {
+      assert.equal(notice.subject, "Nuevo registro en Bloqer");
+      assert.match(notice.text, /person@example.com/);
+      assert.match(notice.html, /Example &lt;test&gt;/);
+      assert.match(notice.text, /pendiente de confirmación/);
+      assert.doesNotMatch(notice.text + notice.html, /newPassword123|verificar-email|token=|\$2[ab]\$/);
+    }
+    await registerWithEmailPassword(input);
+    await resendVerificationEmail({ email });
+    assert.equal(messages.filter(m => m.to !== email).length, 2);
+    user.status = "ACTIVE";
+    assert.equal((await getUserAuthGate(user.id))?.emailVerified, null);
+    assert.deepEqual(await authenticateWithPassword({ email, password }), { ok: false, reason: "unverified" });
+    const token = verification!.text.match(/token=([a-zA-Z0-9_-]+)/)?.[1];
+    assert.ok(token);
+    assert.equal((await verifyEmailWithToken({ token })).ok, true);
+    assert.ok((await getUserAuthGate(user.id))?.emailVerified instanceof Date);
+    assert.equal((await authenticateWithPassword({ email, password })).ok, true);
+    assert.equal(messages.filter(m => m.to !== email).length, 2);
+  });
+
+  it("records the proof at Google signup and reports verified status without another confirmation link", async t => {
+    const messages = registrationFixture(t);
+    const emailVerified = new Date();
+    const created = await registerVerifiedGoogleUser({ email, emailVerified, name: null, image: null });
+    assert.equal(user.status, "ACTIVE");
+    assert.equal(created.emailVerified, emailVerified);
+    assert.equal(messages.length, 2);
+    assert.ok(messages.every(m => m.to !== email && m.text.includes("Google confirmó el correo")));
+    assert.ok(messages.every(m => m.text.includes("Sin informar") && !m.text.includes("token=")));
+  });
+
+  it("preserves verification delivery when the superadmin lookup fails", async t => {
+    const messages = registrationFixture(t);
+    const warning = t.mock.method(console, "warn", () => {});
+    stub(prisma.user, "findMany", async () => { throw new Error("unavailable"); });
+    const result = await registerWithEmailPassword({ email, password, confirmPassword: password, name: undefined });
+    assert.ok(result.ok && result.dispatch.dispatched);
+    assert.deepEqual(messages.map(m => m.to), [email]);
+    assert.equal(warning.mock.callCount(), 1);
+  });
+
+  it("prioritizes the confirmation and isolates a delivery failure to one admin", async t => {
+    const messages = registrationFixture(t, "admin@example.org");
+    const warning = t.mock.method(console, "warn", () => {});
+    const result = await registerWithEmailPassword({ email, password, confirmPassword: password, name: undefined });
+    assert.ok(result.ok && result.dispatch.dispatched);
+    assert.equal(messages[0]?.to, email);
+    assert.deepEqual(messages.slice(1).map(m => m.to).sort(), ["admin@example.org", "second@example.org"]);
+    assert.equal(warning.mock.callCount(), 1);
+    assert.equal(user.emailVerified, null);
+  });
+
+  it("reports the new pending registration even if delivery to the customer fails", async t => {
+    const messages = registrationFixture(t, email);
+    const result = await registerWithEmailPassword({ email, password, confirmPassword: password, name: undefined });
+    assert.ok(result.ok && !result.dispatch.dispatched);
+    assert.equal(messages.filter(m => m.text.includes("pendiente de confirmación")).length, 2);
+    assert.equal(user.status, "INVITED");
+    assert.equal(user.emailVerified, null);
+  });
+
+  it("does not announce a second registration if another request won the insert", async t => {
+    const messages = registrationFixture(t);
+    stub(prisma.user, "create", async () => { throw Object.assign(new Error("duplicate"), { code: "P2002" }); });
+    const result = await registerWithEmailPassword({ email, password, confirmPassword: password, name: undefined });
+    assert.ok(result.ok);
+    assert.deepEqual(messages, []);
+  });
 
   function addToken(purpose: "email-verify" | "password-reset", raw = rawToken, expires?: Date) {
     tokens.push({
