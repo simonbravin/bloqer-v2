@@ -9,8 +9,7 @@ const codes = [`OC-${fixture.firstNumber}`, `OC-${fixture.firstNumber + 1}`] as 
 
 test.describe.configure({ mode: "serial", timeout: 240_000 });
 
-test.beforeEach(async ({ page }, info) => {
-  test.skip(info.project.name !== "desktop", "Una compra persistente para este recorrido.");
+test.beforeEach(async ({ page }) => {
   await page.goto(`/login?callbackUrl=${encodeURIComponent(list)}`);
   await page.getByLabel("Email", { exact: true }).fill("finance-ci@example.invalid");
   await page.getByLabel("Contraseña", { exact: true }).fill(process.env.E2E_USER_PASSWORD!);
@@ -81,7 +80,7 @@ test("Finanzas reabre el reparto de la misma factura y emite una sola cuenta por
   await expect(page.getByRole("main")).toContainText("351,41");
 });
 
-test("Finanzas emite y paga una factura de dos OC desde Nueva factura", async ({ page }) => {
+test("Finanzas emite y paga una factura de dos OC desde Nueva factura", async ({ page }, info) => {
   const immediate = multiOrderPilotFixture("pago-inmediato");
   const dialog = await reviewOrders(page, [`OC-${immediate.firstNumber}`, `OC-${immediate.firstNumber + 1}`]);
   await dialog.getByLabel("Emitir y pagar ahora", { exact: false }).check();
@@ -96,7 +95,10 @@ test("Finanzas emite y paga una factura de dos OC desde Nueva factura", async ({
   await debts.first().click();
   await expect(page).toHaveURL(/\/cuentas-por-pagar\/[a-f0-9-]+$/, { timeout: 60_000 });
   await expect(page.getByText("Saldo pendiente", { exact: true }).locator("..")).toContainText("0,00");
-  const payments = page.getByRole("row").filter({ hasText: "351,41" });
+  const payments = info.project.name === "desktop"
+    ? page.getByRole("row").filter({ hasText: "351,41" })
+    : page.getByTestId("payables-field-payment-card");
   await expect(payments).toHaveCount(1);
+  await expect(payments).toContainText("351,41");
   await expect(payments).toContainText("pago-inmediato");
 });

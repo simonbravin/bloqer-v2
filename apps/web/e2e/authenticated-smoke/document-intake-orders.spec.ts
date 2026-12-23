@@ -30,7 +30,6 @@ async function readOriginal(page: Page) {
 
 test.describe.configure({ timeout: 300_000 });
 test("Finanzas conserva el original y el reparto de dos OC, y emite una sola CxP", async ({ page, context, baseURL }, info) => {
-  test.skip(info.project.name !== "desktop", "Una emisión por el par de órdenes reservado.");
   const fileName = `Factura demo ${codes.join(" y ")}.pdf`;
   const document = await context.newPage();
   await document.setContent(`<h1>Factura A de prueba</h1><p>${codes[0]} · ${description} · 3 × 33,39 · IVA 21%</p>
@@ -126,7 +125,6 @@ test("Finanzas conserva el original y el reparto de dos OC, y emite una sola CxP
 });
 
 test("Ingreso documental fiscal en USD conserva el original y el FX de una factura y sus dos notas", async ({ page, context, baseURL }, info) => {
-  test.skip(info.project.name !== "desktop", "Un juego de comprobantes por ejecución en la demo local.");
   const issued: { code: string; url: string; amount: string }[] = [];
   for (const [index, kind] of ["Factura", "Nota de crédito", "Nota de débito"].entries()) {
     const document = await context.newPage();

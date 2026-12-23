@@ -86,11 +86,20 @@ test("the weekly cut reconciles an approved log, its Gantt task and the download
   browser,
   baseURL,
 }, info) => {
-  test.skip(info.project.name !== "desktop", "The isolated project is written once per run.");
   test.setTimeout(150_000);
-  await signInAs(manager, "docs-pm@bloqer.demo");
-  await prepareTask(manager);
-  const field = await browser.newContext({ baseURL });
+  // Only the desktop planner can create a task. The field team records and
+  // reviews progress at the project's actual viewport, including the export.
+  const planner = info.project.name === "desktop" ? manager : await browser.newPage({
+    baseURL, viewport: { width: 1280, height: 900 }, isMobile: false, hasTouch: false,
+  });
+  try {
+    await signInAs(planner, "docs-pm@bloqer.demo");
+    await prepareTask(planner);
+  } finally {
+    if (planner !== manager) await planner.close();
+  }
+  if (planner !== manager) await signInAs(manager, "docs-pm@bloqer.demo");
+  const field = await browser.newContext({ baseURL, viewport: manager.viewportSize() });
   const foreman = await field.newPage();
   try {
     await signInAs(foreman, "foreman-ci@example.invalid");
@@ -108,7 +117,8 @@ test("the weekly cut reconciles an approved log, its Gantt task and the download
   await manager.getByRole("button", { name: "Aplicar", exact: true }).click();
   await expect(manager).toHaveURL((url) => url.searchParams.get("dateTo") === dateTo);
   await manager.getByRole("checkbox", { name: "Debajo del plan" }).check();
-  const row = manager.locator("#partidas:visible tbody tr:visible").filter({ hasText: taskName });
+  // The same task is rendered as a card below the large-screen breakpoint.
+  const row = manager.locator("#partidas:visible").locator("tbody tr:visible, article:visible").filter({ hasText: taskName });
   await expect(row).toContainText("50%");
   await expect(row).toContainText("25%");
   await expect(row).toContainText("-25 pp");
@@ -169,9 +179,7 @@ test("the weekly cut reconciles an approved log, its Gantt task and the download
 
   await manager.getByLabel("Fecha de corte", { exact: true }).fill("2026-09-14");
   await manager.getByRole("button", { name: "Aplicar", exact: true }).click();
-  await expect(
-    manager.locator("#partidas:visible tbody tr:visible").filter({ hasText: taskName }),
-  ).toContainText("35%");
+  await expect(row).toContainText("35%");
 
   await manager.setViewportSize({ width: 390, height: 844 });
   await manager.goto(taskUrl.toString());

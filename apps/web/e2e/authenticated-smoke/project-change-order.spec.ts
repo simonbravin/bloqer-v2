@@ -49,7 +49,6 @@ async function capture(page: Page, section: Locator, info: TestInfo, name: strin
 }
 
 test("la consulta origina una orden aprobada y el jefe conserva la trazabilidad hasta la adenda firmada", async ({ page, context, browser, baseURL }, info) => {
-  test.skip(info.project.name !== "desktop", "El mismo expediente se verifica a cuatro anchos en una única corrida.");
   test.setTimeout(360_000);
   const suffix = randomUUID().slice(0, 8);
   const subject = "Replanteo de fundación norte " + suffix;

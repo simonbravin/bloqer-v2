@@ -22,7 +22,6 @@ function dates() {
 const displayDate = (date: string) => date.split("-").reverse().join("/");
 
 test("el jefe prepara la primera adenda y otro usuario aprueba y registra el original firmado", async ({ page, context, browser, baseURL }, info) => {
-  test.skip(info.project.name !== "desktop", "Este recorrido registra un único contrato y revisa esa misma ficha a tres anchos.");
   test.setTimeout(360_000);
   const schedule = dates();
   const original = await pdf(page, info, originalName, "Contrato de obra original", [

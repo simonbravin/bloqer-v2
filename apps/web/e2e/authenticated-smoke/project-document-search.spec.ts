@@ -25,7 +25,6 @@ async function uploadVersion(page: Page, name: string, bytes: Buffer, previous?:
 
 test("una pregunta recupera la página de su revisión y retirar el PDF invalida la cita", async ({ page, context, baseURL }, info) => {
   test.setTimeout(260_000);
-  test.skip(info.project.name !== "desktop", "El recorrido usa dos revisiones de un mismo original sintético.");
   const name = `Pliego de juntas ${randomUUID().slice(0, 8)}.pdf`;
   const source = await context.newPage();
   async function pliego(thickness: number) {

@@ -6,8 +6,7 @@ const advances = `${project}/anticipos-proveedor`;
 const fixture = multiOrderPilotFixture("anticipo-ui");
 const order = `OC-${fixture.firstNumber}`;
 
-test("Finanzas anticipa a una OC, emite su factura y recupera el saldo en la cuenta de origen", async ({ page }, info) => {
-  test.skip(info.project.name !== "desktop", "Un circuito financiero persistente por ejecución.");
+test("Finanzas anticipa a una OC, emite su factura y recupera el saldo en la cuenta de origen", async ({ page }) => {
   test.setTimeout(300_000);
   await page.goto(`/login?callbackUrl=${encodeURIComponent(advances)}`);
   await page.getByLabel("Email", { exact: true }).fill("finance-ci@example.invalid");

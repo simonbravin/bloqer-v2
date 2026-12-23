@@ -192,10 +192,23 @@ test("purchase forms align controls and preserve long values in light and dark t
   }
 });
 
-test("purchase dialog fits a short viewport and restores keyboard focus on close", async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name === "phone", "Phone creation uses its full page, covered above.");
-  await page.setViewportSize({ width: testInfo.project.name === "tablet" ? 768 : 1280, height: 500 });
-  await page.goto(`${project}/solicitudes-compra`);
+test("purchase request opens and returns to the list in a short viewport", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: 500 });
+  const list = `${project}/solicitudes-compra`;
+  await page.goto(list);
+  if (testInfo.project.name === "phone") {
+    const link = page.getByRole("link", { name: "Nueva solicitud", exact: true });
+    await link.click();
+    await expect(page).toHaveURL(`${list}/nueva`);
+    await expect(page.getByRole("heading", { name: "Nueva solicitud de compra", exact: true })).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Guardar borrador", exact: true })).toBeVisible();
+    await captureLayout(page, testInfo, "request-page-short-viewport");
+    await page.getByRole("button", { name: "Cancelar", exact: true }).click();
+    await expect(page).toHaveURL(list);
+    await expect(link).toBeVisible();
+    return;
+  }
   const trigger = page.getByRole("button", { name: "Nueva solicitud", exact: true });
   await trigger.click();
   const dialog = page.getByRole("dialog", { name: "Nueva solicitud de compra", exact: true });

@@ -13,7 +13,7 @@ concurrency:
 jobs:
   quality:
     runs-on: ubuntu-latest
-    # Leave room for the 15-minute authenticated suite after a cold production build.
+    # Includes a cold build and the three sequential authenticated browser runs.
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@v5
@@ -163,19 +163,27 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-      - name: Purchase order closure smoke with disposable Postgres
+      - name: Authenticated smoke with fresh Postgres fixtures per viewport
         if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.browser.outcome == 'success' }}
         working-directory: apps/web
         env:
           E2E_USER_EMAIL: pilot-ci@example.invalid
-        run: pnpm test:e2e:authenticated purchase-order-closure.spec.ts --output test-results/closure-smoke
-
-      - name: Remaining authenticated smoke with disposable Postgres
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.browser.outcome == 'success' }}
-        working-directory: apps/web
-        env:
-          E2E_USER_EMAIL: pilot-ci@example.invalid
-        run: pnpm test:e2e:authenticated --grep-invert "closes and reopens the complete remainder"
+        run: |
+          # Keep the exact loopback database name required by the pilot guards.
+          # Clone the pristine seed so posting an invoice in one run cannot consume
+          # the orders, balances or document revisions needed by another device.
+          postgres=(docker exec bloqer-ci-postgres)
+          sql=(psql -U bloqer_ci -d postgres -v ON_ERROR_STOP=1)
+          "${postgres[@]}" "${sql[@]}" -c "ALTER DATABASE bloqer_ci_pilot RENAME TO bloqer_ci_seed"
+          status=0
+          for viewport in desktop tablet phone; do
+            "${postgres[@]}" createdb -U bloqer_ci -T bloqer_ci_seed bloqer_ci_pilot
+            PLAYWRIGHT_HTML_OUTPUT_DIR="playwright-report-authenticated/$viewport" \
+              pnpm test:e2e:authenticated --project="$viewport" \
+                --output="test-results/authenticated-smoke/$viewport" || status=1
+            "${postgres[@]}" "${sql[@]}" -c "ALTER DATABASE bloqer_ci_pilot RENAME TO bloqer_ci_$viewport"
+          done
+          exit "$status"
 
       - name: Upload authenticated smoke evidence
         if: always()
@@ -185,7 +193,6 @@ jobs:
           path: |
             apps/web/playwright-report-authenticated/
             apps/web/test-results/authenticated-smoke/
-            apps/web/test-results/closure-smoke/
           if-no-files-found: ignore
           retention-days: 7
 

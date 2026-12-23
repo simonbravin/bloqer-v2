@@ -29,7 +29,7 @@ export default defineConfig({
   ...(voicePilot ? { testMatch: voicePilotSpec } : { testIgnore: voicePilotSpec }),
   outputDir: "test-results/authenticated-smoke",
   timeout: 60_000,
-  // All three viewports share one worker. Allow time for the last flows on a slower CI runner.
+  // CI runs one project per fresh database, including the purchase order closure.
   // Individual tests and the enclosing CI job keep their own timeouts.
   globalTimeout: 15 * 60_000,
   reporter: [["list"], ["html", { open: "never", outputFolder: "playwright-report-authenticated" }]],
