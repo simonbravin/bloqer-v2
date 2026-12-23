@@ -71,6 +71,7 @@ export const SETUP_ARTICLES: HelpArticle[] = [
     steps: [
       "Para entrar al panel y al resto de Bloqer necesitás un correo verificado. Si te registrás con contraseña en /registro, abrí el enlace recibido y elegí Confirmar mi email. Si no llega, revisá el correo no deseado y usá Reenviar email de confirmación.",
       "Entrá por /login. Si usás Continuar con Google, Google debe confirmar el mismo correo de tu cuenta. Si tu sesión anterior quedó sin verificación, volvé a ingresar con Google.",
+      "Si sos superadministrador sin un espacio de empresa disponible, Inicio abre directamente la Consola de plataforma. Si tenés acceso a una empresa, Inicio abre su tablero y podés volver desde la consola con Ir a la app en el encabezado o en el menú de cuenta.",
       "Para cambiar de cuenta, usá Cerrar sesión y después Continuar con Google. Elegí el correo de tu perfil de Bloqer. Si elegiste el correcto y aparece un aviso de que los correos no coinciden, pedile a soporte que revise la vinculación.",
       "Si ves La sesión sigue abierta o No se cambió de cuenta, verificá el correo activo y usá Cerrar sesión. Si falla, revisá tu conexión y reintentá antes de compartir el dispositivo.",
       "Si otra pestaña avisa Cambió la sesión, usá Revisar la sesión. Confirmá tu correo en el menú del usuario y volvé a abrir Mi perfil antes de editar tu nombre.",
@@ -88,7 +89,7 @@ export const SETUP_ARTICLES: HelpArticle[] = [
     ],
     pitfalls: ["Un enlace de verificación, recuperación o Google no reactiva una cuenta suspendida.", "No crees otra organización para resolver un acceso bloqueado."],
     relatedSlugs: ["invitar-un-usuario", "acceso-a-obras"],
-    keywords: ["login", "ingresar", "Google", "cambiar de cuenta", "correo no coincide", "cerrar sesión", "otra pestaña", "mi perfil", "contraseña", "recuperar acceso", "verificar email", "validar correo", "reenviar confirmación", "aviso de registro", "cuenta suspendida", "espacio no disponible", "corregir correo", "cambiar email", "gestionar acceso", "restablecer contraseña"],
+    keywords: ["login", "ingresar", "Google", "cambiar de cuenta", "correo no coincide", "cerrar sesión", "otra pestaña", "mi perfil", "contraseña", "recuperar acceso", "verificar email", "validar correo", "reenviar confirmación", "aviso de registro", "cuenta suspendida", "espacio no disponible", "corregir correo", "cambiar email", "gestionar acceso", "restablecer contraseña", "inicio superadmin", "consola de plataforma", "ir a la app"],
     guideRef: "§1.1 y §2.1.1",
   },
   {

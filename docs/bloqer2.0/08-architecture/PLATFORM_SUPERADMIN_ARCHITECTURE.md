@@ -85,6 +85,7 @@ Subnav por tenant: Resumen · Usuarios · Invitaciones · Módulos · Suscripci�
 - Unauthenticated → `/login`; not superadmin → `redirect("/dashboard")`.
 - Server Actions: `platform-actions.ts`, `platform-invitation-actions.ts`, `platform-provision-actions.ts`.
 - Enlace “Plataforma” en header de app cuando `isPlatformSuperadmin`.
+- Para un superadministrador sin contexto de empresa, `/dashboard` redirige a `/platform`. El encabezado y el menú de cuenta de la consola muestran **Ir a la app** solo cuando `resolveTenantContext` devuelve un espacio disponible.
 
 ## Security checklist
 

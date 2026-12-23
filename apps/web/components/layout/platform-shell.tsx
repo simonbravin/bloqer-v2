@@ -7,14 +7,21 @@ import { PlatformSidebar } from "./platform-sidebar";
 
 export function PlatformShell({
   user,
+  showAppLink,
   children,
 }: {
   user: Session["user"];
+  showAppLink: boolean;
   children: React.ReactNode;
 }) {
   return (
     <PlatformNavProvider>
-      <ShellLayout userId={user.id} sidebar={<PlatformSidebar />} header={<PlatformHeader user={user} />} showFieldNavigation={false}>
+      <ShellLayout
+        userId={user.id}
+        sidebar={<PlatformSidebar />}
+        header={<PlatformHeader user={user} showAppLink={showAppLink} />}
+        showFieldNavigation={false}
+      >
         <SearchParamsToast />
         {children}
       </ShellLayout>

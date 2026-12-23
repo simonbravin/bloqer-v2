@@ -29,16 +29,18 @@ function getInitials(name?: string | null, email?: string | null): string {
   return email?.[0]?.toUpperCase() ?? "U";
 }
 
-export function PlatformHeader({ user }: { user: Session["user"] }) {
+export function PlatformHeader({ user, showAppLink }: { user: Session["user"]; showAppLink: boolean }) {
   return (
     <header className="sticky top-0 z-30 flex min-h-14 shrink-0 items-center justify-between border-b border-border/80 bg-background/90 px-3 py-2 shadow-sm backdrop-blur-md supports-[backdrop-filter]:bg-background/75 sm:px-6">
       <ShellHeaderLeading>
         <PlatformShellBreadcrumb />
       </ShellHeaderLeading>
       <div className="flex shrink-0 items-center gap-1 sm:gap-2 [&>button]:h-11 [&>button]:w-11 md:[&>button]:h-9 md:[&>button]:w-9">
-        <Button variant="ghost" size="sm" asChild className="hidden text-muted-foreground sm:inline-flex">
-          <Link href="/dashboard">Ir a la app</Link>
-        </Button>
+        {showAppLink && (
+          <Button variant="ghost" size="sm" asChild className="hidden text-muted-foreground sm:inline-flex">
+            <Link href="/dashboard">Ir a la app</Link>
+          </Button>
+        )}
         <ThemeToggle />
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -63,10 +65,14 @@ export function PlatformHeader({ user }: { user: Session["user"] }) {
               </div>
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
-            <DropdownMenuItem asChild>
-              <Link href="/dashboard">Ir a la app</Link>
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
+            {showAppLink && (
+              <>
+                <DropdownMenuItem asChild>
+                  <Link href="/dashboard">Ir a la app</Link>
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+              </>
+            )}
             <DropdownMenuItem
               className="text-destructive focus:text-destructive"
               onSelect={() => {

@@ -59,7 +59,7 @@ Si el tenant tiene el módulo apagado en `TenantModuleSetting`, **`getTenantModu
 
 ## Superadmin sin tenant
 
-Si el usuario es superadmin de plataforma **sin** `tenantCtx`, la página **no** llama a `getTenantDashboard`; muestra un mensaje corto y enlace a **`/platform`**. No interfiere con onboarding ni con usuarios con membresía ACTIVE.
+Si el usuario es superadmin de plataforma **sin** `tenantCtx`, `/dashboard` redirige directamente a **`/platform`** antes de elegir la vista móvil o de escritorio y sin llamar a `getTenantDashboard`. Los demás usuarios sin contexto siguen hacia `/onboarding`. Con contexto válido se conserva el tablero de empresa.
 
 ## Pendiente (producto / fases futuras)
 

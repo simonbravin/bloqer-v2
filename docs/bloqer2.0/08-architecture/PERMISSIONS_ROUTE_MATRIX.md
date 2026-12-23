@@ -79,7 +79,7 @@ Removed dead links: `/compras`, `/reportes` (no routes in App Router). **`/confi
 
 | Route | Access | Notes |
 |-------|--------|-------|
-| `/dashboard` | Authenticated; **active tenant membership** (`buildTenantServiceContext` no nulo) para cargar datos | Server Component: `getTenantDashboard(ctx)` — cada bloque condicionado por **tenant module** + **`can()`** (p. ej. `VIEW PROJECTS`, `VIEW BUDGETS`, `VIEW AR`/`AP`/`TREASURY`/`INVENTORY`/`ACCOUNTING`). Sin Prisma en la página. **Superadmin** sin `tenantCtx`: copy + enlace a `/platform` (sin llamar al servicio de tablero). **Phase 15C:** enlaces del encabezado (“Nuevo proyecto”, “Crear contacto”, etc.) solo se renderizan si el `href` corresponde a una entrada ya filtrada en `quickActions` del servicio (misma fuente de verdad que permisos/módulos). |
+| `/dashboard` | Authenticated; **active tenant membership** (`buildTenantServiceContext` no nulo) para cargar datos | Server Component: `getTenantDashboard(ctx)` — cada bloque condicionado por **tenant module** + **`can()`** (p. ej. `VIEW PROJECTS`, `VIEW BUDGETS`, `VIEW AR`/`AP`/`TREASURY`/`INVENTORY`/`ACCOUNTING`). Sin Prisma en la página. El **superadmin** sin `tenantCtx` pasa directamente a `/platform` sin llamar al servicio de tablero. **Phase 15C:** enlaces del encabezado (“Nuevo proyecto”, “Crear contacto”, etc.) solo se renderizan si el `href` corresponde a una entrada ya filtrada en `quickActions` del servicio (misma fuente de verdad que permisos/módulos). |
 
 ## Finance hub empresa (Phase 14C+ / 16D / 16E)
 

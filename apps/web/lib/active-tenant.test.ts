@@ -131,6 +131,59 @@ test("a sign-out request failure notifies the user without claiming success", as
 
 function jsx(type: string, props: unknown) { return { type, props }; }
 
+test("dashboard goes straight to the platform console only for superadmins without a workspace", async () => {
+  let userId: string | null = "platform";
+  let tenantCtx: { tenantId: string } | null = null;
+  let viewportReads = 0;
+  const { default: dashboard } = loadModule<{ default: () => Promise<unknown> }>("../app/(app)/dashboard/page.tsx", {
+    "react/jsx-runtime": { jsx, jsxs: jsx },
+    react: { Suspense: "suspense" },
+    "next/navigation": { redirect: (path: string) => { throw new Error(path); } },
+    "next/headers": { cookies: async () => { viewportReads++; return { get: () => undefined }; } },
+    "@bloqer/services": { isPlatformSuperadmin: async (id: string) => id === "platform" },
+    "@/lib/auth": { getCurrentUser: async () => userId ? { session: { user: { id: userId } }, tenantCtx } : null },
+    "@/lib/viewport-hint-cookie": { parseViewportHint: () => null },
+    "@/features/field/components/field-home-loader": { FieldHomeLoader: "field-home" },
+    "@/features/dashboard": {}, "@/lib/tenant-service-context": {}, "@/lib/format": {}, "@/components/layout/page-shell": {},
+  });
+  await assert.rejects(dashboard(), { message: "/platform" });
+  userId = "customer";
+  await assert.rejects(dashboard(), { message: "/onboarding" });
+  userId = null;
+  await assert.rejects(dashboard(), { message: "/login" });
+  assert.equal(viewportReads, 0);
+  tenantCtx = { tenantId: "workspace" };
+  for (userId of ["platform", "customer"]) {
+    assert.match(JSON.stringify(await dashboard()), /field-home/);
+  }
+});
+
+test("platform only offers the dashboard when the operator can return to a workspace", async () => {
+  let isAdmin = true;
+  let workspace: "available" | "absent" | "unavailable" = "absent";
+  const { default: layout } = loadModule<{
+    default: (props: { children: null }) => Promise<{ props: { showAppLink: boolean } }>;
+  }>("../app/(platform)/layout.tsx", {
+    "react/jsx-runtime": { jsx, jsxs: jsx },
+    "next/navigation": { redirect: (path: string) => { throw new Error(path); } },
+    "@bloqer/services": { isPlatformSuperadmin: async () => isAdmin },
+    "@/lib/auth": { getSession: async () => ({ user: { id: "operator" } }) },
+    "@/lib/tenant": { resolveTenantContext: async () => {
+      if (workspace === "unavailable") throw new Error("Unavailable");
+      return workspace === "available" ? { tenantId: "workspace" } : null;
+    } },
+    "@/components/layout/platform-shell": { PlatformShell: "shell" },
+  });
+  const render = () => layout({ children: null });
+  assert.equal((await render()).props.showAppLink, false);
+  workspace = "available";
+  assert.equal((await render()).props.showAppLink, true);
+  workspace = "unavailable";
+  assert.equal((await render()).props.showAppLink, false);
+  isAdmin = false;
+  await assert.rejects(render(), { message: "/dashboard" });
+});
+
 test("login never sends an account switch error or incomplete logout back to the previous dashboard", async () => {
   let signedIn = true;
   const { default: page } = loadModule<{

@@ -1,8 +1,7 @@
-import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { Suspense } from "react";
 import { getTenantDashboard, isPlatformSuperadmin, ServiceError } from "@bloqer/services";
-import { Button } from "@/components/ui/button";
 import {
   DashboardAccountingCard,
   DashboardAlertsCard,
@@ -17,7 +16,6 @@ import { getCurrentUser } from "@/lib/auth";
 import { buildTenantServiceContext } from "@/lib/tenant-service-context";
 import { formatDateTime } from "@/lib/format";
 import { PageShell } from "@/components/layout/page-shell";
-import { Suspense } from "react";
 import { FieldHomeFallback, FieldHomeLoader } from "@/features/field/components/field-home-loader";
 import { parseViewportHint, VIEWPORT_COOKIE } from "@/lib/viewport-hint-cookie";
 
@@ -66,24 +64,8 @@ export default async function DashboardPage() {
   if (!current) redirect("/login");
 
   if (!current.tenantCtx) {
-    const uid = current.session.user?.id;
-    const platform = uid ? await isPlatformSuperadmin(uid) : false;
-    if (platform) {
-      return (
-        <PageShell variant="default" className="space-y-6">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight">Panel de plataforma</h1>
-            <p className="text-sm text-muted-foreground">
-              No tenés un tenant seleccionado. Usá la consola de plataforma para administrar organizaciones.
-            </p>
-          </div>
-          <Button asChild>
-            <Link href="/platform">Ir a la consola de plataforma</Link>
-          </Button>
-        </PageShell>
-      );
-    }
-    redirect("/onboarding");
+    const platform = await isPlatformSuperadmin(current.session.user.id);
+    redirect(platform ? "/platform" : "/onboarding");
   }
 
   const jar = await cookies();
