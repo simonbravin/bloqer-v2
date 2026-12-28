@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import {
   Prisma,
+  prisma,
   readProjectProgressBaseline,
   readProjectProgressEvidence,
   type ProjectProgressEvidence,
@@ -12,6 +13,7 @@ import { can, type PermissionModule } from "@bloqer/domain";
 import { calendarPartsInTimeZone, formatCalendarDate } from "@bloqer/utils";
 
 import { suggestCertificationFromProgress } from "../certification/certification-measurement-pure";
+import { readCertificationMode } from "../certification/certification-mode";
 import {
   serializeMoneyDecimal,
   serializeQtyDecimal,
@@ -476,6 +478,8 @@ export async function getProjectProgressReport(
   const openingCut = dateKey(openingDate);
   const access = projectProgressSourceAccess(ctx, (module) => gate.isEnabled(module));
   const budgetAmounts = can(ctx.roles, "VIEW", "BUDGETS");
+  const mode = access.certifications ? await readCertificationMode(prisma, projectId, ctx) : null;
+  const official = mode?.mode === "OFFICIAL";
   const contractBases = access.certifications
     ? await readReportContractBases(projectId, budgets, { ...ctx, companyId: scope.activeCompanyId })
     : new Map<string, ReportContractBasis>();
@@ -511,6 +515,10 @@ export async function getProjectProgressReport(
     "Los pendientes comerciales son acciones actuales: descuentan certificaciones y facturas vigentes incluso posteriores al corte; no reconstruyen una bandeja histórica.",
   ];
   const warnings: string[] = [];
+  if (mode?.mixed)
+    warnings.push("Hay antecedentes de ambas modalidades. Revisá las certificaciones históricas con Administración.");
+  if (official && budgets.some((budget) => !contractBases.has(budget.id)))
+    warnings.push("Los presupuestos internos sin planilla oficial aportan costos y avance físico. Su cotización no se suma a la venta contractual.");
   if (contractBases.size) {
     warnings.push(
       "En los presupuestos con planilla contractual, el certificado se computa una sola vez en el total. Las partidas de la EDT conservan sus costos y avance físico, sin distribuir ventas ni sugerir importes por certificar.",
@@ -596,17 +604,17 @@ export async function getProjectProgressReport(
     (sum, node) => sum.plus(node.costItem?.totalCostDirect ?? ZERO),
     ZERO,
   );
-  const operationalNodes = nodes.filter((node) => !contractBases.has(node.budgetId));
+  const operationalNodes = official ? [] : nodes.filter((node) => !contractBases.has(node.budgetId));
   const operationalSale = operationalNodes.reduce(
     (sum, node) => sum.plus(node.costItem?.totalSalePrice ?? ZERO),
     ZERO,
   );
   const budgetsWithItems = new Set(operationalNodes.map((node) => node.budgetId));
   const operationalBaseComplete =
-    budgetIds.every((id) => contractBases.has(id) || budgetsWithItems.has(id)) &&
+    (official || budgetIds.every((id) => contractBases.has(id) || budgetsWithItems.has(id))) &&
     operationalNodes.every((node) => node.costItem != null && node.costItem.totalCostDirect.gte(0));
   function saleAt(cut: string) {
-    if (!budgetAmounts || !operationalBaseComplete) return null;
+    if (!budgetAmounts || !operationalBaseComplete || (official && !contractBases.size)) return null;
     let sale = operationalSale;
     for (const basis of contractBases.values()) {
       const version = contractVersionAt(basis, cut);
@@ -808,13 +816,13 @@ export async function getProjectProgressReport(
   }
   const rows: ProjectProgressRow[] = physicalRows.map(({ node, value }) => {
     const ci = node.costItem;
-    const operational = !contractBases.has(node.budgetId);
+    const operational = !official && !contractBases.has(node.budgetId);
     const certTotals = certifiedByWbs.get(node.id);
     const certQty = certTotals?.qty ?? ZERO;
     const certAmount = certTotals?.amount ?? ZERO;
     const currentCertifiedQty = certTotals?.currentQty ?? ZERO;
     const suggestion =
-      value.pct != null && ci && access.certifications && operational
+      value.pct != null && ci && access.certifications && operational && mode?.mode === "BLOQER"
         ? suggestCertificationFromProgress({
             progressPct: rate(value.pct),
             budgetQty: serializeQtyDecimal(ci.quantity),
@@ -1075,7 +1083,8 @@ export async function getProjectProgressReport(
     availableBudgets: baseline.budgets.map(({ id, name, status, currency: budgetCurrency }) => {
       const budget = { id, name, status, currency: budgetCurrency };
       const basis = contractBases.get(id);
-      if (!budgetById.has(id) || !access.certifications || basis?.versions === null) return budget;
+      if (!budgetById.has(id) || !access.certifications || basis?.versions === null ||
+        (!basis && (official || (!mode?.mode && !mode?.mixed)))) return budget;
       return {
         ...budget,
         certificationSource: basis ? "CONTRACT_SHEET" as const : "BUDGET" as const,

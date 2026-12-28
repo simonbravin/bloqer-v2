@@ -41,6 +41,11 @@ export {
 } from "./budget/wbs-codes";
 export type { WbsImportProfile } from "./budget/wbs-code-rules";
 export * from "./certification/certification.service";
+export {
+  getProjectCertificationMode,
+  setProjectCertificationMode,
+  deleteCertificationDraft,
+} from "./certification/certification-settings.service";
 export * from "./certification/certification-line.service";
 export * from "./certification/certification-measurement";
 export * from "./certification/contract-measurement.service";

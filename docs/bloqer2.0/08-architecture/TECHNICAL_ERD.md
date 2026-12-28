@@ -290,10 +290,18 @@ WhatsAppUserLink 1 → N WhatsAppInvoiceReceipt. Cada recepción puede referenci
 
 ## Planilla contractual de certificación
 
+D-169 / ADR-036. `Project.certificationMode` admite `BLOQER`, `OFFICIAL` o ausencia de elección explícita. Abarca todos los presupuestos de la obra. La lectura conserva la fuente de antecedentes emitidos y planillas publicadas. Los borradores sin emisión no determinan la modalidad.
+
 D-168 / ADR-035. `ContractSheet` identifica tenant, empresa, proyecto, contrato, presupuesto, adenda opcional, fecha de efecto, monto, nombre de fuente, autor y creación. `ContractSheetItem` guarda tenant, planilla, código, descripción, rubro opcional, unidad, cantidad, incidencia en porcentaje, importe de partida, fila de origen y orden. `ContractSheetLink` identifica tenant, partida y nodo EDT. `CertificationLine.contractPeriodPct` conserva la proporción económica de cada línea contractual, independiente del físico y de la cantidad redondeada. La referencia al ítem y la referencia EDT se excluyen mutuamente.
 
 ```mermaid
 erDiagram
+    Project {
+        string id PK
+        CertificationMode certificationMode "opcional, BLOQER u OFFICIAL"
+    }
+    Project ||--o{ Certification : agrupa
+    Project ||--o{ ContractSheet : delimita
     Contract ||--o{ ContractSheet : distribuye
     Budget ||--o{ ContractSheet : delimita
     Addendum o|--o| ContractSheet : respalda

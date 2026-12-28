@@ -281,6 +281,11 @@ enum CostCategory {
   OTHER
 }
 
+enum CertificationMode {
+  BLOQER
+  OFFICIAL
+}
+
 enum CertificationStatus {
   DRAFT
   ISSUED
@@ -1220,6 +1225,8 @@ model Project {
   country                  String         @default("AR")
   type                     ProjectType    @default(PRIVATE)
   status                   ProjectStatus  @default(DRAFT)
+  /// D-169. Null until explicitly selected. Existing issued records and published sheets take precedence.
+  certificationMode        CertificationMode?
   statusBeforeCancellation ProjectStatus?
   cancellationReason       String?
   cancelledAt              DateTime?

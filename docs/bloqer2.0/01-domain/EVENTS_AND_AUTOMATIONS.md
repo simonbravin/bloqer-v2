@@ -73,6 +73,8 @@
 | Evento | Cuándo |
 |---|---|
 | `certification.created` | nueva certificación en DRAFT |
+| `certification.mode_changed` | Elección o cambio de modalidad en el proyecto. Solo auditoría (D-169). |
+| `certification.draft_deleted` | Eliminación de borrador vacío. Auditoría en la misma transacción, sin movimientos (D-169). |
 | `certification.issued` | DRAFT → ISSUED |
 | `certification.approved_by_client` | ISSUED → APPROVED |
 | `certification.rejected_by_client` | ISSUED → REJECTED |

@@ -23,10 +23,28 @@ test("the project keeps its client name when the directory destination is unavai
   for (const canViewDirectory of [true, false]) {
     const tree = nodes(ProjectOverviewView!({
       projectId: "a", fullProject: { type: "PRIVATE", client: { id: "c", legalName: "Cliente" } },
-      dashboard: { project: { canViewDirectory }, kpis: {}, compactKpis: [], budgetInsightKpis: [] },
+      dashboard: { project: { canViewDirectory }, activity: {}, kpis: {}, compactKpis: [], budgetInsightKpis: [] },
     }));
     assert.equal(tree.some(({ props }) => props.children === "Cliente"), true);
     assert.equal(tree.some(({ props }) => props.href === "/directorio/c"), canViewDirectory);
+  }
+});
+
+test("project details link to the effective certification mode only when visible", () => {
+  const { ProjectOverviewView } = load("../overview/project-overview-view.tsx");
+  for (const [certificationMode, label] of [
+    [undefined, undefined],
+    [null, "Pendiente de definición"],
+    ["OFFICIAL", "Presupuesto oficial"],
+    ["BLOQER", "Cotización de Bloqer"],
+    ["MIXED", "Revisar antecedentes"],
+  ]) {
+    const tree = nodes(ProjectOverviewView!({
+      projectId: "a", fullProject: { type: "PRIVATE", client: { id: "c", legalName: "Cliente" } },
+      dashboard: { project: {}, activity: { certificationMode }, kpis: {}, compactKpis: [], budgetInsightKpis: [] },
+    }));
+    const link = tree.find(({ props }) => props.href === "/proyectos/a/certificaciones");
+    assert.equal(link?.props.children, label);
   }
 });
 

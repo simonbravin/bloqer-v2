@@ -167,6 +167,8 @@ export const AUDIT_ACTION_LABELS_ES: Record<string, string> = {
   "cost_analysis_line.removed": "Línea de análisis eliminada",
   // Certifications / subcontracts
   "certification.created": "Certificación creada",
+  "certification.mode_changed": "Modalidad de certificación definida",
+  "certification.draft_deleted": "Borrador de certificación eliminado",
   "certification.updated": "Certificación actualizada",
   "certification.issued": "Certificación emitida",
   "certification_line.added": "Línea de certificación agregada",

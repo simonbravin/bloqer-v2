@@ -31,6 +31,7 @@ function setup(t: TestContext) {
   const state = {
     project: {
       id: projectId, tenantId, companyId, status: "ACTIVE", code: "AUDIT-RACE", name: "Synthetic race",
+      certificationMode: "BLOQER", contractSheets: [], certifications: [],
       updatedAt: new Date("2026-01-01"), statusBeforeCancellation: null as string | null,
     },
     certifications: [] as Array<{ status: string }>,

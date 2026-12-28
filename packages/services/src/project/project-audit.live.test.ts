@@ -7,6 +7,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { prisma, type Prisma } from "@bloqer/database";
 import { approveBudget, createBudget, submitBudgetForReview, updateBudget } from "../budget/budget.service";
 import { createCertification } from "../certification/certification.service";
+import { setProjectCertificationMode } from "../certification/certification-settings.service";
 import { clearProjectAccessModeCache, filterUserIdsByProjectAccess } from "../security/access";
 import { assertAuditDatabaseIdentity } from "../testing/audit-fixture";
 import { ServiceError, type ServiceContext } from "../types";
@@ -249,6 +250,7 @@ describe("AG-03 Projects functional SQL audit", { skip: !live, concurrency: fals
 
   it("rechecks ACTIVE after waiting on a real lifecycle row lock before creating certification", { timeout: 30_000 }, async () => {
     const created = await activeProject();
+    await setProjectCertificationMode({ projectId: created.id, mode: "BLOQER", expectedMode: null }, ctx);
     const approved = await budget(created.id);
     await whileProjectLocked(created.id,
       (tx) => tx.project.update({ where: { id: created.id }, data: { status: "CANCELLED", statusBeforeCancellation: "ACTIVE" } }),
@@ -331,6 +333,7 @@ describe("AG-03 Projects functional SQL audit", { skip: !live, concurrency: fals
     await assert.rejects(() => approveBudget(draft.id, missingActor));
     assert.equal((await prisma.budget.findUniqueOrThrow({ where: { id: draft.id } })).status, "IN_REVIEW");
     assert.equal((await approveBudget(draft.id, ctx)).status, "APPROVED");
+    await setProjectCertificationMode({ projectId: created.id, mode: "BLOQER", expectedMode: null }, ctx);
     await assert.rejects(() => createCertification({ projectId: created.id, budgetId: draft.id, periodStart: "2026-02-01", periodEnd: "2026-02-28" }, missingActor));
     assert.equal(await prisma.certification.count({ where: { tenantId, projectId: created.id } }), 0);
   });

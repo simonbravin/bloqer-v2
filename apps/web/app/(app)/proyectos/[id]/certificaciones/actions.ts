@@ -2,6 +2,8 @@
 
 import {
   createCertification,
+  setProjectCertificationMode,
+  deleteCertificationDraft,
   updateCertification,
   issueCertification,
   approveCertification,
@@ -29,6 +31,7 @@ import {
 import { can } from "@bloqer/domain";
 import {
   DOCUMENT_INTAKE_MAX_BYTES,
+  type SetCertificationModeInput,
   publishContractSheetSchema,
   saveContractMeasurementSchema,
   reviewContractMeasurementSchema,
@@ -84,6 +87,40 @@ async function assertCertificationPath(
 }
 
 // ─── Certification ────────────────────────────────────────────────────────────
+
+export async function setCertificationModeAction(
+  projectId: string,
+  expectedMode: SetCertificationModeInput["expectedMode"],
+  mode: SetCertificationModeInput["mode"],
+): Promise<Ok | Err> {
+  const ctx = await getCtx();
+  try {
+    await setProjectCertificationMode({ projectId, expectedMode, mode }, ctx);
+    revalidatePath(`/proyectos/${projectId}`, "layout");
+    return { ok: true };
+  } catch (err) {
+    return handle(err);
+  }
+}
+
+export async function deleteCertificationDraftAction(
+  projectId: string,
+  certificationId: string,
+  expectedRevision: string,
+  acknowledgeNotes: boolean,
+): Promise<Ok | Err> {
+  const ctx = await getCtx();
+  try {
+    await deleteCertificationDraft(
+      { projectId, certificationId, expectedRevision, acknowledgeNotes },
+      ctx,
+    );
+    revalidateCertificationPaths(projectId, certificationId);
+  } catch (err) {
+    return handle(err);
+  }
+  redirect(`/proyectos/${projectId}/certificaciones`);
+}
 
 export async function createCertificationAction(
   projectId: string,

@@ -243,6 +243,8 @@ function actionEnvironment() {
     lines: [{ id: ids.line }],
   };
   const mutations = [
+    "setProjectCertificationMode",
+    "deleteCertificationDraft",
     "createCertification",
     "updateCertification",
     "issueCertification",
@@ -272,6 +274,7 @@ function actionEnvironment() {
       writes.push({ name, args });
       return { ...cert };
     };
+  services.getProjectCertificationMode = async () => ({ mode: "BLOQER", canManage: false });
   services.getCertificationById = async () => cert;
   services.getSubcontractById = async () => ({ id: ids.contract, projectId: ids.project });
   services.getSubcontractCertificationById = async () => cert;
@@ -374,9 +377,8 @@ test("sheet publishing follows the contract gate and live permission, preserving
   const approved = { id: "budget", currency: "ARS", status: "APPROVED" };
   Object.assign(env.services, {
     getProjectShellInfo: async () => ({ id: ids.project, status: "ACTIVE" }),
-    listCertificationsByProject: async () => [
-      { ...env.cert, budgetId: "operational", status: "ISSUED" },
-    ],
+    getProjectCertificationMode: async () => ({ mode: "OFFICIAL", canManage: true, locked: true }),
+    listCertificationsByProject: async () => [],
     getTenantModuleGate: async () => ({
       isEnabled: (module: string) => module !== "CONTRACTS" || enabled,
     }),
@@ -415,6 +417,7 @@ test("sheet publishing follows the contract gate and live permission, preserving
       ContractSheetDialog: "Publish",
     },
     "./actions": {
+      setCertificationModeAction() {},
       createCertificationAction() {},
       listPublishedContractSheetsAction() {},
       previewContractSheetAction() {},
@@ -438,7 +441,7 @@ test("sheet publishing follows the contract gate and live permission, preserving
   const budgets = elements(editor, "Create")[0]!.props.budgets as {
     versions: { sheetId?: string }[];
   }[];
-  assert.equal(budgets.length, 2);
+  assert.equal(budgets.length, 1);
   assert.deepEqual(
     Array.from(budgets[0]!.versions, (v) => v.sheetId),
     [undefined, "first"],
@@ -446,24 +449,25 @@ test("sheet publishing follows the contract gate and live permission, preserving
   canPublish = true;
   const publisher = elements(await render(), "Publish")[0]!.props;
   assert.equal(typeof publisher.onPublish, "function");
-  const permitted = publisher.budgets as { id: string }[];
-  assert.deepEqual(
-    Array.from(permitted, (b) => b.id),
-    ["budget"],
-  );
-  env.services.listCertificationsByProject = async () => [];
+  assert.ok(Array.isArray(publisher.budgets));
+  assert.equal(publisher.budgets.length, 2);
   const empty = () => render().then((tree) => elements(tree, "List")[0]!.props.emptyDescription);
-  assert.match(
-    String(await empty()),
-    /Nueva certificación.*cotización de Bloqer.*presupuesto oficial.*período más antiguo/,
-  );
-  env.services.listBudgetsByProject = async () => [approved];
   assert.match(String(await empty()), /presupuesto oficial ya está publicado/);
-  assert.doesNotMatch(String(await empty()), /elegí la cotización/);
   enabled = false;
-  const operationalOnly = String(await empty());
-  assert.doesNotMatch(operationalOnly, /presupuesto oficial/i);
-  assert.match(operationalOnly, /período más antiguo/);
+  assert.equal(elements(await render(), "Create").length, 0);
+  assert.match(String(await empty()), /acceso a Contratos/);
+  env.services.getProjectCertificationMode = async () => ({
+    mode: null,
+    mixed: true,
+    locked: true,
+  });
+  assert.equal(elements(await render(), "Create").length, 0);
+  env.services.getProjectCertificationMode = async () => ({ mode: null, canManage: false });
+  assert.equal(elements(await render(), "Create").length, 0);
+  env.services.getProjectCertificationMode = async () => ({ mode: "BLOQER", canManage: false });
+  assert.equal(elements(await render(), "Create").length, 1);
+  assert.equal(elements(await render(), "Publish").length, 0);
+  assert.match(String(await empty()), /período más antiguo/);
   env.services.getProjectShellInfo = async () => ({ id: ids.project, status: "ON_HOLD" });
   assert.equal(await empty(), undefined);
   assert.equal(elements(await render(), "Create").length, 0);
@@ -536,6 +540,49 @@ test("certificate cards and table distinguish the measured period, issue date an
       `/proyectos/${ids.project}/certificaciones/${ids.cert}`,
     );
   }
+});
+
+test("mode and draft actions keep the project, revision and acknowledgement and refresh only after success", async () => {
+  const env = actionEnvironment();
+  const actions = load<Record<string, (...args: unknown[]) => Promise<Record<string, unknown>>>>(
+    "../../../app/(app)/proyectos/[id]/certificaciones/actions.ts",
+    env.dependencies,
+  );
+  const path = `/proyectos/${ids.project}`;
+  const expectedRevision = "2026-11-06T12:34:56.789Z";
+  await actions.setCertificationModeAction!(ids.project, null, "OFFICIAL");
+  assert.equal(env.writes[0]?.name, "setProjectCertificationMode");
+  assert.deepEqual(
+    { ...(env.writes[0]?.args[0] as object) },
+    {
+      projectId: ids.project,
+      expectedMode: null,
+      mode: "OFFICIAL",
+    },
+  );
+  assert.ok(env.invalidated.includes(path));
+  env.invalidated.length = 0;
+  const remove = () =>
+    actions.deleteCertificationDraftAction!(ids.project, ids.cert, expectedRevision, true);
+  await assert.rejects(remove, new RegExp(`REDIRECT:${path}/certificaciones$`));
+  assert.equal(env.writes[1]?.name, "deleteCertificationDraft");
+  assert.deepEqual(
+    { ...(env.writes[1]?.args[0] as object) },
+    {
+      projectId: ids.project,
+      certificationId: ids.cert,
+      expectedRevision,
+      acknowledgeNotes: true,
+    },
+  );
+  assert.ok(env.invalidated.includes(`${path}/certificaciones`));
+  assert.ok(env.invalidated.includes(`${path}/certificaciones/${ids.cert}`));
+  env.invalidated.length = 0;
+  env.services.deleteCertificationDraft = async () => {
+    throw new TestServiceError("CONFLICT", "Cambió el borrador");
+  };
+  assert.equal((await remove()).error, "Cambió el borrador");
+  assert.equal(env.invalidated.length, 0);
 });
 
 test("certificate creation rejects a route/payload project mismatch before a write", async () => {
@@ -1033,61 +1080,40 @@ test("full month shortcut sets editable measurement dates including leap years w
   assert.equal(sent.at(-1)?.periodEnd, "2026-12-15");
 });
 
-test("first draft requires a source, keeps the chosen budget on upload and uses its published sheet", async () => {
+test("project source requires explicit confirmation, blocks duplicates and hides changes after publication", async () => {
   const env = environment();
-  const { CertificationForm } = load<{ CertificationForm(p: unknown): Element }>(
-    "../components/certification-form.tsx",
+  const { CertificationModePanel } = load<{ CertificationModePanel(p: unknown): Element }>(
+    "../components/certification-mode-panel.tsx",
     env.dependencies,
   );
-  const budget = {
-    id: "chosen",
-    name: "Obra",
-    currency: "ARS",
-    versions: [] as { sheetId: string; effectiveDate: string; amount: string }[],
-  };
-  const sent: Record<string, unknown>[] = [];
-  const render = () =>
+  const sent: string[] = [];
+  const render = (changes = {}) =>
     env.render(() =>
-      CertificationForm({
-        projectId: ids.project,
-        budgets: [{ ...budget, id: "other", operationalInUse: true }, budget],
-        defaultBudgetId: budget.id,
-        renderSheetSetup: (b: { id: string }) => jsx("Setup", { id: b.id }),
-        onSubmit: async (values: Record<string, unknown>) => {
-          sent.push(values);
-          return { id: ids.cert };
+      CertificationModePanel({
+        active: true,
+        contractsEnabled: true,
+        state: { canManage: true, mode: null, ...changes },
+        onSave: async (value: string) => {
+          sent.push(value);
+          return { ok: true };
         },
       }),
     );
-  const choose = (value: string) =>
-    (
-      elements(render(), "input").find((n) => n.props.value === value)!.props.onChange as () => void
-    )();
-  const select = (id: string) =>
-    (elements(render(), "Select")[0]!.props.onValueChange as (value: string) => void)(id);
-  assert.equal(elements(render(), "form").length, 0);
   assert.match(text(render()), /Cotización de Bloqer.*Presupuesto oficial/);
-  choose("quote");
-  assert.equal(elements(render(), "form").length, 1);
-  assert.equal(elements(render(), "Setup").length, 0);
-  choose("official");
-  assert.equal(elements(render(), "form").length, 0);
-  assert.equal(elements(render(), "Setup")[0]!.props.id, "chosen");
-  select("other");
-  assert.match(text(render()), /Ya hay certificaciones/);
-  assert.equal(elements(render(), "input").length, 0);
-  select("chosen");
-  assert.equal(elements(render(), "Setup").length, 0);
-  assert.equal(elements(render(), "form").length, 0);
-  choose("official");
-  budget.versions.push({ sheetId: "published", effectiveDate: "2026-01-01", amount: "120" });
-  assert.equal(elements(render(), "input").length, 0);
-  assert.equal(elements(render(), "Setup").length, 0);
-  assert.equal(sent.length, 0);
-  submit(render(), {}, { periodStart: "2026-09-01", periodEnd: "2026-09-30" });
+  assert.equal(eventButton(render(), "Confirmar modalidad").props.disabled, true);
+  assert.equal(elements(render({ canManage: false }), "input").length, 0);
+  assert.equal(elements(render({ hasDrafts: true }), "input").length, 0);
+  const choose = elements(render(), "input").find((n) => n.props.value === "OFFICIAL")!;
+  (choose.props.onChange as () => void)();
+  const confirm = eventButton(render(), "Confirmar modalidad");
+  click(confirm);
+  click(confirm);
   await env.settle();
-  assert.equal(sent[0]?.budgetId, "chosen");
-  assert.equal(sent[0]?.contractSheetId, "published");
+  assert.deepEqual(sent, ["OFFICIAL"]);
+  const locked = render({ mode: "OFFICIAL", locked: true });
+  assert.equal(elements(locked, "Button").length, 0);
+  assert.match(text(locked), /Presupuesto oficial.*fija/);
+  assert.match(text(render({ mode: "BLOQER" })), /Cambiar modalidad/);
 });
 
 test("draft creation resolves the sheet at period end and never skips an unpublished amendment", async () => {

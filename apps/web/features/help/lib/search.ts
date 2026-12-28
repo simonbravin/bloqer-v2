@@ -25,7 +25,6 @@ const PHRASE_ALIASES: ReadonlyArray<readonly [string, string]> = [
   ["liquidacion de sueldo", "pagar sueldo"],
   ["liquidacion sueldos", "pagar sueldo"],
   ["pedido de compra", "solicitud de compra"],
-  ["certificado de avance", "certificacion"],
   ["ingresar mercaderia", "recibir oc"],
   ["entrar mercaderia", "recibir oc"],
   ["mover plata", "transferencia"],

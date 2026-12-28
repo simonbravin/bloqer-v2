@@ -28,6 +28,7 @@ import {
 } from "../tenant-modules/tenant-module.service";
 import { ServiceError, type ServiceContext } from "../types";
 import { _lockCertificationProject } from "./certification-calc.service";
+import { assertProjectCertificationMode, readCertificationMode } from "./certification-mode";
 import {
   assertCertificationBudget,
   assertCertificationBudgetActive,
@@ -132,7 +133,10 @@ export async function listContractSheetOptions(projectId: string, ctx: ServiceCo
       currency: h.contract.currency,
     };
   });
+  const state = await readCertificationMode(prisma, projectId, ctx);
   const canPublish =
+    state.mode === "OFFICIAL" &&
+    !state.conflictingDrafts &&
     project.status === "ACTIVE" &&
     gate.isEnabled("BUDGETS") &&
     canPublishSheet(ctx.roles) &&
@@ -156,6 +160,7 @@ export async function listContractLinkCandidates(
   });
   if (!contract) throw new ServiceError("NOT_FOUND", "Contrato de cliente no encontrado.");
   await requireContractPermission(prisma, contract, ctx, canPublishSheet);
+  await assertProjectCertificationMode(prisma, projectId, "OFFICIAL", ctx);
   const budget = await prisma.budget.findFirst({
     where: { id: budgetId, projectId, tenantId: ctx.tenantId },
     select: certificationBudgetSelect,
@@ -201,6 +206,7 @@ export async function publishContractSheet(input: PublishContractSheetInput, ctx
       assertTenantModuleEnabledWithGate(gate, "CERTIFICATIONS");
       assertTenantModuleEnabledWithGate(gate, "BUDGETS");
       await requireContractPermission(tx, scope, ctx, canPublishSheet);
+      await assertProjectCertificationMode(tx, projectId, "OFFICIAL", ctx);
       const budget = await tx.budget.findFirst({
         where: { id: budgetId, tenantId, projectId },
         select: certificationBudgetSelect,

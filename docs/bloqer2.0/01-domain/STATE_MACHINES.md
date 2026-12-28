@@ -202,7 +202,7 @@ stateDiagram-v2
 
 ### Reglas — `status`
 
-- `DRAFT`: edición libre.
+- `DRAFT` admite edición en la modalidad de la obra. Según D-169, solo ADMIN u OWNER puede eliminar un borrador nunca emitido si tiene importe cero, sin partidas, sin factura y sin documentos vinculados, previa confirmación de notas. La eliminación deja auditoría y libera el último número disponible. La cancelación conserva el registro y su número.
 - `ISSUED`: bloquea edición ([BR-CERT-004]).
 - `APPROVED`: cliente aceptó; habilita facturación **sin** cambiar este `status` al emitir factura.
 - `REJECTED`: cliente rechazó; terminal (no se factura salvo nuevo ciclo de certificación).

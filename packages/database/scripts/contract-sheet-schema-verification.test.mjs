@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { verifyContractSheetDeploymentSchema } from "./contract-sheet-schema-verification.mjs";
 
 test("deployment fails closed on each missing contract sheet guarantee", async () => {
-  const complete = { migration: true, sources: true, tenants: true, constraints: true, uniqueness: true };
+  const complete = { migration: true, mode: true, sources: true, tenants: true, constraints: true, uniqueness: true };
   for (const key of Object.keys(complete)) {
     const db = { $queryRaw: async () => [{ ...complete, [key]: false }] };
     await assert.rejects(verifyContractSheetDeploymentSchema(db), new RegExp("contract sheet " + key));

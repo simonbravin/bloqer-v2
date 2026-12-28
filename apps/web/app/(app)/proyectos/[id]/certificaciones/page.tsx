@@ -5,6 +5,7 @@ import { ListSectionSkeleton } from "@/components/ui/list-section-skeleton";
 import { ProjectPageHeader } from "@/components/layout/project-page-header";
 import {
   CertificationListSection,
+  CertificationModePanel,
   ContractSheetDialog,
   NewCertificationDialog,
 } from "@/features/certifications";
@@ -14,6 +15,7 @@ import {
   canViewBudgetsArea,
   getTenantModuleGate,
   listBudgetsByProject,
+  getProjectCertificationMode,
   listCertificationsByProject,
   listContractSheetOptions,
   pickPrincipalContractualBudget,
@@ -23,6 +25,7 @@ import {
 import { PageShell } from "@/components/layout/page-shell";
 import {
   createCertificationAction,
+  setCertificationModeAction,
   listPublishedContractSheetsAction,
   previewContractSheetAction,
   publishContractSheetAction,
@@ -61,27 +64,24 @@ export default async function CertificacionesPage({ params, searchParams }: Page
     gate.isEnabled("BUDGETS") &&
     canViewBudgetsArea(ctx.roles) &&
     can(ctx.roles, "EDIT", "CERTIFICATIONS");
-  const canCreate = canReadBases && project.status === "ACTIVE";
-  const [certs, allBudgets] = await Promise.all([
+  const active = project.status === "ACTIVE";
+  const [certs, allBudgets, mode] = await Promise.all([
     listCertificationsByProject(id, ctx),
     canReadBases ? listBudgetsByProject(id, ctx) : [],
+    getProjectCertificationMode(id, ctx),
   ]);
-
+  const official = mode.mode === "OFFICIAL";
   const contractualBudgets = allBudgets.filter(
     (b) => b.status === "APPROVED" || b.status === "CLOSED",
   );
+  const contractsEnabled = gate.isEnabled("CONTRACTS") && can(ctx.roles, "VIEW", "CONTRACTS");
   const options =
-    contractualBudgets.length && gate.isEnabled("CONTRACTS") && can(ctx.roles, "VIEW", "CONTRACTS")
+    official && contractualBudgets.length && contractsEnabled
       ? await listContractSheetOptions(id, ctx).catch((error: unknown) => {
           if (error instanceof ServiceError && error.code === "FORBIDDEN") return null;
           throw error;
         })
       : null;
-  const usedBudgets = new Set(
-    certs
-      .filter((c) => !c.contractSheetId && ["DRAFT", "ISSUED", "APPROVED"].includes(c.status))
-      .map((c) => c.budgetId),
-  );
   const eligibleBudgets = contractualBudgets.map((b) => {
     const sheets = options?.sheets.filter((sheet) => sheet.budgetId === b.id) ?? [];
     const original = sheets.find((sheet) => !sheet.addendumId);
@@ -112,15 +112,21 @@ export default async function CertificacionesPage({ params, searchParams }: Page
       status: b.status,
       currency: b.currency,
       isAddendum: Boolean(b.parentBudgetId),
-      operationalInUse: usedBudgets.has(b.id),
       versions,
     };
   });
-  const sheetBudgets = eligibleBudgets.filter(
-    (b) => b.versions.length || (options?.canPublish && !usedBudgets.has(b.id)),
-  );
+  // An unpublished budget (including a child) must never fall back to quoting in official mode.
+  const available = eligibleBudgets.filter((b) => !official || b.versions.length > 0);
+  const sheetBudgets = eligibleBudgets.filter((b) => b.versions.length || options?.canPublish);
   const defaultBudget = pickPrincipalContractualBudget(contractualBudgets);
-  const showSheet = options && (options.canPublish || sheetBudgets.length > 0);
+  const defaultBudgetId = available.find((b) => b.id === defaultBudget?.id)?.id ?? available[0]?.id;
+  const canCreate =
+    active &&
+    canReadBases &&
+    !!mode.mode &&
+    !mode.conflictingDrafts &&
+    (!official || available.length > 0);
+  const showSheet = options && sheetBudgets.length > 0;
   const sheetActions =
     showSheet && options
       ? {
@@ -130,21 +136,22 @@ export default async function CertificacionesPage({ params, searchParams }: Page
           onPublish: options.canPublish ? publishContractSheetAction.bind(null, id) : undefined,
         }
       : undefined;
-  const emptyDescription = !canCreate
-    ? undefined
-    : !eligibleBudgets.length
-      ? "Para certificar necesitás un presupuesto aprobado o cerrado."
-      : [
-          eligibleBudgets.every((b) => b.versions.length > 0)
-            ? "El presupuesto oficial ya está publicado. En «Nueva certificación» indicá el período para usar la versión que corresponde."
-            : options?.canPublish
-              ? "En «Nueva certificación» elegí la cotización de Bloqer o cargá el presupuesto oficial si cambian las partidas o los importes."
-              : "",
-          "Empezá por el período más antiguo que quieras cargar.",
-        ]
-          .filter(Boolean)
-          .join(" ");
-
+  const guidance =
+    !active || !canReadBases || !mode.mode || mode.conflictingDrafts
+      ? undefined
+      : !eligibleBudgets.length
+        ? "Para certificar necesitás un presupuesto aprobado o cerrado."
+        : official && !available.length
+          ? !options
+            ? "Para certificar con el presupuesto oficial necesitás acceso a Contratos."
+            : !options.canPublish
+              ? "Pedí a Administración que publique el presupuesto oficial de la obra."
+              : !options.contracts.length
+                ? "Primero activá el contrato del cliente con su PDF firmado. Después cargá el presupuesto oficial."
+                : "Cargá el presupuesto oficial y revisá las partidas antes de publicar la planilla."
+          : official
+            ? "El presupuesto oficial ya está publicado. En «Nueva certificación» empezá por el período más antiguo."
+            : "En «Nueva certificación» elegí el período más antiguo que quieras cargar.";
   const serialized = certs.map((c) => ({
     id: c.id,
     projectId: id,
@@ -174,7 +181,7 @@ export default async function CertificacionesPage({ params, searchParams }: Page
               <ContractSheetDialog
                 projectId={id}
                 budgets={sheetBudgets}
-                defaultBudgetId={defaultBudget?.id}
+                defaultBudgetId={defaultBudgetId ?? defaultBudget?.id}
                 {...sheetActions}
               />
             ) : null}
@@ -182,9 +189,9 @@ export default async function CertificacionesPage({ params, searchParams }: Page
               <Suspense fallback={null}>
                 <NewCertificationDialog
                   projectId={id}
-                  budgets={eligibleBudgets}
-                  sheetSetup={options?.canPublish ? sheetActions : undefined}
-                  defaultBudgetId={defaultBudget?.id}
+                  key={mode.mode}
+                  budgets={available}
+                  defaultBudgetId={defaultBudgetId}
                   onSubmit={createCertificationAction.bind(null, id)}
                   defaultOpen={sp.create === "1"}
                 />
@@ -194,11 +201,25 @@ export default async function CertificacionesPage({ params, searchParams }: Page
         }
       />
 
+      <CertificationModePanel
+        key={mode.mode ?? "pending"}
+        state={mode}
+        active={active}
+        contractsEnabled={contractsEnabled}
+        onSave={
+          mode.canManage && canReadBases
+            ? setCertificationModeAction.bind(null, id, mode.mode)
+            : undefined
+        }
+      />
+      {serialized.length > 0 && !canCreate && guidance && (
+        <p className="text-sm text-muted-foreground">{guidance}</p>
+      )}
       <Suspense fallback={<ListSectionSkeleton />}>
         <CertificationListSection
           certifications={serialized}
           projectId={id}
-          emptyDescription={emptyDescription}
+          emptyDescription={guidance}
         />
       </Suspense>
     </PageShell>

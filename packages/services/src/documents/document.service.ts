@@ -311,6 +311,14 @@ async function lockDocumentUploadProject(
   }
   if (!projectId) return;
   const current = await lockProjectForBudgetPlanning(tx, projectId, ctx);
+  // The polymorphic document link has no FK. Recheck under the same project
+  // lock as draft deletion so a pending upload cannot create an orphan.
+  if (link?.linkedEntityType === "CERTIFICATION" && (!link.linkedEntityId ||
+    !await tx.certification.findFirst({
+      where: { id: link.linkedEntityId, projectId, tenantId: ctx.tenantId,
+        OR: [{ companyId }, { companyId: null }] },
+      select: { id: true },
+    }))) throw new ServiceError("NOT_FOUND", "La certificación ya no está disponible.");
   if (current.companyId !== null && current.companyId !== companyId) {
     throw new ServiceError("CONFLICT", "La empresa del proyecto cambió. Recargá e intentá de nuevo.");
   }

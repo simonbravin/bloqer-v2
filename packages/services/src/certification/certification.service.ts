@@ -8,6 +8,8 @@ import {
   type UpdateCertificationInput,
 } from "@bloqer/validators";
 import { log } from "../audit/audit.service";
+import { assertProjectCertificationMode } from "./certification-mode";
+import { getDraftControls } from "./certification-settings.service";
 import {
   serializeMoneyDecimal,
   serializeQtyDecimal,
@@ -93,11 +95,17 @@ export function assertCertificationEditable(cert: Certification): void {
 export async function getCertificationById(
   id: string,
   ctx: ServiceContext,
-): Promise<CertificationWithLines & { defaultIssueDate: string }> {
+): Promise<
+  CertificationWithLines & {
+    defaultIssueDate: string;
+    draftControls: Awaited<ReturnType<typeof getDraftControls>> | null;
+  }
+> {
   await authorizeCertification(ctx, "VIEW");
   const cert = await requireCertificationAccess(id, ctx);
   return {
     ...serializeCertification(cert),
+    draftControls: cert.status === "DRAFT" ? await getDraftControls(cert, ctx) : null,
     defaultIssueDate: resolveCertificationIssueDate(undefined, cert.tenant.timezone),
   };
 }
@@ -192,6 +200,12 @@ export async function createCertification(
         assertCertificationBudget(lockedBudget, lockedProject, companyId, ctx);
         assertCertificationBudgetActive(lockedBudget.status);
         await _lockCertificationProject(tx, input.projectId);
+        await assertProjectCertificationMode(
+          tx,
+          input.projectId,
+          input.contractSheetId ? "OFFICIAL" : "BLOQER",
+          ctx,
+        );
         await assertCertificationBasis(
           tx,
           { ...input, companyId, periodEnd: new Date(input.periodEnd) },
@@ -374,6 +388,12 @@ export async function issueCertification(
       }
 
       await assertCertificationBasis(tx, cert, ctx);
+      await assertProjectCertificationMode(
+        tx,
+        cert.projectId,
+        cert.contractSheetId ? "OFFICIAL" : "BLOQER",
+        ctx,
+      );
       if (cert.contractSheetId) {
         await validateContractIssue(tx, cert);
       } else {

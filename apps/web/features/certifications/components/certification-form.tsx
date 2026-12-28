@@ -3,7 +3,7 @@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useOperationalAction } from "@/hooks/use-operational-action";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -27,7 +27,6 @@ export type BudgetOption = {
   versionNumber: number;
   status: string;
   isAddendum?: boolean;
-  operationalInUse?: boolean;
   currency: string;
   versions: {
     sheetId?: string;
@@ -66,7 +65,6 @@ interface CertificationFormProps {
   projectId: string;
   budgets: BudgetOption[];
   defaultBudgetId?: string;
-  renderSheetSetup?: (budget: BudgetOption) => ReactNode;
   onSubmit: (data: CreateCertificationInput) => Promise<{ id: string } | { error: string }>;
   variant?: "card" | "plain";
   onCancel?: () => void;
@@ -78,7 +76,6 @@ export function CertificationForm({
   projectId,
   budgets,
   defaultBudgetId,
-  renderSheetSetup,
   onSubmit,
   variant = "card",
   onCancel,
@@ -105,12 +102,7 @@ export function CertificationForm({
   const periodStart = form.watch("periodStart");
   const periodEnd = form.watch("periodEnd");
   const basis = certificationBasis(selected, periodEnd);
-  const [choice, setChoice] = useState<"quote" | "official" | null>(null);
-  const official = Boolean(selected?.versions?.length);
-  const canChoose = Boolean(
-    selected && !official && !selected.operationalInUse && renderSheetSetup,
-  );
-  const ready = Boolean(selected && (!canChoose || choice === "quote"));
+  const ready = Boolean(selected);
   const [month, setMonth] = useState("");
   function completeMonth(value: string) {
     setMonth(value);
@@ -161,7 +153,6 @@ export function CertificationForm({
               value={selectedId}
               onValueChange={(v) => {
                 setServerError(null);
-                setChoice(null);
                 form.setValue("budgetId", v);
               }}
             >
@@ -195,77 +186,12 @@ export function CertificationForm({
             {selected.currency}
           </p>
         )}
-        {canChoose ? (
-          <fieldset className="min-w-0 space-y-2">
-            <legend className="text-sm font-medium">¿Qué presupuesto usás para certificar?</legend>
-            {(
-              [
-                [
-                  "quote",
-                  "Cotización de Bloqer",
-                  "El cliente aprobó las mismas partidas y precios de venta que figuran en Bloqer.",
-                ],
-                [
-                  "official",
-                  "Presupuesto oficial",
-                  "La oferta adjudicada tiene otros importes o partidas. Cargá el Excel del cliente sin modificar el presupuesto de la obra.",
-                ],
-              ] as const
-            ).map(([value, title, detail]) => (
-              <label
-                key={value}
-                className="flex cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm has-[:checked]:border-primary has-[:checked]:bg-primary/5 focus-within:ring-2 focus-within:ring-ring"
-              >
-                <input
-                  className="mt-1 size-4 shrink-0 accent-primary"
-                  type="radio"
-                  name="cert-source"
-                  value={value}
-                  checked={choice === value}
-                  onChange={() => {
-                    setChoice(value);
-                    setServerError(null);
-                  }}
-                />
-                <span className="space-y-1">
-                  <span className="block font-medium">{title}</span>
-                  <span className="block text-muted-foreground">{detail}</span>
-                </span>
-              </label>
-            ))}
-            <p aria-live="polite" className="text-xs text-muted-foreground">
-              {choice === "official"
-                ? "Revisá y publicá la planilla antes de elegir el período. La publicación por sí sola no crea una certificación."
-                : "Elegí la base antes del primer borrador. Mientras haya certificaciones en borrador, emitidas o aprobadas, no podrás cambiarla."}
-            </p>
-          </fieldset>
-        ) : selected ? (
-          <div aria-live="polite" className="space-y-1 rounded-lg border bg-muted/30 p-3 text-sm">
-            <p className="font-medium">
-              {official ? "Presupuesto oficial" : "Cotización de Bloqer"}
-            </p>
-            <p className="text-muted-foreground">
-              {official
-                ? "La planilla contractual ya está publicada. El fin del período determina qué versión se usa."
-                : selected.operationalInUse
-                  ? "Ya hay certificaciones sobre esta cotización. Revisá los antecedentes antes de cambiar de base."
-                  : "Si el cliente usa otras partidas o importes, pedí a administración que revise el presupuesto oficial antes de crear un borrador."}
-            </p>
-          </div>
-        ) : null}
+        {selected && (
+          <p className="rounded-lg border bg-muted/30 px-3 py-2 text-sm">
+            {selected.versions?.length ? "Presupuesto oficial" : "Cotización de Bloqer"}
+          </p>
+        )}
       </fieldset>
-      {!ready && (
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          {canChoose && choice === "official" && selected && renderSheetSetup?.(selected)}
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => (onCancel ? onCancel() : router.back())}
-          >
-            Cancelar
-          </Button>
-        </div>
-      )}
       {ready && (
         <form onSubmit={handleSubmit} className="mt-4 space-y-5">
           <fieldset disabled={isPending} className="min-w-0 space-y-5">

@@ -19,6 +19,7 @@ interface CertificationTotalsPanelProps {
   totalAmount: string;
   /** EDIT CERTIFICATIONS — emitir / cancelar */
   canEdit?: boolean;
+  canIssue?: boolean;
   /** APPROVE CERTIFICATIONS — aprobar / rechazar */
   canApprove?: boolean;
   onIssue: (
@@ -37,6 +38,7 @@ export function CertificationTotalsPanel({
   currency,
   totalAmount,
   canEdit = false,
+  canIssue = true,
   canApprove = false,
   onIssue,
   onApprove,
@@ -69,7 +71,7 @@ export function CertificationTotalsPanel({
   }
 
   const isTerminal = status === "REJECTED" || status === "CANCELLED";
-  const showIssue = canEdit && status === "DRAFT";
+  const showIssue = canEdit && canIssue && status === "DRAFT";
   const showReview = canApprove && status === "ISSUED";
   const showCancel =
     canEdit && (status === "DRAFT" || status === "ISSUED" || status === "APPROVED");

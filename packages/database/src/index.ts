@@ -51,7 +51,7 @@ export {
   ProjectStatus, ProjectType, ProjectTeamMemberKind, ProjectAccessMode,
   ScheduleType, ScheduleItemType, ScheduleItemStatus, ScheduleDependencyType,
   BudgetStatus, WbsNodeType, CostCategory,
-  CertificationStatus,
+  CertificationMode, CertificationStatus,
   SalesInvoiceStatus, ReceivableStatus,
   TreasuryAccountType, TreasuryAccountStatus,
   AccountMovementType, AccountMovementStatus, AccountMovementSourceType,

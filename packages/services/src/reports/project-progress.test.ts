@@ -343,7 +343,15 @@ function installReportFixture(shared = false) {
     country: "AR",
   }));
   replaceMethod(prisma.tenant, "findUnique", async () => ({ projectAccessMode: "TENANT_WIDE" }));
-  replaceMethod(prisma.project, "findFirst", async () => ({ name: "Proyecto de prueba" }));
+  const originalSheets = () => data.certifications.some((row) => row.contractSheetId)
+    ? [{ id: "original" }]
+    : [];
+  replaceMethod(prisma.project, "findFirst", async () => ({
+    name: "Proyecto de prueba",
+    certificationMode: null,
+    contractSheets: originalSheets(),
+    certifications: data.certifications,
+  }));
   replaceMethod(prisma.tenantModuleSetting, "findMany", async () => []);
   replaceMethod(prisma.contractSheet, "findMany", async () => []);
   replaceMethod(prisma.budget, "findMany", async () => [
@@ -356,6 +364,7 @@ function installReportFixture(shared = false) {
       totalSalePrice: d(200000),
       parentBudgetId: null,
       versionNumber: 1,
+      contractSheets: originalSheets(),
     },
   ]);
   replaceMethod(prisma.salesInvoice, "findFirst", async () =>

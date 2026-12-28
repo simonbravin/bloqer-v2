@@ -178,6 +178,16 @@ export function ProjectOverviewView({
               </div>
             </dl>
 
+            {dashboard.activity.certificationMode !== undefined && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border/60 pt-3 text-sm">
+                <span className="text-muted-foreground">Modalidad de certificación</span>
+                <Link className="font-medium underline underline-offset-2" href={`/proyectos/${projectId}/certificaciones`}>
+                  {dashboard.activity.certificationMode === "MIXED" ? "Revisar antecedentes" :
+                    dashboard.activity.certificationMode === "OFFICIAL" ? "Presupuesto oficial" :
+                    dashboard.activity.certificationMode === "BLOQER" ? "Cotización de Bloqer" : "Pendiente de definición"}
+                </Link>
+              </div>
+            )}
             {(fullProject.description || projectAddress(fullProject)) && (
               <dl className="grid gap-3 border-t border-border/60 pt-3 sm:grid-cols-2">
                 <MetaItem

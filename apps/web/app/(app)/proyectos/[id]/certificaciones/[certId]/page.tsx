@@ -5,6 +5,7 @@ import { notFound, redirect } from "next/navigation";
 import {
   CertificationStatusBadge,
   CertificationHeaderDialog,
+  DeleteCertificationDraftDialog,
   CertificationMeasurementWorksheet,
   CertificationFlowTrail,
   CertificationTotalsPanel,
@@ -32,6 +33,7 @@ import {
   approveCertificationAction,
   rejectCertificationAction,
   cancelCertificationAction,
+  deleteCertificationDraftAction,
   saveCertificationMeasurementAction,
   saveContractMeasurementAction,
   listMeasurementBlocksAction,
@@ -95,11 +97,13 @@ export default async function CertificacionDetailPage({ params, searchParams }: 
     can(current.tenantCtx.roles, "EDIT", "CERTIFICATIONS") &&
     (!cert.contractSheetId || cert.status !== "DRAFT" || canViewContract);
   const canApproveCert = can(current.tenantCtx.roles, "APPROVE", "CERTIFICATIONS");
-  const canEditAttachments = canEditCert;
+  const blocked = cert.draftControls?.blocked === true;
+  const deletion = cert.draftControls?.deletion;
+  const canEditAttachments = canEditCert && !blocked;
   const canEditAr = moduleGate.isEnabled("AR") && can(current.tenantCtx.roles, "EDIT", "AR");
   const canViewAr = moduleGate.isEnabled("AR") && can(current.tenantCtx.roles, "VIEW", "AR");
 
-  const editable = canEditCert && cert.status === "DRAFT";
+  const editable = canEditCert && cert.status === "DRAFT" && !blocked;
   const invoiceDraft = existingInvoice?.status === "DRAFT";
   const invoiceIssued = existingInvoice?.status === "ISSUED";
   const balance = canViewAr ? existingInvoice?.invoiceBalance : null;
@@ -124,6 +128,20 @@ export default async function CertificacionDetailPage({ params, searchParams }: 
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {deletion && !deletion.reason && (
+            <DeleteCertificationDraftDialog
+              code={cert.code}
+              notes={cert.notes}
+              internalNotes={cert.internalNotes}
+              hasNotes={deletion.hasNotes}
+              onDelete={deleteCertificationDraftAction.bind(
+                null,
+                projectId,
+                cert.id,
+                cert.updatedAt.toISOString(),
+              )}
+            />
+          )}
           {editable && (
             <CertificationHeaderDialog
               certId={certId}
@@ -196,7 +214,9 @@ export default async function CertificacionDetailPage({ params, searchParams }: 
 
       {canViewAr && cert.status === "APPROVED" && invoiceIssued && existingInvoice && (
         <div className="rounded-lg border bg-card px-4 py-3 text-sm">
-          <p className="font-medium">Factura emitida ({existingInvoice.code}) · {existingInvoice.currency}</p>
+          <p className="font-medium">
+            Factura emitida ({existingInvoice.code}) · {existingInvoice.currency}
+          </p>
           {balance ? (
             <dl className="mt-3 flex flex-wrap gap-x-8 gap-y-2">
               {[
@@ -204,14 +224,17 @@ export default async function CertificacionDetailPage({ params, searchParams }: 
                 { label: "Cobrado", amount: balance.paidAmount },
                 { label: "Notas de crédito", amount: balance.creditedAmount },
                 { label: "Saldo de la factura", amount: balance.balanceDue },
-              ].map(({ label, amount }) => amount != null && (
-                <div key={label} className="min-w-0">
-                  <dt className="text-xs text-muted-foreground">{label}</dt>
-                  <dd className="break-words font-semibold tabular-nums">
-                    {formatMoneyAmount(amount, existingInvoice.currency)}
-                  </dd>
-                </div>
-              ))}
+              ].map(
+                ({ label, amount }) =>
+                  amount != null && (
+                    <div key={label} className="min-w-0">
+                      <dt className="text-xs text-muted-foreground">{label}</dt>
+                      <dd className="break-words font-semibold tabular-nums">
+                        {formatMoneyAmount(amount, existingInvoice.currency)}
+                      </dd>
+                    </div>
+                  ),
+              )}
             </dl>
           ) : (
             <p className="mt-1 text-xs text-muted-foreground">
@@ -221,6 +244,15 @@ export default async function CertificacionDetailPage({ params, searchParams }: 
         </div>
       )}
 
+      {blocked && (
+        <div role="status" className="rounded-lg border bg-muted/30 p-4 text-sm">
+          Antes de medir o emitir, revisá los borradores y la modalidad en{" "}
+          <Link className="font-medium underline" href={`/proyectos/${projectId}/certificaciones`}>
+            Certificaciones de cliente
+          </Link>
+          .{deletion?.reason && <p className="mt-1">{deletion.reason}</p>}
+        </div>
+      )}
       <CertificationFlowTrail
         projectId={projectId}
         status={cert.status}
@@ -242,6 +274,7 @@ export default async function CertificacionDetailPage({ params, searchParams }: 
             currency={cert.currency}
             totalAmount={cert.totalAmount}
             canEdit={canEditCert}
+            canIssue={!blocked}
             canApprove={canApproveCert}
             onIssue={issueCertificationAction.bind(null, certId, projectId)}
             onApprove={approveCertificationAction.bind(null, certId, projectId)}

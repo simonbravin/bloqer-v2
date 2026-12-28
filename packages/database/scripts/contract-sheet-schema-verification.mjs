@@ -7,6 +7,14 @@ export async function verifyContractSheetDeploymentSchema(db) {
           AND count(*) FILTER (WHERE finished_at IS NULL) = 0
         FROM public._prisma_migrations
         WHERE migration_name = ${migration} AND rolled_back_at IS NULL) AS migration,
+      (EXISTS (SELECT 1 FROM public._prisma_migrations
+          WHERE migration_name = '20261228180000_project_certification_mode'
+            AND rolled_back_at IS NULL AND finished_at IS NOT NULL)
+        AND EXISTS (SELECT 1 FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'projects' AND column_name = 'certificationMode'
+            AND is_nullable = 'YES' AND column_default IS NULL AND udt_name = 'CertificationMode')
+        AND (SELECT array_agg(enumlabel::text ORDER BY enumsortorder) = ARRAY['BLOQER','OFFICIAL']
+          FROM pg_enum WHERE enumtypid = to_regtype('public."CertificationMode"'))) AS mode,
       (SELECT count(*) = 4 FROM information_schema.columns
         WHERE table_schema = 'public' AND is_nullable = 'YES' AND (
           (table_name = 'certifications' AND column_name = 'contractSheetId') OR
@@ -41,7 +49,7 @@ export async function verifyContractSheetDeploymentSchema(db) {
             AND idx.relname = 'certification_lines_certificationId_contractItemId_key')
         )) AS uniqueness
   `;
-  for (const check of ["migration", "sources", "tenants", "constraints", "uniqueness"]) {
+  for (const check of ["migration", "mode", "sources", "tenants", "constraints", "uniqueness"]) {
     if (checks?.[check] !== true) throw new Error(`Deployment schema: contract sheet ${check} incomplete`);
   }
   return migration;

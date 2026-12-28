@@ -3,6 +3,7 @@ import { can } from "@bloqer/domain";
 import { compareDecimal } from "@bloqer/utils";
 import { companyScopeFilter } from "../company-scope";
 import { assertBudgetCostGraph } from "../budget/budget-cost-graph";
+import { readCertificationMode } from "../certification/certification-mode";
 import { assertBudgetCurrency } from "../cost-control/comparison-currency";
 import { ServiceContext, ServiceError } from "../types";
 import { requireProjectAccess } from "../security/access";
@@ -124,6 +125,7 @@ async function resolveBudget(
   projectId: string,
   budgetId: string | undefined,
   ctx: ServiceContext,
+  official: boolean,
 ) {
   const budgets = await prisma.budget.findMany({
     where: { projectId, tenantId: ctx.tenantId, ...companyScopeFilter(ctx), status: { in: ["APPROVED", "CLOSED"] } },
@@ -136,13 +138,23 @@ async function resolveBudget(
       totalSalePrice: true,
       versionNumber: true,
       parentBudgetId: true,
+      contractSheets: official && !budgetId ? {
+        where: {
+          tenantId: ctx.tenantId, projectId, addendumId: null,
+          ...(ctx.companyId ? { companyId: ctx.companyId } : {}),
+        },
+        select: { id: true },
+        take: 1,
+      } : false,
     },
   });
   if (budgets.length === 0) return null;
-  const picked = budgetId
-    ? budgets.find((b) => b.id === budgetId)
-    : pickPrincipalContractualBudget(budgets);
-  return picked ?? null;
+  if (budgetId) return budgets.find((b) => b.id === budgetId) ?? null;
+  if (official) {
+    const linked = budgets.filter((b) => b.contractSheets.length);
+    if (linked.length) return pickPrincipalContractualBudget(linked);
+  }
+  return pickPrincipalContractualBudget(budgets);
 }
 
 export async function getCertificationEvolutionReport(
@@ -163,11 +175,16 @@ export async function getCertificationEvolutionReport(
   assertTenantModuleEnabledWithGate(gate, "CERTIFICATIONS");
   assertTenantModuleEnabledWithGate(gate, "BUDGETS");
 
-  const budget = await resolveBudget(projectId, filters.budgetId, scopeCtx);
+  const mode = await readCertificationMode(prisma, projectId, scopeCtx);
+  const budget = await resolveBudget(projectId, filters.budgetId, scopeCtx, mode.mode === "OFFICIAL");
   if (!budget) return { type: "NO_APPROVED_BUDGETS" };
   const warnings: string[] = [];
   const sectionsExcluded: TenantModuleSectionExcludedWarning[] = [];
   const basis = (await readReportContractBases(projectId, [budget], scopeCtx)).get(budget.id);
+  if (mode.mode === "OFFICIAL" && !basis) {
+    throw new ServiceError("CONFLICT", "Este presupuesto no tiene planilla oficial. Elegí el presupuesto vinculado al contrato o publicá su planilla en Certificaciones de cliente.");
+  }
+  if (mode.mixed) warnings.push("La obra tiene antecedentes de ambas modalidades. Revisá el historial con Administración.");
   if (basis && !basis.versions) {
     throw new ServiceError("FORBIDDEN", "Se requiere acceso a Contratos para consultar la planilla contractual.");
   }

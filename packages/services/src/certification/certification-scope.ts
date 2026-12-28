@@ -23,6 +23,7 @@ export const certificationInclude = {
       id: true,
       tenantId: true,
       companyId: true,
+      status: true,
       clientContactId: true,
       company: companyParent,
     },

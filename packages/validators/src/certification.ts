@@ -1,5 +1,21 @@
 import { z } from "zod";
 
+export const certificationModeSchema = z.enum(["BLOQER", "OFFICIAL"]);
+export const setCertificationModeSchema = z.object({
+  projectId: z.string().guid(),
+  mode: certificationModeSchema,
+  expectedMode: certificationModeSchema.nullable(),
+}).strict();
+export type SetCertificationModeInput = z.infer<typeof setCertificationModeSchema>;
+
+export const deleteCertificationDraftSchema = z.object({
+  projectId: z.string().guid(),
+  certificationId: z.string().guid(),
+  expectedRevision: z.string().datetime(),
+  acknowledgeNotes: z.boolean(),
+}).strict();
+export type DeleteCertificationDraftInput = z.infer<typeof deleteCertificationDraftSchema>;
+
 export const certificationStatusSchema = z.enum([
   "DRAFT",
   "ISSUED",

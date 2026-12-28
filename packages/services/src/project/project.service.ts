@@ -47,7 +47,7 @@ export {
 } from "./project-operational-guard";
 export { requireProjectInTenant, type ProjectTenantScope } from "./require-project-in-tenant";
 
-export type ProjectWithClient = Omit<Project, "allowApprovedBudgetEconomicEdits" | "rfiResponseDays"> & {
+export type ProjectWithClient = Omit<Project, "allowApprovedBudgetEconomicEdits" | "rfiResponseDays" | "certificationMode"> & {
   allowApprovedBudgetEconomicEdits?: boolean;
   client: Pick<Contact, "id" | "legalName" | "fantasyName">;
 };
@@ -264,6 +264,8 @@ export async function createProject(
     throw new ServiceError("FORBIDDEN", "Insufficient permissions to create projects");
   }
   await assertTenantModuleEnabled(ctx, "PROJECTS");
+  if ("certificationMode" in input)
+    throw new ServiceError("VALIDATION", "Definí la modalidad desde Certificaciones de cliente.");
 
   assertProjectDateRange(input.startDate, input.expectedEndDate);
 
@@ -369,6 +371,8 @@ export async function updateProject(
     throw new ServiceError("FORBIDDEN", "Insufficient permissions to update projects");
   }
   await assertTenantModuleEnabled(ctx, "PROJECTS");
+  if ("certificationMode" in input)
+    throw new ServiceError("VALIDATION", "Definí la modalidad desde Certificaciones de cliente.");
   const { requireProjectAccess } = await import("../security/access");
   await requireProjectAccess(id, ctx);
 

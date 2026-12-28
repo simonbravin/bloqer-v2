@@ -158,6 +158,7 @@ describe(
           clientContactId: contactId,
           code: randomUUID(),
           name: "Synthetic cert shared project",
+          certificationMode: "BLOQER",
           country: "AR",
           status: "ACTIVE",
           type: "PRIVATE",

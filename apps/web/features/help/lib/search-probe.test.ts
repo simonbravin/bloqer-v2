@@ -33,6 +33,8 @@ const TIGHT_QUERIES: { q: string; max: number; topSlugIncludes?: string }[] = [
   { q: "mover plata", max: 4, topSlugIncludes: "transferir" },
   { q: "pedido de compra", max: 5, topSlugIncludes: "solicitud" },
   { q: "certificado de avance", max: 5, topSlugIncludes: "certificacion" },
+  { q: "cambiar modalidad de certificación", max: 3, topSlugIncludes: "definir-modalidad-certificacion" },
+  { q: "borrar borrador de certificación", max: 3, topSlugIncludes: "eliminar-borrador-certificacion" },
   { q: "cuenta corriente", max: 6 },
   { q: "gastos generales de obra", max: 5, topSlugIncludes: "gastos-generales" },
   { q: "gg obra", max: 5, topSlugIncludes: "gastos-generales" },

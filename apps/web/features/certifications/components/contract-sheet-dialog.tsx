@@ -42,7 +42,6 @@ export type ContractSheetDialogProps = {
   projectId: string;
   budgets: BudgetOption[];
   defaultBudgetId?: string;
-  forCertification?: boolean;
   options: Awaited<ReturnType<typeof listContractSheetOptions>>;
   onRead: (budgetId: string) => Promise<{ sheets: PublishedSheets } | { error: string }>;
   onPreview?: (
@@ -94,12 +93,12 @@ export function ContractSheetDialog({
   budgets,
   options,
   defaultBudgetId,
-  forCertification = false,
   onRead,
   onPreview,
   onPublish,
 }: ContractSheetDialogProps) {
   const router = useRouter();
+  const firstUpload = options.canPublish && !options.sheets.length;
   const [open, setOpen] = useState(false);
   const [budgetId, setBudgetId] = useState(
     budgets.find((b) => b.id === defaultBudgetId)?.id ?? budgets[0]?.id ?? "",
@@ -242,8 +241,8 @@ export function ContractSheetDialog({
       }}
     >
       <DialogTrigger asChild>
-        <Button type="button" variant={forCertification ? "default" : "outline"}>
-          {forCertification ? "Cargar presupuesto oficial" : "Presupuesto oficial"}
+        <Button type="button" variant={firstUpload ? "default" : "outline"}>
+          {firstUpload ? "Cargar presupuesto oficial" : "Presupuesto oficial"}
         </Button>
       </DialogTrigger>
       <DialogContent
@@ -261,7 +260,7 @@ export function ContractSheetDialog({
         {!budgets.length ? (
           <ListEmptyState
             title="No hay presupuestos disponibles"
-            description="Los presupuestos con certificaciones operativas en borrador, emitidas o aprobadas requieren conciliar los antecedentes antes de cambiar de base."
+            description="Necesitás un presupuesto de obra aprobado o cerrado."
           />
         ) : !options.contracts.length ? (
           <ListEmptyState
@@ -279,7 +278,7 @@ export function ContractSheetDialog({
                 id="sheet-budget"
                 label="Presupuesto de la obra"
                 value={budgetId}
-                disabled={pending || forCertification}
+                disabled={pending || budgets.length === 1}
                 onChange={(id) => {
                   resetReview();
                   setBudgetId(id);
@@ -497,8 +496,8 @@ export function ContractSheetDialog({
               <>
                 <div className="space-y-2 rounded-lg border p-3">
                   <p className="text-sm">
-                    La versión publicada será la base para las certificaciones de este presupuesto
-                    según el fin del período. Para modificarla se requiere otra adenda.
+                    La publicación fija la modalidad oficial de la obra. Bloqer aplicará esta
+                    versión según el fin del período. Para modificarla se requiere otra adenda.
                   </p>
                   <div className="flex items-start gap-2">
                     <Checkbox

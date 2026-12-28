@@ -5,6 +5,8 @@ import { before, after, describe, it } from "node:test";
 import * as XLSX from "xlsx";
 import { Prisma, prisma } from "@bloqer/database";
 import { assertAuditDatabaseIdentity } from "../testing/audit-fixture";
+import { withSyntheticStorageObjects } from "../testing/storage-signing-fixture";
+import { initiateDocumentUpload } from "../documents/document.service";
 import { clearProjectAccessModeCache } from "../security/access";
 import { updateProject } from "../project/project.service";
 import { ServiceError, type ServiceContext } from "../types";
@@ -13,6 +15,12 @@ import {
   getWbsIdsWithActiveSubcontract,
 } from "../reports/budget-variance.service";
 import {
+  deleteCertificationDraft,
+  getProjectCertificationMode,
+  setProjectCertificationMode,
+} from "./certification-settings.service";
+import {
+  getCertificationById,
   createCertification,
   updateCertification,
   issueCertification,
@@ -163,6 +171,7 @@ describe(
             await tx.addendum.deleteMany({ where: { tenantId } });
             await tx.contract.deleteMany({ where: { tenantId } });
             await tx.documentAttachment.deleteMany({ where: { tenantId } });
+            await tx.documentFolder.deleteMany({ where: { tenantId } });
             await tx.subcontractLine.deleteMany({ where: { subcontract: { tenantId } } });
             await tx.subcontract.deleteMany({ where: { tenantId } });
             await tx.costAnalysisLine.deleteMany({ where: { budget: { tenantId } } });
@@ -192,6 +201,7 @@ describe(
 
     async function scope(
       options: {
+        mode?: "BLOQER" | "OFFICIAL" | null;
         currency?: string;
         companyId?: string | null;
         price?: string;
@@ -208,6 +218,7 @@ describe(
               companyId: null,
               clientContactId: clientId,
               name: "Synthetic connection project",
+              certificationMode: options.mode === undefined ? "BLOQER" : options.mode,
               code: randomUUID(),
               country: "AR",
               status: "ACTIVE",
@@ -262,7 +273,7 @@ describe(
     type Scope = Awaited<ReturnType<typeof scope>>;
     async function signedDocument(
       projectId: string,
-      linkedEntityType: "CONTRACT" | "ADDENDUM",
+      linkedEntityType: "CONTRACT" | "ADDENDUM" | "CERTIFICATION",
       linkedEntityId: string,
     ) {
       const fileName = randomUUID() + ".pdf";
@@ -287,7 +298,7 @@ describe(
       });
     }
     async function contractualScope(shared = false, baseAmount = "200.00") {
-      const s = await scope(shared ? {} : { companyId });
+      const s = await scope({ mode: "OFFICIAL", companyId: shared ? null : companyId });
       const projectId = s.project.id,
         budgetId = s.budget.id,
         contractId = randomUUID();
@@ -486,6 +497,364 @@ describe(
       }
     }
 
+    it("D-169 requires administration before the first draft and blocks cross-budget changes", async () => {
+      const s = await scope({ mode: null });
+      const projectId = s.project.id;
+      await prisma.projectMembership.create({ data: { tenantId, projectId, userId: pmId } });
+      assert.equal((await getProjectCertificationMode(projectId, pm)).canManage, false);
+      const config = { projectId, mode: "BLOQER" as const, expectedMode: null };
+      const period = { projectId, budgetId: s.budget.id, periodStart: date, periodEnd: date };
+      await assert.rejects(() => createCertification(period, ctx), conflict);
+      await assert.rejects(() => setProjectCertificationMode(config, pm), denied);
+      await assert.rejects(
+        () => setProjectCertificationMode(config, { ...pm, roles: ["ADMIN"] }),
+        denied,
+      );
+      await assert.rejects(
+        () => setProjectCertificationMode(config, { ...ctx, companyId: otherCompanyId }),
+        denied,
+      );
+      await assert.rejects(() =>
+        updateProject(
+          projectId,
+          { name: "Invalid", certificationMode: "BLOQER" } as Parameters<typeof updateProject>[1],
+          ctx,
+        ),
+      );
+      await failAudit(() => setProjectCertificationMode(config, ctx));
+      assert.equal((await getProjectCertificationMode(projectId, ctx)).mode, null);
+      await setProjectCertificationMode(config, ctx);
+      await setProjectCertificationMode(config, ctx);
+      assert.equal(
+        await prisma.auditLog.count({
+          where: { tenantId, projectId, action: "certification.mode_changed" },
+        }),
+        1,
+      );
+      await assert.rejects(
+        () => setProjectCertificationMode({ ...config, mode: "OFFICIAL" }, ctx),
+        conflict,
+      );
+      const draft = await createCertification(period, ctx);
+      const switchMode = () =>
+        setProjectCertificationMode({ projectId, mode: "OFFICIAL", expectedMode: "BLOQER" }, ctx);
+      await assert.rejects(switchMode, conflict);
+      await cancelCertification(draft.id, ctx);
+      await switchMode();
+      const extra = await scope({ projectId, parentBudgetId: s.budget.id, version: 2 });
+      await assert.rejects(() => createCertification(period, ctx), conflict);
+      await assert.rejects(
+        () => createCertification({ ...period, budgetId: extra.budget.id }, ctx),
+        conflict,
+      );
+      assert.equal((await getProjectCertificationMode(projectId, ctx)).mode, "OFFICIAL");
+    });
+    it("D-169 serializes the first draft with an administrator changing the mode", async () => {
+      const s = await scope({ mode: null });
+      const projectId = s.project.id;
+      const admin: ServiceContext = { ...pm, roles: ["ADMIN"] };
+      const where = { tenantId, userId: pmId };
+      await prisma.userMembership.updateMany({ where, data: { roles: ["ADMIN"] } });
+      try {
+        await setProjectCertificationMode({ projectId, mode: "BLOQER", expectedMode: null }, admin);
+        const race = await Promise.allSettled([
+          createCertification(
+            { projectId, budgetId: s.budget.id, periodStart: date, periodEnd: date },
+            ctx,
+          ),
+          setProjectCertificationMode(
+            { projectId, mode: "OFFICIAL", expectedMode: "BLOQER" },
+            admin,
+          ),
+        ]);
+        assert.equal(race.filter((result) => result.status === "fulfilled").length, 1);
+        assert.ok(race.some((result) => result.status === "rejected" && conflict(result.reason)));
+        const state = await getProjectCertificationMode(projectId, admin);
+        assert.equal(state.canManage, true);
+        assert.equal(state.conflictingDrafts, false);
+        assert.equal(state.mode, state.hasDrafts ? "BLOQER" : "OFFICIAL");
+        if (!state.hasDrafts) {
+          await setProjectCertificationMode(
+            { projectId, mode: "BLOQER", expectedMode: "OFFICIAL" },
+            admin,
+          );
+          await createCertification(
+            { projectId, budgetId: s.budget.id, periodStart: date, periodEnd: date },
+            ctx,
+          );
+        }
+        const draft = await prisma.certification.findFirstOrThrow({
+          where: { tenantId, projectId },
+        });
+        await deleteCertificationDraft(
+          {
+            projectId,
+            certificationId: draft.id,
+            expectedRevision: draft.updatedAt.toISOString(),
+            acknowledgeNotes: false,
+          },
+          admin,
+        );
+        assert.equal(await prisma.certification.count({ where: { tenantId, projectId } }), 0);
+      } finally {
+        await prisma.userMembership.updateMany({ where, data: { roles: ["PROJECT_MANAGER"] } });
+      }
+    });
+    it("D-169 preserves a legacy empty draft until reviewed, audits deletion and reuses only the available number", async () => {
+      const s = await scope({ mode: null });
+      const projectId = s.project.id;
+      const period = { projectId, budgetId: s.budget.id, periodStart: date, periodEnd: date };
+      const legacy = await prisma.certification.create({
+        data: {
+          ...period,
+          periodStart: day,
+          periodEnd: day,
+          number: 1,
+          tenantId,
+          companyId,
+          internalNotes: "private synthetic notes",
+        },
+      });
+      const config = { projectId, expectedMode: null, mode: "OFFICIAL" as const };
+      const draft = await getCertificationById(legacy.id, ctx);
+      assert.equal(draft.draftControls?.deletion?.hasNotes, true);
+      assert.equal(draft.draftControls?.blocked, true);
+      assert.equal((await getProjectCertificationMode(projectId, ctx)).mode, null);
+      await assert.rejects(() => setProjectCertificationMode(config, ctx), conflict);
+      const input = {
+        projectId,
+        certificationId: legacy.id,
+        expectedRevision: legacy.updatedAt.toISOString(),
+        acknowledgeNotes: true,
+      };
+      await assert.rejects(() => deleteCertificationDraft(input, pm), denied);
+      await assert.rejects(
+        () => deleteCertificationDraft(input, { ...pm, roles: ["OWNER"] }),
+        denied,
+      );
+      await assert.rejects(
+        () => deleteCertificationDraft({ ...input, acknowledgeNotes: false }, ctx),
+        invalid,
+      );
+      await assert.rejects(
+        () => deleteCertificationDraft({ ...input, expectedRevision: day.toISOString() }, ctx),
+        conflict,
+      );
+      const other = await scope();
+      await assert.rejects(() =>
+        deleteCertificationDraft({ ...input, projectId: other.project.id }, ctx),
+      );
+      await failAudit(() => deleteCertificationDraft(input, ctx));
+      assert.ok(await prisma.certification.findUnique({ where: { id: legacy.id } }));
+      const deletes = await Promise.allSettled([
+        deleteCertificationDraft(input, ctx),
+        deleteCertificationDraft(input, ctx),
+      ]);
+      assert.equal(deletes.filter((r) => r.status === "fulfilled").length, 1);
+      const logs = await prisma.auditLog.findMany({
+        where: { tenantId, projectId, entityId: legacy.id, action: "certification.draft_deleted" },
+      });
+      assert.equal(logs.length, 1);
+      assert.doesNotMatch(JSON.stringify(logs), /private synthetic notes/);
+      await setProjectCertificationMode(config, ctx);
+      await setProjectCertificationMode(
+        { ...config, mode: "BLOQER", expectedMode: "OFFICIAL" },
+        ctx,
+      );
+      const next = await createCertification(period, ctx);
+      assert.equal(next.code, "CERT-001");
+      assert.notEqual(next.id, legacy.id);
+      await cancelCertification(next.id, ctx);
+      assert.equal((await createCertification(period, ctx)).code, "CERT-002");
+    });
+    it("D-169 refuses a line even at zero, an amount without lines, issue history and any linked document", async () => {
+      const s = await scope({ price: "1" });
+      const projectId = s.project.id;
+      const make = () =>
+        createCertification(
+          { projectId, budgetId: s.budget.id, periodStart: date, periodEnd: date },
+          ctx,
+        );
+      async function remove(id: string) {
+        const cert = await prisma.certification.findUniqueOrThrow({ where: { id } });
+        return deleteCertificationDraft(
+          {
+            projectId,
+            certificationId: id,
+            expectedRevision: cert.updatedAt.toISOString(),
+            acknowledgeNotes: true,
+          },
+          ctx,
+        );
+      }
+      const draft = await make();
+      await saveCertificationMeasurement(
+        {
+          certificationId: draft.id,
+          rows: [{ wbsNodeId: s.node.id, included: true, currentQty: "0.0001", physicalPct: "1" }],
+        },
+        ctx,
+      );
+      assert.equal((await getCertificationById(draft.id, ctx)).totalAmount, "0.00");
+      await assert.rejects(() => remove(draft.id), conflict);
+      const amount = await make();
+      await prisma.certification.update({
+        where: { id: amount.id },
+        data: { totalAmount: "0.01" },
+      });
+      await assert.rejects(() => remove(amount.id), conflict);
+      const withDoc = await make();
+      await assert.rejects(
+        () =>
+          afterPreflight(
+            () => remove(withDoc.id),
+            () => signedDocument(projectId, "CERTIFICATION", withDoc.id),
+          ),
+        conflict,
+      );
+      assert.ok((await getCertificationById(withDoc.id, ctx)).draftControls?.deletion?.reason);
+      const withInvoice = await make();
+      await prisma.salesInvoice.create({
+        data: {
+          tenantId,
+          projectId,
+          companyId,
+          clientContactId: clientId,
+          number: ++sequence,
+          certificationId: withInvoice.id,
+          issueDate: day,
+          dueDate: day,
+          status: "CANCELLED",
+        },
+      });
+      await assert.rejects(() => remove(withInvoice.id), conflict);
+      const issued = await approved(s);
+      await assert.rejects(() => remove(issued), conflict);
+      await cancelCertification(issued, ctx, "Synthetic cancellation after issue");
+      await assert.rejects(() => remove(issued), conflict);
+      await prisma.project.update({ where: { id: projectId }, data: { certificationMode: null } });
+      const prior = await getProjectCertificationMode(projectId, ctx);
+      assert.equal(prior.mode, "BLOQER");
+      assert.ok(prior.locked);
+    });
+    it("D-169 protects pending attachments and prevents uploads to a concurrently deleted draft", async () => {
+      const s = await scope();
+      const projectId = s.project.id;
+      const make = () =>
+        createCertification(
+          { projectId, budgetId: s.budget.id, periodStart: date, periodEnd: date },
+          ctx,
+        );
+      const upload = (id: string) =>
+        initiateDocumentUpload(
+          {
+            projectId,
+            linkedEntityType: "CERTIFICATION",
+            linkedEntityId: id,
+            originalFileName: "medicion.pdf",
+            mimeType: "application/pdf",
+            category: "CERTIFICATE",
+            idempotencyKey: randomUUID(),
+            sizeBytes: 12,
+          },
+          ctx,
+        );
+      const remove = (cert: Awaited<ReturnType<typeof make>>) =>
+        deleteCertificationDraft(
+          {
+            projectId,
+            certificationId: cert.id,
+            expectedRevision: cert.updatedAt.toISOString(),
+            acknowledgeNotes: false,
+          },
+          ctx,
+        );
+      await withSyntheticStorageObjects(async () => {
+        const first = await make();
+        assert.equal((await upload(first.id)).status, "UPLOADING");
+        await assert.rejects(() => remove(first), conflict);
+        const second = await make();
+        await assert.rejects(
+          () =>
+            afterPreflight(
+              () => upload(second.id),
+              () => remove(second),
+            ),
+          { code: "NOT_FOUND" },
+        );
+        assert.equal(await prisma.certification.count({ where: { tenantId, id: second.id } }), 0);
+        assert.equal(
+          await prisma.documentAttachment.count({
+            where: { tenantId, projectId, linkedEntityId: second.id },
+          }),
+          0,
+        );
+      });
+    });
+    it("D-169 defaults the evolution report to the approved budget with an official sheet", async () => {
+      const s = await contractualScope();
+      const projectId = s.project.id;
+      const extra = await scope({ projectId, parentBudgetId: s.budget.id, version: 2, companyId });
+      await publishContractSheet(
+        {
+          ...s.input,
+          budgetId: extra.budget.id,
+          items: s.input.items.map((row) => ({ ...row, wbsNodeIds: [] })),
+        },
+        ctx,
+      );
+      const report = await getCertificationEvolutionReport(projectId, {}, ctx);
+      assert.equal(report.type, "REPORT");
+      assert.equal(report.budgetId, extra.budget.id);
+      assert.equal(report.budgetTotalSale, "200.00");
+    });
+    it("D-169 never mixes historical sheets and the quote of a child budget", async () => {
+      const s = await contractualScope();
+      const projectId = s.project.id;
+      const extra = await scope({ projectId, parentBudgetId: s.budget.id, version: 2 });
+      const { id: contractSheetId } = await publishContractSheet(s.input, ctx);
+      await prisma.project.update({ where: { id: projectId }, data: { certificationMode: null } });
+      assert.equal((await getProjectCertificationMode(projectId, ctx)).mode, "OFFICIAL");
+      await assert.rejects(
+        () => createCertification({ ...s.period, budgetId: extra.budget.id }, ctx),
+        conflict,
+      );
+      const progress = await getProjectProgressReport(projectId, { dateTo: date }, ctx);
+      assert.equal(progress.type, "REPORT");
+      assert.equal(progress.financial.budgetSale, "200.00");
+      assert.equal(progress.financial.budgetCost, "200.00");
+      assert.equal(progress.rows.find((row) => row.budgetId === extra.budget.id)?.budgetSale, null);
+      await assert.rejects(
+        () => getCertificationEvolutionReport(projectId, { budgetId: extra.budget.id }, ctx),
+        conflict,
+      );
+      await assert.rejects(
+        () =>
+          setProjectCertificationMode({ projectId, mode: "BLOQER", expectedMode: "OFFICIAL" }, ctx),
+        conflict,
+      );
+      await prisma.certification.create({
+        data: {
+          projectId,
+          tenantId,
+          companyId,
+          budgetId: extra.budget.id,
+          periodStart: day,
+          periodEnd: day,
+          number: 1,
+          status: "ISSUED",
+          issueDate: day,
+        },
+      });
+      const mixed = await getProjectCertificationMode(projectId, ctx);
+      assert.ok(mixed.mixed);
+      assert.equal(mixed.mode, null);
+      await assert.rejects(
+        () => createCertification({ ...s.period, contractSheetId }, ctx),
+        conflict,
+      );
+      assert.equal(await prisma.certification.count({ where: { projectId, tenantId } }), 1);
+    });
     it("keeps the project client when a sheet was published while editing a shared work", async () => {
       const s = await contractualScope(true);
       const other = await prisma.contact.create({
@@ -624,6 +993,10 @@ describe(
     });
     it("retains an existing WBS certificate and forbids resetting its limits by publishing a sheet", async () => {
       const s = await contractualScope();
+      await setProjectCertificationMode(
+        { projectId: s.project.id, expectedMode: "OFFICIAL", mode: "BLOQER" },
+        ctx,
+      );
       const id = await approved(s);
       await assert.rejects(() => publishContractSheet(s.input, ctx), conflict);
       assert.equal(

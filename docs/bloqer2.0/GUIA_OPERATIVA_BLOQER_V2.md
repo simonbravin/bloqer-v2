@@ -1580,20 +1580,28 @@ Una certificación aprobada muestra **Liquidación**: **Sin liquidar**, **Liquid
 
 ### 11.1 Elegir el presupuesto para certificar
 
-En **Nueva certificación**, revisá el presupuesto aprobado o cerrado de la obra. Si hay varios, seleccioná el que corresponde. Antes de ingresar las fechas, compará la cotización con la oferta que aceptó el cliente. Si el presupuesto todavía no tiene certificaciones vigentes ni planilla publicada y tenés permiso para publicar, podés elegir la base.
+En **Certificaciones de cliente**, un administrador o propietario de la obra activa elige la modalidad y pulsa **Confirmar modalidad**. La elección abarca todas las certificaciones de cliente del proyecto. También podés consultarla en la ficha de la obra, en **Datos del proyecto → Modalidad de certificación**.
 
-- **Cotización de Bloqer**. Elegila si coinciden las partidas y los precios de venta. Seguí en §11.2. Al crear el primer borrador queda fijada esta base.
-- **Presupuesto oficial**. Elegilo si cambian las partidas, las cantidades o los importes. Pulsá **Cargar presupuesto oficial** para revisar la oferta adjudicada en Excel. El presupuesto operativo sigue disponible para gestionar costos y compras.
+- **Cotización de Bloqer** permite certificar con las partidas y precios de venta de presupuestos aprobados o cerrados, incluidos los adicionales. Continuá en §11.2.
+- **Presupuesto oficial** permite certificar con la oferta adjudicada por el comitente. La obra conserva el presupuesto interno para costos, compras y avance físico. Un adicional del mismo contrato se certifica mediante su adenda firmada. No sumes el adicional operativo como otra venta.
 
-La elección se hace por presupuesto. Si ya existe una planilla publicada o hay certificaciones en borrador, emitidas o aprobadas, revisá la base que indica Bloqer. Si necesitás otra fuente, conciliá primero los antecedentes con Administración. Si te falta permiso para publicar el presupuesto oficial, pedí a Administración que lo cargue antes de crear el primer borrador.
+Usá **Cambiar modalidad** antes de publicar la primera planilla oficial o emitir el primer certificado. Si hay borradores, resolvelos primero. Una vez publicada una planilla o emitido un certificado, la modalidad queda fija aunque luego se anule el certificado. El jefe de obra puede medir y emitir con la modalidad definida.
+
+En obras anteriores, Bloqer conserva la fuente de las planillas publicadas o emisiones existentes. Si hay antecedentes de ambas modalidades, pedí a Administración que revise el historial. No vuelvas a cargar esas operaciones.
+
+#### Eliminar un borrador vacío
+
+Abrí la certificación y elegí **Eliminar borrador**. Solo administradores y propietarios pueden eliminar un borrador nunca emitido con importe cero, sin partidas, facturas ni documentos vinculados. Si tiene notas, leelas y marcá **Revisé las notas y acepto eliminarlas**. Confirmá **Eliminar borrador**. La eliminación es definitiva y queda registrada en Auditoría. Si era el único certificado, el próximo vuelve a ser **CERT-001**. Las demás certificaciones conservan su número.
+
+Para mantener el registro y su número, usá **Cancelar certificación**. Si la obra tenía únicamente borradores anteriores sin modalidad, volvé al listado para definirla cuando estén resueltos.
 
 #### Cargar y consultar el presupuesto oficial
 
-1. También podés abrir **Presupuesto oficial** desde la cabecera de **Certificaciones de cliente**. Verificá el contrato activo con el cliente de la obra, la empresa, la moneda y el monto adjudicado. Para publicar necesitás aprobación de Contratos como administrador o propietario, edición de Certificaciones y lectura de Presupuestos.
+1. En la cabecera de **Certificaciones de cliente**, elegí **Cargar presupuesto oficial**. Después de publicar, el botón se llama **Presupuesto oficial**. Verificá el contrato activo con el cliente de la obra, la empresa, la moneda y el monto adjudicado. Para publicar necesitás aprobación de Contratos como administrador o propietario, edición de Certificaciones y lectura de Presupuestos.
 2. Elegí **Presupuesto de la obra**, **Contrato de cliente** y **Versión contractual**. Para una adenda firmada con cambio de monto cargá la planilla completa actualizada. Conservá códigos, unidades y cantidades de partidas ya medidas. No vuelvas a sumar el adicional en el mismo alcance.
 3. Seleccioná **Archivo XLSX** de hasta 3 MB. Indicá **Nombre de la hoja** si hay varias. Pulsá **Revisar planilla** y contrastá códigos, importes, incidencias y diferencias de redondeo. **Vincular EDT** permite elegir una partida operativa comparable para sugerir avances. Podés dejarla **Sin vínculo**. El vínculo nunca reparte dinero.
-4. Marcá **Confirmo que revisé las partidas, los importes y las advertencias** y usá **Publicar planilla**. Esto fija la fuente de certificación del presupuesto. Los costos, las compras y el libro continúan en la EDT. No se puede sustituir la planilla publicada ni certificar ese mismo presupuesto otra vez por la EDT.
-5. Publicar la planilla no crea un certificado. Si empezaste en **Nueva certificación**, continuá en ese formulario. Si entraste desde la cabecera, abrí **Nueva certificación**. Completá las fechas y revisá la versión de la **Planilla contractual** vigente al **Fin del período**. Si una adenda cambia el monto, publicá la versión correspondiente al cierre antes de continuar. Una prórroga que sólo modifica el plazo mantiene la misma planilla. Pulsá **Crear certificación** para abrir el borrador.
+4. Marcá **Confirmo que revisé las partidas, los importes y las advertencias** y usá **Publicar planilla**. Esto fija la modalidad oficial para toda la obra. Los costos, las compras y el libro continúan en la EDT. No se puede sustituir la planilla publicada ni certificar ese mismo presupuesto otra vez por la EDT.
+5. Publicar la planilla no crea un certificado. Abrí **Nueva certificación**. Completá las fechas y revisá la versión de la **Planilla contractual** vigente al **Fin del período**. Si una adenda cambia el monto, publicá la versión correspondiente al cierre antes de continuar. Una prórroga que sólo modifica el plazo mantiene la misma planilla. Pulsá **Crear certificación** para abrir el borrador.
 6. Para consultar el detalle sin iniciar otra medición, abrí **Presupuesto oficial**, seleccioná el presupuesto y usá **Ver planilla publicada**.
 
 Antes de publicar, verificá el cliente de la obra y las diferencias de redondeo. Una vez publicada la planilla, el cliente queda vinculado al contrato. Si la suma de las partidas supera la adjudicación, corregí el origen antes de publicar. Bloqer impide emitir por encima del límite aunque la diferencia sea de un centavo.
@@ -1637,7 +1645,7 @@ stateDiagram-v2
   APPROVED --> [*]
 ```
 
-1. En **Nueva certificación** elegí o revisá la base según §11.1. Usá **Completar mes** o ingresá **Inicio del período** y **Fin del período** a mano. Revisá las fechas y la **Base de certificación**. Pulsá **Crear certificación**. Si corresponde **Planilla contractual**, medí según §11.1 y continuá en el paso 3.
+1. En **Nueva certificación** revisá la modalidad ya definida según §11.1. Si hay varios presupuestos habilitados, elegí el que corresponde. Usá **Completar mes** o ingresá **Inicio del período** y **Fin del período** a mano. Revisá las fechas y la **Base de certificación**. Pulsá **Crear certificación**. Si corresponde **Planilla contractual**, medí según §11.1 y continuá en el paso 3.
 2. Cuando la base es **Presupuesto del proyecto**, en **Planilla de medición** cada partida ocupa una fila. Los rubros padres se despliegan y no se miden. **Buscar por código o nombre de partida** encuentra también dentro de rubros cerrados y muestra sus padres. **Expandir todo** / **Contraer todo** facilita recorrer la EDT. **Totales del período** y acciones aparecen sobre la tabla.
    - **Medir** y **Editar** están junto al nombre de la partida, en la primera columna. Al cerrar el diálogo con Escape, el foco vuelve al botón de la partida o a la búsqueda si la fila ya no se muestra.
    - **Medir** propone el avance físico aprobado hasta el cierre, descontando lo certificado en otros certificados emitidos/aprobados. Si el avance real es 37% y ya certificaste 12%, propone 25% adicionales. No toma partes posteriores al cierre ni reserva saldo por borradores.

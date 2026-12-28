@@ -27,14 +27,16 @@ Es el vínculo formal entre obra ejecutada y cobro; sin certificación ordenada 
 Ver [`STATE_MACHINES.md`](../01-domain/STATE_MACHINES.md) § Certification.
 
 ## 8. Acciones disponibles
+- Definir la modalidad de toda la obra (D-169). La elección se mantiene para presupuestos adicionales y adendas.
 - Crear borrador con líneas por ítem.
+- Eliminar un borrador vacío nunca emitido con importe cero, sin partidas, documentos ni facturas, previa confirmación de notas. La auditoría se conserva.
 - Emitir con la fecha que figura en el certificado original. La fecha queda fija desde `ISSUED`.
 - Marcar aprobación o rechazo del cliente (`APPROVED` / `REJECTED`).
 - **Facturar:** emite **`SalesInvoice`** vinculada; **`Certification.status` no incluye `INVOICED`** ([BR-CERT-007]) — “¿facturada?” = existe factura/AR vinculada; impacto financiero AR + recálculo de `payment_status` (eventos `receivable.payment_status_recalculated` / flujo en [`EVENTS_AND_AUTOMATIONS.md`](../01-domain/EVENTS_AND_AUTOMATIONS.md)).
 - Anular con motivo (`CANCELLED`).
 
 ## 9. Pantallas y vistas necesarias
-- En **Certificaciones de cliente**, **Planilla contractual** permite revisar el XLSX y confirmar la adjudicación o una versión completa por adenda. La base del alta depende del presupuesto y fin de período. En **Medición contractual** se revisan partidas, sugerencias comparables del libro y actas XLSX. La consulta de un PDF sólo aporta evidencia. El operador confirma cada selección por separado de la emisión.
+- En **Certificaciones de cliente**, **Planilla contractual** permite revisar el XLSX y confirmar la adjudicación o una versión completa por adenda. La modalidad se define una vez por proyecto. El fin de período determina la versión contractual. En **Medición contractual** se revisan partidas, sugerencias comparables del libro y actas XLSX. La consulta de un PDF sólo aporta evidencia. El operador confirma cada selección por separado de la emisión.
 - Los controles de EDT, compras y recepciones siguientes corresponden a la base operativa.
 - Planilla compacta con una fila por partida, padres EDT desplegables (no medibles), búsqueda por código/nombre y totales/acciones sobre la tabla. La búsqueda conserva los ancestros y abre las coincidencias. El encabezado (período y notas) se edita en diálogo.
 - **Medir** propone el avance físico aprobado hasta el fin del período pendiente de certificar. Se muestran anteriores, este certificado, acumulado y saldo. La sugerencia y el importe se pueden revisar y modificar mediante la cantidad; abrir el diálogo no guarda ni incluye una partida. Una medición existente conserva sus valores y su precio de venta snapshot.
@@ -83,13 +85,13 @@ Se adoptan esos criterios de presentación y trazabilidad con las entidades y re
 
 ### Baseline venta vs certificado
 
-La base de venta es la planilla vigente cuando corresponde y la venta por ítem operativo en los demás presupuestos. El acumulado viene de `CertificationLine`. R-012 compara por código contractual entre vigencias o por partida WBS. R-002 mantiene la referencia operativa para el avance físico. El control de costos incorpora los certificados contractuales al total del presupuesto sin repartir ingresos por los vínculos informativos.
+En modalidad oficial la base de venta es la planilla vigente. Cada presupuesto sin planilla aporta costos y ejecución física, sin sumar su cotización a la venta. En la modalidad Bloqer se usa la venta por ítem operativo. El acumulado viene de `CertificationLine`. R-012 compara por código contractual entre vigencias o por partida WBS. R-002 mantiene la referencia operativa para el avance físico. El control de costos incorpora los certificados contractuales al total del presupuesto sin repartir ingresos por los vínculos informativos.
 
 ## 15. Relación con otros módulos
 - **Presupuestos**, **Ventas/Facturación**, **Tesorería/Cobranzas**, **Contratos**.
 
 ## 16. Permisos
-Para publicar se requiere administración o propiedad con aprobación de Contratos, edición de Certificaciones y consulta de Presupuestos. Medir contra el contrato requiere consultar Contratos y editar Certificaciones en la obra y empresa habilitadas.
+Solo ADMIN y OWNER definen o modifican la modalidad y eliminan borradores vacíos. La primera publicación o emisión fija la modalidad. Los antecedentes mixtos requieren revisión. Para publicar se requiere administración o propiedad con aprobación de Contratos, edición de Certificaciones y consulta de Presupuestos. Medir contra el contrato requiere consultar Contratos y editar Certificaciones en la obra y empresa habilitadas.
 PM emite; FINANCE factura; ADMIN anula.
 
 ## 17. Eventos disparados / consumidos

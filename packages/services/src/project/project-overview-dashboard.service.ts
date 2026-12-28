@@ -4,6 +4,7 @@ import { compareDecimal, toIsoDateInTimeZone } from "@bloqer/utils";
 import type { DashboardKpi } from "../dashboard/tenant-dashboard.service";
 import { fmtDecimalEs, pushMoneyRowsKpi } from "../dashboard/kpi-helpers";
 import { projectDocumentActivityFilter } from "../documents/document-link-scope";
+import { readCertificationMode } from "../certification/certification-mode";
 import { listBudgetsByProject } from "../budget/budget.service";
 import { sumContractualBudgetsByCurrency } from "../budget/sum-contractual-budgets";
 import { computeBudgetSummaryKpis } from "../budget/budget-summary-kpis";
@@ -78,6 +79,7 @@ export type ProjectOverviewBillingVsCollections = {
 
 export type ProjectOverviewActivity = {
   certificationsCount: number | null;
+  certificationMode?: "BLOQER" | "OFFICIAL" | "MIXED" | null;
   purchaseRequestsCount: number | null;
   purchaseRequestsAwaitingQuotesCount: number | null;
   purchaseOrdersCount: number | null;
@@ -384,11 +386,15 @@ export async function getProjectOverviewDashboard(
   }
 
   let certificationsCount: number | null = null;
+  let certificationMode: ProjectOverviewActivity["certificationMode"];
   if (gate.isEnabled("CERTIFICATIONS") && can(ctx.roles, "VIEW", "CERTIFICATIONS")) {
     try {
-      certificationsCount = await prisma.certification.count({
-        where: { ...projectWhere, ...companyScopeFilter(ctx) },
-      });
+      const [count, source] = await Promise.all([
+        prisma.certification.count({ where: { ...projectWhere, ...companyScopeFilter(ctx) } }),
+        readCertificationMode(prisma, projectId, ctx),
+      ]);
+      certificationsCount = count;
+      certificationMode = source.mixed ? "MIXED" : source.mode;
     } catch {
       certificationsCount = null;
     }
@@ -508,6 +514,7 @@ export async function getProjectOverviewDashboard(
 
   const activity: ProjectOverviewActivity = {
     certificationsCount,
+    certificationMode,
     purchaseRequestsCount,
     purchaseRequestsAwaitingQuotesCount,
     purchaseOrdersCount,

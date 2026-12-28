@@ -4,6 +4,7 @@ import { toMoneyDecimal } from "../finance/money-decimal";
 import { ServiceError } from "../types";
 import type { ServiceContext } from "../types";
 import { lockProjectForOperationalMutation } from "../project/project-operational-guard";
+import { assertProjectCertificationMode } from "./certification-mode";
 import {
   assertCertificationBudgetActive,
   assertCertificationNode,
@@ -47,6 +48,12 @@ export async function _lockEditableCertification(
     );
   assertCertificationStatusEditable(cert.status);
   assertCertificationBudgetActive(cert.budget.status);
+  await assertProjectCertificationMode(
+    tx,
+    cert.projectId,
+    cert.contractSheetId ? "OFFICIAL" : "BLOQER",
+    ctx,
+  );
   if (expectedRevision && cert.updatedAt.toISOString() !== expectedRevision) {
     throw new ServiceError(
       "CONFLICT",

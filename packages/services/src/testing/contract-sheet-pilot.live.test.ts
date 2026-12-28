@@ -15,6 +15,10 @@ import {
 } from "../certification/certification.service";
 import { saveContractMeasurement } from "../certification/contract-measurement.service";
 import {
+  getProjectCertificationMode,
+  setProjectCertificationMode,
+} from "../certification/certification-settings.service";
+import {
   previewContractSheetXlsx,
   reviewContractMeasurementImport,
 } from "../certification/contract-sheet-import";
@@ -268,8 +272,10 @@ test(
     const output = await outputDirectory();
     await preparePrerequisites(ctx);
     await demoOwner();
+    const mode = await getProjectCertificationMode(projectId, ctx);
+    assert.equal(mode.canManage, true);
     const options = await listContractSheetOptions(projectId, ctx);
-    assert.ok(options.canPublish);
+    assert.equal(options.canPublish, mode.mode === "OFFICIAL");
     assert.deepEqual(
       options.contracts.map((c) => [c.id, c.baseAmount]),
       [[contractId, pilotAmount]],
@@ -332,6 +338,7 @@ test(
     const { offer, measurements } = contractSheetPilotBooks();
     const quote = previewContractSheetXlsx(offer, { expectedAmount: pilotAmount });
     assert.deepEqual(quote.errors, []);
+    await setProjectCertificationMode({ projectId, mode: "OFFICIAL", expectedMode: null }, ctx);
     const { id: contractSheetId } = await publishContractSheet(
       { projectId, budgetId, contractId, items: quote.items, sourceName: "oferta-demo-sur.xlsx" },
       ctx,
@@ -344,7 +351,7 @@ test(
     ] as const;
     const pending = new Map<string, string | null>();
     for (const [periodEnd, blockStartColumn, amount, issuedMonth, stage] of stages) {
-      const { id } = await createCertification(
+      const { id, number } = await createCertification(
         {
           projectId,
           budgetId,
@@ -354,6 +361,7 @@ test(
         },
         ctx,
       );
+      if (stage === "paid") assert.equal(number, 1);
       const first = await reviewContractMeasurementImport(
         id,
         measurements,
