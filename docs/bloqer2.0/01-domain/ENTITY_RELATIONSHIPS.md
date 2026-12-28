@@ -128,9 +128,52 @@ erDiagram
   SCHEDULE_ITEM ||--o{ SCHEDULE_ITEM : "hijo (parent_id)"
   SCHEDULE_ITEM }o--o{ WBS_NODE : "ScheduleItemWbsLink N:M"
 
+  CONTRACT ||--o{ CONTRACT_SHEET : "versiones de oferta"
+  ADDENDUM o|--o| CONTRACT_SHEET : "respalda versión"
+  BUDGET ||--o{ CONTRACT_SHEET : "delimita alcance"
+  CONTRACT_SHEET ||--|{ CONTRACT_SHEET_ITEM : "desglosa"
+  CONTRACT_SHEET_ITEM ||--o{ CONTRACT_SHEET_LINK : "vincula"
+  WBS_NODE ||--o{ CONTRACT_SHEET_LINK : "referencia operativa"
+  CONTRACT_SHEET o|--o{ CERTIFICATION : "fuente contractual"
   CERTIFICATION ||--o{ CERTIFICATION_LINE : "tiene"
-  CERTIFICATION_LINE }o--|| COST_ITEM : "certifica"
-  CERTIFICATION ||--o| BUDGET : "respaldada por"
+  CERTIFICATION_LINE }o--o| WBS_NODE : "partida operativa"
+  CERTIFICATION_LINE }o--o| CONTRACT_SHEET_ITEM : "partida contractual"
+  CERTIFICATION }o--|| BUDGET : "respaldada por"
+
+  CONTRACT_SHEET {
+    uuid id PK
+    uuid tenant_id FK
+    uuid company_id FK
+    uuid project_id FK
+    uuid budget_id FK
+    uuid contract_id FK
+    uuid addendum_id FK "opcional"
+    date effective_date
+    decimal amount
+    string source_name
+    uuid created_by FK
+    datetime created_at
+  }
+  CONTRACT_SHEET_ITEM {
+    uuid id PK
+    uuid tenant_id FK
+    uuid sheet_id FK
+    string code "único en planilla"
+    string name
+    string group_code
+    string group_name
+    string unit
+    decimal quantity
+    decimal incidence_pct
+    decimal amount
+    int source_row
+    int sort_order
+  }
+  CONTRACT_SHEET_LINK {
+    uuid tenant_id FK
+    uuid item_id PK,FK
+    uuid wbs_node_id PK,FK
+  }
 
   CHANGE_ORDER }o--o| CONTRACT : "ajusta"
   RFI |o--o{ CHANGE_ORDER : "origina"
@@ -161,6 +204,7 @@ erDiagram
     uuid id PK
     uuid project_id FK
     uuid budget_id FK
+    uuid contract_sheet_id FK "opcional"
     int number
     date period_start
     date period_end
@@ -170,7 +214,9 @@ erDiagram
   CERTIFICATION_LINE {
     uuid id PK
     uuid certification_id FK
-    uuid cost_item_id FK
+    uuid wbs_node_id FK "excluyente con contract_item_id"
+    uuid contract_item_id FK "excluyente con wbs_node_id"
+    decimal contract_period_pct "sólo contractual"
     decimal physical_progress_pct
     decimal economic_amount
   }
@@ -376,6 +422,10 @@ flowchart LR
 | Budget | WbsNode | 1:N | jerárquico |
 | WbsNode | CostItem | 1:N | hojas |
 | Project | Certification | 1:N | múltiples certificaciones |
+| Contract | ContractSheet | 1:N | una original y versiones completas por adenda firmada |
+| ContractSheet | ContractSheetItem | 1:N | partidas con código textual único por planilla |
+| ContractSheetItem | WbsNode | N:M | vínculo informativo por ContractSheetLink |
+| ContractSheet | Certification | 1:N | sólo en modalidad contractual |
 | Certification | CertificationLine | 1:N | una por ítem |
 | PurchaseRequest | PurchaseOrder | 1:N | N OC por adjudicación de líneas ([BR-PUR-024]) |
 | PurchaseRequestLine | PurchaseOrder | N:1 | `awardedPurchaseOrderId` (cobertura activa) |
@@ -514,3 +564,7 @@ Una UserMembership y una WhatsAppConnection delimitan cada WhatsAppLinkRequest. 
 ## WhatsAppInvoiceReceipt · D-166
 
 Un vínculo verificado puede recibir varios originales privados. Cada original admite como máximo un ingreso documental y éste a lo sumo una recepción. La empresa se obtiene del canal y la obra se fija en la web. La factura se obtiene por el resultado del ingreso. No hay relación con la bandeja de respuestas de proveedores.
+
+## Planilla contractual de certificación
+
+D-168. Un contrato puede tener una planilla adjudicada original y versiones por adenda. La planilla desglosa el contrato en partidas medibles con correspondencia opcional muchos a muchos a la EDT. Una certificación conserva su presupuesto de referencia y usa exclusivamente la EDT o su planilla vigente. Cada línea contractual pertenece a un ítem de esa misma planilla. Ver [diagrama y restricciones](../08-architecture/TECHNICAL_ERD.md#planilla-contractual-de-certificación).

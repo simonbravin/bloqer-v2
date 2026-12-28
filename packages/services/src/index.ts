@@ -43,6 +43,12 @@ export type { WbsImportProfile } from "./budget/wbs-code-rules";
 export * from "./certification/certification.service";
 export * from "./certification/certification-line.service";
 export * from "./certification/certification-measurement";
+export * from "./certification/contract-measurement.service";
+export * from "./certification/contract-sheet.service";
+export * from "./certification/contract-sheet-import";
+export * from "./certification/contract-certificate-ai.service";
+export * from "./reports/consolidated-cash-projection.service";
+export type { UnbilledCertificationProjection } from "./reports/unbilled-certifications";
 export {
   canViewArProjectArea,
   canEditArArea,
@@ -245,8 +251,18 @@ export * from "./treasury/treasury-attribution.service";
 export * from "./inventory/warehouse-transfer.service";
 export * from "./treasury-reports/treasury-reports.service";
 export * from "./inventory-reports/inventory-reports.service";
-export * from "./project-cash-flow/project-cash-flow.service";
-export * from "./project-cash-flow/project-cash-position-projection.service";
+export type * from "./project-cash-flow/project-cash-flow.service";
+export {
+  canViewProjectCashFlowReport,
+  getProjectCashFlowReport,
+  resolveProjectCashFlowDateRange,
+} from "./project-cash-flow/project-cash-flow.service";
+export type * from "./project-cash-flow/project-cash-position-projection.service";
+export {
+  getProjectCashPositionProjection,
+  getProjectCashPositionProjectionContext,
+  resolveProjectionAsOfDate,
+} from "./project-cash-flow/project-cash-position-projection.service";
 export * from "./documents/document.service";
 export * from "./documents/document-history.service";
 export * from "./documents/document-versions.service";

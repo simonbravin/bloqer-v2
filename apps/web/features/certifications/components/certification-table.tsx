@@ -1,5 +1,5 @@
-import { formatDate } from "@/lib/format";
 import Link from "next/link";
+import { Button } from "@/components/ui/button";
 import {
   Table,
   TableBody,
@@ -8,12 +8,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Button } from "@/components/ui/button";
-import { ListEmptyState } from "@/components/ui/list-empty-state";
 import { TableScroll } from "@/components/ui/table-scroll";
+import { formatDbDate } from "@/lib/format";
+import { formatMoneyAmount } from "@/lib/format-money";
 import { CertificationStatusBadge } from "./certification-status-badge";
 import type { CertificationListItem } from "./certification-list";
-import { formatMoneyAmount } from "@/lib/format-money";
 
 export function CertificationTable({
   certifications,
@@ -22,47 +21,51 @@ export function CertificationTable({
   certifications: CertificationListItem[];
   projectId: string;
 }) {
-  if (certifications.length === 0) {
-    return (
-      <ListEmptyState message="Sin certificaciones. Cree la primera para registrar avance de obra." />
-    );
-  }
-
   return (
     <TableScroll>
-      <Table>
+      <Table aria-label="Certificaciones de la obra" className="min-w-[720px]">
         <TableHeader>
           <TableRow>
-            <TableHead>N°</TableHead>
-            <TableHead>Período</TableHead>
+            <TableHead>Certificación</TableHead>
+            <TableHead>Período medido</TableHead>
+            <TableHead>Emisión</TableHead>
             <TableHead>Estado</TableHead>
             <TableHead className="text-right">Monto</TableHead>
-            <TableHead />
+            <TableHead>
+              <span className="sr-only">Acciones</span>
+            </TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {certifications.map((c) => (
             <TableRow key={c.id}>
-              <TableCell className="font-mono text-sm font-medium">
+              <TableCell>
                 <Link
                   href={`/proyectos/${projectId}/certificaciones/${c.id}`}
-                  className="text-primary hover:underline"
+                  className="font-mono text-sm font-medium text-primary hover:underline"
                 >
                   {c.code}
                 </Link>
+                <p className="mt-0.5 text-xs text-muted-foreground">{c.basisLabel}</p>
               </TableCell>
-              <TableCell className="text-sm">
-                {formatDate(c.periodStart)} — {formatDate(c.periodEnd)}
+              <TableCell className="whitespace-nowrap tabular-nums">
+                {formatDbDate(c.periodStart)} — {formatDbDate(c.periodEnd)}
               </TableCell>
+              <TableCell className="tabular-nums">{formatDbDate(c.issueDate)}</TableCell>
               <TableCell>
                 <CertificationStatusBadge status={c.status} />
               </TableCell>
-              <TableCell className="text-right font-mono text-sm">
+              <TableCell className="whitespace-nowrap text-right font-mono text-sm">
                 {formatMoneyAmount(c.totalAmount, c.currency)}
               </TableCell>
               <TableCell>
-                <Button variant="ghost" size="sm" asChild>
-                  <Link href={`/proyectos/${projectId}/certificaciones/${c.id}`}>Ver</Link>
+                <Button variant="ghost" size="sm" className="min-h-11 md:min-h-9" asChild>
+                  <Link
+                    href={`/proyectos/${projectId}/certificaciones/${c.id}`}
+                    aria-label={`Ver ${c.code}`}
+                  >
+                    Ver
+                  </Link>
                 </Button>
               </TableCell>
             </TableRow>

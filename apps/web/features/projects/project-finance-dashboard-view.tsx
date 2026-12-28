@@ -24,6 +24,7 @@ import {
 } from "@/features/finance/components/monthly-trend-range-toggle";
 import { CostCompositionChart } from "@/features/projects/cost-composition-chart";
 import { ProjectFinanceSnapshotPanel } from "@/features/project-cash-flow/project-finance-snapshot-panel";
+import { UnbilledCertifications } from "@/features/finance/components/unbilled-certifications";
 import { ProjectCashFlowChart } from "@/features/project-cash-flow/components/project-cash-flow-chart";
 import {
   FinanceLayerBadge,
@@ -348,6 +349,10 @@ export function ProjectFinanceDashboardView({ dashboard }: { dashboard: ProjectF
           </CardContent>
         </Card>
       ) : null}
+
+      {dashboard.cashProjection && (
+        <UnbilledCertifications projection={dashboard.cashProjection.unbilled} />
+      )}
 
       {dashboard.topSuppliers.length > 0 ? (
         <Card>

@@ -6,6 +6,8 @@ export type CertificationListItem = {
   code: string;
   periodStart: Date;
   periodEnd: Date;
+  issueDate: Date | null;
+  basisLabel: string;
   status: CertificationStatus;
   totalAmount: string;
   currency: string;

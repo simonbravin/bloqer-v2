@@ -214,6 +214,7 @@ export const AUDIT_ACTION_LABELS_ES: Record<string, string> = {
   "rfi.cancelled": "Consulta técnica cancelada",
   "rfi.overdue": "Aviso de consulta técnica vencida",
   "contract.created": "Contrato de cliente registrado",
+  "contract.sheet_published": "Planilla contractual confirmada",
   "change_order.created": "Orden de cambio registrada",
   "change_order.updated": "Borrador de orden de cambio editado",
   "change_order.submitted": "Orden de cambio enviada a aprobación",

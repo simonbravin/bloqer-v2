@@ -11,8 +11,8 @@ Es el vínculo formal entre obra ejecutada y cobro; sin certificación ordenada 
 
 ## 4. Datos que consume (inputs)
 - **Project** tipo público/privado.
-- **Budget** aprobado/cerrado y **CostItem** por línea.
-- Periodo certificado (fechas inicio/fin).
+- **Budget** aprobado/cerrado y una única base. Según D-168, cada línea corresponde a una partida operativa con **CostItem** o a una **ContractSheetItem** del contrato de cliente.
+- Período medido (`periodStart` y `periodEnd`) y fecha de emisión del certificado (`issueDate`).
 
 ## 5. Datos que produce (outputs)
 - **Certification** + **CertificationLine** con `% físico` del periodo y `$ económico`.
@@ -21,19 +21,21 @@ Es el vínculo formal entre obra ejecutada y cobro; sin certificación ordenada 
 - Acumulados por ítem para validar techos.
 
 ## 6. Entidades principales
-- **Certification**, **CertificationLine**.
+- **Certification**, **CertificationLine**, **ContractSheet**, **ContractSheetItem**, **ContractSheetLink**. Ver [ERD técnico](../08-architecture/TECHNICAL_ERD.md).
 
 ## 7. Estados y transiciones
 Ver [`STATE_MACHINES.md`](../01-domain/STATE_MACHINES.md) § Certification.
 
 ## 8. Acciones disponibles
 - Crear borrador con líneas por ítem.
-- Emitir (inmutable respecto de `ISSUED`+).
+- Emitir con la fecha que figura en el certificado original. La fecha queda fija desde `ISSUED`.
 - Marcar aprobación o rechazo del cliente (`APPROVED` / `REJECTED`).
 - **Facturar:** emite **`SalesInvoice`** vinculada; **`Certification.status` no incluye `INVOICED`** ([BR-CERT-007]) — “¿facturada?” = existe factura/AR vinculada; impacto financiero AR + recálculo de `payment_status` (eventos `receivable.payment_status_recalculated` / flujo en [`EVENTS_AND_AUTOMATIONS.md`](../01-domain/EVENTS_AND_AUTOMATIONS.md)).
 - Anular con motivo (`CANCELLED`).
 
 ## 9. Pantallas y vistas necesarias
+- En **Certificaciones de cliente**, **Planilla contractual** permite revisar el XLSX y confirmar la adjudicación o una versión completa por adenda. La base del alta depende del presupuesto y fin de período. En **Medición contractual** se revisan partidas, sugerencias comparables del libro y actas XLSX. La consulta de un PDF sólo aporta evidencia. El operador confirma cada selección por separado de la emisión.
+- Los controles de EDT, compras y recepciones siguientes corresponden a la base operativa.
 - Planilla compacta con una fila por partida, padres EDT desplegables (no medibles), búsqueda por código/nombre y totales/acciones sobre la tabla. La búsqueda conserva los ancestros y abre las coincidencias. El encabezado (período y notas) se edita en diálogo.
 - **Medir** propone el avance físico aprobado hasta el fin del período pendiente de certificar. Se muestran anteriores, este certificado, acumulado y saldo. La sugerencia y el importe se pueden revisar y modificar mediante la cantidad; abrir el diálogo no guarda ni incluye una partida. Una medición existente conserva sus valores y su precio de venta snapshot.
 - **Compras** y **Recepciones** son alternativas explícitas: porcentaje de costo comprado/recibido sobre costo presupuestado, convertido a cantidad contractual pendiente y valorizado al PU de venta. No se copian costos como ingresos ni se modifica automáticamente el % físico al elegir estas alternativas. Fuente, fecha de corte y ausencia de datos se muestran al usuario. Físico y económico siguen independientes (D-003).
@@ -41,6 +43,12 @@ Ver [`STATE_MACHINES.md`](../01-domain/STATE_MACHINES.md) § Certification.
 - Editor de líneas ya emitidas con columnas: ítem, % periodo, % acumulado, $ periodo, $ acumulado, techo presupuesto; indicador de **`status`** y de **`payment_status`** (derivado, solo lectura en flujo normal).
 - Alertas y bloqueo de exceso acumulado de cantidad o físico en cualquier tipo de obra (D-119).
 - Histórico por proyecto.
+
+### Fechas de certificados anteriores
+
+El borrador admite períodos anteriores. El fin del período determina la versión de la planilla contractual, el corte del libro de obra y el mes del importe certificado en R-012. Al emitir, **Fecha de emisión del certificado** propone el día actual en la zona horaria de la organización. Se puede elegir una fecha anterior. El servicio rechaza fechas inexistentes o futuras. Guarda la fecha documental en `Certification.issueDate` y en el evento `certification.issued`. Los campos de creación y el instante de auditoría conservan la fecha y hora de la operación en Bloqer.
+
+Para reconstruir varios meses conviene cargar y emitir primero el más antiguo. Cada medición toma como anterior lo emitido y aprobado en los demás certificados. La numeración interna sigue el orden de alta. Si hay certificados posteriores, revisá los antecedentes antes de seguir. El circuito mantiene los límites acumulados y la verificación de adendas vigentes.
 
 ### Referencias UX evaluadas (2026-10-22)
 
@@ -51,6 +59,7 @@ Ver [`STATE_MACHINES.md`](../01-domain/STATE_MACHINES.md) § Certification.
 Se adoptan esos criterios de presentación y trazabilidad con las entidades y reglas de Bloqer. No se agregan retenciones, valuación automática de acopios ni conversión entre monedas: requieren sus decisiones de producto correspondientes.
 
 ## 10. Reglas de negocio
+- **D-168** mantiene el importe adjudicado de cada partida por el porcentaje económico del período. Se señalan diferencias de redondeo sin distribuirlas. Se verifican el anterior y los saldos por código al guardar y emitir.
 - **BR-CERT-007**: sin estado `INVOICED` en `Certification.status`; facturación = vínculo a `SalesInvoice`/`Receivable` ([`BUSINESS_RULES.md`](../01-domain/BUSINESS_RULES.md)).
 - **BR-CERT-PAYMENT-001**: `payment_status` derivado de receivables y cobranzas; no es parte del `status` de ciclo; recálculo vía `receivable.payment_status_recalculated` / `receivable.overdue_detected` según [`EVENTS_AND_AUTOMATIONS.md`](../01-domain/EVENTS_AND_AUTOMATIONS.md).
 - **BR-CERT-002**: guardar y emitir bloquean cantidad acumulada superior al presupuesto vigente en **PUBLIC y PRIVATE** ([D-119]).
@@ -74,12 +83,13 @@ Se adoptan esos criterios de presentación y trazabilidad con las entidades y re
 
 ### Baseline venta vs certificado
 
-La **venta presupuestada** por ítem (`CostItem`) es baseline; el **certificado acumulado** viene de `CertificationLine`. R-CERT-02 compara ambos por partida WBS sin duplicar montos en otra tabla.
+La base de venta es la planilla vigente cuando corresponde y la venta por ítem operativo en los demás presupuestos. El acumulado viene de `CertificationLine`. R-012 compara por código contractual entre vigencias o por partida WBS. R-002 mantiene la referencia operativa para el avance físico. El control de costos incorpora los certificados contractuales al total del presupuesto sin repartir ingresos por los vínculos informativos.
 
 ## 15. Relación con otros módulos
 - **Presupuestos**, **Ventas/Facturación**, **Tesorería/Cobranzas**, **Contratos**.
 
 ## 16. Permisos
+Para publicar se requiere administración o propiedad con aprobación de Contratos, edición de Certificaciones y consulta de Presupuestos. Medir contra el contrato requiere consultar Contratos y editar Certificaciones en la obra y empresa habilitadas.
 PM emite; FINANCE factura; ADMIN anula.
 
 ## 17. Eventos disparados / consumidos
@@ -89,6 +99,7 @@ PM emite; FINANCE factura; ADMIN anula.
 **Fase 1**.
 
 ## 19. Preguntas abiertas
+- [Q-103](../00-product/OPEN_QUESTIONS.md#q-103--correspondencia-entre-partidas-internas-y-planilla-del-comitente) para antecedentes de Oficina, recuperos y cambios de cómputo de partidas ya medidas.
 - Retenciones acumuladas fondo de reparo ([Q-023]).
 
 ## Hallazgo — AG-08: negativos sin procedimiento autorizado

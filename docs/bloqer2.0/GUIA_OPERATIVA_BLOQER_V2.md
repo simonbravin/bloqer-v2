@@ -97,6 +97,8 @@ El botón es circular y compacto: muestra el ícono de destellos y despliega el 
 - Ofrecer **links internos** a pantallas (chips debajo de la respuesta); los href vienen de las tools del backend, no de URLs inventadas por el modelo.
 - En preguntas abiertas («¿cómo viene esta obra?», «qué debería preocuparme?») prioriza **pocos insights** con explicación, acciones sugeridas y links — no un inventario de todos los KPIs.
 
+La revisión opcional de un certificado en PDF se inicia desde el borrador de **Certificaciones de cliente → Medición contractual → Consultar PDF**. Allí podés elegir la lectura local o autorizar el envío del PDF al proveedor de IA para una consulta. Ver §11.1.
+
 #### Consultar Compras y preparar borradores
 
 - Desde la obra, preguntá «¿Qué falta recibir de la OC-042?», «¿Qué cotizaciones tiene la SC-018?» o «¿Qué recepciones de la OC-042 se confirmaron?». También podés buscar órdenes por razón social o nombre de fantasía. Con acceso a facturas de proveedor, preguntá «¿Cuánto recibimos, facturamos y pagamos de la OC-042?». Los pagos compartidos se revisan en la cuenta por pagar común y los borradores reservados se muestran por separado. Revisá la empresa y obra de la respuesta. Para consultar otra obra, abrila primero. El acceso a solicitudes por sí solo no permite consultar precios de cotizaciones ni órdenes.
@@ -949,6 +951,7 @@ stateDiagram-v2
 3. Elegí **Enviar a revisión**. Un Administrador o Propietario que no haya creado la adenda ni editado sus condiciones coteja el cambio y elige **Aprobar adenda**. Puede devolverla con observaciones para que el autor corrija y la vuelva a enviar. Después de aprobar, las condiciones vigentes siguen siendo las anteriores.
 4. Cuando ambas partes hayan firmado, Administración o el Propietario adjunta el PDF de **esa adenda** y elige **Registrar firma**. Abrí el contrato para comparar los valores originales, los vigentes y el historial. Si la vigencia pactada es futura, el monto y el fin cambian al llegar esa fecha.
 5. Para reconocer el alcance adicional en el presupuesto de la obra, seguí el procedimiento de §6.3. La aprobación de ese presupuesto tiene su propio historial.
+6. Cuando la obra usa una planilla contractual, antes de firmar una reducción comprobá los certificados emitidos y aprobados. El sistema bloquea una reducción por debajo de lo certificado. Si cambia el monto, publicá la nueva planilla completa en **Certificaciones de cliente** según §11.1.
 
 ### 6.5 Tramitar una orden de cambio desde una consulta técnica
 
@@ -1575,9 +1578,53 @@ Una certificación aprobada muestra **Liquidación**: **Sin liquidar**, **Liquid
 
 **Ruta:** Contratos y certificaciones → **Certificaciones de cliente** → `/proyectos/[id]/certificaciones`
 
-### 11.1 Precondición
+### 11.1 Elegir el presupuesto para certificar
 
-- Presupuesto `APPROVED` o `CLOSED`.
+En **Nueva certificación**, revisá el presupuesto aprobado o cerrado de la obra. Si hay varios, seleccioná el que corresponde. Antes de ingresar las fechas, compará la cotización con la oferta que aceptó el cliente. Si el presupuesto todavía no tiene certificaciones vigentes ni planilla publicada y tenés permiso para publicar, podés elegir la base.
+
+- **Cotización de Bloqer**. Elegila si coinciden las partidas y los precios de venta. Seguí en §11.2. Al crear el primer borrador queda fijada esta base.
+- **Presupuesto oficial**. Elegilo si cambian las partidas, las cantidades o los importes. Pulsá **Cargar presupuesto oficial** para revisar la oferta adjudicada en Excel. El presupuesto operativo sigue disponible para gestionar costos y compras.
+
+La elección se hace por presupuesto. Si ya existe una planilla publicada o hay certificaciones en borrador, emitidas o aprobadas, revisá la base que indica Bloqer. Si necesitás otra fuente, conciliá primero los antecedentes con Administración. Si te falta permiso para publicar el presupuesto oficial, pedí a Administración que lo cargue antes de crear el primer borrador.
+
+#### Cargar y consultar el presupuesto oficial
+
+1. También podés abrir **Presupuesto oficial** desde la cabecera de **Certificaciones de cliente**. Verificá el contrato activo con el cliente de la obra, la empresa, la moneda y el monto adjudicado. Para publicar necesitás aprobación de Contratos como administrador o propietario, edición de Certificaciones y lectura de Presupuestos.
+2. Elegí **Presupuesto de la obra**, **Contrato de cliente** y **Versión contractual**. Para una adenda firmada con cambio de monto cargá la planilla completa actualizada. Conservá códigos, unidades y cantidades de partidas ya medidas. No vuelvas a sumar el adicional en el mismo alcance.
+3. Seleccioná **Archivo XLSX** de hasta 3 MB. Indicá **Nombre de la hoja** si hay varias. Pulsá **Revisar planilla** y contrastá códigos, importes, incidencias y diferencias de redondeo. **Vincular EDT** permite elegir una partida operativa comparable para sugerir avances. Podés dejarla **Sin vínculo**. El vínculo nunca reparte dinero.
+4. Marcá **Confirmo que revisé las partidas, los importes y las advertencias** y usá **Publicar planilla**. Esto fija la fuente de certificación del presupuesto. Los costos, las compras y el libro continúan en la EDT. No se puede sustituir la planilla publicada ni certificar ese mismo presupuesto otra vez por la EDT.
+5. Publicar la planilla no crea un certificado. Si empezaste en **Nueva certificación**, continuá en ese formulario. Si entraste desde la cabecera, abrí **Nueva certificación**. Completá las fechas y revisá la versión de la **Planilla contractual** vigente al **Fin del período**. Si una adenda cambia el monto, publicá la versión correspondiente al cierre antes de continuar. Una prórroga que sólo modifica el plazo mantiene la misma planilla. Pulsá **Crear certificación** para abrir el borrador.
+6. Para consultar el detalle sin iniciar otra medición, abrí **Presupuesto oficial**, seleccioná el presupuesto y usá **Ver planilla publicada**.
+
+Antes de publicar, verificá el cliente de la obra y las diferencias de redondeo. Una vez publicada la planilla, el cliente queda vinculado al contrato. Si la suma de las partidas supera la adjudicación, corregí el origen antes de publicar. Bloqer impide emitir por encima del límite aunque la diferencia sea de un centavo.
+
+#### Medir una planilla contractual
+
+1. Abrí el borrador en `/proyectos/[id]/certificaciones/[certId]`. En **Medición contractual** elegí **Medir** o **Editar**. Comprobá el anterior y el saldo. **Usar sugerencia** requiere partes aprobados, acceso al Libro y un vínculo uno a uno con la misma unidad y cantidad. El tiempo transcurrido no genera mediciones.
+2. Indicá **% económico del período** y **% físico del período** de manera independiente. **Monto a certificar** aplica el porcentaje económico al total adjudicado de esa partida. Las diferencias de centavos se muestran sin distribuir. **Guardar medición** modifica sólo esa partida. Para retirarla del borrador usá **Quitar partida**.
+3. Para trabajar desde un acta, abrí **Importar acta XLSX**. Seleccioná el archivo de hasta 3 MB y, si tiene varias hojas, indicá **Hoja del libro**. Pulsá **Leer períodos**, elegí **Período del acta** y usá **Comparar acta**. Comprobá el mes, la columna y el anterior de cada partida. Si faltan antecedentes, conciliá los certificados previos antes de continuar.
+4. Elegí las filas con movimiento. Ingresá el físico a mano o pulsá **Usar sugerencia física** si hay datos compatibles del Libro de obra. Podés ajustar el valor sin modificar el porcentaje económico del acta. Pulsá **Revisar selección** y contrastá **Total seleccionado** con las partidas elegidas antes de **Guardar partidas confirmadas**. Las demás líneas del borrador se conservan. La lectura del XLSX es local en Bloqer.
+
+5. Si tenés el certificado en PDF podés cotejarlo según el apartado siguiente. Cuando cierre la medición, continuá en el paso 3 de §11.2.
+
+Las fechas de un borrador contractual con mediciones quedan bloqueadas. Para corregirlas, quitá las partidas medidas del borrador, ajustá el período y volvé a medir. Si el borrador o los antecedentes cambian antes de emitir, actualizá el detalle y volvé a revisar la medición señalada.
+
+#### Consultar un certificado en PDF
+
+1. En el borrador de **Medición contractual**, abrí **Consultar PDF** y elegí **Certificado PDF** de hasta 3 MB. **Leer certificado** busca texto en el archivo dentro de Bloqer, sin enviarlo a un proveedor de IA.
+2. Para un escaneo o un formato difícil, si aparece **Lectura opcional con Bloqer AI**, podés consultar un PDF sin contraseña de hasta 100 páginas. La lectura admite hasta 100 partidas. El proveedor recibe el PDF completo con un nombre neutro. El contenido puede incluir firmas y datos personales. No se envían por separado la planilla ni el borrador de la obra.
+3. Si corresponde compartir el archivo, marcá **Autorizo enviar este PDF al proveedor de IA para una consulta** y pulsá **Revisar PDF con IA**. Cada consulta admitida requiere una autorización y consume cupo de IA.
+4. En **Lectura de IA para verificar** controlá **Período leído**, **Monto adjudicado** y **Bruto del certificado**. Revisá las páginas y los avisos. Bloqer contrasta localmente los códigos, la moneda, las fechas y la adjudicación. Por partida compara el anterior más el período con el acumulado leído y el porcentaje del período con el que guardaste en el borrador.
+5. Si aparece **Posible acopio**, se ocultan los porcentajes de avance ordinario. Revisá la liquidación y los recuperos por separado. Si la lectura es parcial, verificá las filas faltantes en el original.
+
+La consulta no guarda ni adjunta el PDF, no completa partidas y no modifica el borrador. Continuá con la medición manual o el acta XLSX después de contrastar el original. Si la IA está deshabilitada o sin cupo, la lectura local sigue disponible.
+
+#### Cargar certificados de meses anteriores
+
+1. Antes de cargar, revisá los certificados de la obra y las facturas, cobranzas y movimientos ya registrados en la empresa. Si un ingreso figura en **Oficina**, conciliá el antecedente con Administración. Volver a registrarlo en el proyecto duplicaría el ingreso.
+2. Trabajá del período más antiguo al más reciente. Si el mismo XLSX reúne agosto, septiembre, octubre y noviembre, creá un borrador por período y compará el bloque del mes correspondiente. Emití cada certificado verificado antes de medir el siguiente. Otro borrador no aporta avance anterior.
+3. Tomá las fechas de los documentos originales. Por ejemplo, para una medición del 1 al 31 de agosto con certificado emitido el 3 de septiembre, conservá agosto como período y el 3 de septiembre como **Fecha de emisión del certificado**. Si la factura se emitió el 6 de septiembre y el pago entró el 10 de octubre, esas fechas corresponden a la factura y al cobro, respectivamente.
+4. Comprobá los cierres antes de registrar operaciones anteriores. Si el período está cerrado, consultá a Administración. No cambies la fecha para pasar el control. Para revisar el ejemplo, **Reportes → Certificaciones** agrupa la medición en agosto por fin de período. **Avances del proyecto** toma la emisión del certificado para el corte. La factura y la cobranza se reflejan según sus propias fechas.
 
 ### 11.2 Procedimiento — Emitir y aprobar
 
@@ -1590,8 +1637,8 @@ stateDiagram-v2
   APPROVED --> [*]
 ```
 
-1. **Nueva certificación** con período (desde / hasta).
-2. En **Planilla de medición**, cada partida ocupa una fila. Los rubros padres se despliegan; no se miden. **Buscar por código o nombre de partida** encuentra también dentro de rubros cerrados y muestra sus padres. **Expandir todo** / **Contraer todo** facilita recorrer la EDT. **Totales del período** y acciones aparecen sobre la tabla.
+1. En **Nueva certificación** elegí o revisá la base según §11.1. Usá **Completar mes** o ingresá **Inicio del período** y **Fin del período** a mano. Revisá las fechas y la **Base de certificación**. Pulsá **Crear certificación**. Si corresponde **Planilla contractual**, medí según §11.1 y continuá en el paso 3.
+2. Cuando la base es **Presupuesto del proyecto**, en **Planilla de medición** cada partida ocupa una fila. Los rubros padres se despliegan y no se miden. **Buscar por código o nombre de partida** encuentra también dentro de rubros cerrados y muestra sus padres. **Expandir todo** / **Contraer todo** facilita recorrer la EDT. **Totales del período** y acciones aparecen sobre la tabla.
    - **Medir** y **Editar** están junto al nombre de la partida, en la primera columna. Al cerrar el diálogo con Escape, el foco vuelve al botón de la partida o a la búsqueda si la fila ya no se muestra.
    - **Medir** propone el avance físico aprobado hasta el cierre, descontando lo certificado en otros certificados emitidos/aprobados. Si el avance real es 37% y ya certificaste 12%, propone 25% adicionales. No toma partes posteriores al cierre ni reserva saldo por borradores.
    - **Compras** y **Recepciones** permiten aplicar otras referencias explícitamente: costo neto comprado/recibido dividido por presupuesto de costo, valorizado al precio de venta. No son avance físico. Sin base, permisos o moneda comparable no se propone un valor.
@@ -1601,17 +1648,21 @@ stateDiagram-v2
    - Cantidad y porcentaje admiten hasta cuatro decimales; los importes se muestran a dos. Las cantidades son no negativas: no hay un flujo habilitado de certificaciones negativas ni de rectificación física mediante una NC ([D-132]).
    - **Ver libro y costos de referencia** despliega el detalle complementario. **Editar encabezado** abre período y notas sin cambiar de página. Si otro usuario cambió el certificado, recargá para revisar los valores vigentes.
 3. Validar techos: en obra **Pública y Privada** cantidad y físico acumulados no pueden superar 100%, considerando todos los certificados emitidos/aprobados de la partida. Se controla al guardar y al emitir. No cuentan borradores, rechazados ni cancelados. Una nota no permite exceder el techo; el alcance adicional se tramita por adenda.
-4. **Emitir** → `ISSUED` (inmutable). Quien emite no elige cuenta.
+4. En **Totales del período** verificá el monto y la **Fecha de emisión del certificado**. Para un documento anterior usá su fecha original. No se admiten fechas futuras. Pulsá **Emitir certificación** para dejarlo en estado `ISSUED` e inmutable. La cuenta se elige al cobrar.
 5. Según respuesta del mandante: marcar **Aprobar** (`APPROVED`) o rechazar (`REJECTED`). Aprobar reconoce el avance y no elige caja, banco ni cuenta contable.
 6. El detalle muestra el **recorrido** hasta la factura y la cobranza y una explicación desplegable **Cómo sigue hasta el cobro**. La deuda nace al emitir la factura (debe Clientes, haber Ingresos por obras, asiento en borrador). La caja se mueve al confirmar la cobranza, en la cuenta de tesorería elegida. Factura, CxC, cobranza y movimiento conservan el proyecto: cobrar en un banco de la empresa no convierte el ingreso de obra en ingreso corporativo.
 7. **Cancelar certificación** pide confirmación; si está **Emitida** o **Aprobada**, exige **Motivo**. En **Borrador** no hay motivo obligatorio. El sistema verifica los documentos vinculados antes de cancelar. Durante el guardado o la confirmación, esperá el resultado: el diálogo permanece abierto y los errores conservan los datos. Si falla la conexión, revisá el estado del documento antes de reintentar.
 
 ### 11.3 Procedimiento — De la certificación a la factura de venta
 
+Para iniciar una factura desde un certificado se necesitan los módulos y permisos de Certificaciones y Ventas. Si después se deshabilita Certificaciones, las facturas ya emitidas siguen su ciclo normal de cobro con los permisos de Ventas y Tesorería.
+
+En la modalidad contractual cada renglón de factura conserva el importe del período como una prestación. Revisá los impuestos y la liquidación antes de emitir. Los redondeos del precio unitario informativo no se trasladan a la factura.
+
 1. Con certificación `APPROVED`, en el detalle usar **Crear borrador de factura** (o ver factura ya vinculada). Los vínculos al certificado se crean desde este flujo; una venta manual no permite asignarlos. Si Cuentas por cobrar está deshabilitado, se puede consultar la medición pero no aparecen acciones de facturación.
-2. **Crear borrador de factura** conserva la moneda y los precios del certificado. En moneda extranjera, ingresá **Tipo de cambio · ARS por 1 [moneda]**. **Emitir** la factura genera la **cuenta por cobrar (Receivable)**; el borrador todavía no genera deuda.
-3. Cobrar desde **Cuentas por cobrar** del proyecto (no hay “Cobrar ahora” en el alta de factura de obra).
-4. **No** existe estado `INVOICED` ni “pagada” en el estado de la certificación: su saldo se deriva de AR, cobranzas y notas vinculadas, sin cambiar el estado operativo.
+2. **Crear borrador de factura** conserva la moneda y los precios del certificado. Revisá la **Fecha de emisión** de la factura y su **Fecha de vencimiento**. En moneda extranjera, ingresá **Tipo de cambio · ARS por 1 [moneda]**. **Emitir** la factura genera la **cuenta por cobrar (Receivable)**. El borrador todavía no genera deuda.
+3. Desde **Cuentas por cobrar** del proyecto elegí **Cobrar**, la cuenta de la empresa y la **Fecha de cobro** en que ingresó el dinero. Si hubo pagos parciales, registrá cada uno por su monto y fecha, después de comprobar que no esté cargado.
+4. En el detalle del certificado consultá **Facturado**, **Cobrado**, **Notas de crédito** si las hay y **Saldo de la factura**. Las cobranzas indican fecha, cuenta e importe. El saldo corresponde a la factura original. Si hay notas de débito con deuda, el recorrido puede seguir abierto. El estado operativo del certificado se conserva.
 5. La emisión de factura es **manual**; aprobar la certificación **no** crea la factura sola.
 6. Al cobrar en moneda extranjera, elegí una cuenta de esa misma moneda e ingresá el tipo de cambio de **ese cobro**. El monto original, su equivalente en pesos y la imputación al proyecto se conservan; no se convierte dinero entre cuentas ni se calcula automáticamente diferencia de cambio.
 7. El recorrido distingue **Cobrar**, **Saldo pendiente**, **Sin saldo pendiente** y **Saldo no disponible**. Una NC aplicada puede dejarlo sin saldo sin haber cobrado efectivo; una ND vinculada puede mantener saldo pendiente aunque la factura original esté saldada. Revisá la factura y **Notas vinculadas**. Un cobro parcial no demuestra que el recorrido esté terminado. Las referencias conservan su moneda original, sin conversiones implícitas. Una factura emitida queda congelada, también si otra persona intentaba editarla al mismo tiempo.
@@ -2038,6 +2089,8 @@ Con filtros de fechas, los bloques del detalle se identifican como **Físico del
 
 ### 13.2 Rentabilidad y reportes
 
+En **Rentabilidad**, si el presupuesto tiene planilla y contás con los permisos correspondientes, compará el **Monto contractual vigente** con la **Venta del presupuesto operativo**. No los sumes. El **Margen del presupuesto operativo** mantiene la referencia interna. Los ingresos para el margen bruto corresponden a la base elegida, certificado aprobado o facturado neto. El dinero efectivamente cobrado se consulta en el flujo de caja.
+
 - **Tablero de finanzas de obra** (`/proyectos/[id]/finanzas`). Después de la visión rápida del mes calendario actual, **Tendencia mensual** muestra ingresos vs gastos por moneda para Este mes, 3, 6 o 12 meses.
 - **Hub de obra:** Documentación y reportes → **Reportes** → `/proyectos/[id]/reportes` (título: **Reportes del proyecto**). Las cards se agrupan en **Financieros** y **Operativos**.
 - **Financieros:** aging CxC/CxP, **Caja y proyección**, **Flujo de caja (detalle)**, **Ingresos vs gastos**, **Rentabilidad**.
@@ -2076,7 +2129,7 @@ Con filtros de fechas, los bloques del detalle se identifican como **Físico del
 2. Elegí **Movimientos desde** y **Fecha de corte**. Los accesos **Esta semana / Este mes / Últimos 90 días / Este año** completan las fechas y conservan el presupuesto y la moneda seleccionados. Usá **Aplicar** para actualizar el reporte con todos los filtros. El corte no puede ser futuro. La ventana visible admite hasta **120 meses calendario**; si la superás, acercá Desde al corte. Ese límite solo acota la evolución visible: los acumulados siguen contando desde el inicio hasta el corte y conservan el saldo anterior. Se considera la fecha de ejecución del parte y el estado aprobado que tiene hoy; no es una reconstrucción de cómo estaban aprobados los documentos en aquella fecha.
 3. Leé **Ejecutado · libro aprobado** junto con su **cobertura** de la base ponderada y el conteo de partidas. **Última medición** indica la fecha de evidencia del libro al corte. El físico global pondera por costo directo presupuestado de las partidas hoja. Una partida sin medición conserva su peso: no significa 0% confirmado. Con cobertura incompleta el indicador dice **Ejecutado observado**, sin afirmar un global validado; sin ninguna medición válida, se muestra sin calcular. Un cero informado expresamente sí es una medición. Las partidas de costo **cero conocido** siguen visibles pero no tienen peso; un dato legacy/anómalo tampoco se valida por pertenecer a una de ellas. Si falta la base de costo de alguna partida, no se conoce el denominador completo: global, observado y cobertura ponderada quedan sin calcular, manteniendo los conteos y el detalle disponibles.
 4. Compará **Plan y ejecución registrada**. El plan es la referencia del cronograma vigente recalculada para las mismas partidas y pesos. Si faltan vínculos o fechas, la cobertura lo indica. No equivale al plan original congelado ni a un pronóstico de fecha de terminación. **Real · cronograma completo actual** y **Tareas actuales · proyecto completo** muestran toda la obra hoy, aunque filtres una adenda o un corte pasado. Pueden incluir ajustes manuales o hitos completados por recepción y no se suman al libro.
-5. Mirá las otras bases por separado: **Certificado** sobre venta presupuestada; **Costo devengado** y exposición sobre presupuesto de costo; **Cobrado sobre facturado**. Cada indicador muestra su última evidencia disponible: **Último certificado**, **Último registro de costo** o **Última cobranza**. **Sin evidencia al corte** no significa un cero confirmado ni define un atraso por antigüedad. Cobrar un porcentaje de lo facturado no significa haber ejecutado ese porcentaje de la obra. Una nota de crédito aplicada reduce el saldo pendiente y no es una cobranza de caja. Exposición = devengado + comprometido abierto; no sumes OC + factura en bruto. Presupuesto menos exposición es disponibilidad presupuestaria, no el costo necesario para terminar.
+5. Mirá **Certificado** sobre la venta de la planilla contractual vigente o el presupuesto según la base de la obra. Revisá **Costo devengado** y exposición sobre presupuesto de costo, y **Cobrado sobre facturado**. Cada indicador muestra su última evidencia disponible, ya sea **Último certificado**, **Último registro de costo** o **Última cobranza**. **Sin evidencia al corte** no significa un cero confirmado ni define un atraso por antigüedad. Cobrar un porcentaje de lo facturado no significa haber ejecutado ese porcentaje de la obra. Una nota de crédito aplicada reduce el saldo pendiente y no es una cobranza de caja. La exposición suma devengado y comprometido abierto. Evitá sumar la OC y la factura en bruto. Presupuesto menos exposición mide disponibilidad presupuestaria y no estima el costo necesario para terminar.
 6. En **Pendientes para avanzar**, elegí **Tipo de pendiente** y abrí la evidencia de partes enviados, certificados pendientes, mediciones por certificar, documentos por facturar o saldos por cobrar según tus permisos. Las tareas muestran su situación actual en el proyecto completo. La sugerencia por certificar descuenta todos los certificados vigentes, incluso posteriores al corte, para evitar proponer una medición ya emitida. En **Detalle por partida**, buscá por código/nombre y usá **Sólo con pendientes** para concentrar la revisión; las tablas se paginan de a 20. Revisá unidad, cantidad, físico, cobertura y saldo. No sumes cantidades de unidades diferentes ni tomes una sugerencia de certificación como derecho automático de cobro. La búsqueda y los filtros de lectura del detalle no cambian el alcance de la descarga.
 7. Usá **Exportar** → **CSV / Excel / PDF** para conservar el mismo alcance, corte y cobertura. **Enviar por email** ofrece CSV/PDF. **Envíos programados** permite incluir el reporte en una programación de obra con los formatos existentes. Revisá los avisos también en el archivo: los permisos se aplican antes de generar cada sección.
 
@@ -2089,6 +2142,24 @@ La comparabilidad se comprueba en cada fecha de la evolución: una incidencia po
 ---
 
 ## 14. Finanzas corporativas, gastos generales e inventario (nivel empresa)
+
+En **Finanzas → Proyección de liquidez (90 días)**, **Pagos de Oficina** conserva la lectura de pagos corporativos. Elegí **Oficina y obras** (`/finanzas?proyeccion=consolidada#proyeccion-liquidez`) para ver cobros y pagos abiertos de la empresa activa y las obras autorizadas. Revisá el alcance indicado. La caja inicial de Tesorería corresponde a la organización y se toma una vez por moneda. **Detalle por origen y mes** permite distinguir Oficina y obras. Los vencidos entran en el primer mes. Una factura parcialmente cobrada aporta sólo su saldo. No se computan certificados sin facturar, borradores ni ingresos hipotéticos. Un guion indica una fuente no disponible.
+
+Si hay movimientos confirmados o conciliados con fecha futura, aparece **Saldo registrado** en lugar de **Caja hoy**. El saldo ya incluye esos movimientos, incluso si superan los 90 días. Verificá la disponibilidad actual en Tesorería antes de programar pagos.
+
+#### Certificado por facturar
+
+En **Finanzas → Oficina y obras**, **Finanzas de obra → Panorama**, **Flujo de caja** y **Reportes → Caja** se muestra el total de certificaciones aprobadas sin factura emitida por moneda. Abrí **Ver pendientes de facturación** para consultar el certificado de cada obra o **Ver factura en borrador** para retomar la existente. Se muestran los pendientes actuales de todos los períodos, incluso cuando elegís un corte para la caja. El filtro de moneda de la obra sí se aplica.
+
+| Situación | Dónde se refleja |
+|---|---|
+| Certificado en borrador, emitido sin aprobación, rechazado o anulado | Fuera del pendiente de facturación |
+| Aprobado sin factura o con factura en borrador | **Certificado por facturar** muestra su importe certificado, sin estimar impuestos ni vencimientos |
+| Factura emitida | Sale de **Certificado por facturar**. Su saldo pasa a cuentas por cobrar y entra en la proyección si vence en el horizonte elegido |
+| Cobro parcial o total | Tesorería toma el importe cobrado. Solo queda como deuda el saldo sin cancelar |
+| Factura anulada | Si el certificado sigue aprobado y no tiene otra factura emitida, vuelve a figurar por facturar |
+
+Estos importes no se suman a la caja proyectada. Se requiere acceso a las obras, a Certificaciones y a Cuentas por cobrar. **Información no disponible** indica que no se pudo verificar el alcance o los registros. Antes de cargar antecedentes, contrastá las ventas y depósitos ya registrados en la empresa para evitar duplicarlos.
 
 Las facturas y cuentas por pagar **sin proyecto** requieren permisos de finanzas de empresa y respetan la empresa activa, también al abrir un documento desde un vínculo directo. Tener acceso financiero a una obra no habilita los documentos corporativos. Al editar líneas de facturas/gastos corporativos se conservan los importes guardados si cantidad, precio neto, IVA y descuento no cambian, igual que en obra. Cotizaciones y OC siguen perteneciendo a sus proyectos: no hay que duplicarlas como gasto general.
 

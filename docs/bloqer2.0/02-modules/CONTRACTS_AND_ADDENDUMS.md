@@ -44,6 +44,7 @@ Las certificaciones y pagos grandes necesitan respaldo contractual explícito; l
 ## 10. Reglas de negocio
 - **Adenda** es el instrumento **contractual/económico** que modifica monto, alcance vendido, condiciones o **WBS contractual**; puede originarse a partir de un **Change Order** aprobado, pero el CO **solo** no alcanza para ese efecto ([BR-CO-002], [BR-CO-003], [D-005]).
 - Adenda es el vehículo formal para ampliar alcance sin sobrecertificar una partida, en obras públicas y privadas ([D-119]).
+- En alcances con planilla contractual ([D-168]), la firma de una reducción controla lo emitido y aprobado. Si cambia el monto, se publica una planilla completa por adenda y el cierre del período determina la versión aplicable. Si cambia sólo el plazo se conserva la misma planilla.
 - Contrato cliente suele condicionar forma de certificación y plazos de pago.
 
 ### Change Order vs Adenda (resumen)
@@ -59,6 +60,7 @@ Tabla extendida: [`BUSINESS_RULES.md`](../01-domain/BUSINESS_RULES.md) §17.
 ## 11. Validaciones
 - Fechas `start_date` / `end_date` coherentes.
 - Monto contrato ≥ suma presupuestos vinculados o explícita variación.
+- En D-168 la planilla adjudicada identifica explícitamente una valuación independiente del presupuesto de costos. Se concilia contra el monto firmado y no se suma como una nueva venta del presupuesto.
 
 ## 12. Fórmulas relacionadas
 _No propias_; impactan totales en [`BUDGET_FORMULAS.md`](../04-formulas/BUDGET_FORMULAS.md).

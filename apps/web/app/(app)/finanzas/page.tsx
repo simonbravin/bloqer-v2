@@ -1,6 +1,11 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
-import { getFinanceHubCharts, getFinanceHubOverview, parseTrendMonths } from "@bloqer/services";
+import {
+  getConsolidatedCashProjectionReport,
+  getFinanceHubCharts,
+  getFinanceHubOverview,
+  parseTrendMonths,
+} from "@bloqer/services";
 import { FinanceHubView } from "@/features/finance";
 import { FinanceHubChartsPanel } from "@/features/finance/components/finance-hub-charts-panel";
 import { getCurrentUser } from "@/lib/auth";
@@ -8,7 +13,7 @@ import { buildTenantServiceContext } from "@/lib/tenant-service-context";
 import { PageShell } from "@/components/layout/page-shell";
 
 interface PageProps {
-  searchParams: Promise<{ months?: string; trend?: string }>;
+  searchParams: Promise<{ months?: string; trend?: string; proyeccion?: string }>;
 }
 
 export default async function FinanzasPage({ searchParams }: PageProps) {
@@ -30,6 +35,10 @@ export default async function FinanzasPage({ searchParams }: PageProps) {
     redirect("/dashboard");
   }
 
+  const consolidated = overview.projection && sp.proyeccion === "consolidada"
+    ? await getConsolidatedCashProjectionReport(ctx).catch(() => null)
+    : undefined;
+
   const hasCash = charts.cash != null && charts.cash.buckets.length > 0;
   const hasEconomic = charts.economic != null && charts.economic.series.length > 0;
   const defaultTab =
@@ -49,6 +58,11 @@ export default async function FinanzasPage({ searchParams }: PageProps) {
 
       <FinanceHubView
         overview={overview}
+        projectionView={{
+          consolidated,
+          months: sp.months ? String(months) : undefined,
+          trend: sp.trend === "caja" || sp.trend === "economico" ? sp.trend : undefined,
+        }}
         afterKpis={
           <Suspense fallback={null}>
             <FinanceHubChartsPanel charts={charts} defaultTab={defaultTab} />

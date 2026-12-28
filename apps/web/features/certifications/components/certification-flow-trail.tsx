@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ProcessStep, ProcessStepState } from "@bloqer/domain";
 import type { CertificationStatus } from "@bloqer/database";
+import { formatDbDate } from "@bloqer/utils";
 import { ProcessStepper } from "@/components/ui/process-stepper";
 import { formatMoneyAmount } from "@/lib/format-money";
 
@@ -19,6 +20,7 @@ type InvoiceRef = {
 type CollectionRef = {
   id: string;
   accountName: string;
+  collectionDate: string;
   amount: string;
 };
 
@@ -35,7 +37,7 @@ interface Props {
 const COPY = {
   medir: {
     who: "Jefe de obra",
-    detail: "Revisá la sugerencia de avance, ajustá la cantidad y guardá cada medición.",
+    detail: "Revisá la sugerencia de avance, ajustá los valores y guardá cada medición.",
   },
   emitir: {
     who: "Jefe de obra",
@@ -136,7 +138,7 @@ export function CertificationFlowTrail(props: Props) {
 
   return (
     <div className="space-y-3">
-      <ProcessStepper aria-label="Recorrido de la certificación" steps={steps} />
+      <ProcessStepper aria-label="Recorrido de la certificación" steps={steps} compactMobile />
       <section className="rounded-lg border bg-card px-4 py-3">
         <p className="text-sm">
           <span className="font-medium">
@@ -200,14 +202,19 @@ export function CertificationFlowTrail(props: Props) {
         {moneyVisible && collections.length > 0 ? (
           <ul className="mt-1 space-y-1 text-xs">
             {collections.map((c) => (
-              <li key={c.id}>
+              <li key={c.id} className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                <time dateTime={c.collectionDate} className="tabular-nums text-muted-foreground">
+                  {formatDbDate(c.collectionDate)}
+                </time>
                 <Link
                   href={`/proyectos/${projectId}/cobranzas/${c.id}`}
-                  className="text-primary hover:underline"
+                  className="min-w-0 break-words text-primary hover:underline"
                 >
                   {c.accountName}
                 </Link>
-                {` · ${formatMoneyAmount(c.amount, invoice?.currency ?? currency)}`}
+                <span className="font-medium tabular-nums">
+                  {formatMoneyAmount(c.amount, invoice?.currency ?? currency)}
+                </span>
               </li>
             ))}
           </ul>

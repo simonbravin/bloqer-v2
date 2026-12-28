@@ -1,17 +1,24 @@
-import { Prisma, prisma } from "@bloqer/database";
+import { Prisma } from "@bloqer/database";
+import { serializeMoneyDecimal } from "../finance/money-decimal";
 import { computeObligationBalanceDue, normalizeObligationBalanceDue } from "../finance/obligation-balance";
-import { canViewProjectCashFlowReport, resolveProjectCashFlowDateRange } from "../project-cash-flow/project-cash-flow.service";
 import {
-  assertTenantModuleEnabledWithGate,
-  getTenantModuleGate,
-} from "../tenant-modules/tenant-module.service";
+  readProjectCashFlow,
+  resolveProjectCashFlowDateRange,
+  type ProjectCashFlowFilters,
+} from "../project-cash-flow/project-cash-flow.service";
+import {
+  readProjectCashPosition,
+  readProjectionContext,
+  type ProjectCashPositionProjectionFilters,
+} from "../project-cash-flow/project-cash-position-projection.service";
+import { withProjectCashSnapshot, type ProjectCashSnapshot } from "../project-cash-flow/project-cash-snapshot";
 import type { TenantModuleSectionExcludedWarning } from "../tenant-modules/tenant-module-report-warnings";
-import { ServiceContext, ServiceError } from "../types";
-import { requireProjectAccess } from "../security/access";
+import type { ServiceContext } from "../types";
 import { ACTIVE_OBLIGATION_STATUSES } from "../finance/obligation-status";
 import { canViewArProjectArea } from "../ar/ar-access";
 import { canViewApProjectArea } from "../ap/ap-access";
 import { monthLabel, parseFilterDate, projectionBucketKey, projectionHorizon } from "./report-month";
+import type { UnbilledCertificationProjection } from "./unbilled-certifications";
 
 export type CashProjectionFilters = {
   dateFrom?: string;
@@ -43,25 +50,46 @@ export type CashProjectionReport = {
   dateFrom: string;
   dateTo: string;
   currencies: CashProjectionCurrency[];
+  unbilled: UnbilledCertificationProjection | null;
   warnings: string[];
   sectionsExcluded: TenantModuleSectionExcludedWarning[];
 };
 
 const OPEN_OBLIGATION = ACTIVE_OBLIGATION_STATUSES;
 
+/** The UI presents actual money and both projections together. A single snapshot
+ * prevents a payment from appearing simultaneously in cash and an old open debt. */
+export async function getProjectCashFlowSnapshot(
+  projectId: string,
+  cashFilters: ProjectCashFlowFilters,
+  projectionFilters: CashProjectionFilters,
+  ctx: ServiceContext,
+  positionFilters?: ProjectCashPositionProjectionFilters,
+) {
+  return withProjectCashSnapshot(projectId, ctx, async (snapshot) => {
+    const [report, projection, positionResult] = await Promise.all([
+      readProjectCashFlow(snapshot, cashFilters),
+      readProjectCashProjection(snapshot, projectionFilters),
+      positionFilters ? readProjectCashPosition(snapshot, positionFilters) : readProjectionContext(snapshot),
+    ]);
+    return { report, projection, positionResult };
+  });
+}
+
 export async function getProjectCashProjectionReport(
   projectId: string,
   filters: CashProjectionFilters,
   ctx: ServiceContext,
 ): Promise<CashProjectionReport> {
-  if (!canViewProjectCashFlowReport(ctx.roles)) {
-    throw new ServiceError("FORBIDDEN", "Sin permisos para ver proyección de caja del proyecto");
-  }
+  return withProjectCashSnapshot(projectId, ctx, (snapshot) => readProjectCashProjection(snapshot, filters));
+}
 
-  await requireProjectAccess(projectId, ctx);
-
-  const gate = await getTenantModuleGate(ctx);
-  assertTenantModuleEnabledWithGate(gate, "PROJECTS");
+export async function readProjectCashProjection(
+  snapshot: ProjectCashSnapshot,
+  filters: CashProjectionFilters,
+): Promise<CashProjectionReport> {
+  const { gate, ctx, tx } = snapshot;
+  const projectId = snapshot.project.id;
   const includeAr = gate.isEnabled("AR") && canViewArProjectArea(ctx.roles);
   const includeAp = gate.isEnabled("AP") && canViewApProjectArea(ctx.roles);
 
@@ -94,9 +122,9 @@ export async function getProjectCashProjectionReport(
   );
   const dueDate = { lte: parseFilterDate(range.dateTo, true) };
 
-  const [receivables, payables] = await Promise.all([
+  const [receivables, payables, unbilled] = await Promise.all([
     includeAr
-      ? prisma.receivable.findMany({
+      ? tx.receivable.findMany({
           where: {
             tenantId: ctx.tenantId,
             projectId,
@@ -115,7 +143,7 @@ export async function getProjectCashProjectionReport(
         })
       : Promise.resolve([]),
     includeAp
-      ? prisma.payable.findMany({
+      ? tx.payable.findMany({
           where: {
             tenantId: ctx.tenantId,
             projectId,
@@ -134,6 +162,7 @@ export async function getProjectCashProjectionReport(
           },
         })
       : Promise.resolve([]),
+    snapshot.unbilled(filters.currency),
   ]);
 
   const currencies = new Set<string>([
@@ -183,17 +212,17 @@ export async function getProjectCashProjectionReport(
         return {
           periodKey: key,
           periodLabel: monthLabel(key),
-          expectedInflows: inf.toFixed(2),
-          expectedOutflows: out.toFixed(2),
-          netExpected: net.toFixed(2),
+          expectedInflows: serializeMoneyDecimal(inf),
+          expectedOutflows: serializeMoneyDecimal(out),
+          netExpected: serializeMoneyDecimal(net),
         };
       });
 
     currencyRows.push({
       currency: cur,
-      totalExpectedInflows: totalIn.toFixed(2),
-      totalExpectedOutflows: totalOut.toFixed(2),
-      netExpected: totalIn.minus(totalOut).toFixed(2),
+      totalExpectedInflows: serializeMoneyDecimal(totalIn),
+      totalExpectedOutflows: serializeMoneyDecimal(totalOut),
+      netExpected: serializeMoneyDecimal(totalIn.minus(totalOut)),
       buckets,
       receivableOpenCount: recvCount,
       payableOpenCount: payCount,
@@ -210,6 +239,7 @@ export async function getProjectCashProjectionReport(
     dateFrom: range.dateFrom,
     dateTo: range.dateTo,
     currencies: currencyRows,
+    unbilled,
     warnings,
     sectionsExcluded,
   };

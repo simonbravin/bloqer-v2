@@ -62,6 +62,14 @@ function setup(t: TestContext) {
         lockHeld = true;
         return [{ id: projectId }];
       },
+      // The project lock above serializes cancellation. The additional lock
+      // only coordinates certificate writers for this project.
+      $executeRaw: async (statement: Prisma.Sql) => {
+        assert.ok(releaseLock, "Certificate lock requires the project lock first");
+        assert.match(statement.sql, /pg_advisory_xact_lock/);
+        assert.ok(statement.values.includes(projectId));
+        return 1;
+      },
       project: {
         updateMany: async ({ where, data }: {
           where: { status: string; updatedAt: Date };
@@ -88,6 +96,7 @@ function setup(t: TestContext) {
         },
       },
       budget: { findFirst: async () => budget() },
+      contractSheet: { findFirst: async () => null },
       company: { findFirst: async () => ({ id: companyId }) },
       ...Object.fromEntries(["purchaseOrder", "purchaseRequest", "supplierInvoice", "salesInvoice", "collection", "payment", "receivable", "payable", "subcontract"].map((name) => [name, { count: async () => 0 }])),
       auditLog: { create: async () => ({ id: "audit" }) },

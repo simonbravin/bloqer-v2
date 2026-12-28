@@ -3,12 +3,12 @@ import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import {
-  getProjectCashFlowReport,
-  getProjectCashProjectionReport,
+  getProjectCashFlowSnapshot,
   getProjectShellInfo,
   ServiceError,
 } from "@bloqer/services";
 import { CashProjectionChart } from "@/features/reports/cash-projection-chart";
+import { UnbilledCertifications } from "@/features/finance/components/unbilled-certifications";
 import { ReportExportActions, ReportSubnav } from "@/features/reports";
 import { ProjectCashFlowChart, ProjectCashFlowFilters } from "@/features/project-cash-flow";
 import { PageShell } from "@/components/layout/page-shell";
@@ -69,10 +69,9 @@ export default async function ReporteCajaPage({ params, searchParams }: PageProp
   let cashReport;
   let projection;
   try {
-    [cashReport, projection] = await Promise.all([
-      getProjectCashFlowReport(projectId, cashFilters, ctx),
-      getProjectCashProjectionReport(projectId, projectionFilters, ctx),
-    ]);
+    ({ report: cashReport, projection } = await getProjectCashFlowSnapshot(
+      projectId, cashFilters, projectionFilters, ctx,
+    ));
   } catch (err) {
     if (err instanceof ServiceError && err.code === "FORBIDDEN") redirect(`/proyectos/${projectId}`);
     throw err;
@@ -220,6 +219,7 @@ export default async function ReporteCajaPage({ params, searchParams }: PageProp
         )) : (
           <CashProjectionChart buckets={[]} currency="ARS" />
         )}
+        <UnbilledCertifications projection={projection.unbilled} />
       </section>
     </PageShell>
   );

@@ -41,7 +41,7 @@ export function CertificationVsBudgetTable({ rows, currency }: Props) {
           </TableHeader>
           <TableBody>
             {rows.map((row) => (
-              <TableRow key={row.wbsNodeId}>
+              <TableRow key={row.wbsNodeId ?? row.contractItemId}>
                 <TableCell className="font-mono">{row.wbsCode}</TableCell>
                 <TableCell className="max-w-[min(18rem,35vw)] truncate" title={row.wbsName}>
                   {row.wbsName}

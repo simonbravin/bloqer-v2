@@ -7,11 +7,16 @@ import * as utils from "@bloqer/utils";
 import * as validators from "@bloqer/validators";
 import { previewCertificationMeasurement } from "@bloqer/services/certification-measurement-pure";
 import * as formatMoney from "../../../lib/format-money";
+import { foldSearchText } from "../../../lib/searchable-options";
 import * as attachmentLimits from "../../subcontracts/lib/create-attachment-limits";
 import * as domain from "@bloqer/domain";
 
 type Element = { type: unknown; props: Record<string, unknown>; key?: string | number };
-const jsx = (type: unknown, props: Record<string, unknown>, key?: string | number): Element => ({ type, props, key });
+const jsx = (type: unknown, props: Record<string, unknown>, key?: string | number): Element => ({
+  type,
+  props,
+  key,
+});
 function nodes(tree: unknown): Element[] {
   if (Array.isArray(tree)) return tree.flatMap(nodes);
   if (!tree || typeof tree !== "object" || !("props" in tree)) return [];
@@ -55,7 +60,7 @@ function deferred<T>() {
 }
 class FormDataStub {
   private fields: Record<string, unknown>;
-  constructor(form: { fields: Record<string, unknown> }) {
+  constructor(form: { fields: Record<string, unknown> } = { fields: {} }) {
     this.fields = { ...form.fields };
   }
   get(key: string) {
@@ -145,6 +150,10 @@ function environment() {
     "@bloqer/domain": domain,
     "@bloqer/services/certification-measurement-pure": { previewCertificationMeasurement },
     "@/lib/format-money": formatMoney,
+    "./certificate-ai-review": { CertificateAiReview: "CertificateAiReview" },
+    "../certificate-ai-actions": {
+      previewCertificateAiAction: () => assert.fail("No AI call on render"),
+    },
     "@/lib/utils": { cn: (...parts: unknown[]) => parts.filter(Boolean).join(" ") },
     "@/features/budgets/components/budget-status-badge": {
       budgetStatusLabel: (value: string) => value,
@@ -156,6 +165,7 @@ function environment() {
     "@/components/ui/process-stepper": { ProcessStepper: "ProcessStepper" },
     "../lib/create-attachment-limits": attachmentLimits,
     "@/lib/searchable-options": {
+      foldSearchText,
       contactsToSearchableOptions: () => [],
       wbsToSearchableOptions: () => [],
       withNoneOption: (v: unknown) => v,
@@ -288,14 +298,16 @@ function actionEnvironment() {
   return { ...env, services, current, cert, writes, invalidated };
 }
 
-test("the certificate list needs budgets only when an editor can open the creation form", async () => {
+test("the certificate list only suggests actions available to the current role and project", async () => {
   const env = actionEnvironment();
   let budgetEnabled = false;
   let budgetReads = 0;
   Object.assign(env.services, {
-    getProjectShellInfo: async () => ({ id: ids.project }),
-    listCertificationsByProject: async () => [env.cert],
-    getTenantModuleGate: async () => ({ isEnabled: (module: string) => module !== "BUDGETS" || budgetEnabled }),
+    getProjectShellInfo: async () => ({ id: ids.project, status: "ACTIVE" }),
+    listCertificationsByProject: async () => [],
+    getTenantModuleGate: async () => ({
+      isEnabled: (module: string) => module !== "BUDGETS" || budgetEnabled,
+    }),
     canViewBudgetsArea: () => true,
     listBudgetsByProject: async () => {
       budgetReads++;
@@ -306,29 +318,221 @@ test("the certificate list needs budgets only when an editor can open the creati
   });
   Object.assign(env.dependencies, {
     "@bloqer/domain": domain,
-    "next/navigation": { notFound: () => { throw new Error("NOT_FOUND"); } },
+    "next/navigation": {
+      notFound: () => {
+        throw new Error("NOT_FOUND");
+      },
+    },
     "@/components/layout/page-shell": { PageShell: "PageShell" },
     "@/components/layout/project-page-header": { ProjectPageHeader: "ProjectPageHeader" },
-    "@/features/certifications": { CertificationListSection: "List", NewCertificationDialog: "Create" },
+    "@/features/certifications": {
+      CertificationListSection: "List",
+      NewCertificationDialog: "Create",
+    },
     "./actions": { createCertificationAction: () => {} },
   });
   const { default: Page } = load<{ default(p: unknown): Promise<Element> }>(
-    "../../../app/(app)/proyectos/[id]/certificaciones/page.tsx", env.dependencies,
+    "../../../app/(app)/proyectos/[id]/certificaciones/page.tsx",
+    env.dependencies,
   );
   for (const [role, enabled, canCreate] of [
-    ["OWNER", false, false], ["PROJECT_VIEWER", true, false], ["OWNER", true, true],
+    ["OWNER", false, false],
+    ["PROJECT_VIEWER", true, false],
+    ["OWNER", true, true],
   ] as const) {
     budgetEnabled = enabled;
     env.current.tenantCtx.roles = [role];
-    const tree = await Page({ params: Promise.resolve({ id: ids.project }), searchParams: Promise.resolve({ create: "1" }) });
+    const tree = await Page({
+      params: Promise.resolve({ id: ids.project }),
+      searchParams: Promise.resolve({ create: "1" }),
+    });
     assert.equal(elements(tree, "List").length, 1);
     assert.equal(elements(tree, "Create").length, Number(canCreate));
+    assert.equal(elements(tree, "ListViewToggle").length, 0);
+    assert.equal(
+      elements(tree, "List")[0]!.props.emptyDescription,
+      canCreate ? "Para certificar necesitás un presupuesto aprobado o cerrado." : undefined,
+    );
   }
   assert.equal(budgetReads, 1);
   env.current.tenantCtx.roles = ["WAREHOUSE"];
-  await assert.rejects(() => Page({
-    params: Promise.resolve({ id: ids.project }), searchParams: Promise.resolve({}),
-  }), /NOT_FOUND/);
+  await assert.rejects(
+    () =>
+      Page({
+        params: Promise.resolve({ id: ids.project }),
+        searchParams: Promise.resolve({}),
+      }),
+    /NOT_FOUND/,
+  );
+});
+
+test("sheet publishing follows the contract gate and live permission, preserving historical budget sources", async () => {
+  const env = actionEnvironment();
+  let enabled = false;
+  let canPublish = false;
+  let reads = 0;
+  const approved = { id: "budget", currency: "ARS", status: "APPROVED" };
+  Object.assign(env.services, {
+    getProjectShellInfo: async () => ({ id: ids.project, status: "ACTIVE" }),
+    listCertificationsByProject: async () => [
+      { ...env.cert, budgetId: "operational", status: "ISSUED" },
+    ],
+    getTenantModuleGate: async () => ({
+      isEnabled: (module: string) => module !== "CONTRACTS" || enabled,
+    }),
+    canViewBudgetsArea: () => true,
+    listBudgetsByProject: async () => [approved, { ...approved, id: "operational" }],
+    pickPrincipalContractualBudget: () => approved,
+    listContractSheetOptions: async () => {
+      reads++;
+      return {
+        canPublish,
+        contracts: [
+          {
+            id: ids.contract,
+            addenda: [{ id: "pending", effectiveDate: "2026-11-01", afterAmount: "110" }],
+          },
+        ],
+        sheets: [
+          {
+            id: "first",
+            contractId: ids.contract,
+            budgetId: "budget",
+            addendumId: null,
+            effectiveDate: "2026-06-01",
+            amount: "100",
+          },
+        ],
+      };
+    },
+  });
+  Object.assign(env.dependencies, {
+    "@/components/layout/page-shell": { PageShell: "PageShell" },
+    "@/components/layout/project-page-header": { ProjectPageHeader: "ProjectPageHeader" },
+    "@/features/certifications": {
+      CertificationListSection: "List",
+      NewCertificationDialog: "Create",
+      ContractSheetDialog: "Publish",
+    },
+    "./actions": {
+      createCertificationAction() {},
+      listPublishedContractSheetsAction() {},
+      previewContractSheetAction() {},
+      publishContractSheetAction() {},
+    },
+  });
+  const { default: Page } = load<{ default(p: unknown): Promise<Element> }>(
+    "../../../app/(app)/proyectos/[id]/certificaciones/page.tsx",
+    env.dependencies,
+  );
+  const render = () =>
+    Page({ params: Promise.resolve({ id: ids.project }), searchParams: Promise.resolve({}) });
+  assert.equal(elements(await render(), "Publish").length, 0);
+  assert.equal(reads, 0);
+  enabled = true;
+  const editor = await render();
+  const consultation = elements(editor, "Publish")[0]!.props;
+  assert.equal(typeof consultation.onRead, "function");
+  assert.equal(consultation.onPreview, undefined);
+  assert.equal(consultation.onPublish, undefined);
+  const budgets = elements(editor, "Create")[0]!.props.budgets as {
+    versions: { sheetId?: string }[];
+  }[];
+  assert.equal(budgets.length, 2);
+  assert.deepEqual(
+    Array.from(budgets[0]!.versions, (v) => v.sheetId),
+    [undefined, "first"],
+  );
+  canPublish = true;
+  const publisher = elements(await render(), "Publish")[0]!.props;
+  assert.equal(typeof publisher.onPublish, "function");
+  const permitted = publisher.budgets as { id: string }[];
+  assert.deepEqual(
+    Array.from(permitted, (b) => b.id),
+    ["budget"],
+  );
+  env.services.listCertificationsByProject = async () => [];
+  const empty = () => render().then((tree) => elements(tree, "List")[0]!.props.emptyDescription);
+  assert.match(
+    String(await empty()),
+    /Nueva certificación.*cotización de Bloqer.*presupuesto oficial.*período más antiguo/,
+  );
+  enabled = false;
+  const operationalOnly = String(await empty());
+  assert.doesNotMatch(operationalOnly, /presupuesto oficial/i);
+  assert.match(operationalOnly, /período más antiguo/);
+  env.services.getProjectShellInfo = async () => ({ id: ids.project, status: "ON_HOLD" });
+  assert.equal(await empty(), undefined);
+  assert.equal(elements(await render(), "Create").length, 0);
+});
+
+test("certificate cards and table distinguish the measured period, issue date and actual basis", async () => {
+  const env = pageEnvironment();
+  env.current.tenantCtx.roles = ["PROJECT_VIEWER"];
+  const common = {
+    ...env.cert,
+    currency: "ARS",
+    totalAmount: "110.00",
+    periodStart: new Date("2026-10-01"),
+    periodEnd: new Date("2026-10-31"),
+  };
+  Object.assign(env.services, {
+    getTenantModuleGate: async () => ({
+      isEnabled: (module: string) => module === "CERTIFICATIONS",
+    }),
+    listCertificationsByProject: async () => [
+      {
+        ...common,
+        code: "CERT-002",
+        contractSheetId: ids.contract,
+        issueDate: new Date("2026-11-05"),
+        status: "ISSUED",
+      },
+      {
+        ...common,
+        code: "CERT-001",
+        id: ids.line,
+        contractSheetId: null,
+        issueDate: null,
+        status: "DRAFT",
+      },
+    ],
+    pickPrincipalContractualBudget: () => null,
+  });
+  Object.assign(env.dependencies, {
+    "@/lib/format": utils,
+    "@/features/certifications": { CertificationListSection: "List" },
+    "./actions": {},
+    "./certification-status-badge": { CertificationStatusBadge: "StatusBadge" },
+  });
+  const { default: Page } = load<{ default(p: unknown): Promise<Element> }>(
+    "../../../app/(app)/proyectos/[id]/certificaciones/page.tsx",
+    env.dependencies,
+  );
+  const page = await Page({
+    params: Promise.resolve({ id: ids.project }),
+    searchParams: Promise.resolve({}),
+  });
+  const props = elements(page, "List")[0]!.props;
+  const { CertificationCards } = load<{ CertificationCards(p: unknown): Element }>(
+    "../components/certification-cards.tsx",
+    env.dependencies,
+  );
+  const { CertificationTable } = load<{ CertificationTable(p: unknown): Element }>(
+    "../components/certification-table.tsx",
+    env.dependencies,
+  );
+  for (const tree of [CertificationCards(props), CertificationTable(props)]) {
+    const content = text(tree);
+    assert.match(content, /Período medido/);
+    assert.match(content, /Emisión/);
+    assert.match(content, /Planilla contractual.*01\/10\/2026.*31\/10\/2026.*05\/11\/2026/);
+    assert.match(content, /Presupuesto del proyecto.*01\/10\/2026.*31\/10\/2026.*—/);
+    assert.equal(
+      elements(tree, "Link")[0]!.props.href,
+      `/proyectos/${ids.project}/certificaciones/${ids.cert}`,
+    );
+  }
 });
 
 test("certificate creation rejects a route/payload project mismatch before a write", async () => {
@@ -364,7 +568,16 @@ for (const name of [
     const invoke = (projectId: string) =>
       name === "refreshPreviousQtyAction"
         ? actions[name]!(projectId, ids.cert)
-        : actions[name]!(ids.cert, projectId, "Audited reason");
+        : actions[name]!(
+            ids.cert,
+            projectId,
+            name === "issueCertificationAction" ? "2026-11-03" : "Audited reason",
+            name === "issueCertificationAction" ? "2026-11-06T12:34:56.789Z" : undefined,
+          );
+    if (name === "issueCertificationAction") {
+      assert.ok((await actions[name]!(ids.cert, ids.project, "2026-02-30")).error);
+      assert.ok((await actions[name]!(ids.cert, ids.project, "2026-11-03", "stale")).error);
+    }
     const denied = await invoke(ids.otherProject);
     assert.ok(denied.error);
     assert.equal(env.writes.length, 0);
@@ -375,8 +588,13 @@ for (const name of [
     assert.ok(env.invalidated.includes(`/proyectos/${ids.project}/certificaciones/${ids.cert}`));
     assert.ok(env.invalidated.includes(`/proyectos/${ids.project}/reportes/certificaciones`));
     assert.ok(env.invalidated.includes(`/proyectos/${ids.project}/reportes/avances`));
+    assert.ok(env.invalidated.includes("/finanzas"));
     if (name === "cancelCertificationAction")
       assert.equal(env.writes[0]!.args[2], "Audited reason");
+    if (name === "issueCertificationAction") {
+      assert.equal(env.writes[0]!.args[2], "2026-11-03");
+      assert.equal(env.writes[0]!.args[3], "2026-11-06T12:34:56.789Z");
+    }
   });
 }
 
@@ -772,6 +990,367 @@ const click = (node: Element) => (node.props.onClick as () => unknown)();
 const eventButton = (tree: Element, label: string) =>
   elements(tree, "Button").find((node) => text(node) === label)!;
 
+test("full month shortcut sets editable measurement dates including leap years without adding submission fields", async () => {
+  const env = environment();
+  const { CertificationForm } = load<{ CertificationForm(p: unknown): Element }>(
+    "../components/certification-form.tsx",
+    env.dependencies,
+  );
+  const sent: Record<string, unknown>[] = [];
+  const render = () =>
+    env.render(() =>
+      CertificationForm({
+        projectId: ids.project,
+        budgets: [{ id: "budget", currency: "ARS", versions: [] }],
+        onSubmit: async (values: Record<string, unknown>) => {
+          sent.push(values);
+          return { id: ids.cert };
+        },
+      }),
+    );
+  for (const [month, end] of [
+    ["2024-02", "29"],
+    ["2026-02", "28"],
+    ["2026-09", "30"],
+    ["2026-12", "31"],
+  ]) {
+    const field = elements(render(), "Input").find((node) => node.props.id === "cert-month")!;
+    (field.props.onChange as (event: unknown) => void)({ target: { value: month } });
+    submit(render());
+    await env.settle();
+    assert.deepEqual(sent.at(-1), {
+      projectId: ids.project,
+      budgetId: "budget",
+      periodStart: month + "-01",
+      periodEnd: month + "-" + end,
+    });
+  }
+  submit(render(), {}, { periodEnd: "2026-12-15" });
+  await env.settle();
+  assert.equal(sent.at(-1)?.periodEnd, "2026-12-15");
+});
+
+test("first draft requires a source, keeps the chosen budget on upload and uses its published sheet", async () => {
+  const env = environment();
+  const { CertificationForm } = load<{ CertificationForm(p: unknown): Element }>(
+    "../components/certification-form.tsx",
+    env.dependencies,
+  );
+  const budget = {
+    id: "chosen",
+    name: "Obra",
+    currency: "ARS",
+    versions: [] as { sheetId: string; effectiveDate: string; amount: string }[],
+  };
+  const sent: Record<string, unknown>[] = [];
+  const render = () =>
+    env.render(() =>
+      CertificationForm({
+        projectId: ids.project,
+        budgets: [{ ...budget, id: "other", operationalInUse: true }, budget],
+        defaultBudgetId: budget.id,
+        renderSheetSetup: (b: { id: string }) => jsx("Setup", { id: b.id }),
+        onSubmit: async (values: Record<string, unknown>) => {
+          sent.push(values);
+          return { id: ids.cert };
+        },
+      }),
+    );
+  const choose = (value: string) =>
+    (
+      elements(render(), "input").find((n) => n.props.value === value)!.props.onChange as () => void
+    )();
+  const select = (id: string) =>
+    (elements(render(), "Select")[0]!.props.onValueChange as (value: string) => void)(id);
+  assert.equal(elements(render(), "form").length, 0);
+  assert.match(text(render()), /Cotización de Bloqer.*Presupuesto oficial/);
+  choose("quote");
+  assert.equal(elements(render(), "form").length, 1);
+  assert.equal(elements(render(), "Setup").length, 0);
+  choose("official");
+  assert.equal(elements(render(), "form").length, 0);
+  assert.equal(elements(render(), "Setup")[0]!.props.id, "chosen");
+  select("other");
+  assert.match(text(render()), /Ya hay certificaciones/);
+  assert.equal(elements(render(), "input").length, 0);
+  select("chosen");
+  assert.equal(elements(render(), "Setup").length, 0);
+  assert.equal(elements(render(), "form").length, 0);
+  choose("official");
+  budget.versions.push({ sheetId: "published", effectiveDate: "2026-01-01", amount: "120" });
+  assert.equal(elements(render(), "input").length, 0);
+  assert.equal(elements(render(), "Setup").length, 0);
+  assert.equal(sent.length, 0);
+  submit(render(), {}, { periodStart: "2026-09-01", periodEnd: "2026-09-30" });
+  await env.settle();
+  assert.equal(sent[0]?.budgetId, "chosen");
+  assert.equal(sent[0]?.contractSheetId, "published");
+});
+
+test("draft creation resolves the sheet at period end and never skips an unpublished amendment", async () => {
+  const env = environment();
+  const { CertificationForm } = load<{ CertificationForm(p: unknown): Element }>(
+    "../components/certification-form.tsx",
+    env.dependencies,
+  );
+  const versions = [
+    { effectiveDate: "2026-11-01", amount: "120.00", amended: true },
+    { effectiveDate: "2026-08-01", amount: "110.00", amended: true, sheetId: "amended" },
+    { effectiveDate: "2026-06-01", amount: "100.00", amended: false, sheetId: "original" },
+  ];
+  const sent: string[] = [];
+  const render = () =>
+    env.render(() =>
+      CertificationForm({
+        projectId: ids.project,
+        budgets: [{ id: "budget", currency: "ARS", versions }],
+        onSubmit: async (p: { contractSheetId: string }) => {
+          sent.push(p.contractSheetId);
+          return { id: ids.cert };
+        },
+      }),
+    );
+  for (const periodEnd of ["2026-05-31", "2026-07-31", "2026-08-01", "2026-11-01"]) {
+    submit(render(), {}, { periodEnd });
+    await env.settle();
+  }
+  assert.deepEqual(sent, ["original", "amended"]);
+  assert.match(text(render()), /Falta publicar la planilla de la adenda/);
+  assert.equal(eventButton(render(), "Crear certificación").props.disabled, true);
+});
+
+test("published contract sheets load only on request and support read-only version changes and local searches", async () => {
+  const env = environment();
+  env.dependencies["./contract-sheet-preview"] = load(
+    "../components/contract-sheet-preview.tsx",
+    env.dependencies,
+  );
+  const { ContractSheetDialog } = load<{ ContractSheetDialog(p: unknown): Element }>(
+    "../components/contract-sheet-dialog.tsx",
+    env.dependencies,
+  );
+  const item = {
+    name: "Hormigón",
+    unit: "m3",
+    quantity: "1",
+    incidencePct: "100",
+    amount: "100",
+    sourceRow: 4,
+    code: "1.10",
+  };
+  const original = {
+    id: "original",
+    contractId: ids.contract,
+    budgetId: "budget",
+    currency: "ARS",
+    amount: "100.00",
+    difference: "-0.01",
+    effectiveDate: "2026-06-01",
+    sourceName: "base.xlsx",
+    items: [item],
+  };
+  const next = {
+    ...original,
+    id: "second",
+    addendumId: "amendment",
+    effectiveDate: "2026-11-01",
+    sourceName: "revisada.xlsx",
+    amount: "120.00",
+    items: [{ ...item, name: "Mampostería", amount: "120" }],
+  };
+  const reads: string[] = [];
+  const render = () =>
+    env.render(() =>
+      ContractSheetDialog({
+        projectId: ids.project,
+        budgets: [{ id: "budget", currency: "ARS" }],
+        options: {
+          contracts: [{ id: ids.contract, currency: "ARS", startDate: "2026-06-01", addenda: [] }],
+          sheets: [original, next],
+          canPublish: false,
+        },
+        onRead: async (id: string) => {
+          reads.push(id);
+          return { sheets: [next, original] };
+        },
+      }),
+    );
+  const view = eventButton(render(), "Ver planilla publicada");
+  assert.equal(reads.length, 0);
+  click(view);
+  click(view);
+  await env.settle();
+  assert.deepEqual(reads, ["budget"]);
+  assert.match(text(render()), /revisada.xlsx/);
+  assert.match(text(render()), /Mampostería/);
+  const search = (value: string) =>
+    (elements(render(), "Input")[0]!.props.onChange as (event: unknown) => void)({
+      target: { value },
+    });
+  search("hormigon");
+  assert.match(text(render()), /No hay partidas/);
+  const selector = nodes(render()).find((node) => node.props.id === "published-sheet-version")!;
+  (selector.props.onChange as (id: string) => void)("original");
+  assert.equal(elements(render(), "Input")[0]!.props.value, "");
+  search("hormigon");
+  assert.match(text(render()), /Hormigón/);
+  assert.match(text(render()), /base.xlsx/);
+  assert.match(text(render()), /0,01/);
+  assert.equal(reads.length, 1);
+  assert.equal(eventButton(render(), "Publicar planilla"), undefined);
+  assert.equal(eventButton(render(), "Revisar planilla"), undefined);
+  click(eventButton(render(), "Cerrar consulta"));
+  assert.doesNotMatch(text(render()), /base.xlsx/);
+});
+
+for (const amendment of [false, true]) {
+  test(`sheet ${amendment ? "amendment" : "original"} requires valid preview, current file and explicit confirmation`, async () => {
+    const env = environment();
+    env.dependencies["./contract-sheet-preview"] = { ContractSheetPreview: "SheetPreview" };
+    const { ContractSheetDialog } = load<{ ContractSheetDialog(p: unknown): Element }>(
+      "../components/contract-sheet-dialog.tsx",
+      env.dependencies,
+    );
+    const sent: Array<Record<string, unknown>> = [];
+    const items = [{ code: "1.10", amount: "100.01", sourceRow: 3 }];
+    const file = { name: "contract.xlsx", size: 200 };
+    const addendumId = amendment ? "amendment" : undefined;
+    let errors = [{ message: "Revisar" }];
+    const render = () =>
+      env.render(() =>
+        ContractSheetDialog({
+          projectId: ids.project,
+          budgets: [{ id: "budget", currency: "ARS" }],
+          options: {
+            canPublish: true,
+            contracts: [
+              {
+                id: ids.contract,
+                currency: "ARS",
+                clientName: "Client",
+                startDate: "2026-01-01",
+                baseAmount: "100.00",
+                addenda: [{ id: "amendment", afterAmount: "120.00", effectiveDate: "2026-02-01" }],
+              },
+            ],
+            sheets: amendment
+              ? [{ id: "original", budgetId: "budget", contractId: ids.contract }]
+              : [],
+          },
+          onPreview: async (contract: string, id: string | undefined, form: FormData) => {
+            assert.equal(form.get("budgetId"), "budget");
+            assert.equal(contract, ids.contract);
+            assert.equal(id, addendumId);
+            return { preview: { errors, items } };
+          },
+          onPublish: async (payload: Record<string, unknown>) => {
+            sent.push(payload);
+            return { id: "published", warnings: [] };
+          },
+        }),
+      );
+    const select = nodes(render()).find(
+      (node) => node.props.id === (amendment ? "sheet-version" : "sheet-contract"),
+    )!;
+    (select.props.onChange as (value: string) => void)(addendumId ?? ids.contract);
+    submit(render(), { file });
+    await env.settle();
+    assert.equal(elements(render(), "Checkbox").length, 0);
+    assert.equal(eventButton(render(), "Publicar planilla"), undefined);
+    errors = [];
+    submit(render(), { file });
+    await env.settle();
+    const confirm = () =>
+      (elements(render(), "Checkbox")[0]!.props.onCheckedChange as (v: boolean) => void)(true);
+    click(eventButton(render(), "Publicar planilla"));
+    assert.equal(sent.length, 0);
+    confirm();
+    (elements(render(), "Input")[0]!.props.onChange as () => void)();
+    assert.equal(eventButton(render(), "Publicar planilla"), undefined);
+    submit(render(), { file });
+    await env.settle();
+    assert.equal(eventButton(render(), "Publicar planilla").props.disabled, true);
+    confirm();
+    if (amendment) {
+      (elements(render(), "SheetPreview")[0]!.props.onLink as (row: number, id: string) => void)(
+        3,
+        ids.line,
+      );
+      assert.equal(eventButton(render(), "Publicar planilla").props.disabled, true);
+      confirm();
+    }
+    const publish = eventButton(render(), "Publicar planilla");
+    click(publish);
+    click(publish);
+    await env.settle();
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0]!.addendumId, addendumId);
+    assert.equal(sent[0]!.contractId, ids.contract);
+    assert.equal(sent[0]!.sourceName, file.name);
+    assert.deepEqual(
+      JSON.parse(JSON.stringify(sent[0]!.items)),
+      amendment ? [{ ...items[0], wbsNodeIds: [ids.line] }] : items,
+    );
+    assert.ok(env.navigation.includes("refresh"));
+  });
+}
+
+test("contract preview links are opt-in and only offer unused WBS rows with matching quantity and unit", () => {
+  const env = environment();
+  env.dependencies["@/lib/searchable-options"] = {
+    wbsToSearchableOptions: (rows: { id: string }[]) => rows.map((row) => ({ value: row.id })),
+  };
+  const { ContractSheetPreview } = load<{ ContractSheetPreview(p: unknown): Element }>(
+    "../components/contract-sheet-preview.tsx",
+    env.dependencies,
+  );
+  const links = new Map([[1, "used"]]);
+  const render = () =>
+    env.render(() =>
+      ContractSheetPreview({
+        currency: "ARS",
+        links,
+        onLink: (row: number, id: string) => links.set(row, id),
+        preview: {
+          errors: [],
+          warnings: [],
+          contractAmount: "100",
+          itemAmountTotal: "100",
+          difference: "0",
+          incidenceTotalPct: "100",
+          items: [
+            {
+              sourceRow: 2,
+              code: "1.10",
+              name: "Partida",
+              unit: "u",
+              quantity: "1.0000",
+              amount: "100",
+              incidencePct: "100",
+            },
+          ],
+          nodes: [
+            { id: "wrong-unit", quantity: "1", unit: "m" },
+            { id: "used", quantity: "1", unit: "u" },
+            { id: "wrong-qty", quantity: "1.0001", unit: "u" },
+            { id: "match", quantity: "1", unit: "u" },
+          ],
+        },
+      }),
+    );
+  assert.equal(elements(render(), "SearchableCombobox").length, 0);
+  click(eventButton(render(), "Vincular EDT"));
+  const picker = elements(render(), "SearchableCombobox")[0]!;
+  assert.equal(links.has(2), false);
+  const options = picker.props.options as { value: string }[];
+  assert.deepEqual(
+    Array.from(options, (option) => option.value),
+    ["none", "match"],
+  );
+  (picker.props.onValueChange as (value: string) => void)("match");
+  assert.equal(links.get(2), "match");
+});
+
 test("shared operational action returns an awaitable outcome, locks before rerender and hides transport details", async () => {
   const env = environment(),
     request = deferred<void>(),
@@ -953,7 +1532,16 @@ for (const editing of [false, true]) {
         certId: "saved",
         projectId: "project",
         defaults: {},
-        budgets: [],
+        budgets: [
+          {
+            id: "budget",
+            name: "Main",
+            versionNumber: 1,
+            status: "APPROVED",
+            currency: "ARS",
+            versions: [],
+          },
+        ],
         onSubmit: async () => (editing ? { ok: true } : { id: "saved" }),
       }),
     );
@@ -1245,18 +1833,30 @@ test("subcontract rows keep each decimal draft with its own line when removing o
     "../../subcontracts/components/subcontract-form.tsx",
     env.dependencies,
   );
-  const hint = { wbsNodeId: "wbs", name: "Partida", code: "1", unit: "m2", quantity: "2", budgetSubcontractTotal: "10", currency: "ARS" };
-  const render = () => env.render(() => SubcontractForm({
-    projectId: "p",
-    companyId: "c",
-    subcontractorOptions: [],
-    wbsOptions: [],
-    budgetHints: [hint],
-    action: () => assert.fail("does not submit"),
-  }));
-  const rowKeys = (tree: Element) => elements(tree, "TableRow")
-    .filter((node) => elements(node, "DecimalInput").length > 0)
-    .map((node) => node.key);
+  const hint = {
+    wbsNodeId: "wbs",
+    name: "Partida",
+    code: "1",
+    unit: "m2",
+    quantity: "2",
+    budgetSubcontractTotal: "10",
+    currency: "ARS",
+  };
+  const render = () =>
+    env.render(() =>
+      SubcontractForm({
+        projectId: "p",
+        companyId: "c",
+        subcontractorOptions: [],
+        wbsOptions: [],
+        budgetHints: [hint],
+        action: () => assert.fail("does not submit"),
+      }),
+    );
+  const rowKeys = (tree: Element) =>
+    elements(tree, "TableRow")
+      .filter((node) => elements(node, "DecimalInput").length > 0)
+      .map((node) => node.key);
 
   click(eventButton(render(), "+ Agregar línea"));
   const twoRows = render();
@@ -1266,7 +1866,9 @@ test("subcontract rows keep each decimal draft with its own line when removing o
   const oneRow = render();
   assert.deepEqual(rowKeys(oneRow), [second]);
 
-  const onPick = elements(oneRow, "SubcontractBudgetHints")[0]!.props.onPick as (value: typeof hint) => void;
+  const onPick = elements(oneRow, "SubcontractBudgetHints")[0]!.props.onPick as (
+    value: typeof hint,
+  ) => void;
   onPick(hint);
   const filled = render();
   assert.equal(rowKeys(filled).length, 1);
@@ -1388,6 +1990,7 @@ for (const kind of ["new", "header", "measurement"] as const) {
     let measurementFocused = false;
     if (kind === "new") {
       env.dependencies["./certification-form"] = { CertificationForm: "CertificationForm" };
+      env.dependencies["./contract-sheet-dialog"] = { ContractSheetDialog: "ContractSheetDialog" };
       const { NewCertificationDialog } = load<{ NewCertificationDialog(p: unknown): Element }>(
         "../components/new-certification-dialog.tsx",
         env.dependencies,
@@ -1443,7 +2046,13 @@ for (const kind of ["new", "header", "measurement"] as const) {
       const firstCell = elements(renderedRow, "TableCell")[0];
       const measure = elements(firstCell, "Button")[0];
       assert.equal(measure?.props["aria-label"], `Medir ${row.code}`);
-      const trigger = { isConnected: true, disabled: false, focus() { measurementFocused = true; } };
+      const trigger = {
+        isConnected: true,
+        disabled: false,
+        focus() {
+          measurementFocused = true;
+        },
+      };
       (measure.props.onClick as (event: unknown) => void)({ currentTarget: trigger });
       childType = "CertificationMeasureForm";
       assert.ok(text(render()).includes("Libro restringido"));
@@ -1466,7 +2075,11 @@ for (const kind of ["new", "header", "measurement"] as const) {
     if (kind === "measurement") {
       let preventedDefault = false;
       const onCloseAutoFocus = elements(render(), "DialogContent")[0]!.props.onCloseAutoFocus;
-      (onCloseAutoFocus as (event: unknown) => void)({ preventDefault() { preventedDefault = true; } });
+      (onCloseAutoFocus as (event: unknown) => void)({
+        preventDefault() {
+          preventedDefault = true;
+        },
+      });
       assert.equal(preventedDefault, true);
       assert.equal(measurementFocused, true);
     }
@@ -1493,7 +2106,43 @@ for (const status of ["DRAFT", "ISSUED", "APPROVED"] as const) {
   });
 }
 
-test("certificate lifecycle catches a transport failure and rejects duplicate dispatch before rerender", async () => {
+test("contract header keeps notes editable but locks the dates while measurements exist", () => {
+  const env = environment();
+  const { CertificationHeaderDialog, CertificationEditForm } = load<{
+    CertificationHeaderDialog(props: unknown): Element;
+    CertificationEditForm(props: unknown): Element;
+  }>("../components/certification-edit-form.tsx", env.dependencies);
+  for (const periodLocked of [true, false]) {
+    const tree = env.render(() =>
+      CertificationHeaderDialog({
+        certId: ids.cert,
+        projectId: ids.project,
+        defaultOpen: true,
+        periodLocked,
+        defaults: {
+          periodStart: "2026-11-01",
+          periodEnd: "2026-11-30",
+          notes: "",
+          internalNotes: "",
+        },
+      }),
+    );
+    const form = nodes(tree).find((element) => element.type === CertificationEditForm)!;
+    assert.equal(form.props.periodLocked, periodLocked);
+    assert.equal(text(tree).includes("quitá las mediciones"), periodLocked);
+    const fields = CertificationEditForm(form.props);
+    assert.deepEqual(
+      elements(fields, "Input").map((node) => node.props.readOnly),
+      [periodLocked, periodLocked],
+    );
+    assert.equal(elements(fields, "Textarea").length, 2);
+    assert.ok(
+      elements(fields, "Textarea").every((node) => !node.props.readOnly && !node.props.disabled),
+    );
+  }
+});
+
+test("certificate lifecycle checks the reviewed revision, catches a transport failure and rejects duplicate dispatch", async () => {
   const env = environment(),
     request = deferred<{ ok: true }>();
   let writes = 0;
@@ -1505,15 +2154,30 @@ test("certificate lifecycle catches a transport failure and rejects duplicate di
     env.render(() =>
       CertificationTotalsPanel({
         status: "DRAFT",
+        defaultIssueDate: "2026-12-28",
+        expectedRevision: "2026-12-28T14:51:00.132Z",
         currency: "ARS",
         totalAmount: "10",
         canEdit: true,
-        onIssue: () => {
+        onIssue: (date: string, revision: string) => {
+          assert.equal(date, "2026-11-02");
+          assert.equal(revision, "2026-12-28T14:51:00.132Z");
           writes++;
           return request.promise;
         },
       }),
     );
+  const dateField = () =>
+    elements(render(), "Input").find((node) => node.props.id === "cert-issue-date")!;
+  assert.equal(dateField().props.value, "2026-12-28");
+  assert.equal(dateField().props.max, "2026-12-28");
+  const setDate = (value: string) =>
+    (dateField().props.onChange as (e: unknown) => void)({ target: { value } });
+  for (const invalid of ["", "2026-12-29"]) {
+    setDate(invalid);
+    assert.equal(eventButton(render(), "Emitir certificación").props.disabled, true);
+  }
+  setDate("2026-11-02");
   const tree = render();
   click(eventButton(tree, "Emitir certificación"));
   click(eventButton(tree, "Emitir certificación"));
@@ -1521,6 +2185,7 @@ test("certificate lifecycle catches a transport failure and rejects duplicate di
   assert.equal(elements(render(), "ReasonActionButton")[0]!.props.disabled, true);
   request.reject(new Error("private lifecycle error"));
   await env.settle();
+  assert.equal(dateField().props.value, "2026-11-02");
   assert.ok(text(render()).includes("No se pudo comprobar"));
   assert.equal(env.navigation.length, 0);
 });
@@ -1573,7 +2238,14 @@ for (const scenario of [
     name: "unavailable even after a partial collection",
     moneyVisible: true,
     invoice: { canCollect: false, isSettled: false, collectionStatusAvailable: false },
-    collections: [{ id: "collection", accountName: "Synthetic account", amount: "1" }],
+    collections: [
+      {
+        id: "collection",
+        accountName: "Synthetic account",
+        amount: "1",
+        collectionDate: "2026-09-14",
+      },
+    ],
     state: "upcoming",
     label: "Saldo no disponible",
   },
@@ -1636,6 +2308,7 @@ for (const scenario of [
     const collection = steps.find((step) => step.id === "cobrar")!;
     assert.equal(collection.state, scenario.state);
     assert.equal(collection.label, scenario.label);
+    if (scenario.collections.length) assert.ok(text(tree).includes("14/09/2026"));
     assert.ok(!text(tree).includes("Cobro registrado"));
     if (scenario.invoice?.isSettled) assert.ok(text(tree).includes("Sin saldo pendiente"));
     if (
@@ -1648,3 +2321,478 @@ for (const scenario of [
       assert.ok(text(tree).includes("El estado financiero no se puede comprobar"));
   });
 }
+
+const contractMeasurementFixture = {
+  certificationId: ids.cert,
+  revision: "2026-11-19T02:00:00.000Z",
+  progressAvailable: true,
+  currency: "ARS",
+  amount: "200.00",
+  totalAmount: "0.00",
+  warnings: [],
+  rows: [
+    {
+      contractItemId: ids.line,
+      code: "13.10",
+      name: "Cableado",
+      unit: "ml",
+      quantity: "999",
+      amount: "160.00",
+      incidencePct: "80",
+      previousPct: "15.0000",
+      previousAmount: "24.00",
+      previousPhysicalPct: "3.0000",
+      remainingAmount: "136.00",
+      remainingPct: "85.0000",
+      suggestedPeriodPct: "62.5000",
+      suggestedPhysicalPct: "74.5000",
+      periodPct: null,
+      periodAmount: null,
+      physicalPct: null,
+    },
+  ],
+};
+
+test("contract detail uses the authorized sheet only in draft and stored line amounts after issue", async () => {
+  const env = pageEnvironment();
+  env.current.tenantCtx.roles = ["OWNER"];
+  const components = new Proxy({}, { get: (_, name) => String(name) });
+  Object.assign(env.dependencies, {
+    "@/lib/format": { formatDate: (date: string) => date },
+    "@bloqer/config": { isStorageConfigured: () => false },
+    "@/features/certifications": components,
+    "@/features/certifications/components/contract-measurement-sheet": components,
+    "@/features/certifications/components/contract-measurement-snapshot": components,
+    "../actions": new Proxy({}, { get: () => () => assert.fail("read only") }),
+  });
+  const { ContractMeasurementSnapshot } = load<{
+    ContractMeasurementSnapshot(p: unknown): Element;
+  }>("../components/contract-measurement-snapshot.tsx", env.dependencies);
+  const cert = {
+    ...env.cert,
+    status: "DRAFT",
+    currency: "ARS",
+    contractSheetId: "sheet",
+    updatedAt: new Date("2026-11-19T01:59:59.000Z"),
+    periodStart: "2026-11-01",
+    periodEnd: "2026-11-30",
+    lines: [
+      {
+        id: ids.line,
+        wbsNode: { code: "13.10", name: "Cableado", unit: "ml" },
+        contractPeriodPct: "62.5000",
+        physicalPct: "10.0000",
+        previousQty: "0",
+        currentQty: "624.3750",
+        unitSalePriceSnapshot: "0.1602",
+        periodAmount: "100.00",
+      },
+    ],
+  };
+  let reads = 0;
+  Object.assign(env.services, {
+    getTenantModuleGate: async () => ({ isEnabled: () => true }),
+    getCertificationById: async () => cert,
+    getActiveInvoiceForCertification: async () => null,
+    listCertificationCollectionAccounts: async () => [],
+    listEntityDocuments: async () => [],
+    getCertificationMeasurementSheet: async () =>
+      assert.fail("operational editor must stay hidden"),
+    contractCertificateAiAvailable: () => true,
+    getContractMeasurementSheet: async () => {
+      reads++;
+      return contractMeasurementFixture;
+    },
+  });
+  const { default: Page } = load<{ default(p: unknown): Promise<Element> }>(
+    "../../../app/(app)/proyectos/[id]/certificaciones/[certId]/page.tsx",
+    env.dependencies,
+  );
+  const page = () =>
+    Page({
+      params: Promise.resolve({ id: ids.project, certId: ids.cert }),
+      searchParams: Promise.resolve({}),
+    });
+  const draft = await page();
+  assert.equal(elements(draft, "CertificationHeaderDialog")[0]!.props.periodLocked, true);
+  assert.equal(
+    elements(draft, "CertificationTotalsPanel")[0]!.props.expectedRevision,
+    cert.updatedAt.toISOString(),
+  );
+  assert.equal(elements(draft, "ContractMeasurementSheet")[0]!.props.editable, true);
+  assert.equal(
+    typeof elements(draft, "ContractMeasurementSheet")[0]!.props.certificateAiAction,
+    "function",
+  );
+  assert.equal(elements(draft, "CertificationMeasurementWorksheet").length, 0);
+  cert.status = "ISSUED";
+  const issued = await page();
+  assert.equal(reads, 1);
+  assert.equal(elements(issued, "ContractMeasurementSheet").length, 0);
+  const snapshot = ContractMeasurementSnapshot(
+    elements(issued, "ContractMeasurementSnapshot")[0]!.props,
+  );
+  assert.match(text(snapshot), /13\.10.*Cableado.*62,5%.*10%.*100,00/);
+  assert.equal(elements(snapshot, "Button").length, 0);
+});
+
+test("contract measurement keeps the suggestion optional, respects revision and saves both percentages once", async () => {
+  const env = environment();
+  env.dependencies["./contract-measurement-import"] = { ContractMeasurementImport: "Import" };
+  env.dependencies["@/components/ui/decimal-input"] = {
+    DecimalInput: "DecimalInput",
+    reportInvalidDecimalInputs: () => true,
+  };
+  const { ContractMeasurementSheet } = load<{ ContractMeasurementSheet(p: unknown): Element }>(
+    "../components/contract-measurement-sheet.tsx",
+    env.dependencies,
+  );
+  const writes: validators.SaveContractMeasurementInput[] = [];
+  const sheet = { ...contractMeasurementFixture };
+  const render = () =>
+    env.render(() => {
+      const root = ContractMeasurementSheet({
+        sheet,
+        editable: true,
+        saveAction: async (input: validators.SaveContractMeasurementInput) => {
+          writes.push(input);
+          return { ok: true, revision: "new", warnings: [], totalAmount: "100.00" };
+        },
+      });
+      const modal = nodes(root).find((node) => typeof node.type === "function" && node.props.row);
+      return { root, form: modal ? (modal.type as (p: unknown) => Element)(modal.props) : null };
+    });
+  const open = () =>
+    (eventButton(render().root, "Medir").props.onClick as (e: unknown) => void)({
+      currentTarget: {},
+    });
+  open();
+  assert.equal(elements(render().form, "DecimalInput")[0]!.props.value, "");
+  click(eventButton(render().form!, "Usar sugerencia"));
+  assert.ok(text(render().form).includes(formatMoney.formatMoneyAmount("100.00", "ARS")));
+  assert.equal(writes.length, 0);
+  sheet.revision = "2026-11-19T03:00:00.000Z";
+  click(eventButton(render().form!, "Guardar medición"));
+  assert.match(text(render().root), /borrador cambió/);
+  assert.equal(writes.length, 0);
+  click(eventButton(render().form!, "Cancelar"));
+  open();
+  click(eventButton(render().form!, "Usar sugerencia"));
+  const physical = elements(render().form, "DecimalInput")[1]!;
+  (physical.props.onValueChange as (value: string) => void)("10.1234");
+  const save = eventButton(render().form!, "Guardar medición");
+  click(save);
+  click(save);
+  await env.settle();
+  assert.equal(writes.length, 1);
+  assert.deepEqual(validators.saveContractMeasurementSchema.parse(writes[0]), {
+    certificationId: ids.cert,
+    expectedRevision: sheet.revision,
+    rows: [
+      {
+        contractItemId: ids.line,
+        included: true,
+        previousPct: "15.0000",
+        periodPct: "62.5000",
+        physicalPct: "10.1234",
+      },
+    ],
+  });
+  assert.deepEqual(env.navigation, ["refresh"]);
+});
+
+test("XLSX measurement review needs individual selection, physical percentage and separate confirmation", async () => {
+  const env = environment();
+  env.dependencies["@/components/ui/decimal-input"] = {
+    DecimalInput: "DecimalInput",
+    reportInvalidDecimalInputs: () => true,
+  };
+  const { ContractMeasurementImport } = load<{ ContractMeasurementImport(p: unknown): Element }>(
+    "../components/contract-measurement-import.tsx",
+    env.dependencies,
+  );
+  const file = { name: "acta.xlsx", size: 300 };
+  const writes: unknown[] = [];
+  const reviewed: unknown[] = [];
+  const errors: (string | null)[] = [];
+  const sheet = contractMeasurementFixture;
+  const row = sheet.rows[0]!;
+  const source = {
+    code: row.code,
+    name: row.name,
+    sourceRow: 6,
+    previousPct: row.previousPct,
+    periodPct: "25.0000",
+    cumulativePct: "40.0000",
+    periodAmount: "40.00",
+  };
+  const proposedInput = {
+    certificationId: ids.cert,
+    expectedRevision: sheet.revision,
+    rows: [
+      {
+        contractItemId: ids.line,
+        included: true,
+        previousPct: row.previousPct,
+        periodPct: source.periodPct,
+        physicalPct: "7.1234",
+      },
+    ],
+  };
+  const render = () =>
+    env.render(() => {
+      const { pending, run } = env.hook.useOperationalAction();
+      return ContractMeasurementImport({
+        sheet,
+        mode: "xlsx",
+        pending,
+        run,
+        setError: (message: string | null) => errors.push(message),
+        blocksAction: async (form: FormDataStub) => {
+          assert.equal(form.get("file"), file);
+          return { blocks: [{ startColumn: "G", label: "Noviembre 2026" }] };
+        },
+        reviewAction: async (
+          form: FormDataStub,
+          options: { reviewed: unknown[]; expectedRevision: string; blockStartColumn: string },
+        ) => {
+          assert.equal(form.get("file"), file);
+          assert.equal(options.blockStartColumn, "G");
+          assert.equal(options.expectedRevision, sheet.revision);
+          reviewed.push(...options.reviewed);
+          return {
+            preview: {
+              warnings: [],
+              errors: [],
+              revision: sheet.revision,
+              periodAmount: "50.00",
+              review: [{ ...row, source, issues: [] }],
+              proposedInput: options.reviewed.length ? proposedInput : null,
+              selectedAmount: options.reviewed.length ? "40.00" : null,
+            },
+          };
+        },
+        save: (input: unknown) => writes.push(input),
+      });
+    });
+  (elements(render(), "Input")[0]!.props.onChange as (e: unknown) => void)({
+    target: { files: [file] },
+  });
+  click(eventButton(render(), "Leer períodos"));
+  await env.settle();
+  (elements(render(), "Select")[0]!.props.onValueChange as (value: string) => void)("G");
+  click(eventButton(render(), "Comparar acta"));
+  await env.settle();
+  assert.equal(elements(render(), "Checkbox")[0]!.props.checked, false);
+  assert.equal(eventButton(render(), "Revisar selección (0)").props.disabled, true);
+  (elements(render(), "Checkbox")[0]!.props.onCheckedChange as (checked: boolean) => void)(true);
+  click(eventButton(render(), "Revisar selección (1)"));
+  assert.match(errors.at(-1) ?? "", /porcentaje físico/);
+  assert.equal(reviewed.length, 0);
+  (elements(render(), "DecimalInput")[0]!.props.onValueChange as (value: string) => void)("7.1234");
+  assert.equal(errors.at(-1), null, "editing a percentage clears the stale validation error");
+  click(eventButton(render(), "Revisar selección (1)"));
+  await env.settle();
+  assert.deepEqual(JSON.parse(JSON.stringify(reviewed)), [
+    { contractItemId: ids.line, periodPct: "25.0000", physicalPct: "7.1234" },
+  ]);
+  assert.match(text(render()), /Total del acta completa.*50,00.*Total seleccionado.*40,00/);
+  assert.equal(writes.length, 0);
+  click(eventButton(render(), "Guardar partidas confirmadas"));
+  assert.deepEqual(writes, [proposedInput]);
+});
+
+test("XLSX only applies an authorized physical suggestion on request and preserves the acta's economic rate", async () => {
+  const env = environment();
+  env.dependencies["@/components/ui/decimal-input"] = {
+    DecimalInput: "DecimalInput",
+    reportInvalidDecimalInputs: () => true,
+  };
+  const { ContractMeasurementImport } = load<{ ContractMeasurementImport(p: unknown): Element }>(
+    "../components/contract-measurement-import.tsx",
+    env.dependencies,
+  );
+  const row = {
+    ...contractMeasurementFixture.rows[0]!,
+    suggestedPhysicalPct: "74.5123" as string | null,
+  };
+  const sheet = { ...contractMeasurementFixture, rows: [row], progressAvailable: false };
+  const source = {
+    code: row.code,
+    name: row.name,
+    previousPct: "15",
+    periodPct: "25.0000",
+    cumulativePct: "40",
+    periodAmount: "40.00",
+  };
+  const reviewed: unknown[] = [];
+  const writes: unknown[] = [];
+  const render = () =>
+    env.render(() => {
+      const { pending, run } = env.hook.useOperationalAction();
+      return ContractMeasurementImport({
+        sheet,
+        mode: "xlsx",
+        pending,
+        run,
+        setError: (value: unknown) => assert.equal(value, null),
+        blocksAction: async () => ({ blocks: [{ startColumn: "G", label: "Noviembre" }] }),
+        reviewAction: async (_form: FormDataStub, options: { reviewed: unknown[] }) => {
+          reviewed.push(...options.reviewed);
+          return {
+            preview: {
+              warnings: [],
+              errors: [],
+              revision: sheet.revision,
+              periodAmount: "40.00",
+              review: [{ ...row, source, issues: [] }],
+              proposedInput: options.reviewed.length ? { rows: options.reviewed } : null,
+              selectedAmount: options.reviewed.length ? "40.00" : null,
+            },
+          };
+        },
+        save: (input: unknown) => writes.push(input),
+      });
+    });
+  (elements(render(), "Input")[0]!.props.onChange as (e: unknown) => void)({
+    target: { files: [{ name: "acta.xlsx", size: 300 }] },
+  });
+  click(eventButton(render(), "Leer períodos"));
+  await env.settle();
+  (elements(render(), "Select")[0]!.props.onValueChange as (value: string) => void)("G");
+  click(eventButton(render(), "Comparar acta"));
+  await env.settle();
+  const apply = () => eventButton(render(), "Usar sugerencia física");
+  assert.doesNotMatch(text(render()), /Físico sugerido/);
+  sheet.progressAvailable = true;
+  assert.match(text(render()), /Libro de obra · Físico sugerido 74,51%/);
+  assert.equal(apply(), undefined);
+  (elements(render(), "Checkbox")[0]!.props.onCheckedChange as (checked: boolean) => void)(true);
+  assert.equal(elements(render(), "DecimalInput")[0]!.props.value, "");
+  row.suggestedPhysicalPct = null;
+  assert.equal(apply(), undefined);
+  row.suggestedPhysicalPct = "74.5123";
+  row.previousPhysicalPct = "4.0000";
+  assert.equal(apply(), undefined);
+  row.previousPhysicalPct = "3.0000";
+  sheet.revision = "changed";
+  assert.equal(apply(), undefined);
+  sheet.revision = contractMeasurementFixture.revision;
+  const button = apply();
+  assert.equal(button.props.type, "button");
+  assert.match(String(button.props.className), /min-h-11.*whitespace-normal/);
+  click(button);
+  assert.equal(elements(render(), "DecimalInput")[0]!.props.value, "74.5123");
+  assert.equal(reviewed.length, 0);
+  click(eventButton(render(), "Revisar selección (1)"));
+  await env.settle();
+  assert.deepEqual(JSON.parse(JSON.stringify(reviewed)), [
+    { contractItemId: ids.line, periodPct: "25.0000", physicalPct: "74.5123" },
+  ]);
+  assert.equal(apply(), undefined);
+  assert.equal(writes.length, 0);
+  click(eventButton(render(), "Guardar partidas confirmadas"));
+  assert.equal(writes.length, 1);
+});
+
+test("certificate PDF presents cumulative evidence and never offers a write", async () => {
+  const env = environment();
+  const { ContractMeasurementImport } = load<{ ContractMeasurementImport(p: unknown): Element }>(
+    "../components/contract-measurement-import.tsx",
+    env.dependencies,
+  );
+  const render = () =>
+    env.render(() => {
+      const { pending, run } = env.hook.useOperationalAction();
+      return ContractMeasurementImport({
+        sheet: contractMeasurementFixture,
+        mode: "pdf",
+        pending,
+        run,
+        setError: (message: string | null) => assert.equal(message, null),
+        certificateAction: async () => ({
+          preview: {
+            warnings: ["Revisar acopio"],
+            isStockpiling: true,
+            certificateAmount: "31.00",
+            items: [{ code: "13.10", name: "Cableado", sourcePage: 2, cumulativePct: "42.00" }],
+          },
+        }),
+        save: () => assert.fail("PDF must not update the draft"),
+      });
+    });
+  (elements(render(), "Input")[0]!.props.onChange as (e: unknown) => void)({
+    target: { files: [{ name: "cert.pdf", size: 500 }] },
+  });
+  click(eventButton(render(), "Leer certificado"));
+  await env.settle();
+  const tree = render();
+  const detail = nodes(tree).find((node) => typeof node.type === "function" && node.props.data)!;
+  const evidence = (detail.type as (p: unknown) => Element)(detail.props);
+  assert.match(text(evidence), /31,00.*Revisar acopio.*13\.10.*Acumulado 42%/);
+  assert.equal(elements(evidence, "Button").length, 0);
+  assert.deepEqual(elements(tree, "Button").map(text), ["Leer certificado", "Cerrar"]);
+});
+
+test("optional certificate AI requires consent for each PDF and has no mutation or automatic retry", async () => {
+  const env = environment();
+  env.dependencies["@/lib/use-ai-quota-cooldown"] = {
+    useAiQuotaCooldown: () => ({ blocked: false, isBlocked: () => false }),
+  };
+  const { CertificateAiReview } = load<{ CertificateAiReview(p: unknown): Element }>(
+    "../components/certificate-ai-review.tsx",
+    env.dependencies,
+  );
+  let file = { name: "test.pdf", type: "application/pdf", size: 110 };
+  const calls: FormDataStub[] = [];
+  const render = () =>
+    env.render(() => {
+      const { pending, run } = env.hook.useOperationalAction();
+      return CertificateAiReview({
+        file,
+        revision: "test-revision",
+        pending,
+        run,
+        setError: (message: string | null) => assert.equal(message, null),
+        action: async (form: FormDataStub) => {
+          calls.push(form);
+          return {
+            preview: {
+              periodStart: null,
+              periodEnd: null,
+              currency: "ARS",
+              contractAmount: "110.00",
+              certificateAmount: "85.00",
+              hasStockpiling: true,
+              warnings: ["Verificar acopio"],
+              lines: [
+                { code: "01.10", name: "Cableado", page: 1, stockpilingPct: "40", issues: [] },
+              ],
+            },
+          };
+        },
+      });
+    });
+  const read = () => eventButton(render(), "Revisar PDF con IA");
+  const consent = () =>
+    (elements(render(), "Checkbox")[0]!.props.onCheckedChange as (v: boolean) => void)(true);
+  click(read());
+  assert.equal(calls.length, 0);
+  consent();
+  file = { ...file };
+  assert.equal(read().props.disabled, true);
+  consent();
+  const button = read();
+  click(button);
+  click(button);
+  await env.settle();
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0]!.get("file"), file);
+  assert.equal(calls[0]!.get("consent"), "yes");
+  assert.equal(calls[0]!.get("revision"), "test-revision");
+  assert.match(text(render()), /Verificar acopio.*01\.10.*Página 1.*Acopio 40,0000/);
+  assert.deepEqual(elements(render(), "Button").map(text), ["Revisar PDF con IA"]);
+  assert.equal(read().props.disabled, true);
+  file = { ...file };
+  assert.doesNotMatch(text(render()), /Verificar acopio/);
+});

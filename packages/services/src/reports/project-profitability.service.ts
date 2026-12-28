@@ -18,6 +18,8 @@ import { ServiceContext, ServiceError } from "../types";
 import type { CostVarianceLayer } from "./budget-variance.service";
 import { parseCostVarianceLayer } from "./budget-variance.service";
 import { resolveApprovedBudgetForProject } from "./report-budget-resolve";
+import { contractVersionAt, readReportContractBases } from "./project-progress-contract-sheets";
+import { defaultReportDateRange } from "./report-month";
 import { canViewProjectProfitabilityReport } from "./report-hub-access";
 import {
   parseCurrencyView,
@@ -56,6 +58,7 @@ export type ProjectProfitabilityReport = {
   grossMargin: string | null;
   grossMarginPct: string | null;
   projectedMargin: string;
+  contractAmount?: string;
   budgetTotalSale: string;
   netMarginAvailable: boolean;
   netMargin: string | null;
@@ -152,6 +155,15 @@ export async function getProjectProfitabilityReport(
   ];
   const sectionsExcluded: TenantModuleSectionExcludedWarning[] = [];
   warnings.push(...cc.warnings);
+  // Keep the operational projection separate from the signed price and recognized revenue (D-168).
+  const bases = gate.isEnabled("CERTIFICATIONS") && gate.isEnabled("CONTRACTS") &&
+    can(ctx.roles, "VIEW", "CERTIFICATIONS") && can(ctx.roles, "VIEW", "CONTRACTS")
+      ? await readReportContractBases(projectId, [budget], scopeCtx) : null;
+  const basis = bases?.get(budget.id);
+  const contractAmount = basis && contractVersionAt(basis, defaultReportDateRange().dateTo)?.amount.toFixed(2);
+  if (contractAmount) warnings.push(
+    "El monto contractual incluye las adendas vigentes. La venta y el margen proyectado del presupuesto siguen siendo referencias operativas. El ingreso reconocido se calcula según la base elegida.",
+  );
 
   const costPermissions = {
     AP: canViewApProjectArea(ctx.roles),
@@ -367,6 +379,7 @@ export async function getProjectProfitabilityReport(
     grossMargin: grossMargin?.toFixed(2) ?? null,
     grossMarginPct,
     projectedMargin: cc.totals.projectedMargin,
+    ...(contractAmount ? { contractAmount } : {}),
     budgetTotalSale: cc.totals.budgetTotalSale,
     netMarginAvailable: netMarginAvailableFlag,
     netMargin,

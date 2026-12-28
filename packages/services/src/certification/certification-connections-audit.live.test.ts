@@ -2,9 +2,11 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { before, after, describe, it } from "node:test";
+import * as XLSX from "xlsx";
 import { Prisma, prisma } from "@bloqer/database";
 import { assertAuditDatabaseIdentity } from "../testing/audit-fixture";
 import { clearProjectAccessModeCache } from "../security/access";
+import { updateProject } from "../project/project.service";
 import { ServiceError, type ServiceContext } from "../types";
 import {
   getWbsSubcontractBudgetHints,
@@ -12,11 +14,37 @@ import {
 } from "../reports/budget-variance.service";
 import {
   createCertification,
+  updateCertification,
   issueCertification,
   approveCertification,
+  cancelCertification,
 } from "./certification.service";
 import { saveCertificationMeasurement } from "./certification-measurement";
 import {
+  listContractLinkCandidates,
+  listContractSheetOptions,
+  listContractSheets,
+  publishContractSheet,
+} from "./contract-sheet.service";
+import { getProjectContract, transitionContractAddendum } from "../contracts/contract.service";
+import {
+  getContractMeasurementSheet,
+  saveContractMeasurement,
+} from "./contract-measurement.service";
+import { getAccountBalance } from "../treasury/balance.service";
+import { getProjectCashFlowReport } from "../project-cash-flow/project-cash-flow.service";
+import {
+  getProjectCashFlowSnapshot,
+  getProjectCashProjectionReport,
+} from "../reports/project-cash-projection.service";
+import { getProjectCashPositionProjection } from "../project-cash-flow/project-cash-position-projection.service";
+import { getConsolidatedCashProjectionReport } from "../reports/consolidated-cash-projection.service";
+import { getCertificationEvolutionReport } from "../reports/certification-evolution.service";
+import { getProjectProgressReport } from "../reports/project-progress.service";
+import { getProjectProfitabilityReport } from "../reports/project-profitability.service";
+import { getProjectCostControl } from "../cost-control/cost-control.service";
+import {
+  cancelSalesInvoice,
   createInvoiceFromCertification,
   createSalesInvoice,
   issueSalesInvoice,
@@ -31,6 +59,7 @@ import {
 import { createCollection } from "../treasury/collection.service";
 import { registerArSale } from "../ar/register-ar-sale.service";
 import { registerArIncome } from "../ar/register-ar-income.service";
+import { reviewContractMeasurementImport } from "./contract-sheet-import";
 
 const denied = (e: unknown) =>
   e instanceof ServiceError && ["FORBIDDEN", "NOT_FOUND"].includes(e.code);
@@ -80,6 +109,7 @@ describe(
             data: [actorId, globalActorId, pmId].map((id) => ({
               id,
               email: "audit-connection-" + id + "@example.test",
+              status: "ACTIVE" as const,
             })),
           });
           await tx.userMembership.createMany({
@@ -115,6 +145,7 @@ describe(
       try {
         await prisma.$transaction(
           async (tx) => {
+            await tx.emailDeliveryLog.deleteMany({ where: { tenantId } });
             await tx.notification.deleteMany({ where: { tenantId } });
             await tx.accountMovement.deleteMany({ where: { tenantId } });
             await tx.collection.deleteMany({ where: { tenantId } });
@@ -124,6 +155,14 @@ describe(
             await tx.salesInvoice.deleteMany({ where: { tenantId } });
             await tx.certificationLine.deleteMany({ where: { certification: { tenantId } } });
             await tx.certification.deleteMany({ where: { tenantId } });
+            await tx.contractSheetLink.deleteMany({ where: { tenantId } });
+            await tx.contractSheetItem.deleteMany({ where: { tenantId } });
+            await tx.contractSheet.deleteMany({ where: { tenantId } });
+            await tx.jobsiteLogProgress.deleteMany({ where: { jobsiteLog: { tenantId } } });
+            await tx.jobsiteLog.deleteMany({ where: { tenantId } });
+            await tx.addendum.deleteMany({ where: { tenantId } });
+            await tx.contract.deleteMany({ where: { tenantId } });
+            await tx.documentAttachment.deleteMany({ where: { tenantId } });
             await tx.subcontractLine.deleteMany({ where: { subcontract: { tenantId } } });
             await tx.subcontract.deleteMany({ where: { tenantId } });
             await tx.costAnalysisLine.deleteMany({ where: { budget: { tenantId } } });
@@ -221,6 +260,104 @@ describe(
       return { project, budget, node };
     }
     type Scope = Awaited<ReturnType<typeof scope>>;
+    async function signedDocument(
+      projectId: string,
+      linkedEntityType: "CONTRACT" | "ADDENDUM",
+      linkedEntityId: string,
+    ) {
+      const fileName = randomUUID() + ".pdf";
+      return prisma.documentAttachment.create({
+        data: {
+          tenantId,
+          companyId,
+          projectId,
+          linkedEntityType,
+          linkedEntityId,
+          fileName,
+          originalFileName: fileName,
+          mimeType: "application/pdf",
+          sizeBytes: 9,
+          storageProvider: "R2",
+          status: "ACTIVE",
+          storageKey: "demo/" + fileName,
+          category: "CONTRACT",
+          contentSha256: "a".repeat(64),
+          uploadedBy: actorId,
+        },
+      });
+    }
+    async function contractualScope(shared = false, baseAmount = "200.00") {
+      const s = await scope(shared ? {} : { companyId });
+      const projectId = s.project.id,
+        budgetId = s.budget.id,
+        contractId = randomUUID();
+      const original = await signedDocument(projectId, "CONTRACT", contractId);
+      await prisma.contract.create({
+        data: {
+          id: contractId,
+          tenantId,
+          companyId,
+          projectId,
+          clientContactId: clientId,
+          baseAmount,
+          currency: "ARS",
+          startDate: new Date("2026-01-01"),
+          endDate: new Date("2099-12-31"),
+          createdByUserId: actorId,
+          status: "ACTIVE",
+          activatedAt: day,
+          activatedByUserId: actorId,
+          originalDocumentId: original.id,
+        },
+      });
+      // Only one item maps to the operational budget. The other has a repeating unit price.
+      const items = [
+        {
+          code: "13.10",
+          name: "Tendido adjudicado",
+          unit: "ml",
+          quantity: "999",
+          incidencePct: "80",
+          amount: "160.00",
+        },
+        {
+          code: "13.1",
+          name: "Tablero",
+          unit: "un",
+          quantity: "1",
+          incidencePct: "20",
+          amount: "40.00",
+          wbsNodeIds: [s.node.id],
+        },
+      ];
+      return {
+        ...s,
+        input: { projectId, budgetId, contractId, items },
+        period: { projectId, budgetId, periodStart: date, periodEnd: date },
+      };
+    }
+    async function proposedMeasurement(
+      certificationId: string,
+      periodPct: string,
+      physicalPct: string,
+    ) {
+      const sheet = await getContractMeasurementSheet(certificationId, ctx);
+      const item = sheet.rows.find((row) => row.code === "13.10");
+      assert.ok(item);
+      return {
+        certificationId,
+        expectedRevision: sheet.revision,
+        rows: [
+          {
+            contractItemId: item.contractItemId,
+            included: true as const,
+            previousPct: item.previousPct,
+            periodPct,
+            physicalPct,
+          },
+        ],
+      };
+    }
     async function approved(s: Scope, context: ServiceContext = ctx) {
       const cert = await createCertification(
         { projectId: s.project.id, budgetId: s.budget.id, periodStart: date, periodEnd: date },
@@ -260,7 +397,13 @@ describe(
     }
     async function account(currency = "ARS") {
       return prisma.treasuryAccount.create({
-        data: { tenantId, companyId, name: "Synthetic settlement account", type: "BANK", currency },
+        data: {
+          tenantId,
+          companyId,
+          name: `Synthetic settlement account ${randomUUID()}`,
+          type: "BANK",
+          currency,
+        },
       });
     }
     async function collect(receivableId: string, projectId: string, accountId: string) {
@@ -343,6 +486,828 @@ describe(
       }
     }
 
+    it("keeps the project client when a sheet was published while editing a shared work", async () => {
+      const s = await contractualScope(true);
+      const other = await prisma.contact.create({
+        data: {
+          tenantId,
+          legalName: "Synthetic replacement customer",
+          roles: { create: { tenantId, role: "CLIENT" } },
+        },
+      });
+      const changeClient = () => updateProject(s.project.id, { clientContactId: other.id }, ctx);
+      await assert.rejects(
+        () => afterPreflight(changeClient, () => publishContractSheet(s.input, ctx)),
+        (error) => conflict(error) && /planilla contractual publicada/.test(String(error)),
+      );
+      const observed = await prisma.project.findUniqueOrThrow({ where: { id: s.project.id } });
+      assert.equal(observed.clientContactId, clientId);
+      assert.equal((await listContractSheets(s.project.id, s.budget.id, ctx)).length, 1);
+      const renamed = await updateProject(
+        s.project.id,
+        { clientContactId: clientId, name: "Same customer" },
+        ctx,
+      );
+      assert.equal(renamed.name, "Same customer");
+      const ordinary = await scope();
+      const changed = await updateProject(ordinary.project.id, { clientContactId: other.id }, ctx);
+      assert.equal(changed.clientContactId, other.id);
+    });
+    it("blocks new certification invoices when the source is disabled without freezing existing AR", async () => {
+      const s = await scope();
+      const { receivable } = await billed(s);
+      const bank = await account();
+      const pending = await approved(await scope());
+      const invoice = () => createInvoiceFromCertification(fromInput(pending), ctx);
+      try {
+        await assert.rejects(
+          () =>
+            afterPreflight(invoice, () =>
+              prisma.tenantModuleSetting.create({
+                data: { tenantId, moduleKey: "CERTIFICATIONS", isEnabled: false },
+              }),
+            ),
+          denied,
+        );
+        await assert.rejects(invoice, denied);
+        assert.equal(
+          await prisma.salesInvoice.count({ where: { tenantId, certificationId: pending } }),
+          0,
+        );
+        await collect(receivable.id, s.project.id, bank.id);
+        const settled = await prisma.receivable.findUniqueOrThrow({ where: { id: receivable.id } });
+        assert.equal(settled.status, "PAID");
+      } finally {
+        await prisma.tenantModuleSetting.deleteMany({
+          where: { tenantId, moduleKey: "CERTIFICATIONS" },
+        });
+      }
+    });
+    it("keeps a single contractual source and rejects cross-project links and unauthorized measurements", async () => {
+      const s = await contractualScope();
+      const other = await scope();
+      await assert.rejects(() => publishContractSheet(s.input, pm), denied);
+      await assert.rejects(
+        () =>
+          publishContractSheet(
+            {
+              ...s.input,
+              items: s.input.items.map((item) => ({ ...item, wbsNodeIds: [other.node.id] })),
+            },
+            ctx,
+          ),
+        conflict,
+      );
+      await failAudit(() => publishContractSheet(s.input, ctx));
+      assert.equal(
+        await prisma.contractSheet.count({ where: { contractId: s.input.contractId } }),
+        0,
+      );
+      const { id: contractSheetId } = await publishContractSheet(s.input, ctx);
+      await assert.rejects(() => publishContractSheet(s.input, ctx), conflict);
+      const sheets = await listContractSheets(s.project.id, s.budget.id, ctx);
+      const options = await listContractSheetOptions(s.project.id, ctx);
+      assert.equal(options.canPublish, true);
+      assert.equal(options.contracts[0]?.baseAmount, "200.00");
+      assert.deepEqual(
+        options.sheets.map((h) => h.id),
+        [contractSheetId],
+      );
+      await assert.rejects(() => listContractSheetOptions(s.project.id, pm), denied);
+      assert.equal(sheets.length, 1);
+      assert.deepEqual(
+        sheets[0]!.items.map(({ code, amount, wbsNodeIds }) => ({ code, amount, wbsNodeIds })),
+        [
+          { code: "13.10", amount: "160.00", wbsNodeIds: [] },
+          { code: "13.1", amount: "40.00", wbsNodeIds: [s.node.id] },
+        ],
+      );
+      await assert.rejects(() => listContractSheets(s.project.id, s.budget.id, pm), denied);
+      await assert.rejects(() => createCertification(s.period, ctx), conflict);
+      const cert = await createCertification({ ...s.period, contractSheetId }, ctx);
+      for (const caller of [
+        pm,
+        { ...ctx, companyId: otherCompanyId },
+        { ...ctx, tenantId: foreignTenantId },
+      ]) {
+        await assert.rejects(() => getContractMeasurementSheet(cert.id, caller), denied);
+      }
+      await assert.rejects(
+        () =>
+          saveCertificationMeasurement(
+            {
+              certificationId: cert.id,
+              rows: [{ wbsNodeId: s.node.id, included: true, currentQty: "1", physicalPct: "10" }],
+            },
+            ctx,
+          ),
+        conflict,
+      );
+      const input = await proposedMeasurement(cert.id, "25", "10");
+      await assert.rejects(() => saveContractMeasurement(input, pm), denied);
+      await failAudit(() => saveContractMeasurement(input, ctx));
+      await assert.rejects(
+        () =>
+          saveContractMeasurement(
+            {
+              ...input,
+              rows: [{ ...input.rows[0]!, previousPct: "1" }],
+            },
+            ctx,
+          ),
+        conflict,
+      );
+      assert.equal(
+        await prisma.certificationLine.count({ where: { certificationId: cert.id } }),
+        0,
+      );
+    });
+    it("retains an existing WBS certificate and forbids resetting its limits by publishing a sheet", async () => {
+      const s = await contractualScope();
+      const id = await approved(s);
+      await assert.rejects(() => publishContractSheet(s.input, ctx), conflict);
+      assert.equal(
+        await prisma.contractSheet.count({ where: { contractId: s.input.contractId } }),
+        0,
+      );
+      const cert = await prisma.certification.findUniqueOrThrow({
+        where: { id },
+        include: { lines: true },
+      });
+      assert.equal(cert.contractSheetId, null);
+      assert.equal(cert.lines[0]!.wbsNodeId, s.node.id);
+      assert.equal(cert.lines[0]!.contractItemId, null);
+      assert.equal(cert.lines[0]!.contractPeriodPct, null);
+    });
+    it("serializes competing publications and concurrent issues of the same contractual balance", async () => {
+      const s = await contractualScope();
+      const attempts = await Promise.allSettled([
+        publishContractSheet(s.input, ctx),
+        publishContractSheet(s.input, ctx),
+      ]);
+      assert.equal(attempts.filter((a) => a.status === "fulfilled").length, 1);
+      assert.equal(attempts.filter((a) => a.status === "rejected" && conflict(a.reason)).length, 1);
+      const [published] = await listContractSheets(s.project.id, s.budget.id, ctx);
+      const period = { ...s.period, contractSheetId: published!.id };
+      const first = await createCertification(period, ctx);
+      const second = await createCertification(period, ctx);
+      const a = await saveContractMeasurement(await proposedMeasurement(first.id, "75", "25"), ctx);
+      const b = await saveContractMeasurement(
+        await proposedMeasurement(second.id, "75", "25"),
+        ctx,
+      );
+      const results = await Promise.allSettled([
+        issueCertification(first.id, ctx, undefined, a.revision),
+        issueCertification(second.id, ctx, undefined, b.revision),
+      ]);
+      assert.equal(results.filter((a) => a.status === "fulfilled").length, 1);
+      assert.equal(results.filter((a) => a.status === "rejected" && conflict(a.reason)).length, 1);
+      const next = await createCertification(period, ctx);
+      const sheet = await getContractMeasurementSheet(next.id, ctx);
+      assert.equal(sheet.rows[0]!.previousAmount, "120.00");
+      assert.equal(sheet.rows[0]!.remainingAmount, "40.00");
+    });
+    it("locks measured contract dates and requires the reviewed revision when issuing", async () => {
+      const s = await contractualScope();
+      const { id: contractSheetId } = await publishContractSheet(s.input, ctx);
+      const draft = await createCertification({ ...s.period, contractSheetId }, ctx);
+      const input = await proposedMeasurement(draft.id, "25", "5");
+      const saved = await saveContractMeasurement(input, ctx);
+      await assert.rejects(() => issueCertification(draft.id, ctx), conflict);
+      for (const change of [{ periodStart: "2026-11-01" }, { periodEnd: "2026-11-30" }])
+        await assert.rejects(
+          () => updateCertification(draft.id, change, ctx),
+          /quitá las mediciones/,
+        );
+      const annotated = await updateCertification(
+        draft.id,
+        {
+          periodStart: date,
+          periodEnd: date,
+          notes: "Solo notas",
+        },
+        ctx,
+      );
+      assert.equal(annotated.notes, "Solo notas");
+      await saveContractMeasurement(
+        {
+          certificationId: draft.id,
+          expectedRevision: annotated.updatedAt.toISOString(),
+          rows: [{ contractItemId: input.rows[0]!.contractItemId, included: false }],
+        },
+        ctx,
+      );
+      const moved = await updateCertification(
+        draft.id,
+        {
+          periodStart: "2026-12-01",
+          periodEnd: "2026-12-31",
+        },
+        ctx,
+      );
+      assert.equal(moved.lines.length, 0);
+      const again = await saveContractMeasurement(
+        await proposedMeasurement(draft.id, "25", "5"),
+        ctx,
+      );
+      await assert.rejects(
+        () => issueCertification(draft.id, ctx, undefined, saved.revision),
+        conflict,
+      );
+      await assert.rejects(
+        () =>
+          afterPreflight(
+            () => issueCertification(draft.id, ctx, undefined, again.revision),
+            async () =>
+              saveContractMeasurement(await proposedMeasurement(draft.id, "50", "5"), ctx),
+          ),
+        /revisá el período y los importes/,
+      );
+      const current = await getContractMeasurementSheet(draft.id, ctx);
+      assert.equal(current.status, "DRAFT");
+      assert.equal(current.periodStart, "2026-12-01");
+      assert.equal(current.periodEnd, "2026-12-31");
+      assert.equal(current.totalAmount, "80.00");
+      await issueCertification(draft.id, ctx, undefined, current.revision);
+    });
+    it("requires a fresh measurement when an issued percentage rounded to zero quantity", async () => {
+      const s = await contractualScope(false, "100000.00");
+      const { id: contractSheetId } = await publishContractSheet(
+        {
+          ...s.input,
+          items: [
+            { ...s.input.items[0]!, quantity: "1", amount: "100000.00", incidencePct: "100" },
+          ],
+        },
+        ctx,
+      );
+      const first = await createCertification({ ...s.period, contractSheetId }, ctx);
+      const second = await createCertification(
+        {
+          ...s.period,
+          contractSheetId,
+          periodStart: "2026-12-01",
+          periodEnd: "2026-12-31",
+        },
+        ctx,
+      );
+      const a = await saveContractMeasurement(
+        await proposedMeasurement(first.id, "0.0040", "0"),
+        ctx,
+      );
+      const b = await saveContractMeasurement(
+        await proposedMeasurement(second.id, "0.0040", "0"),
+        ctx,
+      );
+      const lines = await prisma.certificationLine.findMany({
+        where: { certificationId: { in: [first.id, second.id] } },
+      });
+      assert.equal(lines.length, 2);
+      assert.ok(lines.every((line) => line.currentQty.isZero() && line.periodAmount.eq(4)));
+      await issueCertification(first.id, ctx, undefined, a.revision);
+      await assert.rejects(
+        () => issueCertification(second.id, ctx, undefined, b.revision),
+        conflict,
+      );
+      const revised = await proposedMeasurement(second.id, "0.0040", "0");
+      assert.equal(revised.rows[0]!.previousPct, "0.0040");
+      assert.equal(revised.expectedRevision, b.revision);
+      const reviewed = await saveContractMeasurement(revised, ctx);
+      const issued = await issueCertification(second.id, ctx, undefined, reviewed.revision);
+      assert.equal(issued.totalAmount.toFixed(2), "4.00");
+    });
+    it("preserves independent physical and contractual caps at save and rechecks overlapping drafts on issue", async () => {
+      const s = await contractualScope();
+      const { id: contractSheetId } = await publishContractSheet(s.input, ctx);
+      const period = { ...s.period, contractSheetId };
+      const first = await createCertification(period, ctx);
+      const other = await createCertification(
+        { ...period, periodStart: "2026-12-01", periodEnd: "2026-12-31" },
+        ctx,
+      );
+      const a = await saveContractMeasurement(
+        await proposedMeasurement(first.id, "62.5", "90"),
+        ctx,
+      );
+      const b = await saveContractMeasurement(await proposedMeasurement(other.id, "50", "5"), ctx);
+      await issueCertification(first.id, ctx, undefined, a.revision);
+      await assert.rejects(
+        () => issueCertification(other.id, ctx, undefined, b.revision),
+        conflict,
+      );
+      const input = await proposedMeasurement(other.id, "37.5", "10");
+      const line = input.rows[0]!;
+      assert.ok(new Prisma.Decimal(line.previousPct).eq("62.5"));
+      for (const over of [{ periodPct: "37.5001" }, { physicalPct: "10.0001" }]) {
+        await assert.rejects(
+          () =>
+            saveContractMeasurement(
+              {
+                ...input,
+                rows: [{ ...line, ...over }],
+              },
+              ctx,
+            ),
+          conflict,
+        );
+      }
+      const saved = await saveContractMeasurement(input, ctx);
+      const issued = await issueCertification(other.id, ctx, undefined, saved.revision);
+      assert.equal(issued.totalAmount.toFixed(2), "60.00");
+    });
+    it("binds global drafts to the contract company and suggests only comparable, approved jobsite data", async () => {
+      const s = await contractualScope(true);
+      const { projectId, budgetId, contractId } = s.input;
+      const nodes = await listContractLinkCandidates(projectId, budgetId, contractId, global);
+      assert.equal(nodes[0]?.id, s.node.id);
+      assert.equal(nodes[0]?.quantity, "10.0000");
+      const { id: contractSheetId } = await publishContractSheet(
+        {
+          ...s.input,
+          items: [s.input.items[0]!, { ...s.input.items[1]!, unit: "m2", quantity: "10" }],
+        },
+        global,
+      );
+      const cert = await createCertification({ ...s.period, contractSheetId }, global);
+      assert.equal(cert.companyId, companyId);
+      for (const [logDate, progress] of [
+        [day, 30],
+        [new Date("2026-11-06"), 40],
+      ] as const) {
+        await prisma.jobsiteLog.create({
+          data: {
+            tenantId,
+            companyId,
+            projectId,
+            logDate,
+            status: "APPROVED",
+            progress: {
+              create: {
+                wbsNodeId: s.node.id,
+                quantityCompleted: progress / 10,
+                physicalPct: progress,
+              },
+            },
+          },
+        });
+      }
+      const measured = await getContractMeasurementSheet(cert.id, global);
+      assert.equal(measured.rows[0]?.suggestedPhysicalPct, null);
+      assert.equal(measured.rows[1]?.suggestedPhysicalPct, "30.0000");
+      assert.equal(measured.rows[1]?.periodPct, null);
+      await assert.rejects(
+        () => createCertification({ ...s.period, contractSheetId, periodEnd: "2100-01-01" }, ctx),
+        conflict,
+      );
+      const extensionId = randomUUID();
+      const extension = await signedDocument(projectId, "ADDENDUM", extensionId);
+      await prisma.addendum.create({
+        data: {
+          id: extensionId,
+          tenantId,
+          companyId,
+          projectId,
+          contractId,
+          status: "SIGNED",
+          reason: "Prórroga sin modificación económica",
+          amountDelta: "0",
+          effectiveDate: new Date("2099-12-31"),
+          newEndDate: new Date("2100-01-31"),
+          createdByUserId: actorId,
+          approvedByUserId: globalActorId,
+          approvedAt: day,
+          originalDocumentId: extension.id,
+          signedByUserId: globalActorId,
+          signedAt: day,
+          signedSequence: 1,
+          beforeAmount: "200.00",
+          afterAmount: "200.00",
+          beforeEndDate: new Date("2099-12-31"),
+          afterEndDate: new Date("2100-01-31"),
+        },
+      });
+      const extended = await createCertification(
+        { ...s.period, contractSheetId, periodStart: "2100-01-01", periodEnd: "2100-01-31" },
+        ctx,
+      );
+      assert.equal(extended.contractSheetId, contractSheetId);
+    });
+    it("will not sign a reduction below the issued balance", async () => {
+      const s = await contractualScope();
+      const { projectId, contractId } = s.input;
+      const { id: contractSheetId } = await publishContractSheet(s.input, ctx);
+      const draft = await createCertification({ ...s.period, contractSheetId }, ctx);
+      const saved = await saveContractMeasurement(
+        await proposedMeasurement(draft.id, "100", "25"),
+        ctx,
+      );
+      await issueCertification(draft.id, ctx, undefined, saved.revision);
+      const id = randomUUID();
+      const pdf = await signedDocument(projectId, "ADDENDUM", id);
+      const endDate = new Date("2099-12-31");
+      await prisma.addendum.create({
+        data: {
+          id,
+          tenantId,
+          companyId,
+          projectId,
+          contractId,
+          status: "APPROVED",
+          reason: "Revisión de alcance",
+          amountDelta: "-50",
+          effectiveDate: new Date("2026-12-01"),
+          createdByUserId: actorId,
+          approvedByUserId: globalActorId,
+          approvedAt: day,
+          beforeAmount: "200",
+          afterAmount: "150",
+          beforeEndDate: endDate,
+          afterEndDate: endDate,
+        },
+      });
+      const addendum = (await getProjectContract(projectId, contractId, ctx)).addenda[0]!;
+      await assert.rejects(
+        () =>
+          transitionContractAddendum(
+            projectId,
+            contractId,
+            id,
+            { action: "sign", documentId: pdf.id, expectedVersion: addendum.version },
+            ctx,
+          ),
+        /debajo de lo ya certificado/,
+      );
+      assert.equal((await prisma.addendum.findUniqueOrThrow({ where: { id } })).status, "APPROVED");
+    });
+    it("carries the original code and amount through a signed reduction without repricing issued work", async () => {
+      const s = await contractualScope();
+      const { id: contractSheetId } = await publishContractSheet(s.input, ctx);
+      const first = await createCertification({ ...s.period, contractSheetId }, ctx);
+      const saved = await saveContractMeasurement(
+        await proposedMeasurement(first.id, "62.5", "40"),
+        ctx,
+      );
+      await issueCertification(first.id, ctx, undefined, saved.revision);
+      const addendumId = randomUUID();
+      const document = await signedDocument(s.project.id, "ADDENDUM", addendumId);
+      const effectiveDate = new Date("2026-12-01");
+      const endDate = new Date("2099-12-31");
+      await prisma.addendum.create({
+        data: {
+          id: addendumId,
+          tenantId,
+          companyId,
+          projectId: s.project.id,
+          contractId: s.input.contractId,
+          status: "SIGNED",
+          reason: "Reducción de alcance",
+          amountDelta: "-50.00",
+          effectiveDate,
+          createdByUserId: actorId,
+          approvedByUserId: globalActorId,
+          approvedAt: day,
+          originalDocumentId: document.id,
+          signedByUserId: globalActorId,
+          signedAt: day,
+          signedSequence: 1,
+          beforeAmount: "200.00",
+          afterAmount: "150.00",
+          beforeEndDate: endDate,
+          afterEndDate: endDate,
+        },
+      });
+      const items = [
+        { ...s.input.items[0]!, amount: "120.00" },
+        { ...s.input.items[1]!, amount: "30.00" },
+      ];
+      const revised = { ...s.input, addendumId, items };
+      const lateDraft = await createCertification({ ...s.period, contractSheetId }, ctx);
+      const excessBeforeNewSheet = await proposedMeasurement(lateDraft.id, "37.5", "5");
+      await assert.rejects(
+        () => saveContractMeasurement(excessBeforeNewSheet, ctx),
+        /adenda posterior/,
+      );
+      for (const incompatible of [{ quantity: "1000" }, { unit: "m2" }]) {
+        await assert.rejects(
+          () =>
+            publishContractSheet(
+              {
+                ...revised,
+                items: [{ ...items[0]!, ...incompatible }, items[1]!],
+              },
+              ctx,
+            ),
+          conflict,
+        );
+      }
+      await assert.rejects(
+        () =>
+          publishContractSheet(
+            {
+              ...revised,
+              items: [
+                { ...items[0]!, amount: "90.00", incidencePct: "60" },
+                { ...items[1]!, amount: "60.00", incidencePct: "40" },
+              ],
+            },
+            ctx,
+          ),
+        conflict,
+      );
+      const next = await publishContractSheet(revised, ctx);
+      const options = await listContractSheetOptions(s.project.id, ctx);
+      assert.deepEqual(
+        options.sheets.map((h) => h.id),
+        [next.id, contractSheetId],
+      );
+      assert.deepEqual(options.contracts[0]?.addenda, [
+        { id: addendumId, effectiveDate: "2026-12-01", afterAmount: "150.00" },
+      ]);
+      await assert.rejects(() => getContractMeasurementSheet(first.id, ctx), conflict);
+      const period = { ...s.period, periodStart: "2026-12-01", periodEnd: "2026-12-31" };
+      await assert.rejects(
+        () => createCertification({ ...period, contractSheetId }, ctx),
+        conflict,
+      );
+      const second = await createCertification({ ...period, contractSheetId: next.id }, ctx);
+      // 62.5% + 20% is below 100%, but 100 + 24 exceeds the revised ceiling of 120.
+      const excess = await proposedMeasurement(second.id, "20", "5");
+      assert.ok(new Prisma.Decimal(excess.rows[0]!.previousPct).eq("62.5"));
+      await assert.rejects(() => saveContractMeasurement(excess, ctx), conflict);
+      const measured = await saveContractMeasurement(
+        await proposedMeasurement(second.id, "10", "5"),
+        ctx,
+      );
+      assert.equal(
+        (
+          await issueCertification(second.id, ctx, undefined, measured.revision)
+        ).totalAmount.toFixed(2),
+        "12.00",
+      );
+      const original = await prisma.certification.findUniqueOrThrow({
+        where: { id: first.id },
+        include: { lines: { include: { contractItem: true } } },
+      });
+      assert.equal(original.totalAmount.toFixed(2), "100.00");
+      assert.equal(original.lines[0]!.periodAmount.toFixed(2), "100.00");
+      assert.equal(original.lines[0]!.contractItem?.amount.toFixed(2), "160.00");
+      const before = await getCertificationEvolutionReport(
+        s.project.id,
+        { budgetId: s.budget.id, dateTo: "2026-11-30" },
+        ctx,
+      );
+      assert.equal(before.type, "REPORT");
+      assert.equal(before.contractSheetId, contractSheetId);
+      assert.equal(before.budgetTotalSale, "200.00");
+      assert.equal(before.vsBudget[0]?.certifiedCumulative, "100.00");
+      assert.equal(before.vsBudget[0]?.pendingCertify, "60.00");
+      const after = await getCertificationEvolutionReport(
+        s.project.id,
+        { budgetId: s.budget.id, dateTo: "2026-12-31" },
+        ctx,
+      );
+      assert.equal(after.type, "REPORT");
+      assert.equal(after.contractSheetId, next.id);
+      assert.equal(after.budgetTotalSale, "150.00");
+      assert.equal(after.vsBudget[0]?.wbsNodeId, null);
+      assert.equal(after.vsBudget[0]?.contractItemId, excess.rows[0]!.contractItemId);
+      assert.equal(after.vsBudget[0]?.certifiedCumulative, "112.00");
+      assert.equal(after.vsBudget[0]?.pendingCertify, "8.00");
+      assert.equal(after.vsBudget[1]?.certifiedCumulative, "0.00");
+    });
+    it("scopes unbilled certificates by project, company, currency, role and module gates", async () => {
+      const s = await scope({ companyId: otherCompanyId, currency: "USD" });
+      const id = await approved(s, global);
+      const projectId = s.project.id;
+      // Filtering invoice maturities should never turn the certificate period into a due date.
+      const selected = await getProjectCashProjectionReport(
+        projectId,
+        { currency: "USD", dateFrom: "2026-09-01", dateTo: "2026-09-30" },
+        global,
+      );
+      assert.deepEqual(selected.unbilled?.currencies, [
+        { currency: "USD", amount: "100.00", count: 1 },
+      ]);
+      assert.equal(selected.unbilled?.items[0]?.certificationId, id);
+      assert.deepEqual(
+        (await getProjectCashProjectionReport(projectId, { currency: "ARS" }, global)).unbilled
+          ?.items,
+        [],
+      );
+      const company = await getConsolidatedCashProjectionReport(ctx);
+      assert.ok(company.unbilled);
+      assert.equal(
+        company.unbilled.items.some((row) => row.certificationId === id),
+        false,
+      );
+      const all = await getConsolidatedCashProjectionReport(global);
+      assert.equal(all.unbilled?.items.filter((row) => row.certificationId === id).length, 1);
+      assert.equal(
+        all.unbilled?.currencies.find((row) => row.currency === "USD")?.amount,
+        "100.00",
+      );
+      for (const deniedCtx of [pm, { ...ctx, tenantId: foreignTenantId }]) {
+        await assert.rejects(
+          () => getProjectCashProjectionReport(projectId, {}, deniedCtx),
+          denied,
+        );
+      }
+      for (const moduleKey of ["CERTIFICATIONS", "AR"] as const) {
+        await prisma.tenantModuleSetting.create({
+          data: { tenantId, moduleKey, isEnabled: false },
+        });
+        try {
+          assert.equal((await getConsolidatedCashProjectionReport(global)).unbilled, null);
+          assert.equal(
+            (await getProjectCashProjectionReport(projectId, {}, global)).unbilled,
+            null,
+          );
+          const position = await getProjectCashPositionProjection(
+            projectId,
+            { asOfDate: date },
+            global,
+          );
+          assert.equal(position.unbilled, null);
+        } finally {
+          await prisma.tenantModuleSetting.deleteMany({ where: { tenantId, moduleKey } });
+        }
+      }
+      await cancelCertification(id, global, "Synthetic certificate reversal");
+      assert.deepEqual(
+        (await getProjectCashProjectionReport(projectId, {}, global)).unbilled?.items,
+        [],
+      );
+      assert.equal(
+        (await getConsolidatedCashProjectionReport(global)).unbilled?.items.some(
+          (row) => row.certificationId === id,
+        ),
+        false,
+      );
+    });
+
+    it("values the awarded amount once and reconciles the invoice, project cash, bank and remaining projection", async () => {
+      const s = await contractualScope();
+      const { id: contractSheetId } = await publishContractSheet(s.input, ctx);
+      const projectId = s.project.id;
+      const cert = await createCertification({ ...s.period, contractSheetId }, ctx);
+      const filters = { dateFrom: date, dateTo: date, currency: "ARS" };
+      const baseline = await getConsolidatedCashProjectionReport(ctx);
+      assert.ok(baseline.unbilled);
+      const base = baseline.unbilled.currencies.find((row) => row.currency === "ARS");
+      const opening = baseline.rows.find((row) => row.currency === "ARS");
+      const plus = (amount: string | null | undefined, change: string) =>
+        new Prisma.Decimal(amount ?? "0").plus(change).toFixed(2);
+
+      async function checkPipeline(
+        stage: "not-approved" | "approved" | "draft" | "billed",
+        invoiceId?: string,
+      ) {
+        const pending = stage === "approved" || stage === "draft";
+        const snapshot = await getProjectCashFlowSnapshot(projectId, filters, filters, ctx, {
+          asOfDate: date,
+          currency: "ARS",
+        });
+        assert.equal(snapshot.positionResult?.type, "REPORT");
+        const position = snapshot.positionResult;
+        const consolidated = await getConsolidatedCashProjectionReport(ctx);
+        for (const source of [snapshot.projection, position, consolidated]) {
+          assert.ok(source.unbilled);
+          const rows = source.unbilled.items.filter((row) => row.projectId === projectId);
+          assert.equal(rows.length, pending ? 1 : 0);
+          if (pending) {
+            assert.equal(rows[0]?.certificationId, cert.id);
+            assert.equal(rows[0]?.draftInvoiceId, invoiceId ?? null);
+            assert.equal(rows[0]?.amount, "100.00");
+            assert.equal(rows[0]?.periodEnd, date);
+          }
+          const ars = source.unbilled.currencies.find((row) => row.currency === "ARS");
+          const before = source === consolidated ? base : undefined;
+          assert.equal(ars?.count ?? 0, (before?.count ?? 0) + (pending ? 1 : 0));
+          assert.equal(ars?.amount ?? "0.00", plus(before?.amount, pending ? "100.00" : "0"));
+        }
+        if (stage !== "billed") {
+          assert.deepEqual(consolidated.rows, baseline.rows);
+          assert.equal(snapshot.projection.currencies[0]?.totalExpectedInflows ?? "0.00", "0.00");
+          assert.equal(position.currencies[0]?.projectedCapital ?? "0.00", "0.00");
+          assert.equal(snapshot.report.currencies[0]?.totalInflows ?? "0.00", "0.00");
+        }
+      }
+      const input = await proposedMeasurement(cert.id, "62.5", "10");
+      const saved = await saveContractMeasurement(input, ctx);
+      await assert.rejects(() => saveContractMeasurement(input, ctx), conflict);
+      await checkPipeline("not-approved");
+      await issueCertification(cert.id, ctx, undefined, saved.revision);
+      await checkPipeline("not-approved");
+      await approveCertification(cert.id, ctx);
+      await checkPipeline("approved");
+      const line = await prisma.certificationLine.findFirstOrThrow({
+        where: { certificationId: cert.id },
+      });
+      assert.equal(line.wbsNodeId, null);
+      assert.equal(line.contractItemId, input.rows[0]!.contractItemId);
+      assert.equal(line.periodAmount.toFixed(2), "100.00");
+      assert.ok(line.contractPeriodPct?.eq("62.5") && line.physicalPct.eq("10"));
+      assert.equal(await prisma.receivable.count({ where: { tenantId, projectId } }), 0);
+      const reversed = await createInvoiceFromCertification(fromInput(cert.id), ctx);
+      await assert.rejects(() => cancelCertification(cert.id, ctx, "Active invoice"), conflict);
+      await checkPipeline("draft", reversed.id);
+      await issueSalesInvoice(reversed.id, ctx, projectId);
+      await checkPipeline("billed");
+      await cancelSalesInvoice(reversed.id, ctx, projectId, "Synthetic approval correction");
+      await checkPipeline("approved");
+      const inv = await createInvoiceFromCertification(fromInput(cert.id), ctx);
+      assert.equal(inv.totalAmount, "100.00");
+      assert.match(inv.lines[0]!.description, /13\.10.*Tendido adjudicado/);
+      await assert.rejects(() => createInvoiceFromCertification(fromInput(cert.id), ctx), conflict);
+      await checkPipeline("draft", inv.id);
+      await issueSalesInvoice(inv.id, ctx, projectId);
+      const debt = await prisma.receivable.findUniqueOrThrow({ where: { salesInvoiceId: inv.id } });
+      assert.equal(debt.originalAmount.toFixed(2), "100.00");
+      assert.equal(debt.companyId, companyId);
+      assert.equal(debt.projectId, projectId);
+      const budgetId = s.budget.id;
+      for (const revenueBasis of ["certified", "invoiced"] as const) {
+        const report = await getProjectProfitabilityReport(
+          projectId,
+          { budgetId, revenueBasis },
+          ctx,
+        );
+        assert.equal(report.type, "REPORT");
+        assert.equal(report.revenue, "100.00");
+        assert.equal(report.budgetTotalSale, "1000.00");
+        assert.equal(report.contractAmount, "200.00");
+      }
+      const costs = await getProjectCostControl(projectId, { budgetId }, ctx);
+      assert.equal(costs.type, "REPORT");
+      assert.equal(costs.totals.certifiedApproved, "100.00");
+      assert.ok(costs.rows.length > 0);
+      assert.ok(costs.rows.every((row) => row.certifiedApproved === "0.00"));
+      const bank = await account();
+      async function checkBalances(received: string, due: string, movements: number) {
+        await checkPipeline("billed");
+        const position = await getProjectCashPositionProjection(projectId, { asOfDate: date }, ctx);
+        assert.equal(position.currencies[0]?.collectionsReceived, received);
+        assert.equal(position.currencies[0]?.receivablesDue, due);
+        assert.equal(position.currencies[0]?.projectedCapital, "100.00");
+        const cash = await getProjectCashFlowReport(projectId, filters, ctx);
+        const projection = await getProjectCashProjectionReport(projectId, filters, ctx);
+        const consolidated = await getConsolidatedCashProjectionReport(ctx);
+        const ars = consolidated.rows.find((row) => row.currency === "ARS");
+        assert.equal(ars?.cashBalance, plus(opening?.cashBalance, received));
+        assert.equal(ars?.office.expectedInflows, opening?.office.expectedInflows ?? "0.00");
+        assert.equal(ars?.projects?.expectedInflows, plus(opening?.projects?.expectedInflows, due));
+        assert.equal(ars?.projectedBalance, plus(opening?.projectedBalance, "100.00"));
+        const progress = await getProjectProgressReport(projectId, { budgetId }, ctx);
+        assert.equal(progress.type, "REPORT");
+        assert.equal(progress.financial.budgetSale, "200.00");
+        assert.equal(progress.financial.budgetCost, "100.00");
+        assert.equal(progress.financial.invoiced, "100.00");
+        assert.equal(progress.financial.collected, received);
+        assert.equal(progress.financial.receivableBalance, due);
+        assert.equal(progress.rows[0]?.certifiedAmount, null);
+        assert.equal(progress.rows[0]?.pendingCertifyQty, null);
+        const evolution = await getCertificationEvolutionReport(projectId, { budgetId }, ctx);
+        assert.equal(evolution.type, "REPORT");
+        assert.equal(evolution.portfolio[0]?.collectedAmount, received);
+        assert.equal(evolution.vsBudget[0]?.certifiedCumulative, "100.00");
+        assert.equal(cash.currencies[0]?.totalInflows ?? "0.00", received);
+        assert.equal(projection.currencies[0]?.totalExpectedInflows ?? "0.00", due);
+        assert.equal((await getAccountBalance(bank.id)).toFixed(2), received);
+        assert.equal(
+          await prisma.accountMovement.count({
+            where: { tenantId, companyId, projectId, type: "INFLOW", accountId: bank.id },
+          }),
+          movements,
+        );
+      }
+      await checkBalances("0.00", "100.00", 0);
+      const partial = {
+        receivableId: debt.id,
+        accountId: bank.id,
+        collectionDate: date,
+        amount: "40.00",
+        reference: null,
+        idempotencyKey: randomUUID(),
+      };
+      const receipt = await createCollection(partial, ctx, projectId);
+      assert.equal((await createCollection(partial, ctx, projectId)).id, receipt.id);
+      await assert.rejects(
+        () => cancelSalesInvoice(inv.id, ctx, projectId, "Synthetic cancellation after receipt"),
+        conflict,
+      );
+      await checkBalances("40.00", "60.00", 1);
+      const partialState = (await getActiveInvoiceForCertification(cert.id, ctx))!;
+      assert.equal(partialState.isSettled, false);
+      assert.deepEqual(partialState.invoiceBalance, {
+        originalAmount: "100.00",
+        paidAmount: "40.00",
+        creditedAmount: null,
+        balanceDue: "60.00",
+      });
+      await collect(debt.id, projectId, bank.id);
+      await checkBalances("100.00", "0.00", 2);
+      assert.equal((await getActiveInvoiceForCertification(cert.id, ctx))!.isSettled, true);
+    });
     it("keeps company/shared/global APU hints scoped and preserves native USD reference currency", async () => {
       const shared = await scope(),
         own = await scope({
@@ -547,6 +1512,7 @@ describe(
         const state = (await getActiveInvoiceForCertification(certId, ctx))!;
         assert.equal(state.isSettled, false);
         assert.equal(state.collectionStatusAvailable, false);
+        assert.equal(state.invoiceBalance, null);
       }
       await prisma.receivable.delete({ where: { id: obligation.id } });
       assert.equal(
@@ -784,6 +1750,194 @@ describe(
       } finally {
         await prisma.tenantModuleSetting.deleteMany({ where: { tenantId, moduleKey: "AR" } });
       }
+    });
+    it("reconciles only the authorized monthly XLSX and requires separate review and save", async () => {
+      const s = await contractualScope();
+      const sheet = await publishContractSheet(s.input, ctx);
+      const cert = await createCertification({ ...s.period, contractSheetId: sheet.id }, ctx);
+      const workbook = (month: string, previous = 0) => {
+        const book = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(
+          book,
+          XLSX.utils.aoa_to_sheet([
+            [null, null, null, null, month],
+            ["Código", "Descripción", "Incidencia", "Importe", "Anterior", "Actual", "Acumulado"],
+            ["13.10", "Tendido adjudicado", 80, 160, previous, 25, previous + 25],
+            ["13.1", "Tablero", 20, 40, 0, 0, 0],
+          ]),
+          "Acta",
+        );
+        return XLSX.write(book, { type: "buffer", bookType: "xlsx" }) as Buffer;
+      };
+      const options = { blockStartColumn: "E" };
+      const bytes = workbook("Noviembre 2026");
+      for (const deniedContext of [
+        pm,
+        { ...ctx, tenantId: foreignTenantId },
+        { ...ctx, companyId: otherCompanyId },
+      ]) {
+        await assert.rejects(
+          () => reviewContractMeasurementImport(cert.id, bytes, options, deniedContext),
+          denied,
+        );
+      }
+      const first = await reviewContractMeasurementImport(cert.id, bytes, options, ctx);
+      assert.deepEqual(first.errors, []);
+      assert.equal(first.proposedInput, null);
+      assert.equal(first.selectedAmount, null);
+      const contractItemId = first.review.find((item) => item.code === "13.10")!.contractItemId;
+      const review = {
+        ...options,
+        expectedRevision: first.revision,
+        reviewed: [{ contractItemId, periodPct: "25", physicalPct: "10" }],
+      };
+      for (const wrong of [workbook("Octubre 2026"), workbook("Noviembre 2026", 5)]) {
+        const blocked = await reviewContractMeasurementImport(cert.id, wrong, review, ctx);
+        assert.ok(blocked.errors.length > 0);
+        assert.equal(blocked.proposedInput, null);
+        assert.equal(blocked.proposedRows.length, 0);
+      }
+      const approved = await reviewContractMeasurementImport(cert.id, bytes, review, ctx);
+      assert.ok(approved.proposedInput);
+      assert.equal(approved.proposedInput.rows.length, 1);
+      assert.equal(approved.selectedAmount, "40.00");
+      assert.equal(
+        await prisma.certificationLine.count({ where: { certificationId: cert.id } }),
+        0,
+      );
+      const saved = await saveContractMeasurement(approved.proposedInput, ctx);
+      assert.equal(saved.totalAmount, "40.00");
+      await assert.rejects(
+        () => reviewContractMeasurementImport(cert.id, bytes, review, ctx),
+        conflict,
+      );
+      await issueCertification(cert.id, ctx, undefined, saved.revision);
+      await assert.rejects(
+        () => reviewContractMeasurementImport(cert.id, bytes, options, ctx),
+        conflict,
+      );
+    });
+    it("loads four prior months without moving the cutoff, invoice, collection or audit dates", async () => {
+      const s = await contractualScope();
+      const { projectId, budgetId } = s.input;
+      const { id: contractSheetId } = await publishContractSheet(s.input, ctx);
+      let lastId = "";
+      const months = [
+        ["2026-01-31", "2026-02-05", "0.0000"],
+        ["2026-02-28", "2026-03-05", "10.0000"],
+        ["2026-03-31", "2026-04-05", "20.0000"],
+        ["2026-04-30", "2026-05-05", "30.0000"],
+      ] as const;
+      for (const [periodEnd, issueDate, previous] of months) {
+        const cert = await createCertification(
+          {
+            projectId,
+            budgetId,
+            contractSheetId,
+            periodStart: periodEnd.slice(0, 8) + "01",
+            periodEnd,
+          },
+          ctx,
+        );
+        const measurement = await proposedMeasurement(cert.id, "10", "8");
+        assert.equal(measurement.rows[0]!.previousPct, previous);
+        const saved = await saveContractMeasurement(measurement, ctx);
+        if (!lastId) {
+          await assert.rejects(
+            () => issueCertification(cert.id, ctx, "2026-02-30", saved.revision),
+            invalid,
+          );
+          await assert.rejects(
+            () => issueCertification(cert.id, ctx, "9999-12-31", saved.revision),
+            invalid,
+          );
+          const draft = await prisma.certification.findUniqueOrThrow({ where: { id: cert.id } });
+          assert.equal(draft.status, "DRAFT");
+          assert.equal(draft.issueDate, null);
+        }
+        await issueCertification(cert.id, ctx, issueDate, saved.revision);
+        const approved = await approveCertification(cert.id, ctx);
+        assert.equal(approved.periodEnd.toISOString().slice(0, 10), periodEnd);
+        assert.equal(approved.issueDate?.toISOString().slice(0, 10), issueDate);
+        const audit = await prisma.auditLog.findFirstOrThrow({
+          where: { tenantId, projectId, entityId: cert.id, action: "certification.issued" },
+        });
+        assert.deepEqual(audit.after, { status: "ISSUED", issueDate });
+        assert.ok(audit.createdAt >= cert.createdAt);
+        lastId = cert.id;
+      }
+      await assert.rejects(() => issueCertification(lastId, ctx, "2026-05-17"), conflict);
+      const invoice = await createInvoiceFromCertification(
+        {
+          ...fromInput(lastId),
+          issueDate: "2026-06-09",
+          dueDate: "2026-07-09",
+        },
+        ctx,
+      );
+      await issueSalesInvoice(invoice.id, ctx, projectId);
+      const debt = await prisma.receivable.findUniqueOrThrow({
+        where: { salesInvoiceId: invoice.id },
+      });
+      assert.equal(debt.issueDate.toISOString().slice(0, 10), "2026-06-09");
+      assert.equal(debt.dueDate.toISOString().slice(0, 10), "2026-07-09");
+      const bank = await account();
+      const receipt = {
+        receivableId: debt.id,
+        accountId: bank.id,
+        amount: "5.00",
+        reference: null,
+        collectionDate: "2026-07-10",
+        idempotencyKey: randomUUID(),
+      };
+      await createCollection(receipt, ctx, projectId);
+      await prisma.period.create({
+        data: {
+          tenantId,
+          companyId,
+          periodKey: "2026-08",
+          status: "CLOSED",
+          startDate: new Date("2026-08-01"),
+          endDate: new Date("2026-08-31"),
+        },
+      });
+      await assert.rejects(
+        () =>
+          createCollection(
+            {
+              ...receipt,
+              collectionDate: "2026-08-10",
+              idempotencyKey: randomUUID(),
+            },
+            ctx,
+            projectId,
+          ),
+        /PERIOD_CLOSED/,
+      );
+      assert.equal((await getAccountBalance(bank.id)).toFixed(2), "5.00");
+      const report = await getCertificationEvolutionReport(
+        projectId,
+        {
+          budgetId,
+          dateFrom: "2026-01-01",
+          dateTo: "2026-08-31",
+        },
+        ctx,
+      );
+      assert.equal(report.type, "REPORT");
+      assert.deepEqual(
+        report.monthlySeries.map((m) => [
+          m.periodKey,
+          m.certifiedAmount,
+          m.invoicedAmount,
+          m.collectedAmount,
+        ]),
+        [
+          ...months.map(([end]) => [end.slice(0, 7), "16.00", "0.00", "0.00"]),
+          ["2026-06", "0.00", "16.00", "0.00"],
+          ["2026-07", "0.00", "0.00", "5.00"],
+        ],
+      );
     });
   },
 );

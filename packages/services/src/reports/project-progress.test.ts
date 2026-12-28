@@ -10,6 +10,7 @@ import {
 } from "@bloqer/database";
 
 import { ServiceError, type ServiceContext } from "../types";
+import { getCertificationEvolutionReport } from "./certification-evolution.service";
 import {
   aggregateProjectProgressCoverage,
   projectProgressCostsAt,
@@ -281,22 +282,28 @@ function installReportFixture(shared = false) {
   });
   data.certifications.push({
     id: "cert",
+    budgetId,
+    companyId: "company",
+    contractSheetId: null,
     number: 1,
     status: "APPROVED",
     issueDate: new Date("2026-07-02"),
     periodEnd: new Date("2026-06-30"),
     totalAmount: d(40000),
-    lines: [{ wbsNodeId: "a", currentQty: d(40), periodAmount: d(40000) }],
+    lines: [{ wbsNodeId: "a", contractItem: null, currentQty: d(40), periodAmount: d(40000) }],
     salesInvoices: [{ id: "inv" }],
   });
   data.certifications.push({
     id: "future-cert",
+    budgetId,
+    companyId: "company",
+    contractSheetId: null,
     number: 2,
     status: "ISSUED",
     issueDate: new Date("2026-09-01"),
     periodEnd: new Date("2026-08-31"),
     totalAmount: d(10000),
-    lines: [{ wbsNodeId: "a", currentQty: d(10), periodAmount: d(10000) }],
+    lines: [{ wbsNodeId: "a", contractItem: null, currentQty: d(10), periodAmount: d(10000) }],
     salesInvoices: [],
   });
   data.invoices.push({
@@ -338,12 +345,15 @@ function installReportFixture(shared = false) {
   replaceMethod(prisma.tenant, "findUnique", async () => ({ projectAccessMode: "TENANT_WIDE" }));
   replaceMethod(prisma.project, "findFirst", async () => ({ name: "Proyecto de prueba" }));
   replaceMethod(prisma.tenantModuleSetting, "findMany", async () => []);
+  replaceMethod(prisma.contractSheet, "findMany", async () => []);
   replaceMethod(prisma.budget, "findMany", async () => [
     {
       id: budgetId,
       name: "Principal",
+      companyId: "company",
       status: "APPROVED",
       currency: "ARS",
+      totalSalePrice: d(200000),
       parentBudgetId: null,
       versionNumber: 1,
     },
@@ -366,6 +376,189 @@ function installReportFixture(shared = false) {
   for (const [model, rows] of sources) replaceMethod(model, "findMany", async () => rows);
   return data;
 }
+
+function contractualReportFixture() {
+  const data = installReportFixture();
+  const budgetId = data.nodes[0]!.budgetId;
+  const sheet = (id: string, date: string, amount: number) => ({
+    id, budgetId, effectiveDate: new Date(date), amount: d(amount),
+  });
+  const changes = [
+    sheet("second", "2026-08-01", 125000),
+    sheet("first", "2026-08-01", 120000),
+  ].map((value) => ({
+    effectiveDate: value.effectiveDate, afterAmount: value.amount,
+    contractSheet: value as ReturnType<typeof sheet> | null,
+  }));
+  const origin = {
+    ...sheet("original", "2026-05-01", 100000),
+    tenantId: "tenant", projectId: "project", companyId: "company",
+    project: { clientContactId: "client" },
+    contract: {
+      type: "CLIENT", currency: "ARS", clientContactId: "client",
+      baseAmount: d(100000), startDate: new Date("2026-05-01"), addenda: changes,
+    },
+  };
+  replaceMethod(prisma.company, "findFirst", async () => ({ id: "company" }));
+  replaceMethod(prisma.userMembership, "findMany", async () => [
+    { userId: ctx.actorUserId, roles: ctx.roles, companyId: "company" },
+  ]);
+  replaceMethod(prisma.contractSheet, "findMany", async (input) => {
+    const query = input as Prisma.ContractSheetFindManyArgs;
+    assert.equal(query.where?.tenantId, "tenant");
+    assert.equal(query.where?.projectId, "project");
+    assert.equal(query.where?.companyId, "company");
+    assert.equal(query.where?.addendumId, null);
+    if (query.select?.contract) {
+      const contract = query.select.contract as { select: { addenda: Prisma.AddendumFindManyArgs } };
+      const addenda = contract.select.addenda;
+      assert.deepEqual(addenda.orderBy, [{ effectiveDate: "desc" }, { signedSequence: "desc" }]);
+      assert.equal(addenda.where?.status, "SIGNED");
+      assert.deepEqual(addenda.where?.amountDelta, { not: 0 });
+    }
+    return [origin];
+  });
+  replaceMethod(prisma.contractSheetItem, "findMany", async (input) => {
+    const where = (input as Prisma.ContractSheetItemFindManyArgs).where!;
+    assert.equal(where.tenantId, "tenant");
+    return [{
+      id: "item-" + where.sheetId, code: "01.10", name: "Partida contractual",
+      amount: d(where.sheetId === "original" ? 100000 : 125000),
+    }];
+  });
+  for (const cert of data.certifications) {
+    cert.contractSheetId = cert.number === 1 ? "original" : "second";
+    const line = cert.lines[0]!;
+    line.wbsNodeId = null;
+    line.contractItem = { tenantId: "tenant", sheetId: cert.contractSheetId };
+  }
+  replaceMethod(prisma.certification, "findMany", async () => data.certifications.map((cert) => ({
+    ...cert,
+    periodStart: new Date(cert.periodEnd.toISOString().slice(0, 7) + "-01"),
+    salesInvoices: [],
+    lines: cert.lines.map((line) => ({
+      ...line,
+      physicalPct: d(10),
+      contractItem: line.contractItem ? { ...line.contractItem, code: "01.10" } : null,
+    })),
+  })));
+  return { origin, data };
+}
+
+describe("contractual certification reports", () => {
+  it("R-012 preserves amounts across versions by textual code and uses the last signed change on the cut", async () => {
+    contractualReportFixture();
+    const early = await getCertificationEvolutionReport("project", { dateTo: "2026-07-31" }, ctx);
+    assert.equal(early.type, "REPORT");
+    assert.equal(early.contractSheetId, "original");
+    assert.equal(early.budgetTotalSale, "100000.00");
+    assert.equal(early.vsBudget[0]?.certifiedCumulative, "40000.00");
+    assert.equal(early.vsBudget[0]?.pendingCertify, "60000.00");
+    const late = await getCertificationEvolutionReport("project", { dateTo: "2026-08-31" }, ctx);
+    assert.equal(late.type, "REPORT");
+    assert.equal(late.source, "CONTRACT_SHEET");
+    assert.equal(late.contractSheetId, "second");
+    assert.equal(late.budgetTotalSale, "125000.00");
+    assert.deepEqual(late.vsBudget, [{
+      source: "CONTRACT_SHEET", wbsNodeId: null, contractItemId: "item-second", wbsCode: "01.10",
+      wbsName: "Partida contractual", budgetSale: "125000.00", certifiedCumulative: "50000.00",
+      pendingCertify: "75000.00", certifiedPct: "40.00",
+    }]);
+    assert.deepEqual(late.progressSeries.map((p) => p.economicPct), ["40.00", "40.00"]);
+    const lastMonth = await getCertificationEvolutionReport("project", {
+      dateFrom: "2026-08-01", dateTo: "2026-08-31",
+    }, ctx);
+    assert.equal(lastMonth.type, "REPORT");
+    assert.equal(lastMonth.monthlySeries[0]?.certifiedAmount, "10000.00");
+    assert.equal(lastMonth.progressSeries[0]?.economicPct, "40.00");
+  });
+
+  it("R-002 retains the operational cost and approved physical evidence without attributing contract amounts to EDT", async () => {
+    contractualReportFixture();
+    const report = await getProjectProgressReport("project", { dateTo: "2026-08-31" }, ctx);
+    assert.equal(report.type, "REPORT");
+    assert.equal(report.availableBudgets[0]?.certificationSource, "CONTRACT_SHEET");
+    assert.equal(report.availableBudgets[0]?.contractSheetId, "second");
+    assert.equal(report.financial.budgetCost, "100000.00");
+    assert.equal(report.financial.budgetSale, "125000.00");
+    assert.equal(report.financial.certified, "40000.00");
+    assert.equal(report.financial.certifiedPct, "32.0000");
+    assert.equal(report.financial.collected, "10000.00");
+    assert.equal(report.physical.observedPct, "30.0000");
+    assert.ok(report.rows.every((row) => row.certifiedQty === null && row.certifiedAmount === null &&
+      row.pendingCertifyQty === null && row.pendingCertifyAmount === null && row.budgetSale === null));
+    assert.ok(!report.pending.some((p) => p.kind === "CERTIFICATION_PENDING"));
+    assert.match(report.warnings.join(" "), /planilla contractual/);
+  });
+
+  it("keeps the signed amount but omits obsolete items while a changed sheet is pending", async () => {
+    const { origin, data } = contractualReportFixture();
+    data.certifications.pop();
+    origin.contract.addenda[0]!.contractSheet = null;
+    const report = await getCertificationEvolutionReport("project", { dateTo: "2026-08-31" }, ctx);
+    assert.equal(report.type, "REPORT");
+    assert.equal(report.budgetTotalSale, "125000.00");
+    assert.equal(report.contractSheetId, null);
+    assert.deepEqual(report.vsBudget, []);
+    assert.match(report.warnings.join(" "), /Falta publicar/);
+  });
+
+  it("combines an existing operational scope with a separate awarded scope exactly once each", async () => {
+    const { data, origin } = contractualReportFixture();
+    const operational = "a0000000-0000-4000-8000-000000000002";
+    const base = { status: "APPROVED", companyId: "company", currency: "ARS", versionNumber: 1 };
+    replaceMethod(prisma.budget, "findMany", async () => [
+      { ...base, id: origin.budgetId, name: "Principal", parentBudgetId: null },
+      { ...base, id: operational, name: "Adicional", parentBudgetId: origin.budgetId },
+    ]);
+    data.nodes.push({
+      ...data.nodes[0]!, id: "extra", budgetId: operational,
+      costItem: { ...data.nodes[0]!.costItem!, budgetId: operational },
+    });
+    data.certifications.push({
+      ...data.certifications[0]!, id: "extra-cert", budgetId: operational, contractSheetId: null,
+      lines: [{ wbsNodeId: "extra", currentQty: d(40), periodAmount: d(40000), contractItem: null }],
+    });
+    const report = await getProjectProgressReport("project", { dateTo: "2026-08-31" }, ctx);
+    assert.equal(report.type, "REPORT");
+    assert.equal(report.financial.budgetSale, "225000.00");
+    assert.equal(report.financial.budgetCost, "160000.00");
+    assert.equal(report.financial.certified, "80000.00");
+    assert.equal(report.rows.find((r) => r.wbsNodeId === "extra")?.certifiedAmount, "40000.00");
+    assert.equal(report.rows.find((r) => r.wbsNodeId === "a")?.certifiedAmount, null);
+  });
+
+  it("keeps the awarded sale even if a missing operational cost prevents a cost baseline", async () => {
+    const { data } = contractualReportFixture();
+    data.nodes[0]!.costItem = null;
+    const report = await getProjectProgressReport("project", { dateTo: "2026-08-31" }, ctx);
+    assert.equal(report.type, "REPORT");
+    assert.equal(report.financial.budgetSale, "125000.00");
+    assert.equal(report.financial.certifiedPct, "32.0000");
+    assert.equal(report.financial.budgetCost, null);
+  });
+
+  it("rejects a line belonging to another version in both reports", async () => {
+    const { data } = contractualReportFixture();
+    data.certifications[0]!.lines[0]!.contractItem!.sheetId = "second";
+    const conflict = (error: unknown) => error instanceof ServiceError && error.code === "CONFLICT";
+    await assert.rejects(getProjectProgressReport("project", {}, ctx), conflict);
+    await assert.rejects(getCertificationEvolutionReport("project", {}, ctx), conflict);
+  });
+
+  it("does not fall back to operational sales or disclose contract details without a live contract permission", async () => {
+    contractualReportFixture();
+    replaceMethod(prisma.userMembership, "findMany", async () => []);
+    const report = await getProjectProgressReport("project", { dateTo: "2026-08-31" }, ctx);
+    assert.equal(report.type, "REPORT");
+    assert.equal(report.financial.budgetSale, null);
+    assert.equal(report.financial.certifiedPct, null);
+    assert.equal(report.availableBudgets[0]?.contractSheetId, undefined);
+    assert.ok(!report.pending.some((p) => p.kind === "CERTIFICATION_PENDING"));
+    await assert.rejects(getCertificationEvolutionReport("project", {}, ctx),
+      (error: unknown) => error instanceof ServiceError && error.code === "FORBIDDEN");
+  });
+});
 
 function supplierInvoiceFixture(
   overrides: Partial<ProjectProgressEvidence["supplierInvoices"][number]>,

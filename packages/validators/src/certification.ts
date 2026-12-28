@@ -8,10 +8,18 @@ export const certificationStatusSchema = z.enum([
   "CANCELLED",
 ]);
 
+/** Omission keeps existing callers on today's tenant date. A cleared or malformed date is invalid. */
+export const certificationIssueDateSchema = z
+  .string()
+  .date("Fecha de emisión inválida")
+  .refine((date) => !date.startsWith("0000-"), "Fecha de emisión inválida")
+  .optional();
+
 export const createCertificationSchema = z
   .object({
     projectId: z.string().guid("Proyecto inválido"),
     budgetId: z.string().guid("Presupuesto inválido"),
+    contractSheetId: z.string().guid("Planilla contractual inválida").optional(),
     periodStart: z.string().date("Fecha de inicio inválida"),
     periodEnd: z.string().date("Fecha de fin inválida"),
     notes: z.string().max(2000).optional(),

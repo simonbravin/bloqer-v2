@@ -2287,3 +2287,9 @@ El 03/12/2026 el Owner confirmó la misma regla para órdenes internas y contrac
 ## D-167 — Detalle comercial del pago para Compras
 
 **17/12/2026 · Local.** El Owner resolvió [Q-106](./OPEN_QUESTIONS.md#q-106--detalle-del-aviso-de-pago-para-compras). El aviso `PAYMENT_CONFIRMED` incluye proveedor, fecha, monto y moneda del pago, comprobante, total e ítems facturados con sus cantidades e importes. Con un pago parcial se distingue lo pagado del total del documento. No se atribuye el pago a cada ítem. Se mantiene la audiencia D-069 y el canal D-070 en la empresa y obra autorizadas. El aviso omite la cuenta y la referencia de Tesorería. El enlace a la factura requiere permiso para consultarla. Se conservan los permisos de caja y los estados de los documentos.
+
+## D-168 — Certificación contra la oferta adjudicada
+
+28/12/2026 · El Owner aprobó la [propuesta Q-103](../08-architecture/CLIENT_CERTIFICATION_BASIS_PROPOSAL.md) y priorizó ERD y backend local. Cada alcance conserva su presupuesto operativo vigente para costos. Se admite como fuente excluyente de certificación la planilla del contrato de cliente con sus partidas propias, incluso sin correspondencia con la EDT. Los vínculos son informativos. Los antecedentes existentes no se convierten ni se duplican. La vigencia posterior se respalda en una adenda firmada. Se preservan D-003, D-053, D-072, D-116, D-119, D-132, D-141 y D-163.
+
+Para esta modalidad el Owner eligió el total adjudicado de cada partida por el porcentaje económico del período. Señalar diferencias de redondeo para revisión, sin repartir centavos de forma automática. La medición física es independiente. No se autorizó inferir recuperos, liquidaciones, impuestos, correcciones históricas ni cargar registros del cliente. Ver [ADR-035](../08-architecture/ARCHITECTURE_DECISION_RECORDS.md#adr-035--planilla-contractual-de-certificación).

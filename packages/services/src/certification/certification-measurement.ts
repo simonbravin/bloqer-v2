@@ -44,6 +44,7 @@ import {
   type JobsiteProgressTotals,
 } from "./certification-measurement-pure";
 import { getCertificationProcurementProgress } from "./certification-procurement-progress";
+import { assertOperationalSource } from "./contract-basis";
 
 export type CertificationMeasurementGroup = {
   id: string;
@@ -114,6 +115,7 @@ export type CertificationMeasurementSheet = {
 export type CertificationCollectionAccount = {
   id: string;
   accountName: string;
+  collectionDate: string;
   amount: string;
 };
 
@@ -147,6 +149,7 @@ export async function getCertificationMeasurementSheet(
   await authorizeCertification(ctx, "VIEW");
 
   const cert = await requireCertificationAccess(certificationId, ctx);
+  assertOperationalSource(cert);
   const documentCtx = {
     ...ctx,
     companyId: cert.companyId ?? cert.budget.companyId ?? cert.project.companyId ?? ctx.companyId,
@@ -210,6 +213,7 @@ export async function getCertificationMeasurementSheet(
   const previousByWbs = new Map<string, Prisma.Decimal>();
   const previousPhysicalByWbs = new Map<string, Prisma.Decimal>();
   for (const row of previousRows) {
+    if (!row.wbsNodeId) throw new ServiceError("CONFLICT", "Falta la partida operativa.");
     const prev = previousByWbs.get(row.wbsNodeId) ?? new Prisma.Decimal(0);
     previousByWbs.set(row.wbsNodeId, prev.plus(row.currentQty));
     previousPhysicalByWbs.set(
@@ -424,6 +428,7 @@ export async function saveCertificationMeasurement(
   }
 
   const cert = await requireCertificationAccess(input.certificationId, ctx);
+  assertOperationalSource(cert);
   await assertProjectAllowsOperationalMutation(cert.projectId, ctx);
   assertCertificationStatusEditable(cert.status);
 
@@ -434,7 +439,7 @@ export async function saveCertificationMeasurement(
         where: { certificationId: cert.id },
       });
       const existingByWbs = new Map(existing.map((l) => [l.wbsNodeId, l]));
-      const reordersAllLines = existing.every((line) => seen.has(line.wbsNodeId));
+      const reordersAllLines = existing.every((line) => !!line.wbsNodeId && seen.has(line.wbsNodeId));
       let sortOrder = 0;
       let appendSort = existing.reduce((max, line) => Math.max(max, line.sortOrder), 0);
 
@@ -542,6 +547,7 @@ export async function listCertificationCollectionAccounts(
     select: {
       id: true,
       amount: true,
+      collectionDate: true,
       currency: true,
       salesInvoiceId: true,
       companyId: true,
@@ -596,6 +602,7 @@ export async function listCertificationCollectionAccounts(
   return collections.map((c) => ({
     id: c.id,
     accountName: c.account.name,
+    collectionDate: utcDateKey(c.collectionDate),
     amount: serializeMoneyDecimal(c.amount),
   }));
 }

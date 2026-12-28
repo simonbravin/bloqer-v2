@@ -42,6 +42,7 @@ export async function readProjectProgressBaseline(scope: ProjectProgressScope) {
       select: {
         id: true,
         name: true,
+        companyId: true,
         status: true,
         currency: true,
         parentBudgetId: true,
@@ -210,12 +211,20 @@ export async function readProjectProgressEvidence(
           },
           select: {
             id: true,
+            budgetId: true,
+            companyId: true,
+            contractSheetId: true,
             number: true,
             status: true,
             periodEnd: true,
             issueDate: true,
             totalAmount: true,
-            lines: { select: { wbsNodeId: true, currentQty: true, periodAmount: true } },
+            lines: {
+              select: {
+                wbsNodeId: true, currentQty: true, periodAmount: true,
+                contractItem: { select: { tenantId: true, sheetId: true } },
+              },
+            },
             salesInvoices: {
               where: access.ar ? {
                 status: "ISSUED",

@@ -6,7 +6,7 @@ import type { PrismaClient } from "@bloqer/database";
 const name = "bloqer_audit_guard_test";
 const validUrl = `postgresql://test:synthetic@ep-curly-math-aptjniho.c-7.us-east-1.aws.neon.tech/${name}`;
 function withEnv(t: TestContext) {
-  const keys = ["DATABASE_URL", "DIRECT_URL", "BLOQER_AUDIT_TEST_DATABASE", "CI"] as const;
+  const keys = ["DATABASE_URL", "DIRECT_URL", "BLOQER_AUDIT_TEST_DATABASE", "BLOQER_AUDIT_LOCAL_PORT", "CI"] as const;
   const before = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
   t.after(() => {
     for (const key of keys) {
@@ -39,6 +39,23 @@ test("fixture guard verifies the effective SQL database before writes", async (t
   withEnv(t);
   const db = { $queryRaw: async () => [{ database: "neondb" }] } as unknown as PrismaClient;
   await assert.rejects(() => assertAuditDatabaseIdentity(db));
+});
+
+test("contract fixtures require explicit local isolation and verify the connected server", async (t) => {
+  withEnv(t);
+  const database = "bloqer_audit_contracts_local";
+  const local = "postgresql://bloqer_ci:synthetic@127.0.0.1:55432/" + database;
+  process.env.BLOQER_AUDIT_TEST_DATABASE = database;
+  process.env.DATABASE_URL = process.env.DIRECT_URL = local;
+  delete process.env.BLOQER_AUDIT_LOCAL_PORT;
+  assert.throws(() => assertAuditFixtureDatabase());
+  process.env.BLOQER_AUDIT_LOCAL_PORT = "55432";
+  assert.equal(assertAuditFixtureDatabase(), database);
+  await assert.rejects(() => assertAuditDatabaseIdentity({ $queryRaw: async () => [{ ok:false }] } as unknown as PrismaClient));
+  for (const bad of [local+"?host=remote", local.replace("55432", "5432"), validUrl.replace(name,database)]) {
+    process.env.DIRECT_URL=bad;
+    assert.throws(() => assertAuditFixtureDatabase());
+  }
 });
 
 test("CI fixtures allow only the named disposable loopback database", (t) => {

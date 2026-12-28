@@ -70,6 +70,7 @@ jobs:
           node --test scripts/deployment-schema-verification.test.mjs
           node --test scripts/whatsapp-schema-verification.test.mjs
           node --test scripts/ai-quota-schema-verification.test.mjs
+          node --test scripts/contract-sheet-schema-verification.test.mjs
           node --test scripts/invoice-allocation-schema-verification.test.mjs
           node --test scripts/supplier-finance-schema-verification.test.mjs
           pnpm exec tsx src/seed.ts
@@ -95,6 +96,7 @@ jobs:
           pnpm --filter @bloqer/services exec node --import tsx --test src/notifications/notification-digest-recovery.live.test.ts
           pnpm --filter @bloqer/services exec node --import tsx --test src/notifications/rfi-overdue.live.test.ts
           pnpm --filter @bloqer/services exec node --import tsx --test src/contracts/contract-lifecycle.live.test.ts
+          pnpm --filter @bloqer/services exec node --import tsx --test --test-concurrency=1 src/certification/certification-audit.live.test.ts src/certification/certification-connections-audit.live.test.ts src/reports/consolidated-cash-projection.live.test.ts
           pnpm --filter @bloqer/services exec node --import tsx --test src/change-orders/change-order-lifecycle.live.test.ts src/change-orders/change-order-access.live.test.ts
           pnpm --filter @bloqer/services exec node --import tsx --test src/ap/document-intake.live.test.ts
           pnpm --filter @bloqer/services exec node --import tsx --test src/ap/ap-platform-audit.live.test.ts

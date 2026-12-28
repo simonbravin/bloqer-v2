@@ -1,5 +1,21 @@
 import { Prisma } from "@bloqer/database";
+import { resolveDisplayTimeZone, toIsoDateInTimeZone } from "@bloqer/utils";
+import { certificationIssueDateSchema } from "@bloqer/validators";
 import { ServiceError } from "../types";
+
+/** Calendar date on the document, distinct from the measurement cutoff and the audit timestamp. */
+export function resolveCertificationIssueDate(
+  requested: string | undefined,
+  timezone: string,
+  now = new Date(),
+): string {
+  const parsed = certificationIssueDateSchema.safeParse(requested);
+  if (!parsed.success) throw new ServiceError("VALIDATION", "Fecha de emisión inválida");
+  const today = toIsoDateInTimeZone(now, resolveDisplayTimeZone(timezone));
+  if (parsed.data && parsed.data > today)
+    throw new ServiceError("VALIDATION", "La fecha de emisión no puede ser futura.");
+  return parsed.data ?? today;
+}
 
 export type CertificationCeilingInput = {
   itemCode: string;

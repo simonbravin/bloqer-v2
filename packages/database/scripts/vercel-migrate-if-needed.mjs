@@ -2,6 +2,7 @@ import { verifyInvoiceAllocationDeploymentSchema } from "./invoice-allocation-sc
 import { verifySupplierFinanceDeploymentSchema } from "./supplier-finance-schema-verification.mjs";
 import { verifyAiQuotaDeploymentSchema } from "./ai-quota-schema-verification.mjs";
 import { verifyPurchaseOrderClosureDeploymentSchema } from "./purchase-order-closure-schema-verification.mjs";
+import { verifyContractSheetDeploymentSchema } from "./contract-sheet-schema-verification.mjs";
 /**
  * On Vercel builds, apply pending Prisma migrations before generate/next build.
  * Uses the deployment's DATABASE_URL / DIRECT_URL (production or preview Neon branch).
@@ -57,6 +58,7 @@ try {
   const whatsapp = await verifyWhatsAppDeploymentSchema(db);
   const intake = await verifyDocumentIntakeDeploymentSchema(db);
   const closure = await verifyPurchaseOrderClosureDeploymentSchema(db);
+  const contractSheet = await verifyContractSheetDeploymentSchema(db);
   const quota = await verifyAiQuotaDeploymentSchema(db);
   const allocations = await verifyInvoiceAllocationDeploymentSchema(db);
   const supplierMigrations = await verifySupplierFinanceDeploymentSchema(db);
@@ -130,6 +132,7 @@ try {
   if (!changeOrders?.ready) throw new Error("Change order scope, estimates or legal origin schema is incomplete");
   console.log(`[vercel-migrate] Change order scope, cost estimates and addendum origins verified (${migration.target})`);
   console.log(`[vercel-migrate] Client contract and signed addendum scopes, originals and terms verified (${migration.target})`);
+  console.log(`[vercel-migrate] Contract sheet schema verified (${migration.target}): ${contractSheet}`);
   console.log(`[vercel-migrate] RFI response deadlines, scope constraints and notification type verified (${migration.target})`);
   console.log(`[vercel-migrate] Jobsite observations, evidence link and scope constraints verified (${migration.target})`);
   console.log(`[vercel-migrate] Private document search pages and index verified (${migration.target})`);

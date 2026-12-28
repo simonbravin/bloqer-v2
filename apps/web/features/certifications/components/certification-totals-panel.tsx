@@ -3,22 +3,28 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
 import type { CertificationStatus } from "@bloqer/database";
-import { useOperationalAction } from "@/hooks/use-operational-action";
 import { ReasonActionButton } from "@/components/feedback/reason-action-button";
-
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { useOperationalAction } from "@/hooks/use-operational-action";
 import { formatMoneyAmount } from "@/lib/format-money";
 
 interface CertificationTotalsPanelProps {
   status: CertificationStatus;
+  defaultIssueDate: string;
+  expectedRevision?: string;
   currency: string;
   totalAmount: string;
   /** EDIT CERTIFICATIONS — emitir / cancelar */
   canEdit?: boolean;
   /** APPROVE CERTIFICATIONS — aprobar / rechazar */
   canApprove?: boolean;
-  onIssue: () => Promise<{ ok: true } | { error: string }>;
+  onIssue: (
+    issueDate: string,
+    expectedRevision?: string,
+  ) => Promise<{ ok: true } | { error: string }>;
   onApprove: () => Promise<{ ok: true } | { error: string }>;
   onReject: () => Promise<{ ok: true } | { error: string }>;
   onCancel: (reason?: string) => Promise<{ ok: true } | { error: string }>;
@@ -26,6 +32,8 @@ interface CertificationTotalsPanelProps {
 
 export function CertificationTotalsPanel({
   status,
+  defaultIssueDate,
+  expectedRevision,
   currency,
   totalAmount,
   canEdit = false,
@@ -37,6 +45,13 @@ export function CertificationTotalsPanel({
 }: CertificationTotalsPanelProps) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const issueDate = selectedDate ?? defaultIssueDate;
+  const dateError = !issueDate
+    ? "Indicá la fecha de emisión."
+    : issueDate > defaultIssueDate
+      ? "La fecha de emisión no puede ser futura."
+      : null;
   const { pending: isPending, run: execute } = useOperationalAction({ onError: setError });
 
   function run(action: () => Promise<{ ok: true } | { error: string }>, successMsg: string) {
@@ -78,16 +93,38 @@ export function CertificationTotalsPanel({
 
       {!isTerminal && showActions && (
         <div className="space-y-2">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-end gap-2">
             {showIssue && (
-              <Button
-                size="sm"
-                className="min-h-11 md:min-h-9"
-                disabled={isPending}
-                onClick={() => run(onIssue, "Certificación emitida")}
-              >
-                Emitir certificación
-              </Button>
+              <>
+                <div className="w-full space-y-1.5 sm:w-auto">
+                  <Label htmlFor="cert-issue-date">Fecha de emisión del certificado</Label>
+                  <Input
+                    id="cert-issue-date"
+                    type="date"
+                    required
+                    className="min-h-11 md:h-9 md:min-h-9"
+                    value={issueDate}
+                    max={defaultIssueDate}
+                    disabled={isPending}
+                    aria-invalid={!!dateError}
+                    aria-describedby="cert-issue-date-hint"
+                    onChange={(event) => {
+                      setSelectedDate(event.target.value);
+                      setError(null);
+                    }}
+                  />
+                </div>
+                <Button
+                  size="sm"
+                  className="min-h-11 md:min-h-9"
+                  disabled={isPending || !!dateError}
+                  onClick={() =>
+                    run(() => onIssue(issueDate, expectedRevision), "Certificación emitida")
+                  }
+                >
+                  Emitir certificación
+                </Button>
+              </>
             )}
             {showReview && (
               <>
@@ -124,6 +161,16 @@ export function CertificationTotalsPanel({
               />
             )}
           </div>
+          {showIssue && (
+            <p
+              id="cert-issue-date-hint"
+              role={dateError ? "alert" : undefined}
+              className={dateError ? "text-xs text-destructive" : "text-xs text-muted-foreground"}
+            >
+              {dateError ??
+                "Para cargar un certificado anterior, usá la fecha del documento original."}
+            </p>
+          )}
           {error && (
             <p role="alert" className="text-xs text-destructive">
               {error}

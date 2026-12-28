@@ -12,7 +12,7 @@ import { getProjectReportAccess } from "../reports/report-hub-access";
 import { getTenantModuleGate } from "../tenant-modules/tenant-module.service";
 import { getProjectIncomeExpenseReport, type IncomeExpenseReport } from "../reports/project-income-expense.service";
 import {
-  getProjectCashProjectionReport,
+  readProjectCashProjection,
   type CashProjectionReport,
 } from "../reports/project-cash-projection.service";
 import {
@@ -29,9 +29,10 @@ import {
   type ProjectWbsProgressResult,
 } from "./project-wbs-progress-alerts.service";
 import {
-  getProjectCashFlowReport,
+  readProjectCashFlow,
   type ProjectCashFlowReport,
 } from "../project-cash-flow/project-cash-flow.service";
+import { withProjectCashSnapshot } from "../project-cash-flow/project-cash-snapshot";
 import {
   monthLabel,
   parseTrendMonths,
@@ -107,8 +108,7 @@ export async function getProjectFinanceDashboard(
     overview,
     attributedCash,
     incomeExpense,
-    cashFlow,
-    cashProjection,
+    [cashFlow, cashProjection],
     procurement,
     profitability,
     costComposition,
@@ -117,8 +117,10 @@ export async function getProjectFinanceDashboard(
     getProjectFinanceOverview(ctx, projectId, { gate }),
     attributedCashPromise,
     safeIncomeExpense(projectId, { ...range, ...budgetFilter }, ctx),
-    safeCashFlow(projectId, range, ctx),
-    safeCashProjection(projectId, ctx),
+    withProjectCashSnapshot(projectId, ctx, (snapshot) => Promise.all([
+      readProjectCashFlow(snapshot, { ...range, period: "month" }).catch(() => null),
+      readProjectCashProjection(snapshot, {}).catch(() => null),
+    ])).catch(() => [null, null] as const),
     safeProcurement(projectId, budgetFilter, ctx),
     getProjectProfitabilityKpi(projectId, ctx, opts?.budgetId),
     safeCostComposition(projectId, budgetFilter, ctx),
@@ -278,22 +280,6 @@ function deriveMonthCashFlow(report: ProjectCashFlowReport | null): ProjectFinan
   };
 }
 
-async function safeCashFlow(
-  projectId: string,
-  range: { dateFrom: string; dateTo: string },
-  ctx: ServiceContext,
-): Promise<ProjectCashFlowReport | null> {
-  try {
-    return await getProjectCashFlowReport(
-      projectId,
-      { dateFrom: range.dateFrom, dateTo: range.dateTo, period: "month" },
-      ctx,
-    );
-  } catch {
-    return null;
-  }
-}
-
 async function safeIncomeExpense(
   projectId: string,
   filters: { dateFrom: string; dateTo: string; budgetId?: string },
@@ -305,17 +291,6 @@ async function safeIncomeExpense(
       { ...filters, currencyView: "original" },
       ctx,
     );
-  } catch {
-    return null;
-  }
-}
-
-async function safeCashProjection(
-  projectId: string,
-  ctx: ServiceContext,
-): Promise<CashProjectionReport | null> {
-  try {
-    return await getProjectCashProjectionReport(projectId, {}, ctx);
   } catch {
     return null;
   }

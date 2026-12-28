@@ -3,6 +3,12 @@
 ## 1. Objetivo
 Definir el **marco transversal** de reporting en Bloqer: filtros estándar (fecha, proyecto, moneda), exportaciones XLSX/PDF, paquetes por audiencia (operativo vs financiero), y **query builder** ([`PRODUCT_SCOPE.md`](../00-product/PRODUCT_SCOPE.md)).
 
+### Certificado por facturar
+
+La lectura de empresa y obra reutiliza el pendiente comercial de certificaciones aprobadas sin factura emitida. Incluye el borrador de factura con enlace para retomarlo. Se computa el importe contractual de cada certificado una sola vez en su moneda. La lectura es actual, independiente del horizonte de caja y de la fecha de proyección. Las notas de crédito y los cobros de una factura emitida no vuelven a habilitar el certificado. Si la factura se anula y el certificado sigue aprobado, se vuelve a mostrar.
+
+El informe distingue el permiso de consultar deuda del permiso de consultar certificaciones. La lectura de los pendientes requiere ambos y respeta la empresa, las obras accesibles y el filtro de moneda. La proyección de obligaciones y la lista por facturar usan la misma instantánea de la base. El monto sin facturar no se agrega a la posición de caja ni tiene vencimiento estimado.
+
 ## 2. Usuarios y roles que lo usan
 Todos según permiso; rentabilidad neta restringida ([D-013]).
 

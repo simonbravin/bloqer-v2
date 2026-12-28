@@ -202,6 +202,17 @@ export async function transitionContractAddendum(projectId: string, contractId: 
     }
     if (input.action === "approve") Object.assign(data, { approvedByUserId: ctx.actorUserId, approvedAt: new Date() });
     if (input.action === "sign") {
+      // The project lock serializes signature with certification issue even before the new sheet exists.
+      if (row.amountDelta.lt(0)) {
+        const certified = await tx.certification.aggregate({
+          where: { tenantId: row.tenantId, projectId, companyId: row.companyId,
+            contractSheet: { contractId }, status: { in: ["ISSUED", "APPROVED"] } },
+          _sum: { totalAmount: true },
+        });
+        if (certified._sum.totalAmount?.gt(review.snapshot!.afterAmount)) {
+          throw new ServiceError("CONFLICT", "La reducción dejaría el contrato por debajo de lo ya certificado. Revisá los antecedentes antes de firmar.");
+        }
+      }
       const originalDocumentId = await requireOriginal(tx, row, "ADDENDUM", id, input.documentId, ctx);
       const signedSequence = signed.reduce((max, item) => Math.max(max, item.signedSequence!), 0) + 1;
       Object.assign(data, { signedByUserId: ctx.actorUserId, signedAt: new Date(), signedSequence, originalDocumentId });

@@ -9,6 +9,7 @@ export { CertificationLineEditor } from "./components/certification-line-editor"
 export { CertificationMeasurementWorksheet } from "./components/certification-measurement-sheet";
 export { CertificationFlowTrail } from "./components/certification-flow-trail";
 export { NewCertificationDialog } from "./components/new-certification-dialog";
+export { ContractSheetDialog } from "./components/contract-sheet-dialog";
 export type { CertificationListItem } from "./components/certification-list";
 export type { BudgetOption } from "./components/certification-form";
 export type { WbsItemOption } from "./components/certification-line-editor";

@@ -97,6 +97,7 @@ function setup(t: TestContext, initial: Partial<Project> = {}) {
         findFirst: async () => row,
       },
       budget: { findFirst: async () => null },
+      contractSheet: { findFirst: async () => null },
       tenant: { findUnique: async () => ({ projectAccessMode: state.accessMode }) },
       contact: { findUnique: async () => ({ id: clientId, tenantId, status: state.txClientStatus }) },
       contactRole: { findUnique: async () => ({ tenantId, status: state.txClientRoleStatus }) },

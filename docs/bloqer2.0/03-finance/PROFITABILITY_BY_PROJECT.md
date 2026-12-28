@@ -5,6 +5,8 @@
 - **Neta:** bruta − GG asignados − costo financiero − impuestos a nivel proyecto según política ([D-013]).
 
 ## Ingresos
+En D-168 el **Monto contractual vigente** muestra la venta pactada con sus adendas vigentes a la fecha. La venta y margen proyectado del presupuesto siguen siendo las referencias operativas. Cada certificado contractual aprobado integra los ingresos de su presupuesto una vez, aun cuando ninguna partida se corresponda con la EDT. Los vínculos informativos no prorratean ingresos ni modifican costos.
+
 En el reporte **Rentabilidad por presupuesto**, la base **Certificado** usa los certificados del presupuesto. La base **Facturado** usa el subtotal neto de las facturas emitidas vinculadas y suma las ND y resta las NC emitidas de esas facturas de origen (D-141). Las ventas directas se informan fuera de ese margen. Un agregado de toda la obra requiere cubrir tanto sus ingresos como sus costos y distinguir las monedas no comparables.
 
 ## Costos

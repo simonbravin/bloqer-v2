@@ -120,12 +120,14 @@ Cada regla tiene un ID `BR-<área>-NNN`. Citala así: `[BR-CERT-002]`.
 
 ### BR-CERT-001 — Solo sobre presupuesto vigente
 - **Regla:** certificar requiere que exista al menos un Budget en estado `APPROVED` o `CLOSED` para el proyecto.
+- D-168 conserva ese presupuesto como alcance. Si tiene planilla adjudicada, se certifica exclusivamente contra la versión del contrato de cliente vigente al cierre del período. Requiere mismo proyecto, empresa, cliente y moneda. Una adenda firmada que modifica el monto requiere una planilla completa para esa vigencia.
 
 ### BR-CERT-002 — Tope acumulado estricto por partida
 - **Regla:**
   - En **PUBLIC y PRIVATE**, suma de cantidades de otros certificados ISSUED/APPROVED + cantidad actual ≤ cantidad presupuestada vigente. Guardar y emitir vuelven a validar en servidor bajo bloqueo por proyecto. Una nota no permite superar el techo; alcance adicional requiere adenda.
   - **BR-CERT-002b:** suma de porcentajes físicos de otros certificados ISSUED/APPROVED + físico actual ≤ 100, independiente de la cantidad económica.
   - Borradores, rechazados y cancelados no reservan saldo. No se filtra por período para evitar doble certificación entre fechas superpuestas.
+  - D-168 conserva los acumulados por código contractual entre versiones. También se controlan porcentaje económico, importe por partida y total del contrato. La unidad y cantidad de una partida ya medida deben mantenerse hasta definir el tratamiento de un cambio de cómputo. Un vínculo operativo no multiplica el saldo.
 - **Origen:** [D-119], reemplaza [D-004].
 
 ### BR-CERT-003 — Avance físico y económico por línea

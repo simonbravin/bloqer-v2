@@ -1,18 +1,14 @@
-import { Prisma, prisma } from "@bloqer/database";
+import { Prisma } from "@bloqer/database";
 import { resolveDisplayTimeZone, toIsoDateInTimeZone } from "@bloqer/utils";
-import {
-  assertTenantModuleEnabledWithGate,
-  getTenantModuleGate,
-} from "../tenant-modules/tenant-module.service";
+import type { UnbilledCertificationProjection } from "../reports/unbilled-certifications";
 import type { TenantModuleSectionExcludedWarning } from "../tenant-modules/tenant-module-report-warnings";
 import { ACTIVE_OBLIGATION_STATUSES } from "../finance/obligation-status";
 import { canViewArProjectArea } from "../ar/ar-access";
 import { canViewApProjectArea } from "../ap/ap-access";
 import { computeObligationBalanceDue, normalizeObligationBalanceDue } from "../finance/obligation-balance";
 import { serializeMoneyDecimal } from "../finance/money-decimal";
-import { ServiceContext, ServiceError } from "../types";
-import { requireProjectAccess } from "../security/access";
-import { canViewProjectCashFlowReport } from "./project-cash-flow.service";
+import type { ServiceContext } from "../types";
+import { withProjectCashSnapshot, type ProjectCashSnapshot } from "./project-cash-snapshot";
 import { computeDelayedReceivables, computeProjectedCapital, MAX_COLLECTION_DELAY_DAYS, parseCollectionDelayDays } from "./project-cash-position-projection-pure";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -66,6 +62,7 @@ export type ProjectCashPositionProjectionReport = {
   type: "REPORT";
   projectId: string;
   asOfDate: string;
+  unbilled: UnbilledCertificationProjection | null;
   currencies: ProjectCashPositionProjectionCurrency[];
   warnings: string[];
   sectionsExcluded: TenantModuleSectionExcludedWarning[];
@@ -76,28 +73,19 @@ export type ProjectCashPositionProjectionReport = {
 
 const OPEN_OBLIGATION = ACTIVE_OBLIGATION_STATUSES;
 
-async function readProjectionContext(projectId: string, ctx: ServiceContext) {
-  if (!canViewProjectCashFlowReport(ctx.roles)) {
-    throw new ServiceError("FORBIDDEN", "Sin permisos para ver proyección de caja del proyecto");
-  }
-  await requireProjectAccess(projectId, ctx);
-  const gate = await getTenantModuleGate(ctx);
-  assertTenantModuleEnabledWithGate(gate, "PROJECTS");
-  const tenant = await prisma.tenant.findFirst({ where: { id: ctx.tenantId }, select: { timezone: true } });
-  if (!tenant) throw new ServiceError("NOT_FOUND", "Organización no encontrada");
-  const timeZone = resolveDisplayTimeZone(tenant.timezone);
-  const context: ProjectCashPositionProjectionContext = {
+export function readProjectionContext({ ctx, gate, timezone }: ProjectCashSnapshot): ProjectCashPositionProjectionContext {
+  const timeZone = resolveDisplayTimeZone(timezone);
+  return {
     type: "CONTEXT", today: toIsoDateInTimeZone(new Date(), timeZone), timeZone,
     receivablesAvailable: gate.isEnabled("AR") && canViewArProjectArea(ctx.roles),
     payablesAvailable: gate.isEnabled("AP") && canViewApProjectArea(ctx.roles),
     maxCollectionDelayDays: MAX_COLLECTION_DELAY_DAYS,
   };
-  return { gate, context };
 }
 
 /** Calendar and source availability for the collapsed panel; no financial rows are read. */
 export async function getProjectCashPositionProjectionContext(projectId: string, ctx: ServiceContext) {
-  return (await readProjectionContext(projectId, ctx)).context;
+  return withProjectCashSnapshot(projectId, ctx, async (snapshot) => readProjectionContext(snapshot));
 }
 
 /**
@@ -109,7 +97,16 @@ export async function getProjectCashPositionProjection(
   filters: ProjectCashPositionProjectionFilters,
   ctx: ServiceContext,
 ): Promise<ProjectCashPositionProjectionReport> {
-  const { gate, context } = await readProjectionContext(projectId, ctx);
+  return withProjectCashSnapshot(projectId, ctx, (snapshot) => readProjectCashPosition(snapshot, filters));
+}
+
+export async function readProjectCashPosition(
+  snapshot: ProjectCashSnapshot,
+  filters: ProjectCashPositionProjectionFilters,
+): Promise<ProjectCashPositionProjectionReport> {
+  const { gate, ctx, tx } = snapshot;
+  const projectId = snapshot.project.id;
+  const context = readProjectionContext(snapshot);
   const includeAr = context.receivablesAvailable;
   const includeAp = context.payablesAvailable;
 
@@ -151,9 +148,9 @@ export async function getProjectCashPositionProjection(
     scenarioError = error instanceof Error ? error.message : "No se pudo aplicar el escenario.";
   }
 
-  const [collections, payments, receivables, payables, netAdvances] = await Promise.all([
+  const [collections, payments, receivables, payables, netAdvances, unbilled] = await Promise.all([
     includeAr
-      ? prisma.collection.findMany({
+      ? tx.collection.findMany({
           where: {
             tenantId: ctx.tenantId,
             projectId,
@@ -166,7 +163,7 @@ export async function getProjectCashPositionProjection(
         })
       : Promise.resolve([]),
     includeAp
-      ? prisma.payment.findMany({
+      ? tx.payment.findMany({
           where: {
             tenantId: ctx.tenantId,
             projectId,
@@ -179,7 +176,7 @@ export async function getProjectCashPositionProjection(
         })
       : Promise.resolve([]),
     includeAr
-      ? prisma.receivable.findMany({
+      ? tx.receivable.findMany({
           where: {
             tenantId: ctx.tenantId,
             projectId,
@@ -198,7 +195,7 @@ export async function getProjectCashPositionProjection(
         })
       : Promise.resolve([]),
     includeAp
-      ? prisma.payable.findMany({
+      ? tx.payable.findMany({
           where: {
             tenantId: ctx.tenantId,
             projectId,
@@ -216,7 +213,7 @@ export async function getProjectCashPositionProjection(
           },
         })
       : Promise.resolve([]),
-    includeAp ? prisma.$queryRaw<Array<{ currency: string; amount: Prisma.Decimal }>>`
+    includeAp ? tx.$queryRaw<Array<{ currency: string; amount: Prisma.Decimal }>>`
       SELECT m.currency, SUM(CASE WHEN m.type = 'OUTFLOW' THEN m.amount ELSE -m.amount END) AS amount
       FROM account_movements m
       JOIN supplier_advances a ON a.id = m."sourceId" AND a."tenantId" = m."tenantId"
@@ -230,10 +227,11 @@ export async function getProjectCashPositionProjection(
       WHERE m."sourceType" = 'SUPPLIER_ADVANCE' AND m.type IN ('INFLOW','OUTFLOW')
         AND m.status IN ('CONFIRMED','RECONCILED') AND m."movementDate" <= CAST(${asOfDate} AS date)
         AND m."tenantId" = ${ctx.tenantId} AND m."projectId" = ${projectId}
-        ${ctx.companyId ? Prisma.sql`AND m."companyId" = ${ctx.companyId}` : Prisma.empty}
-        ${filters.currency ? Prisma.sql`AND m.currency = ${filters.currency}` : Prisma.empty}
+        AND (CAST(${ctx.companyId ?? null} AS text) IS NULL OR m."companyId" = ${ctx.companyId ?? null})
+        AND (CAST(${filters.currency ?? null} AS text) IS NULL OR m.currency = ${filters.currency ?? null})
       GROUP BY m.currency
     ` : Promise.resolve([]),
+    snapshot.unbilled(filters.currency),
   ]);
 
   const advanceByCurrency = new Map(netAdvances.map(row => [row.currency, row.amount]));
@@ -332,6 +330,7 @@ export async function getProjectCashPositionProjection(
     type: "REPORT",
     projectId,
     asOfDate,
+    unbilled,
     currencies: currencyRows,
     warnings,
     sectionsExcluded,

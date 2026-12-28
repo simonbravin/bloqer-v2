@@ -10,7 +10,7 @@ const nextConfig: NextConfig = {
   outputFileTracingRoot: monorepoRoot,
   // Belt-and-suspenders: include AI docs index if any code path still reads it from disk.
   outputFileTracingIncludes: {
-    "/proyectos/*/documentos/*": [
+    "/proyectos/*/{documentos,certificaciones}/*": [
       "./node_modules/pdfjs-dist/package.json",
       "./node_modules/pdfjs-dist/legacy/build/pdf.mjs",
       "./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs",
@@ -83,8 +83,10 @@ const nextConfig: NextConfig = {
       bodySizeLimit: "52mb",
     },
   },
-  webpack: (config, { isServer }) => {
-    if (isServer) {
+  webpack: (config, { isServer, dev }) => {
+    // Only deployments need the engine copied into the bundle. In dev, Next serves
+    // chunks from memory and the on-disk vendor-chunks directory may not exist.
+    if (isServer && !dev) {
       config.plugins = [...(config.plugins ?? []), new PrismaPlugin()];
     }
     return config;

@@ -40,6 +40,11 @@ export function isProcurementQuotePreviewEnabled(env: NodeJS.ProcessEnv = proces
   return resolveBloqerAiEnabled(env) && parseTruthyFlag(env.BLOQER_AI_PROCUREMENT_QUOTE_PREVIEW_ENABLED);
 }
 
+/** Optional evidence only. Do not inherit consent from other document channels. */
+export function isCertificationPreviewEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return resolveBloqerAiEnabled(env) && parseTruthyFlag(env.BLOQER_AI_CERTIFICATION_PREVIEW_ENABLED);
+}
+
 /** D2: narrative preparation of a jobsite draft is independently opt-in. */
 export function isJobsiteLogPreviewEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
   return resolveBloqerAiEnabled(env) && parseTruthyFlag(env.BLOQER_AI_JOBSITE_LOG_PREVIEW_ENABLED);
@@ -58,6 +63,7 @@ export type BloqerAiEnv = {
   enabled: boolean;
   providerId: string;
   model: string;
+  certificationModel?: string;
   timeoutMs: number;
   maxToolCalls: number;
   maxAgentTurns: number;
@@ -121,6 +127,7 @@ export function getBloqerAiEnv(env: NodeJS.ProcessEnv = process.env): BloqerAiEn
   const enabled = resolveBloqerAiEnabled(env);
   const providerId = env.BLOQER_AI_PROVIDER?.trim() || "openai";
   const model = env.BLOQER_AI_MODEL?.trim() || "gpt-4.1-mini";
+  const certificationModel = env.BLOQER_AI_CERTIFICATION_MODEL?.trim();
   const timeoutMs = parsePositiveInt(env.BLOQER_AI_TIMEOUT_MS, 60_000);
   const maxToolCalls = parsePositiveInt(env.BLOQER_AI_MAX_TOOL_CALLS, 10);
   const maxAgentTurns = parsePositiveInt(env.BLOQER_AI_MAX_AGENT_TURNS, 8);
@@ -139,6 +146,7 @@ export function getBloqerAiEnv(env: NodeJS.ProcessEnv = process.env): BloqerAiEn
     enabled,
     providerId,
     model,
+    ...(certificationModel ? { certificationModel } : {}),
     timeoutMs,
     maxToolCalls,
     maxAgentTurns,

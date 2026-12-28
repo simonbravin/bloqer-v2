@@ -19,6 +19,8 @@ test("short keyword substring must not false-match unrelated queries", () => {
 
 test("probe common treasury/accounting queries return something useful", () => {
   const cases: { q: string; expectSlugIncludes: string }[] = [
+    { q: "planilla contractual", expectSlugIncludes: "certificar-con-planilla-contractual" },
+    { q: "oficina y obras", expectSlugIncludes: "resumen-financiero-para-decidir" },
     { q: "flujo de caja", expectSlugIncludes: "flujo" },
     { q: "movimientos", expectSlugIncludes: "movimientos" },
     { q: "notificaciones", expectSlugIncludes: "notificaciones" },

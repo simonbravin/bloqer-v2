@@ -22,6 +22,7 @@ import { updateCertificationSchema, type UpdateCertificationInput } from "@bloqe
 interface CertificationEditFormProps {
   certId: string;
   projectId: string;
+  periodLocked?: boolean;
   defaults: {
     periodStart: string;
     periodEnd: string;
@@ -37,6 +38,7 @@ interface CertificationEditFormProps {
 export function CertificationEditForm({
   certId,
   projectId,
+  periodLocked = false,
   defaults,
   onSubmit,
   onDone,
@@ -78,6 +80,7 @@ export function CertificationEditForm({
             <Input
               id="cert-edit-period-start"
               type="date"
+              readOnly={periodLocked}
               aria-invalid={Boolean(form.formState.errors.periodStart)}
               aria-describedby={
                 form.formState.errors.periodStart ? "cert-edit-period-start-error" : undefined
@@ -99,6 +102,7 @@ export function CertificationEditForm({
             <Input
               id="cert-edit-period-end"
               type="date"
+              readOnly={periodLocked}
               aria-invalid={Boolean(form.formState.errors.periodEnd)}
               aria-describedby={
                 form.formState.errors.periodEnd ? "cert-edit-period-end-error" : undefined
@@ -154,6 +158,7 @@ export function CertificationEditForm({
 export function CertificationHeaderDialog({
   certId,
   projectId,
+  periodLocked = false,
   defaults,
   onSubmit,
   defaultOpen = false,
@@ -195,7 +200,9 @@ export function CertificationHeaderDialog({
         <DialogHeader>
           <DialogTitle>Editar encabezado</DialogTitle>
           <DialogDescription>
-            Período y notas. Las partidas se miden en la planilla.
+            {periodLocked
+              ? "Podés editar las notas. Para cambiar el período, quitá las mediciones guardadas y volvé a medir las partidas con las fechas correctas."
+              : "Período y notas. Las partidas se miden en la planilla."}
           </DialogDescription>
         </DialogHeader>
         {open ? (
@@ -203,6 +210,7 @@ export function CertificationHeaderDialog({
             key={`${defaults.periodStart}|${defaults.periodEnd}|${defaults.notes}|${defaults.internalNotes}`}
             certId={certId}
             projectId={projectId}
+            periodLocked={periodLocked}
             defaults={defaults}
             onSubmit={onSubmit}
             onDone={close}

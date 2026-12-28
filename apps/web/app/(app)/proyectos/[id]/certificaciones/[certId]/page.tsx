@@ -1,4 +1,5 @@
 import { formatDate } from "@/lib/format";
+import { formatMoneyAmount } from "@/lib/format-money";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import {
@@ -8,6 +9,8 @@ import {
   CertificationFlowTrail,
   CertificationTotalsPanel,
 } from "@/features/certifications";
+import { ContractMeasurementSheet } from "@/features/certifications/components/contract-measurement-sheet";
+import { ContractMeasurementSnapshot } from "@/features/certifications/components/contract-measurement-snapshot";
 import { EntityDocumentsPanel } from "@/features/documents";
 import { getCurrentUser } from "@/lib/auth";
 import { can } from "@bloqer/domain";
@@ -16,6 +19,8 @@ import {
   getCertificationById,
   getActiveInvoiceForCertification,
   getCertificationMeasurementSheet,
+  contractCertificateAiAvailable,
+  getContractMeasurementSheet,
   listCertificationCollectionAccounts,
   listEntityDocuments,
   getTenantModuleGate,
@@ -28,8 +33,13 @@ import {
   rejectCertificationAction,
   cancelCertificationAction,
   saveCertificationMeasurementAction,
+  saveContractMeasurementAction,
+  listMeasurementBlocksAction,
+  reviewContractMeasurementAction,
+  previewContractCertificateAction,
   updateCertificationAction,
 } from "../actions";
+import { previewCertificateAiAction } from "../certificate-ai-actions";
 import { Button } from "@/components/ui/button";
 
 interface PageProps {
@@ -54,16 +64,22 @@ export default async function CertificacionDetailPage({ params, searchParams }: 
     roles: current.tenantCtx.roles,
   };
   const moduleGate = await getTenantModuleGate(ctx);
+  const canViewContract = moduleGate.isEnabled("CONTRACTS") && can(ctx.roles, "VIEW", "CONTRACTS");
 
   let cert;
   let existingInvoice: Awaited<ReturnType<typeof getActiveInvoiceForCertification>> = null;
   let measurementSheet: Awaited<ReturnType<typeof getCertificationMeasurementSheet>> | null = null;
+  let contractSheet: Awaited<ReturnType<typeof getContractMeasurementSheet>> | null = null;
   let collectionAccounts: Awaited<ReturnType<typeof listCertificationCollectionAccounts>> = [];
   try {
     cert = await getCertificationById(certId, ctx);
-    [existingInvoice, measurementSheet, collectionAccounts] = await Promise.all([
+    if (cert.projectId !== projectId) notFound();
+    [existingInvoice, measurementSheet, contractSheet, collectionAccounts] = await Promise.all([
       getActiveInvoiceForCertification(certId, ctx),
-      getCertificationMeasurementSheet(certId, ctx),
+      cert.contractSheetId ? null : getCertificationMeasurementSheet(certId, ctx),
+      cert.contractSheetId && cert.status === "DRAFT" && canViewContract
+        ? getContractMeasurementSheet(certId, ctx)
+        : null,
       listCertificationCollectionAccounts(certId, ctx),
     ]);
   } catch (err) {
@@ -73,11 +89,11 @@ export default async function CertificacionDetailPage({ params, searchParams }: 
     throw err;
   }
 
-  if (cert.projectId !== projectId) notFound();
-
   const certAttachments = await listEntityDocuments("CERTIFICATION", certId, ctx, { projectId });
   const storageConfigured = isStorageConfigured();
-  const canEditCert = can(current.tenantCtx.roles, "EDIT", "CERTIFICATIONS");
+  const canEditCert =
+    can(current.tenantCtx.roles, "EDIT", "CERTIFICATIONS") &&
+    (!cert.contractSheetId || cert.status !== "DRAFT" || canViewContract);
   const canApproveCert = can(current.tenantCtx.roles, "APPROVE", "CERTIFICATIONS");
   const canEditAttachments = canEditCert;
   const canEditAr = moduleGate.isEnabled("AR") && can(current.tenantCtx.roles, "EDIT", "AR");
@@ -86,6 +102,7 @@ export default async function CertificacionDetailPage({ params, searchParams }: 
   const editable = canEditCert && cert.status === "DRAFT";
   const invoiceDraft = existingInvoice?.status === "DRAFT";
   const invoiceIssued = existingInvoice?.status === "ISSUED";
+  const balance = canViewAr ? existingInvoice?.invoiceBalance : null;
 
   return (
     <PageShell variant="default" className="space-y-4" breadcrumbLabel={cert.code}>
@@ -96,9 +113,14 @@ export default async function CertificacionDetailPage({ params, searchParams }: 
             <CertificationStatusBadge status={cert.status} />
           </div>
           <p className="text-xs text-muted-foreground">
-            {formatDate(cert.periodStart)}
+            Período medido · {formatDate(cert.periodStart)}
             {" — "}
             {formatDate(cert.periodEnd)}
+            {cert.issueDate && (
+              <span className="block sm:inline">
+                <span className="hidden sm:inline"> · </span>Emisión {formatDate(cert.issueDate)}
+              </span>
+            )}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -106,6 +128,7 @@ export default async function CertificacionDetailPage({ params, searchParams }: 
             <CertificationHeaderDialog
               certId={certId}
               projectId={projectId}
+              periodLocked={!!cert.contractSheetId && cert.lines.length > 0}
               defaultOpen={editar === "1"}
               defaults={{
                 periodStart: toDateInput(cert.periodStart),
@@ -155,9 +178,8 @@ export default async function CertificacionDetailPage({ params, searchParams }: 
         <div className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-950 dark:border-blue-900 dark:bg-blue-950/20 dark:text-blue-100">
           <p className="font-medium">Certificación aprobada pendiente de facturación</p>
           <p className="mt-1 text-xs">
-            La aprobación no acredita banco ni abre CxC. Creá un borrador de factura y después{" "}
-            <strong>Emití</strong> para abrir la cuenta por cobrar; la cobranza (con cuenta de
-            tesorería) es el paso que impacta caja/banco.
+            Al emitir la factura se abre la cuenta por cobrar. El dinero ingresa en la cuenta de
+            tesorería cuando registrás el cobro.
           </p>
         </div>
       )}
@@ -172,14 +194,30 @@ export default async function CertificacionDetailPage({ params, searchParams }: 
         </div>
       )}
 
-      {cert.status === "APPROVED" && invoiceIssued && existingInvoice && (
+      {canViewAr && cert.status === "APPROVED" && invoiceIssued && existingInvoice && (
         <div className="rounded-lg border bg-card px-4 py-3 text-sm">
-          <p className="font-medium">Factura emitida ({existingInvoice.code})</p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {existingInvoice.canCollect
-              ? "Hay CxC pendiente. Registrá la cobranza para acreditar la cuenta de tesorería."
-              : "La factura ya está emitida. Revisá la CxC vinculada si hace falta."}
-          </p>
+          <p className="font-medium">Factura emitida ({existingInvoice.code}) · {existingInvoice.currency}</p>
+          {balance ? (
+            <dl className="mt-3 flex flex-wrap gap-x-8 gap-y-2">
+              {[
+                { label: "Facturado", amount: balance.originalAmount },
+                { label: "Cobrado", amount: balance.paidAmount },
+                { label: "Notas de crédito", amount: balance.creditedAmount },
+                { label: "Saldo de la factura", amount: balance.balanceDue },
+              ].map(({ label, amount }) => amount != null && (
+                <div key={label} className="min-w-0">
+                  <dt className="text-xs text-muted-foreground">{label}</dt>
+                  <dd className="break-words font-semibold tabular-nums">
+                    {formatMoneyAmount(amount, existingInvoice.currency)}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          ) : (
+            <p className="mt-1 text-xs text-muted-foreground">
+              Saldo no disponible. Revisá la cuenta por cobrar vinculada.
+            </p>
+          )}
         </div>
       )}
 
@@ -197,6 +235,10 @@ export default async function CertificacionDetailPage({ params, searchParams }: 
         <div className="w-full">
           <CertificationTotalsPanel
             status={cert.status}
+            defaultIssueDate={cert.defaultIssueDate}
+            expectedRevision={
+              cert.contractSheetId && editable ? cert.updatedAt.toISOString() : undefined
+            }
             currency={cert.currency}
             totalAmount={cert.totalAmount}
             canEdit={canEditCert}
@@ -208,7 +250,27 @@ export default async function CertificacionDetailPage({ params, searchParams }: 
           />
         </div>
         <div className="min-w-0">
-          {measurementSheet ? (
+          {contractSheet ? (
+            <ContractMeasurementSheet
+              sheet={contractSheet}
+              editable={editable}
+              saveAction={saveContractMeasurementAction.bind(null, projectId)}
+              blocksAction={listMeasurementBlocksAction.bind(null, projectId, certId)}
+              reviewAction={reviewContractMeasurementAction.bind(null, projectId, certId)}
+              certificateAction={previewContractCertificateAction.bind(null, projectId, certId)}
+              certificateAiAction={
+                editable && contractCertificateAiAvailable()
+                  ? previewCertificateAiAction.bind(null, projectId, certId)
+                  : undefined
+              }
+            />
+          ) : cert.contractSheetId ? (
+            <ContractMeasurementSnapshot
+              lines={cert.lines}
+              currency={cert.currency}
+              restricted={cert.status === "DRAFT"}
+            />
+          ) : measurementSheet ? (
             <CertificationMeasurementWorksheet
               sheet={measurementSheet}
               editable={editable}

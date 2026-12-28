@@ -66,6 +66,9 @@ export { isPurchaseRequestAudioEnabled, getPurchaseRequestTranscriptionModel } f
 export { preparePurchaseRequestTranscript, parsePurchaseRequestProposal, validatePurchaseRequestTranscript, PURCHASE_REQUEST_AUDIO_MAX_BYTES } from "./audio/purchase-request-audio";
 export type { PurchaseRequestAudioProposal } from "./audio/purchase-request-audio";
 export { isProcurementQuotePreviewEnabled } from "./env";
+export { isCertificationPreviewEnabled } from "./env";
+export { extractContractCertificateDocument } from "./document-extraction/contract-certificate-document";
+export type { ContractCertificateEvidence } from "./document-extraction/contract-certificate-document";
 export { extractProcurementQuoteDocument, parseProcurementQuoteDocument } from "./document-extraction/procurement-quote-document";
 export type { ProcurementQuoteDocumentExtraction, ProcurementQuoteDocumentPreview } from "./document-extraction/procurement-quote-document";
 export { isPurchaseReceiptPreviewEnabled } from "./env";

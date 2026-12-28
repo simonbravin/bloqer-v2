@@ -503,7 +503,11 @@ async function buildProjectCostControl(
               ...(dateWhere(dateFrom, dateTo) ? { issueDate: dateWhere(dateFrom, dateTo) } : {}),
             },
           },
-          select: { wbsNodeId: true, periodAmount: true, certification: { select: { status: true } } },
+          select: {
+            wbsNodeId: true, periodAmount: true,
+            contractItem: { select: { tenantId: true, sheetId: true } },
+            certification: { select: { status: true, contractSheetId: true } },
+          },
         })
       : Promise.resolve([]),
     incProc
@@ -676,14 +680,24 @@ async function buildProjectCostControl(
   // ─ Aggregate ─
 
   // A. Certified revenue
+  const totAcc = newAcc();
+  let hasContractRevenue = false;
   for (const cl of certLines) {
     const status = cl.certification.status;
     const field  = status === "ISSUED" ? "certifiedIssued" : "certifiedApproved";
-    if (wbsNodeIds.has(cl.wbsNodeId)) {
+    if (cl.certification.contractSheetId) {
+      if (cl.wbsNodeId || cl.contractItem?.tenantId !== ctx.tenantId ||
+        cl.contractItem.sheetId !== cl.certification.contractSheetId) inconsistentCostRelation();
+      // D-168: add the income once to the full budget. N:M links are not allocation weights.
+      if (!itemScope) {
+        totAcc[field] = totAcc[field].add(cl.periodAmount);
+        hasContractRevenue = true;
+      }
+    } else if (cl.wbsNodeId && wbsNodeIds.has(cl.wbsNodeId)) {
       add(accMap, cl.wbsNodeId, field, cl.periodAmount);
     }
-    // Lines from this budget's certs are already WBS-scoped; no unallocated needed here.
   }
+  if (hasContractRevenue) warnings.push("El total certificado incluye partidas contractuales sin distribuir entre las partidas operativas.");
 
   // B. Committed + received from PO lines
   const closures = await loadPurchaseOrderClosureProjection(ctx.tenantId, poLines.map(l => l.purchaseOrderId));
@@ -892,7 +906,6 @@ async function buildProjectCostControl(
     commitmentsByWbs.set(entry.wbsNodeId, rows);
   }
   const rows: CostControlRow[] = [];
-  const totAcc = newAcc();
   let totBudgetCost = ZERO, totBudgetSale = ZERO;
   let totExpected = ZERO, totRemaining = ZERO, totVariance = ZERO, totMargin = ZERO;
   let totOpenCommitted = ZERO;

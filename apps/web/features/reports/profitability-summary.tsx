@@ -62,15 +62,22 @@ export function ProfitabilitySummary({ report }: Props) {
         />
       </KpiStatGrid>
 
-      <KpiStatGrid title={null} columns={2}>
+      <KpiStatGrid title={null} columns={report.contractAmount ? 3 : 2}>
+        {report.contractAmount && (
+          <KpiStatCard
+            compact
+            label="Monto contractual vigente"
+            value={formatMoneyAmount(report.contractAmount, report.budgetCurrency)}
+          />
+        )}
         <KpiStatCard
           compact
-          label="Venta presupuestada"
+          label={report.contractAmount ? "Venta del presupuesto operativo" : "Venta presupuestada"}
           value={formatMoneyAmount(report.budgetTotalSale, report.budgetCurrency)}
         />
         <KpiStatCard
           compact
-          label="Margen proyectado (presup.)"
+          label={report.contractAmount ? "Margen del presupuesto operativo" : "Margen proyectado (presup.)"}
           value={formatMoneyAmount(report.projectedMargin, report.budgetCurrency)}
         />
       </KpiStatGrid>

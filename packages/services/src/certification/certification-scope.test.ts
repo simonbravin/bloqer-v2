@@ -81,13 +81,13 @@ test("certification refuses contradictory WBS and CostItem parents", () => {
       c.budget.projectId = "other";
     },
     (c: CertificationRecord) => {
-      c.lines[0]!.wbsNode.budgetId = "other";
+      c.lines[0]!.wbsNode!.budgetId = "other";
     },
     (c: CertificationRecord) => {
-      c.lines[0]!.wbsNode.costItem!.budgetId = "other";
+      c.lines[0]!.wbsNode!.costItem!.budgetId = "other";
     },
     (c: CertificationRecord) => {
-      c.lines[0]!.wbsNode.costItem!.wbsNodeId = "other";
+      c.lines[0]!.wbsNode!.costItem!.wbsNodeId = "other";
     },
   ]) {
     const cert = record();

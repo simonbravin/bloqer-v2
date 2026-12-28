@@ -14,7 +14,7 @@ import {
 import { TableScroll } from "@/components/ui/table-scroll";
 import { DashboardKpiCard } from "@/features/dashboard/dashboard-kpi-card";
 import { KpiStatGrid } from "@/components/ui/kpi-stat-grid";
-import { FinanceProjectionPanel } from "@/features/finance/components/finance-projection-panel";
+import { FinanceProjectionPanel, type FinanceProjectionView } from "@/features/finance/components/finance-projection-panel";
 import { FinanceManagementBriefPanel } from "@/features/finance/components/finance-management-brief";
 import { formatDate } from "@/lib/format";
 import { formatMoneyAmount } from "@/lib/format-money";
@@ -85,9 +85,11 @@ function CompanyOperationsSection({ summary }: { summary: CompanyFinanceOperatio
 export function FinanceHubView({
   overview,
   afterKpis,
+  projectionView,
 }: {
   overview: FinanceHubOverview;
   afterKpis?: ReactNode;
+  projectionView?: FinanceProjectionView;
 }) {
   if (!overview.hasFinanceModules) {
     return (
@@ -117,7 +119,7 @@ export function FinanceHubView({
 
       {afterKpis}
 
-      {overview.projection ? <FinanceProjectionPanel projection={overview.projection} /> : null}
+      {overview.projection ? <FinanceProjectionPanel projection={overview.projection} view={projectionView} /> : null}
 
       {overview.companyOperations ? (
         <CompanyOperationsSection summary={overview.companyOperations} />

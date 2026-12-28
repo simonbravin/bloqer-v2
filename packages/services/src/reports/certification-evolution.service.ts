@@ -1,5 +1,6 @@
 import { Prisma, prisma } from "@bloqer/database";
 import { can } from "@bloqer/domain";
+import { compareDecimal } from "@bloqer/utils";
 import { companyScopeFilter } from "../company-scope";
 import { assertBudgetCostGraph } from "../budget/budget-cost-graph";
 import { assertBudgetCurrency } from "../cost-control/comparison-currency";
@@ -8,14 +9,18 @@ import { requireProjectAccess } from "../security/access";
 import { computeObligationBalanceDue } from "../finance/obligation-balance";
 import { hasOpenObligationBalance, isObligationOverdue } from "../finance/obligation-date";
 import { certificationInvoiceStatusSelect, deriveCertificationInvoiceStatus } from "../ar/certification-invoice-status";
-import { compareDecimal } from "@bloqer/utils";
 import { serializeMoneyDecimal } from "../finance/money-decimal";
 import { pickPrincipalContractualBudget } from "../budget/pick-principal-budget";
 import { sortByWbsCode } from "../budget/wbs-code-rules";
 import { assertTenantModuleEnabledWithGate, getTenantModuleGate } from "../tenant-modules/tenant-module.service";
 import type { TenantModuleSectionExcludedWarning } from "../tenant-modules/tenant-module-report-warnings";
 import { certificationWeightedPhysicalPct } from "./certification-physical-pct";
-import { inDateRange, monthKey, monthLabel } from "./report-month";
+import { defaultReportDateRange, inDateRange, monthKey, monthLabel, parseFilterDate } from "./report-month";
+import {
+  assertReportCertificationSource,
+  contractVersionAt,
+  readReportContractBases,
+} from "./project-progress-contract-sheets";
 import { validateResourceVarianceDates } from "../resources/resource-variance-filters";
 
 export type CertificationReportFilters = {
@@ -49,6 +54,7 @@ export type CertificationDerivedPaymentStatus =
 
 export type CertificationPortfolioRow = {
   certificationId: string;
+  contractSheetId: string | null;
   number: number;
   code: string;
   periodStart: string;
@@ -61,7 +67,10 @@ export type CertificationPortfolioRow = {
 };
 
 export type CertificationVsBudgetRow = {
-  wbsNodeId: string;
+  source: "BUDGET" | "CONTRACT_SHEET";
+  wbsNodeId: string | null;
+  contractItemId: string | null;
+  /** Display fields retained for existing exports, including the textual contract code. */
   wbsCode: string;
   wbsName: string;
   budgetSale: string;
@@ -72,6 +81,8 @@ export type CertificationVsBudgetRow = {
 
 export type CertificationEvolutionReport = {
   type: "REPORT";
+  source: "BUDGET" | "CONTRACT_SHEET";
+  contractSheetId: string | null;
   projectId: string;
   budgetId: string;
   budgetName: string;
@@ -154,10 +165,22 @@ export async function getCertificationEvolutionReport(
 
   const budget = await resolveBudget(projectId, filters.budgetId, scopeCtx);
   if (!budget) return { type: "NO_APPROVED_BUDGETS" };
-  await assertBudgetCostGraph(budget.id);
-
   const warnings: string[] = [];
   const sectionsExcluded: TenantModuleSectionExcludedWarning[] = [];
+  const basis = (await readReportContractBases(projectId, [budget], scopeCtx)).get(budget.id);
+  if (basis && !basis.versions) {
+    throw new ServiceError("FORBIDDEN", "Se requiere acceso a Contratos para consultar la planilla contractual.");
+  }
+  const cut = filters.dateTo ?? defaultReportDateRange().dateTo;
+  const version = basis && contractVersionAt(basis, cut);
+  if (!basis) await assertBudgetCostGraph(budget.id);
+  else if (!version) warnings.push("El contrato aún no está vigente al corte. No hay venta ni partidas aplicables.");
+  else if (!version.sheetId) warnings.push(
+    "La adenda firmada tiene un nuevo monto vigente. Falta publicar su planilla para comparar las partidas.",
+  );
+  else warnings.push("La comparación usa las partidas de la planilla contractual vigente al corte.");
+  const source = basis ? "CONTRACT_SHEET" as const : "BUDGET" as const;
+  const dateTo = basis ? cut : filters.dateTo;
 
   const arAvailable = gate.isEnabled("AR") && can(ctx.roles, "VIEW", "AR");
   if (!gate.isEnabled("AR")) {
@@ -175,13 +198,14 @@ export async function getCertificationEvolutionReport(
   };
   const invoiceWhere = { ...scope, status: "ISSUED" as const, documentKind: "INVOICE" as const };
 
-  const budgetTotalSale = budget.totalSalePrice;
+  const budgetTotalSale = basis ? version?.amount ?? new Prisma.Decimal(0) : budget.totalSalePrice;
 
   const certifications = await prisma.certification.findMany({
         where: certWhere,
         select: {
           id: true,
           companyId: true,
+          contractSheetId: true,
           number: true,
           periodStart: true,
           periodEnd: true,
@@ -212,17 +236,22 @@ export async function getCertificationEvolutionReport(
             },
           },
           lines: {
-            where: { wbsNode: { budgetId: budget.id, type: "ITEM" } },
             select: {
               wbsNodeId: true,
               periodAmount: true,
               physicalPct: true,
-              wbsNode: { select: { code: true, name: true } },
+              wbsNode: { select: { budgetId: true, type: true } },
+              contractItem: { select: { tenantId: true, sheetId: true, code: true } },
             },
           },
         },
         orderBy: { number: "asc" },
       });
+  for (const cert of certifications) {
+    assertReportCertificationSource(cert, basis, ctx.tenantId);
+    if (!basis && cert.lines.some((line) => line.wbsNode?.budgetId !== budget.id || line.wbsNode.type !== "ITEM"))
+      throw new ServiceError("CONFLICT", "La partida certificada no pertenece al presupuesto.");
+  }
 
   const invoiceRows = certifications.flatMap((cert) => cert.salesInvoices.filter((invoice) =>
     (cert.companyId === null || invoice.companyId === cert.companyId) &&
@@ -260,19 +289,19 @@ export async function getCertificationEvolutionReport(
 
   for (const cert of certifications) {
     const end = cert.periodEnd;
-    if (!inDateRange(end, filters.dateFrom, filters.dateTo)) continue;
+    if (!inDateRange(end, filters.dateFrom, dateTo)) continue;
     const key = monthKey(end);
     ensureMonth(key).certified = ensureMonth(key).certified.add(cert.totalAmount);
   }
 
   for (const inv of invoices) {
-    if (!inDateRange(inv.issueDate, filters.dateFrom, filters.dateTo)) continue;
+    if (!inDateRange(inv.issueDate, filters.dateFrom, dateTo)) continue;
     const key = monthKey(inv.issueDate);
     ensureMonth(key).invoiced = ensureMonth(key).invoiced.add(inv.totalAmount);
   }
 
   for (const coll of collections) {
-    if (!inDateRange(coll.collectionDate, filters.dateFrom, filters.dateTo)) continue;
+    if (!inDateRange(coll.collectionDate, filters.dateFrom, dateTo)) continue;
     const key = monthKey(coll.collectionDate);
     ensureMonth(key).collected = ensureMonth(key).collected.add(coll.amount);
   }
@@ -292,6 +321,27 @@ export async function getCertificationEvolutionReport(
   let physicalWeighted = new Prisma.Decimal(0);
   let physicalWeight = new Prisma.Decimal(0);
 
+  function includePhysical(cert: (typeof certifications)[number]) {
+    for (const line of cert.lines) {
+      if (line.periodAmount.isZero()) continue;
+      physicalWeighted = physicalWeighted.add(line.physicalPct.mul(line.periodAmount));
+      physicalWeight = physicalWeight.add(line.periodAmount);
+    }
+  }
+
+  // Changing the visible window must not reset the contract's certified or collected amounts.
+  if (basis && filters.dateFrom) {
+    const start = parseFilterDate(filters.dateFrom, false);
+    for (const cert of certifications) {
+      if (cert.periodEnd >= start) continue;
+      cumCertified = cumCertified.add(cert.totalAmount);
+      includePhysical(cert);
+    }
+    for (const collection of collections) {
+      if (collection.collectionDate < start) cumCollected = cumCollected.add(collection.amount);
+    }
+  }
+
   const progressSeries: CertificationProgressPoint[] = monthlySeries.map((p) => {
     cumCertified = cumCertified.add(p.certifiedAmount);
     if (p.collectedAmount !== null) cumCollected = cumCollected.add(p.collectedAmount);
@@ -299,22 +349,18 @@ export async function getCertificationEvolutionReport(
     const certsInMonth = certifications.filter(
       (c) =>
         monthKey(c.periodEnd) === p.periodKey &&
-        inDateRange(c.periodEnd, filters.dateFrom, filters.dateTo),
+        inDateRange(c.periodEnd, filters.dateFrom, dateTo),
     );
-    for (const cert of certsInMonth) {
-      for (const line of cert.lines) {
-        const sale = new Prisma.Decimal(line.periodAmount);
-        if (sale.isZero()) continue;
-        physicalWeighted = physicalWeighted.add(new Prisma.Decimal(line.physicalPct).mul(sale));
-        physicalWeight = physicalWeight.add(sale);
-      }
-    }
+    for (const cert of certsInMonth) includePhysical(cert);
 
-    const economicPct = budgetTotalSale.isZero()
+    const sale = basis
+      ? basis.versions?.find((v) => v.effectiveDate <= cut && v.effectiveDate.slice(0, 7) <= p.periodKey)?.amount
+      : budgetTotalSale;
+    const economicPct = !sale || sale.isZero()
       ? "0.00"
-      : cumCertified.div(budgetTotalSale).times(100).toFixed(2);
-    const financialPct = !arAvailable ? null : budgetTotalSale.isZero()
-      ? "0.00" : cumCollected.div(budgetTotalSale).times(100).toFixed(2);
+      : cumCertified.div(sale).times(100).toFixed(2);
+    const financialPct = !arAvailable ? null : !sale || sale.isZero()
+      ? "0.00" : cumCollected.div(sale).times(100).toFixed(2);
     const physicalPct = certificationWeightedPhysicalPct(
       physicalWeighted.toString(),
       physicalWeight.toString(),
@@ -361,6 +407,7 @@ export async function getCertificationEvolutionReport(
 
     return {
       certificationId: cert.id,
+      contractSheetId: cert.contractSheetId,
       number: cert.number,
       code: `CERT-${String(cert.number).padStart(3, "0")}`,
       periodStart: cert.periodStart.toISOString().slice(0, 10),
@@ -373,51 +420,68 @@ export async function getCertificationEvolutionReport(
     };
   });
 
-  const wbsLeaves = sortByWbsCode(
-    await prisma.wbsNode.findMany({
-      where: { budgetId: budget.id, type: "ITEM" },
-      select: {
-        id: true,
-        code: true,
-        name: true,
-        costItem: { select: { totalSalePrice: true } },
-      },
-    }),
-  );
-
-  const certifiedByWbs = new Map<string, Prisma.Decimal>();
+  const certifiedByItem = new Map<string, Prisma.Decimal>();
   for (const cert of certifications) {
+    if (basis && !inDateRange(cert.periodEnd, undefined, cut)) continue;
     for (const line of cert.lines) {
-      const prev = certifiedByWbs.get(line.wbsNodeId) ?? new Prisma.Decimal(0);
-      certifiedByWbs.set(line.wbsNodeId, prev.add(line.periodAmount));
+      // Contract item IDs change with every version. Codes are stable within the contract.
+      const key = line.contractItem?.code ?? line.wbsNodeId!;
+      const prev = certifiedByItem.get(key) ?? new Prisma.Decimal(0);
+      certifiedByItem.set(key, prev.add(line.periodAmount));
     }
   }
 
-  const vsBudget: CertificationVsBudgetRow[] = wbsLeaves.map((w) => {
-    const sale = w.costItem?.totalSalePrice ?? new Prisma.Decimal(0);
-    const certified = certifiedByWbs.get(w.id) ?? new Prisma.Decimal(0);
+  const items = basis
+    ? version?.sheetId
+      ? await prisma.contractSheetItem.findMany({
+          where: { tenantId: ctx.tenantId, sheetId: version.sheetId },
+          select: { id: true, code: true, name: true, amount: true },
+          orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+        })
+      : []
+    : sortByWbsCode(await prisma.wbsNode.findMany({
+        where: { budgetId: budget.id, type: "ITEM" },
+        select: { id: true, code: true, name: true, costItem: { select: { totalSalePrice: true } } },
+      })).map((node) => ({ ...node, amount: node.costItem?.totalSalePrice ?? new Prisma.Decimal(0) }));
+
+  const vsBudget: CertificationVsBudgetRow[] = items.map((item) => {
+    const sale = item.amount;
+    const key = basis ? item.code : item.id;
+    const certified = certifiedByItem.get(key) ?? new Prisma.Decimal(0);
+    certifiedByItem.delete(key);
     const pending = sale.minus(certified);
     const pct = sale.isZero() ? null : certified.div(sale).times(100).toFixed(2);
     return {
-      wbsNodeId: w.id,
-      wbsCode: w.code,
-      wbsName: w.name,
-      budgetSale: sale.toFixed(2),
-      certifiedCumulative: certified.toFixed(2),
+      source,
+      wbsNodeId: basis ? null : item.id,
+      contractItemId: basis ? item.id : null,
+      wbsCode: item.code,
+      wbsName: item.name,
+      budgetSale: serializeMoneyDecimal(sale),
+      certifiedCumulative: serializeMoneyDecimal(certified),
       certifiedPct: pct,
-      pendingCertify: pending.greaterThan(0) ? pending.toFixed(2) : "0.00",
+      pendingCertify: pending.greaterThan(0) ? serializeMoneyDecimal(pending) : "0.00",
     };
   });
+  if (version?.sheetId) {
+    if (certifiedByItem.size) throw new ServiceError("CONFLICT", "La planilla no conserva las partidas certificadas.");
+    const difference = items.reduce((delta, item) => delta.minus(item.amount), budgetTotalSale);
+    if (!difference.isZero()) warnings.push(
+      `Hay una diferencia de ${serializeMoneyDecimal(difference)} ${budget.currency} entre el contrato y sus partidas. Revisá el redondeo.`,
+    );
+  }
 
-  const pendingCount = vsBudget.filter((r) => compareDecimal(r.pendingCertify, "0.01") > 0).length;
+  const pendingCount = vsBudget.filter((r) => compareDecimal(r.pendingCertify, basis ? "0" : "0.01") > 0).length;
 
   return {
     type: "REPORT",
+    source,
+    contractSheetId: version?.sheetId ?? null,
     projectId,
     budgetId: budget.id,
     budgetName: budget.name,
     budgetStatus: budget.status,
-    budgetTotalSale: budgetTotalSale.toFixed(2),
+    budgetTotalSale: serializeMoneyDecimal(budgetTotalSale),
     currency: budget.currency,
     arAvailable,
     monthlySeries,

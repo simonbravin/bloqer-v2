@@ -1,17 +1,16 @@
-import { Prisma, prisma } from "@bloqer/database";
+import { Prisma } from "@bloqer/database";
 import { formatDate } from "@bloqer/utils";
-import { ServiceContext, ServiceError } from "../types";
-import { assertTenantModuleEnabledWithGate, getTenantModuleGate } from "../tenant-modules/tenant-module.service";
+import type { ServiceContext } from "../types";
 import type { TenantModuleSectionExcludedWarning } from "../tenant-modules/tenant-module-report-warnings";
 
 import { canViewProjectCashFlowReport } from "../project/project-nav-guards";
 import { serializeMoneyDecimal } from "../finance/money-decimal";
-import { requireProjectAccess } from "../security/access";
 import { arCollectionParents, assertArCollectionParents } from "../ar/ar-integrity";
 import { apPaymentParents, assertApPaymentReadParents } from "../ap/ap-integrity";
 import { canViewArProjectArea } from "../ar/ar-access";
 import { canViewApProjectArea } from "../ap/ap-access";
 import { defaultReportDateRange, monthLabel } from "../reports/report-month";
+import { withProjectCashSnapshot, type ProjectCashSnapshot } from "./project-cash-snapshot";
 
 export { canViewProjectCashFlowReport };
 
@@ -155,20 +154,14 @@ export async function getProjectCashFlowReport(
   filters: ProjectCashFlowFilters,
   ctx: ServiceContext,
 ): Promise<ProjectCashFlowReport> {
-  if (!canViewProjectCashFlowReport(ctx.roles)) {
-    throw new ServiceError("FORBIDDEN", "Sin permisos para ver flujo de caja del proyecto");
-  }
-  await requireProjectAccess(projectId, ctx);
+  return withProjectCashSnapshot(projectId, ctx, (snapshot) => readProjectCashFlow(snapshot, filters));
+}
 
-  const project = await prisma.project.findUnique({
-    where:  { id: projectId },
-    select: { id: true, name: true, code: true, status: true, tenantId: true },
-  });
-  if (!project) throw new ServiceError("NOT_FOUND", "Proyecto no encontrado");
-  if (project.tenantId !== ctx.tenantId) throw new ServiceError("FORBIDDEN", "Cross-tenant access denied");
-
-  const gate = await getTenantModuleGate(ctx);
-  assertTenantModuleEnabledWithGate(gate, "PROJECTS");
+export async function readProjectCashFlow(
+  { tx, project, ctx, gate }: ProjectCashSnapshot,
+  filters: ProjectCashFlowFilters,
+): Promise<ProjectCashFlowReport> {
+  const projectId = project.id;
   const includeAr = gate.isEnabled("AR") && canViewArProjectArea(ctx.roles);
   const includeAp = gate.isEnabled("AP") && canViewApProjectArea(ctx.roles);
 
@@ -196,7 +189,7 @@ export async function getProjectCashFlowReport(
 
   const [collections, payments] = await Promise.all([
     includeAr
-      ? prisma.collection.findMany({
+      ? tx.collection.findMany({
           where: {
             tenantId:  ctx.tenantId,
             projectId,
@@ -213,7 +206,7 @@ export async function getProjectCashFlowReport(
         })
       : Promise.resolve([]),
     includeAp
-      ? prisma.payment.findMany({
+      ? tx.payment.findMany({
           where: {
             tenantId:  ctx.tenantId,
             projectId,

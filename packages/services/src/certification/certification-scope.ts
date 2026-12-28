@@ -16,6 +16,7 @@ export const certificationBudgetSelect = {
   company: companyParent,
 } as const satisfies Prisma.BudgetSelect;
 export const certificationInclude = {
+  tenant: { select: { timezone: true } },
   company: companyParent,
   project: {
     select: {
@@ -27,8 +28,11 @@ export const certificationInclude = {
     },
   },
   budget: { select: certificationBudgetSelect },
+  contractSheet: {
+    include: { contract: { select: { currency: true, clientContactId: true, type: true } } },
+  },
   lines: {
-    include: { wbsNode: { include: { costItem: true } } },
+    include: { wbsNode: { include: { costItem: true } }, contractItem: true },
     orderBy: [{ sortOrder: "asc" as const }, { id: "asc" as const }],
   },
 } as const satisfies Prisma.CertificationInclude;
@@ -106,8 +110,42 @@ export function assertCertificationRelations(cert: CertificationRecord, ctx: Ser
   )
     relationConflict();
   assertCertificationBudget(cert.budget, cert.project, cert.companyId, ctx);
+  const sheet = cert.contractSheet;
+  if (
+    (cert.contractSheetId ?? null) !== (sheet?.id ?? null) ||
+    (sheet &&
+      (sheet.projectId !== cert.projectId ||
+        sheet.budgetId !== cert.budgetId ||
+        sheet.tenantId !== cert.tenantId ||
+        sheet.companyId !== cert.companyId ||
+        sheet.contract.clientContactId !== cert.project.clientContactId ||
+        sheet.contract.type !== "CLIENT" ||
+        sheet.contract.currency !== cert.budget.currency))
+  )
+    relationConflict();
   for (const line of cert.lines) {
-    if (line.certificationId !== cert.id || line.wbsNodeId !== line.wbsNode.id) relationConflict();
+    if (line.certificationId !== cert.id) relationConflict();
+    if (sheet) {
+      if (
+        line.wbsNodeId ||
+        line.wbsNode ||
+        !line.contractPeriodPct ||
+        !line.contractItem ||
+        line.contractItem.id !== line.contractItemId ||
+        line.contractItem.sheetId !== sheet.id ||
+        line.contractItem.tenantId !== ctx.tenantId
+      )
+        relationConflict();
+      continue;
+    }
+    if (
+      line.contractItemId ||
+      line.contractItem ||
+      line.contractPeriodPct ||
+      !line.wbsNode ||
+      line.wbsNodeId !== line.wbsNode.id
+    )
+      relationConflict();
     assertCertificationNode(line.wbsNode, cert.budgetId);
   }
 }

@@ -27,6 +27,8 @@ import {
 import { requireProjectAccess, filterUserIdsByProjectAccess } from "../security/access";
 
 import { resolveActiveCompanyId } from "../company/company.service";
+import { assertCertificationBasis } from "./contract-basis";
+import { validateContractIssue } from "./contract-measurement.service";
 import { ServiceContext, ServiceError } from "../types";
 import {
   _lockCertificationProject,
@@ -36,6 +38,7 @@ import {
   assertCertificationLineWithinBudget,
   assertCertificationStatusEditable,
   assertCertificationMeasurementValues,
+  resolveCertificationIssueDate,
 } from "./certification-guards";
 
 import {
@@ -56,7 +59,9 @@ import {
 export type CertificationLineView = {
   id: string;
   certificationId: string;
-  wbsNodeId: string;
+  wbsNodeId: string | null;
+  contractItemId: string | null;
+  contractPeriodPct: string | null;
   unitSalePriceSnapshot: string;
   budgetQty: string;
   physicalPct: string;
@@ -88,10 +93,13 @@ export function assertCertificationEditable(cert: Certification): void {
 export async function getCertificationById(
   id: string,
   ctx: ServiceContext,
-): Promise<CertificationWithLines> {
+): Promise<CertificationWithLines & { defaultIssueDate: string }> {
   await authorizeCertification(ctx, "VIEW");
   const cert = await requireCertificationAccess(id, ctx);
-  return serializeCertification(cert);
+  return {
+    ...serializeCertification(cert),
+    defaultIssueDate: resolveCertificationIssueDate(undefined, cert.tenant.timezone),
+  };
 }
 
 export async function listCertificationsByProject(
@@ -144,7 +152,25 @@ export async function createCertification(
     );
   }
 
-  const preferredCompanyId = budget.companyId ?? project.companyId ?? ctx.companyId;
+  const sheet = input.contractSheetId
+    ? await prisma.contractSheet.findFirst({
+        where: {
+          id: input.contractSheetId,
+          tenantId: ctx.tenantId,
+          projectId: project.id,
+          budgetId: budget.id,
+          ...(ctx.companyId ? { companyId: ctx.companyId } : {}),
+        },
+        select: { companyId: true },
+      })
+    : null;
+  if (input.contractSheetId && !sheet)
+    throw new ServiceError(
+      "CONFLICT",
+      "La planilla no corresponde al presupuesto y empresa de esta obra.",
+    );
+  const preferredCompanyId =
+    budget.companyId ?? project.companyId ?? sheet?.companyId ?? ctx.companyId;
   const companyId = (await resolveActiveCompanyId(ctx, preferredCompanyId)) ?? null;
   if (preferredCompanyId && !companyId)
     throw new ServiceError(
@@ -165,6 +191,12 @@ export async function createCertification(
         if (!lockedBudget) throw new ServiceError("NOT_FOUND", "Presupuesto no encontrado");
         assertCertificationBudget(lockedBudget, lockedProject, companyId, ctx);
         assertCertificationBudgetActive(lockedBudget.status);
+        await _lockCertificationProject(tx, input.projectId);
+        await assertCertificationBasis(
+          tx,
+          { ...input, companyId, periodEnd: new Date(input.periodEnd) },
+          ctx,
+        );
         if (
           companyId &&
           !(await tx.company.findFirst({
@@ -187,6 +219,7 @@ export async function createCertification(
             companyId,
             projectId: input.projectId,
             budgetId: input.budgetId,
+            contractSheetId: input.contractSheetId,
             number,
             periodStart: new Date(input.periodStart),
             periodEnd: new Date(input.periodEnd),
@@ -205,7 +238,12 @@ export async function createCertification(
             action: "certification.created",
             entityType: "Certification",
             entityId: created.id,
-            after: { number: created.number, projectId: input.projectId, budgetId: input.budgetId },
+            after: {
+              number: created.number,
+              projectId: input.projectId,
+              budgetId: input.budgetId,
+              contractSheetId: created.contractSheetId,
+            },
             ipAddress: ctx.ipAddress,
           },
           tx,
@@ -245,13 +283,23 @@ export async function updateCertification(
     async (tx) => {
       await lockProjectForOperationalMutation(tx, cert.projectId, ctx);
       const current = await _lockEditableCertification(tx, id, ctx);
-      const nextStart = input.periodStart ?? current.periodStart.toISOString().slice(0, 10);
-      const nextEnd = input.periodEnd ?? current.periodEnd.toISOString().slice(0, 10);
+      const currentStart = current.periodStart.toISOString().slice(0, 10);
+      const currentEnd = current.periodEnd.toISOString().slice(0, 10);
+      const nextStart = input.periodStart ?? currentStart;
+      const nextEnd = input.periodEnd ?? currentEnd;
       if (nextEnd < nextStart) {
         throw new ServiceError(
           "VALIDATION",
           "La fecha de fin del período no puede ser anterior al inicio",
         );
+      }
+      if (current.contractSheetId) {
+        if (current.lines.length && (nextStart !== currentStart || nextEnd !== currentEnd))
+          throw new ServiceError(
+            "CONFLICT",
+            "Para cambiar el período, quitá las mediciones guardadas y volvé a medir las partidas con las fechas correctas.",
+          );
+        await assertCertificationBasis(tx, { ...current, periodEnd: new Date(nextEnd) }, ctx);
       }
       const result = await tx.certification.update({
         where: { id },
@@ -287,7 +335,12 @@ export async function updateCertification(
 
 // ─── Lifecycle ────────────────────────────────────────────────────────────────
 
-export async function issueCertification(id: string, ctx: ServiceContext): Promise<Certification> {
+export async function issueCertification(
+  id: string,
+  ctx: ServiceContext,
+  requestedIssueDate?: string,
+  expectedRevision?: string,
+): Promise<Certification> {
   await authorizeCertification(ctx, "EDIT");
 
   const certPreview = await requireCertificationAccess(id, ctx);
@@ -305,70 +358,84 @@ export async function issueCertification(id: string, ctx: ServiceContext): Promi
         throw new ServiceError("CONFLICT", "La certificación cambió. Recargá e intentá de nuevo.");
       assertCertificationBudgetActive(cert.budget.status);
       assertCertificationEditable(cert);
+      // The panel's revision is mandatory for contract sheets. Never substitute a preflight read.
+      if (
+        (cert.contractSheetId || expectedRevision !== undefined) &&
+        expectedRevision !== cert.updatedAt.toISOString()
+      )
+        throw new ServiceError(
+          "CONFLICT",
+          "El borrador cambió. Recargá la página y revisá el período y los importes antes de emitir.",
+        );
+      const issueDate = resolveCertificationIssueDate(requestedIssueDate, cert.tenant.timezone);
 
       if (cert.lines.length === 0) {
         throw new ServiceError("VALIDATION", "No se puede emitir una certificación sin líneas");
       }
 
-      const nodeIds = cert.lines.map((line) => line.wbsNodeId);
-      const previous = await tx.certificationLine.groupBy({
-        by: ["wbsNodeId"],
-        where: {
-          wbsNodeId: { in: nodeIds },
-          certificationId: { not: id },
-          certification: { tenantId: ctx.tenantId, status: { in: ["ISSUED", "APPROVED"] } },
-        },
-        _sum: { currentQty: true, physicalPct: true },
-      });
-      const previousByNode = new Map(
-        previous.map((row) => [row.wbsNodeId, row._sum.currentQty ?? new Prisma.Decimal(0)]),
-      );
-      const physicalByNode = new Map(
-        previous.map((row) => [row.wbsNodeId, row._sum.physicalPct ?? new Prisma.Decimal(0)]),
-      );
-      const costs = await tx.costItem.findMany({
-        where: { wbsNodeId: { in: nodeIds }, budgetId: cert.budgetId },
-        select: { wbsNodeId: true, quantity: true },
-      });
-      const ceilingByNode = new Map(costs.map((row) => [row.wbsNodeId, row.quantity]));
-      // BR-CERT-002: validate + recalc using tx client exclusively (no global prisma).
-      for (const line of cert.lines) {
-        const livePrev = previousByNode.get(line.wbsNodeId) ?? new Prisma.Decimal(0);
-        const cumulative = livePrev.plus(line.currentQty);
-        const ceilingQty = ceilingByNode.get(line.wbsNodeId);
-        if (!ceilingQty)
-          throw new ServiceError("CONFLICT", "La partida perdió su cómputo contractual");
-        assertCertificationMeasurementValues(line.currentQty, line.physicalPct);
-
-        // Freeze recalculated previousQty and cumulativeQty on each line
-        if (
-          !line.previousQty.eq(livePrev) ||
-          !line.cumulativeQty.eq(cumulative) ||
-          !line.budgetQty.eq(ceilingQty)
-        )
-          await tx.certificationLine.update({
-            where: { id: line.id },
-            data: {
-              previousQty: livePrev,
-              cumulativeQty: cumulative,
-              budgetQty: ceilingQty,
-              // unitSalePriceSnapshot intentionally NOT updated — frozen at line creation
-            },
-          });
-
-        assertCertificationLineWithinBudget({
-          itemCode: line.wbsNode.code,
-          cumulative,
-          budgetQty: ceilingQty,
-          cumulativePhysicalPct: (physicalByNode.get(line.wbsNodeId) ?? new Prisma.Decimal(0)).plus(
-            line.physicalPct,
-          ),
+      await assertCertificationBasis(tx, cert, ctx);
+      if (cert.contractSheetId) {
+        await validateContractIssue(tx, cert);
+      } else {
+        const nodeIds = cert.lines.map((line) => line.wbsNodeId!);
+        const previous = await tx.certificationLine.groupBy({
+          by: ["wbsNodeId"],
+          where: {
+            wbsNodeId: { in: nodeIds },
+            certificationId: { not: id },
+            certification: { tenantId: ctx.tenantId, status: { in: ["ISSUED", "APPROVED"] } },
+          },
+          _sum: { currentQty: true, physicalPct: true },
         });
-      }
+        const previousByNode = new Map(
+          previous.map((row) => [row.wbsNodeId, row._sum.currentQty ?? new Prisma.Decimal(0)]),
+        );
+        const physicalByNode = new Map(
+          previous.map((row) => [row.wbsNodeId, row._sum.physicalPct ?? new Prisma.Decimal(0)]),
+        );
+        const costs = await tx.costItem.findMany({
+          where: { wbsNodeId: { in: nodeIds }, budgetId: cert.budgetId },
+          select: { wbsNodeId: true, quantity: true },
+        });
+        const ceilingByNode = new Map(costs.map((row) => [row.wbsNodeId, row.quantity]));
+        // BR-CERT-002: validate + recalc using tx client exclusively (no global prisma).
+        for (const line of cert.lines) {
+          const livePrev = previousByNode.get(line.wbsNodeId) ?? new Prisma.Decimal(0);
+          const cumulative = livePrev.plus(line.currentQty);
+          const ceilingQty = ceilingByNode.get(line.wbsNodeId!);
+          if (!ceilingQty)
+            throw new ServiceError("CONFLICT", "La partida perdió su cómputo contractual");
+          assertCertificationMeasurementValues(line.currentQty, line.physicalPct);
 
+          // Freeze recalculated previousQty and cumulativeQty on each line
+          if (
+            !line.previousQty.eq(livePrev) ||
+            !line.cumulativeQty.eq(cumulative) ||
+            !line.budgetQty.eq(ceilingQty)
+          )
+            await tx.certificationLine.update({
+              where: { id: line.id },
+              data: {
+                previousQty: livePrev,
+                cumulativeQty: cumulative,
+                budgetQty: ceilingQty,
+                // unitSalePriceSnapshot intentionally NOT updated — frozen at line creation
+              },
+            });
+
+          assertCertificationLineWithinBudget({
+            itemCode: line.wbsNode!.code,
+            cumulative,
+            budgetQty: ceilingQty,
+            cumulativePhysicalPct: (
+              physicalByNode.get(line.wbsNodeId) ?? new Prisma.Decimal(0)
+            ).plus(line.physicalPct),
+          });
+        }
+      }
       const flipped = await tx.certification.updateMany({
         where: { id, tenantId: ctx.tenantId, status: "DRAFT" },
-        data: { status: "ISSUED", issueDate: new Date(), updatedBy: ctx.actorUserId },
+        data: { status: "ISSUED", issueDate: new Date(issueDate), updatedBy: ctx.actorUserId },
       });
       if (flipped.count === 0) {
         throw new ServiceError(
@@ -386,7 +453,7 @@ export async function issueCertification(id: string, ctx: ServiceContext): Promi
           entityType: "Certification",
           entityId: id,
           before: { status: "DRAFT" },
-          after: { status: "ISSUED" },
+          after: { status: "ISSUED", issueDate },
           ipAddress: ctx.ipAddress,
         },
         tx,
@@ -550,6 +617,7 @@ function serializeCertification(cert: RawCert): CertificationWithLines {
     companyId: cert.companyId,
     projectId: cert.projectId,
     budgetId: cert.budgetId,
+    contractSheetId: cert.contractSheetId,
     number: cert.number,
     periodStart: cert.periodStart,
     periodEnd: cert.periodEnd,
@@ -570,6 +638,10 @@ function serializeCertification(cert: RawCert): CertificationWithLines {
         id: l.id,
         certificationId: l.certificationId,
         wbsNodeId: l.wbsNodeId,
+        contractItemId: l.contractItemId,
+        contractPeriodPct: l.contractPeriodPct
+          ? serializeRatePctDecimal(l.contractPeriodPct)
+          : null,
         unitSalePriceSnapshot: serializeUnitPriceDecimal(l.unitSalePriceSnapshot),
         budgetQty: serializeQtyDecimal(l.budgetQty),
         physicalPct: serializeRatePctDecimal(l.physicalPct),
@@ -581,9 +653,9 @@ function serializeCertification(cert: RawCert): CertificationWithLines {
         notes: l.notes,
         sortOrder: l.sortOrder,
         wbsNode: {
-          code: l.wbsNode.code,
-          name: l.wbsNode.name,
-          unit: l.wbsNode.costItem?.unit ?? "",
+          code: l.contractItem?.code ?? l.wbsNode!.code,
+          name: l.contractItem?.name ?? l.wbsNode!.name,
+          unit: l.contractItem?.unit ?? l.wbsNode?.costItem?.unit ?? "",
         },
       };
     }),

@@ -8,7 +8,7 @@ import {
   certificationInvoiceStatusSelect,
   deriveCertificationInvoiceStatus,
 } from "./certification-invoice-status";
-import { DEFAULT_IIBB_PERCEPTION_RATE_PCT } from "@bloqer/domain";
+import { can, DEFAULT_IIBB_PERCEPTION_RATE_PCT } from "@bloqer/domain";
 import type {
   CreateSalesInvoiceInput,
   CreateInvoiceFromCertificationInput,
@@ -40,7 +40,7 @@ import {
 import { resolvePagination } from "../finance/pagination";
 import { calcLine, lockSalesInvoiceRow, recalcInvoiceTotals } from "./sales-invoice-calc.service";
 import { assertManualInvoiceHasNoCertificationLinks } from "./manual-invoice-guards";
-import { getTenantModuleGate } from "../tenant-modules/tenant-module.service";
+import { assertTenantModuleEnabledWithGate, getTenantModuleGate } from "../tenant-modules/tenant-module.service";
 import {
   indexStoredDocumentLines,
   resolveInvoiceLineMoney,
@@ -203,6 +203,12 @@ export async function getActiveInvoiceForCertification(
   canCollect: boolean;
   isSettled: boolean;
   collectionStatusAvailable: boolean;
+  invoiceBalance: {
+    originalAmount: string;
+    paidAmount: string;
+    creditedAmount: string | null;
+    balanceDue: string;
+  } | null;
 } | null> {
   if (!canViewArProjectArea(ctx.roles)) return null;
   if (!(await getTenantModuleGate(ctx)).isEnabled("AR")) return null;
@@ -237,12 +243,25 @@ export async function getActiveInvoiceForCertification(
       "CONFLICT",
       "Las relaciones de la factura y certificación son inconsistentes",
     );
+  const status = deriveCertificationInvoiceStatus(inv);
+  const r = inv.receivable;
   return {
     id: inv.id,
     code: "FAC-" + String(inv.number).padStart(5, "0"),
     status: inv.status,
     currency: inv.currency,
-    ...deriveCertificationInvoiceStatus(inv),
+    ...status,
+    // Original receivable only. Linked debit notes have their own obligations.
+    invoiceBalance: inv.status === "ISSUED" && status.collectionStatusAvailable && r
+      ? {
+          originalAmount: serializeMoneyDecimal(r.originalAmount),
+          paidAmount: serializeMoneyDecimal(r.paidAmount),
+          creditedAmount: r.creditedAmount.isZero() ? null : serializeMoneyDecimal(r.creditedAmount),
+          balanceDue: serializeMoneyDecimal(normalizeObligationBalanceDue(
+            computeObligationBalanceDue(r.originalAmount, r.paidAmount, r.creditedAmount),
+          )),
+        }
+      : null,
   };
 }
 
@@ -614,16 +633,22 @@ export async function createSalesInvoice(
   return serializeInvoice(inv);
 }
 
+/** Both the source and the destination must be accessible when linking a new invoice. */
+async function assertCertificationBillingAccess(ctx: ServiceContext, tx?: Prisma.TransactionClient) {
+  const gate = await getTenantModuleGate(ctx, tx);
+  assertTenantModuleEnabledWithGate(gate, "AR");
+  assertTenantModuleEnabledWithGate(gate, "CERTIFICATIONS");
+  if (!canEditArArea(ctx.roles) || !can(ctx.roles, "VIEW", "CERTIFICATIONS")) {
+    throw new ServiceError("FORBIDDEN", "Sin permisos para facturar certificaciones");
+  }
+}
+
 export async function createInvoiceFromCertification(
   input: CreateInvoiceFromCertificationInput,
   ctx: ServiceContext,
   projectScopeId?: string,
 ): Promise<SalesInvoiceWithLines> {
-  await assertArTenantModule(ctx);
-  if (!canEditArArea(ctx.roles)) {
-    throw new ServiceError("FORBIDDEN", "Sin permisos para crear facturas");
-  }
-
+  await assertCertificationBillingAccess(ctx);
   const parsed = createInvoiceFromCertificationSchema.safeParse(input);
   if (!parsed.success)
     throw new ServiceError("VALIDATION", parsed.error.issues[0]?.message ?? "Datos inválidos");
@@ -677,7 +702,7 @@ export async function createInvoiceFromCertification(
         await lockProjectForOperationalMutation(tx, cert.projectId, ctx);
         await lockInvoiceNumberCompany(tx, companyId, ctx.tenantId);
         await _lockCertificationProject(tx, cert.projectId);
-        await assertArTransactionModules(tx, ctx);
+        await assertCertificationBillingAccess(ctx, tx);
         const currentCert = await loadCertificationRecord(cert.id, ctx, tx);
         if (
           currentCert.updatedAt.getTime() !== cert.updatedAt.getTime() ||
@@ -753,8 +778,10 @@ export async function createInvoiceFromCertification(
 
         await tx.salesInvoiceLine.createMany({
           data: cert.lines.map((line, sortOrder) => {
-            const qty = line.currentQty;
-            const price = line.unitSalePriceSnapshot;
+            // D-168: bill the measured service once, never reconstruct its value from a rounded PU.
+            const qty = line.contractItem ? new Prisma.Decimal(1) : line.currentQty;
+            const price = line.contractItem ? line.periodAmount : line.unitSalePriceSnapshot;
+            const item = line.contractItem ?? line.wbsNode!;
             const { unitPriceNet, lineSubtotal, lineTax, lineTotal } = resolveInvoiceLineMoney({
               quantity: qty,
               unitPrice: price,
@@ -763,7 +790,7 @@ export async function createInvoiceFromCertification(
             });
             return {
               invoiceId: created.id,
-              description: `${line.wbsNode.code} - ${line.wbsNode.name}`,
+              description: `${item.code} - ${item.name}`,
               quantity: qty,
               unitPrice: unitPriceNet,
               taxRate,

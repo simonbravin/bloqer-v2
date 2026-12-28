@@ -648,6 +648,7 @@ model VerificationToken {
 // ─── Tenant & company ─────────────────────────────────────────────────────────
 
 model Tenant {
+  contractSheets ContractSheet[]
   changeOrders ChangeOrder[]
   contracts Contract[]
   addenda Addendum[]
@@ -794,6 +795,7 @@ model PlatformAuditLog {
 }
 
 model Company {
+  contractSheets ContractSheet[]
   changeOrders ChangeOrder[]
   contracts Contract[]
   addenda Addendum[]
@@ -974,6 +976,7 @@ model OverheadAutoPeriodSnapshot {
 // ─── RBAC ─────────────────────────────────────────────────────────────────────
 
 model UserMembership {
+  preparedContractSheets ContractSheet[]
   whatsappRequests WhatsAppLinkRequest[] @relation("WhatsAppRequestHolder")
   whatsappDecisions WhatsAppLinkRequest[] @relation("WhatsAppRequestReviewer")
   whatsappLinks WhatsAppUserLink[] @relation("WhatsAppLinkHolder")
@@ -1191,6 +1194,7 @@ model SubcontractorProfile {
 // BR-PROJ-003: COMPLETED/CANCELLED projects are read-only.
 
 model Project {
+  contractSheets ContractSheet[]
   whatsAppInvoiceReceipts WhatsAppInvoiceReceipt[]
   changeOrders ChangeOrder[]
   contracts Contract[]
@@ -1414,6 +1418,7 @@ model ScheduleItemWbsLink {
 /// `budgets_one_approved_root_per_project_key` (migration 20260923180000). Not a Prisma @@unique
 /// (that would incorrectly block multiple DRAFT/CLOSED). No extra table.
 model Budget {
+  contractSheets ContractSheet[]
   changeOrderLines ChangeOrderLine[]
   @@unique([tenantId, projectId, id], map: "budgets_change_order_scope_key")
   id             String       @id @default(uuid())
@@ -1488,6 +1493,7 @@ model WbsNode {
   children             WbsNode[]                 @relation("WbsChildren")
   costItem             CostItem?
   certificationLines   CertificationLine[]
+  contractSheetLinks   ContractSheetLink[]
   purchaseOrderLines   PurchaseOrderLine[]
   purchaseRequestLines PurchaseRequestLine[]
   stockMovements       StockMovement[]
@@ -1574,6 +1580,7 @@ model Certification {
   companyId     String?
   projectId     String
   budgetId      String
+  contractSheetId String?
   number        Int
   periodStart   DateTime            @db.Date
   periodEnd     DateTime            @db.Date
@@ -1591,6 +1598,7 @@ model Certification {
   company       Company?            @relation(fields: [companyId], references: [id])
   project       Project             @relation(fields: [projectId], references: [id])
   budget        Budget              @relation(fields: [budgetId], references: [id])
+  contractSheet ContractSheet?      @relation(fields: [tenantId, companyId, projectId, budgetId, contractSheetId], references: [tenantId, companyId, projectId, budgetId, id], onDelete: Restrict, onUpdate: Restrict, map: "certifications_contract_sheet_scope_fkey")
   lines         CertificationLine[]
   salesInvoices SalesInvoice[]
 
@@ -1598,13 +1606,18 @@ model Certification {
   @@index([tenantId, projectId])
   @@index([tenantId, projectId, periodStart])
   @@index([budgetId, status])
+  @@index([contractSheetId, status])
   @@map("certifications")
 }
 
 model CertificationLine {
   id                    String   @id @default(uuid())
   certificationId       String
-  wbsNodeId             String
+  /// Exactly one source per line, enforced by certification_lines_source_check.
+  wbsNodeId             String?
+  contractItemId        String?
+  /// Economic percentage applied to the awarded item amount, independent of physicalPct.
+  contractPeriodPct     Decimal? @db.Decimal(8, 4)
   // Snapshots captured at line creation — frozen when certification is ISSUED
   unitSalePriceSnapshot Decimal  @db.Decimal(18, 4)
   budgetQty             Decimal  @db.Decimal(18, 4)
@@ -1620,10 +1633,13 @@ model CertificationLine {
   updatedAt             DateTime @updatedAt
 
   certification     Certification      @relation(fields: [certificationId], references: [id])
-  wbsNode           WbsNode            @relation(fields: [wbsNodeId], references: [id])
+  wbsNode           WbsNode?           @relation(fields: [wbsNodeId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  contractItem      ContractSheetItem? @relation(fields: [contractItemId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   salesInvoiceLines SalesInvoiceLine[]
 
   @@unique([certificationId, wbsNodeId])
+  @@unique([certificationId, contractItemId])
+  @@index([contractItemId])
   @@index([wbsNodeId])
   @@index([certificationId])
   @@map("certification_lines")
@@ -3166,6 +3182,7 @@ enum AddendumStatus {
 
 /// H2: legal original independent of budgets, certification and cash.
 model Contract {
+  sheets ContractSheet[]
   changeOrders ChangeOrder[]
   id                String         @id @default(uuid())
   tenantId          String
@@ -3200,6 +3217,7 @@ model Contract {
 }
 
 model Addendum {
+  contractSheet ContractSheet?
   sourceChangeOrderId String?
   sourceChangeOrder ChangeOrder? @relation(fields: [tenantId, companyId, projectId, contractId, sourceChangeOrderId], references: [tenantId, companyId, projectId, contractId, id], onDelete: Restrict, onUpdate: Restrict, map: "addenda_change_order_scope_fkey")
   @@index([tenantId, companyId, projectId, sourceChangeOrderId], map: "addenda_source_change_order_idx")
@@ -3238,8 +3256,80 @@ model Addendum {
   signer    UserMembership? @relation("AddendumSigner", fields: [signedByUserId, tenantId], references: [userId, tenantId], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([contractId, signedSequence], map: "addenda_signed_sequence_key")
+  @@unique([tenantId, companyId, projectId, contractId, id], map: "addenda_sheet_scope_key")
   @@index([tenantId, companyId, projectId, contractId, status, effectiveDate], map: "addenda_contract_effect_idx")
   @@map("addenda")
+}
+
+/// Immutable contractual measurement basis. The original is unique per contract and
+/// operational budget (partial indexes); each signed addendum can supply one revision.
+model ContractSheet {
+  id            String   @id @default(uuid())
+  tenantId      String
+  companyId     String
+  projectId     String
+  budgetId      String
+  contractId    String
+  addendumId    String?  @unique
+  effectiveDate DateTime @db.Date
+  amount        Decimal  @db.Decimal(18, 4)
+  sourceName    String?
+  createdBy     String
+  createdAt     DateTime @default(now())
+
+  tenant         Tenant              @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  company        Company             @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  project        Project             @relation(fields: [tenantId, projectId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  budget         Budget              @relation(fields: [tenantId, projectId, budgetId], references: [tenantId, projectId, id], onDelete: Restrict, onUpdate: Restrict, map: "contract_sheets_budget_scope_fkey")
+  contract       Contract            @relation(fields: [tenantId, companyId, projectId, contractId], references: [tenantId, companyId, projectId, id], onDelete: Restrict, onUpdate: Restrict, map: "contract_sheets_contract_scope_fkey")
+  addendum       Addendum?           @relation(fields: [tenantId, companyId, projectId, contractId, addendumId], references: [tenantId, companyId, projectId, contractId, id], onDelete: Restrict, onUpdate: Restrict, map: "contract_sheets_addendum_scope_fkey")
+  author         UserMembership      @relation(fields: [createdBy, tenantId], references: [userId, tenantId], onDelete: Restrict, onUpdate: Restrict)
+  items          ContractSheetItem[]
+  certifications Certification[]
+
+  @@unique([tenantId, companyId, projectId, budgetId, id], map: "contract_sheets_scope_key")
+  @@unique([tenantId, companyId, projectId, contractId, addendumId], map: "contract_sheets_addendum_scope_key")
+  @@unique([tenantId, id], map: "contract_sheets_tenant_id_key")
+  @@index([budgetId, effectiveDate])
+  @@index([contractId, effectiveDate])
+  @@map("contract_sheets")
+}
+
+model ContractSheetItem {
+  id           String  @id @default(uuid())
+  tenantId     String
+  sheetId      String
+  code         String
+  name         String
+  groupCode    String?
+  groupName    String?
+  unit         String
+  quantity     Decimal @db.Decimal(18, 4)
+  incidencePct Decimal @db.Decimal(8, 4)
+  amount       Decimal @db.Decimal(18, 4)
+  sourceRow    Int?
+  sortOrder    Int     @default(0)
+
+  sheet ContractSheet       @relation(fields: [tenantId, sheetId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  links ContractSheetLink[]
+  lines CertificationLine[]
+
+  @@unique([sheetId, code])
+  @@unique([tenantId, id], map: "contract_sheet_items_tenant_id_key")
+  @@map("contract_sheet_items")
+}
+
+model ContractSheetLink {
+  tenantId  String
+  itemId    String
+  wbsNodeId String
+
+  item    ContractSheetItem @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  wbsNode WbsNode           @relation(fields: [wbsNodeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([itemId, wbsNodeId])
+  @@index([wbsNodeId])
+  @@map("contract_sheet_links")
 }
 
 enum ChangeOrderStatus {

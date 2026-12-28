@@ -169,7 +169,7 @@ erDiagram
 | Projects | `project`, `schedule`, `schedule_item` |
 | Budgets | `budget`, `budget_settings`, `wbs_node`, `cost_item`, `cost_analysis_line` |
 | Contracts | `contracts`, `addenda`, `change_orders`, `change_order_lines` |
-| Certifications | `certification`, `certification_line` |
+| Certifications | `certification`, `certification_line`, `contract_sheets`, `contract_sheet_items`, `contract_sheet_links` (D-168) |
 | Procurement | `purchase_order`, `purchase_order_line`, `receipt`, `receipt_line`, `purchase_invoice`, `purchase_invoice_line` |
 | Subcontracting | `subcontract`, `subcontract_certification`, `subcontract_certification_line` |
 | Inventory | `warehouse`, `product`, `stock_movement`, `stock_reservation` |
@@ -287,3 +287,21 @@ La regularización histórica D-158 vincula el borrador de reemplazo con la fact
 ## D-166 / ADR-034 · Original de factura por WhatsApp
 
 WhatsAppUserLink 1 → N WhatsAppInvoiceReceipt. Cada recepción puede referenciar un Project del tenant y un único DocumentIntakeItem. Sólo la asociación al ingreso distingue el gasto sin obra del original aún sin destino. La FK compuesta del vínculo fija usuario, organización, empresa y conexión. [Claves y ciclo](./WHATSAPP_INVOICE_INTAKE.md).
+
+## Planilla contractual de certificación
+
+D-168 / ADR-035. `ContractSheet` identifica tenant, empresa, proyecto, contrato, presupuesto, adenda opcional, fecha de efecto, monto, nombre de fuente, autor y creación. `ContractSheetItem` guarda tenant, planilla, código, descripción, rubro opcional, unidad, cantidad, incidencia en porcentaje, importe de partida, fila de origen y orden. `ContractSheetLink` identifica tenant, partida y nodo EDT. `CertificationLine.contractPeriodPct` conserva la proporción económica de cada línea contractual, independiente del físico y de la cantidad redondeada. La referencia al ítem y la referencia EDT se excluyen mutuamente.
+
+```mermaid
+erDiagram
+    Contract ||--o{ ContractSheet : distribuye
+    Budget ||--o{ ContractSheet : delimita
+    Addendum o|--o| ContractSheet : respalda
+    ContractSheet ||--|{ ContractSheetItem : contiene
+    ContractSheetItem ||--o{ ContractSheetLink : vincula
+    WbsNode ||--o{ ContractSheetLink : referencia
+    ContractSheet o|--o{ Certification : origina
+    Certification ||--o{ CertificationLine : mide
+    ContractSheetItem o|--o{ CertificationLine : contractual
+    WbsNode o|--o{ CertificationLine : operativa
+```

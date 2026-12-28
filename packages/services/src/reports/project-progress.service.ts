@@ -27,6 +27,12 @@ import { compareWbsCodes } from "../budget/wbs-code-rules";
 import { isCrossCompany } from "../company-scope";
 import { defaultReportDateRange, monthLabel, parseFilterDate } from "./report-month";
 import {
+  assertReportCertificationSource,
+  contractVersionAt,
+  readReportContractBases,
+  type ReportContractBasis,
+} from "./project-progress-contract-sheets";
+import {
   aggregateProjectProgressCoverage,
   projectProgressCostsAt,
   projectProgressPlanPct,
@@ -470,6 +476,9 @@ export async function getProjectProgressReport(
   const openingCut = dateKey(openingDate);
   const access = projectProgressSourceAccess(ctx, (module) => gate.isEnabled(module));
   const budgetAmounts = can(ctx.roles, "VIEW", "BUDGETS");
+  const contractBases = access.certifications
+    ? await readReportContractBases(projectId, budgets, { ...ctx, companyId: scope.activeCompanyId })
+    : new Map<string, ReportContractBasis>();
   const data = await readProjectProgressEvidence(
     scope,
     budgetIds,
@@ -502,6 +511,19 @@ export async function getProjectProgressReport(
     "Los pendientes comerciales son acciones actuales: descuentan certificaciones y facturas vigentes incluso posteriores al corte; no reconstruyen una bandeja histórica.",
   ];
   const warnings: string[] = [];
+  if (contractBases.size) {
+    warnings.push(
+      "En los presupuestos con planilla contractual, el certificado se computa una sola vez en el total. Las partidas de la EDT conservan sus costos y avance físico, sin distribuir ventas ni sugerir importes por certificar.",
+    );
+    const versions = [...contractBases.values()].map((basis) => contractVersionAt(basis, dateTo));
+    if (versions.some((version) => !version)) {
+      warnings.push("No hay una base contractual vigente y accesible al corte. Se omiten la venta global y su porcentaje certificado.");
+    } else if (versions.some((version) => !version?.sheetId)) {
+      warnings.push("Hay una adenda firmada sin planilla publicada. La venta incluye su monto vigente.");
+    }
+  } else if (budgetAmounts && !access.certifications) {
+    notes.push("La venta corresponde al presupuesto operativo. La fuente de certificación no está disponible.");
+  }
   const excludedDirectSalesHref = data.hasDirectSales ? `/proyectos/${projectId}/facturas` : null;
   if (excludedDirectSalesHref)
     warnings.push(
@@ -574,16 +596,31 @@ export async function getProjectProgressReport(
     (sum, node) => sum.plus(node.costItem?.totalCostDirect ?? ZERO),
     ZERO,
   );
-  const budgetSale = nodes.reduce(
+  const operationalNodes = nodes.filter((node) => !contractBases.has(node.budgetId));
+  const operationalSale = operationalNodes.reduce(
     (sum, node) => sum.plus(node.costItem?.totalSalePrice ?? ZERO),
     ZERO,
   );
+  const budgetsWithItems = new Set(operationalNodes.map((node) => node.budgetId));
+  const operationalBaseComplete =
+    budgetIds.every((id) => contractBases.has(id) || budgetsWithItems.has(id)) &&
+    operationalNodes.every((node) => node.costItem != null && node.costItem.totalCostDirect.gte(0));
+  function saleAt(cut: string) {
+    if (!budgetAmounts || !operationalBaseComplete) return null;
+    let sale = operationalSale;
+    for (const basis of contractBases.values()) {
+      const version = contractVersionAt(basis, cut);
+      if (!version) return null;
+      sale = sale.plus(version.amount);
+    }
+    return sale;
+  }
   const budgetBaseComplete =
     nodes.length > 0 &&
     nodes.every((node) => node.costItem != null && node.costItem.totalCostDirect.gte(0));
-  if (!budgetBaseComplete)
+  if (!budgetBaseComplete || !operationalBaseComplete)
     warnings.push(
-      "Base presupuestaria incompleta: hay partidas sin CostItem o con costo directo inválido. Los montos y porcentajes globales sobre presupuesto no se calculan; los importes reales autorizados se conservan.",
+      "Base presupuestaria incompleta. No se calculan los indicadores globales que dependen de partidas faltantes o sin costo directo válido.",
     );
   const activeCerts = data.certifications.filter(
     (c) => c.status === "ISSUED" || c.status === "APPROVED",
@@ -662,6 +699,7 @@ export async function getProjectProgressReport(
       access.jobsite,
     );
   const financialAt = (cut: string): ProjectProgressFinancial => {
+    const budgetSale = saleAt(cut);
     const { costsAvailable, exposureAvailable } = costAvailabilityAt(cut);
     const arAvailable = arAvailabilityAt(cut);
     const settlementAvailable = settlementAvailableAt(cut);
@@ -694,7 +732,7 @@ export async function getProjectProgressReport(
     const exposure = [...costs.values()].reduce((sum, row) => sum.plus(row.exposure), ZERO);
     const paid = [...costs.values()].reduce((sum, row) => sum.plus(row.paid), ZERO);
     return {
-      budgetSale: budgetAmounts && budgetBaseComplete ? money(budgetSale) : null,
+      budgetSale: budgetSale ? money(budgetSale) : null,
       budgetCost: budgetAmounts && budgetBaseComplete ? money(budgetCost) : null,
       certified: access.certifications ? money(certified) : null,
       invoiced: arAvailable ? money(invoiced) : null,
@@ -705,7 +743,7 @@ export async function getProjectProgressReport(
       costExposure: exposureAvailable ? money(exposure) : null,
       costPaid: costsAvailable ? money(paid) : null,
       certifiedPct:
-        access.certifications && budgetAmounts && budgetBaseComplete
+        access.certifications && budgetSale
           ? ratio(certified, budgetSale)
           : null,
       costAccruedPct: costsAvailable && budgetBaseComplete ? ratio(accrued, budgetCost) : null,
@@ -740,13 +778,21 @@ export async function getProjectProgressReport(
   const pending: ProjectProgressPending[] = [];
   const costs = projectProgressCostsAt(costData.events, dateTo);
   const budgetById = new Map(budgets.map((b) => [b.id, b]));
+  const budgetByWbs = new Map(nodes.map((node) => [node.id, node.budgetId]));
   const certifiedByWbs = new Map<
     string,
     { qty: Prisma.Decimal; amount: Prisma.Decimal; currentQty: Prisma.Decimal }
   >();
   for (const cert of activeCerts) {
+    const budget = budgetById.get(cert.budgetId);
+    if (!budget || (budget.companyId && cert.companyId && budget.companyId !== cert.companyId))
+      throw new ServiceError("CONFLICT", "La certificación no pertenece al alcance del presupuesto.");
+    assertReportCertificationSource(cert, contractBases.get(cert.budgetId), ctx.tenantId);
+    if (cert.contractSheetId) continue;
     const includedAtCut = dateKey(cert.issueDate ?? cert.periodEnd) <= dateTo;
     for (const line of cert.lines) {
+      if (!line.wbsNodeId || budgetByWbs.get(line.wbsNodeId) !== cert.budgetId)
+        throw new ServiceError("CONFLICT", "La partida certificada no pertenece al presupuesto.");
       const totals = certifiedByWbs.get(line.wbsNodeId) ?? {
         qty: ZERO,
         amount: ZERO,
@@ -762,12 +808,13 @@ export async function getProjectProgressReport(
   }
   const rows: ProjectProgressRow[] = physicalRows.map(({ node, value }) => {
     const ci = node.costItem;
+    const operational = !contractBases.has(node.budgetId);
     const certTotals = certifiedByWbs.get(node.id);
     const certQty = certTotals?.qty ?? ZERO;
     const certAmount = certTotals?.amount ?? ZERO;
     const currentCertifiedQty = certTotals?.currentQty ?? ZERO;
     const suggestion =
-      value.pct != null && ci && access.certifications
+      value.pct != null && ci && access.certifications && operational
         ? suggestCertificationFromProgress({
             progressPct: rate(value.pct),
             budgetQty: serializeQtyDecimal(ci.quantity),
@@ -836,7 +883,7 @@ export async function getProjectProgressReport(
       unit: ci?.unit ?? "",
       budgetQty: ci ? serializeQtyDecimal(ci.quantity) : null,
       budgetCost: budgetAmounts && ci ? money(ci.totalCostDirect) : null,
-      budgetSale: budgetAmounts && ci ? money(ci.totalSalePrice) : null,
+      budgetSale: budgetAmounts && ci && operational ? money(ci.totalSalePrice) : null,
       physicalPct: value.pct == null ? null : rate(value.pct),
       physicalQty:
         access.jobsite && measurements.has(node.id) ? serializeQtyDecimal(value.qty) : null,
@@ -849,8 +896,8 @@ export async function getProjectProgressReport(
       planPct: planPct == null ? null : rate(planPct),
       scheduleTask: task ? { id: task.id, name: task.name } : null,
       variancePp: value.pct != null && planPct != null ? rate(value.pct.minus(planPct)) : null,
-      certifiedQty: access.certifications ? serializeQtyDecimal(certQty) : null,
-      certifiedAmount: access.certifications ? money(certAmount) : null,
+      certifiedQty: access.certifications && operational ? serializeQtyDecimal(certQty) : null,
+      certifiedAmount: access.certifications && operational ? money(certAmount) : null,
       pendingCertifyQty: suggestion?.quantity ?? null,
       pendingCertifyAmount: budgetAmounts ? (suggestion?.amount ?? null) : null,
       costAccrued: costsAvailable ? money(rowCost?.accrued ?? ZERO) : null,
@@ -1025,12 +1072,16 @@ export async function getProjectProgressReport(
     dateTo,
     currency,
     availableCurrencies,
-    availableBudgets: baseline.budgets.map(({ id, name, status, currency: budgetCurrency }) => ({
-      id,
-      name,
-      status,
-      currency: budgetCurrency,
-    })),
+    availableBudgets: baseline.budgets.map(({ id, name, status, currency: budgetCurrency }) => {
+      const budget = { id, name, status, currency: budgetCurrency };
+      const basis = contractBases.get(id);
+      if (!budgetById.has(id) || !access.certifications || basis?.versions === null) return budget;
+      return {
+        ...budget,
+        certificationSource: basis ? "CONTRACT_SHEET" as const : "BUDGET" as const,
+        contractSheetId: basis ? contractVersionAt(basis, dateTo)?.sheetId ?? null : null,
+      };
+    }),
     budgetIds,
     budgetName:
       budgets.length === 1 ? budgets[0]!.name : `Alcance vigente · ${budgets.length} presupuestos`,

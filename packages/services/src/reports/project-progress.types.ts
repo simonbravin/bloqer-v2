@@ -103,7 +103,12 @@ export type ProjectProgressReport = {
   dateTo: string;
   currency: string;
   availableCurrencies: string[];
-  availableBudgets: { id: string; name: string; status: string; currency: string }[];
+  availableBudgets: {
+    id: string; name: string; status: string; currency: string;
+    /** Available for authorized budgets included in the current comparison. */
+    certificationSource?: "BUDGET" | "CONTRACT_SHEET";
+    contractSheetId?: string | null;
+  }[];
   budgetIds: string[];
   budgetName: string;
   sourceAccess: ProjectProgressSourceAccess;

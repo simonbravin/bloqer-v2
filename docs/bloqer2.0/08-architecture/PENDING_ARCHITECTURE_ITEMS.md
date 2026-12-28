@@ -160,6 +160,10 @@ Plan de trabajo: [INDARI_CASA_HOGAR_IMPROVEMENT_PLAN.md](./INDARI_CASA_HOGAR_IMP
 - **Si se solicita:** definir previamente autorización, acumulados, estados, vínculo con facturas/NC/CxC y trazabilidad; someter las nuevas reglas o campos a aprobación. La aprobación actual solo separa el alcance.
 - **Fuentes:** [propuesta aprobada](./platform-audit/2026-11-05-ag-08-negative-certification-scope-proposal.md), [CERTIFICATIONS §13](../02-modules/CERTIFICATIONS.md).
 
+## P-AG08-02 — Fuente de las partidas certificables y continuidad de saldos
+
+- **Resuelto para el piloto local · 28/12/2026.** D-168 y ADR-035 definen la fuente excluyente, el alcance de empresa y obra, el bloqueo transaccional y los topes por código. Ver [alcance y controles](./CLIENT_CERTIFICATION_BASIS_PROPOSAL.md). La migración se prueba en PostgreSQL aislado. La conciliación de históricos y el tratamiento de recuperos siguen en [Q-103](../00-product/OPEN_QUESTIONS.md#q-103--correspondencia-entre-partidas-internas-y-planilla-del-comitente).
+
 ## P-AG12-01 — Alcance de los archivos que recibe cada destinatario
 
 - **Estado:** contrato resuelto en D-140/Q-087 (05/11/2026).

@@ -312,6 +312,7 @@ Leer en este orden:
 |---|---|
 | [`PLAN_MEJORAS_CORTO_PLAZO_BLOQER_V2.md`](./PLAN_MEJORAS_CORTO_PLAZO_BLOQER_V2.md) | Higiene, nav, exports (lotes 1–4 hechos) |
 | [`PLAN_MEJORAS_OPERATIVAS_PROYECTO.md`](./PLAN_MEJORAS_OPERATIVAS_PROYECTO.md) | Hub compras, materiales look-ahead, integridad WBS ([D-055]) |
+| [Certificación sobre planilla adjudicada](./08-architecture/CLIENT_CERTIFICATION_BASIS_PROPOSAL.md) | Piloto D-168 y ADR-035 de medición contractual, costos internos, facturación y caja |
 | [`PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md`](./PLAN_AUTOMATIZACION_PRIMER_PAQUETE.md#cierre-integral) | Programa A–J: estado publicado, pendientes de commit/desarrollo, 40 oportunidades y secuencia integral de cierre (§28); conserva el historial P0/P1a |
 
 ---

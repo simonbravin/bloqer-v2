@@ -886,9 +886,16 @@ Resuelta el 03/12/2026 en D-161. El Owner exigió una foto o un PDF para cerrar 
 
 ### Q-103 — Correspondencia entre partidas internas y planilla del comitente
 
-**Abierta · Certificaciones de obra pública · 15/12/2026.** ¿Qué cambia entre las partidas del presupuesto interno y los renglones que acepta el comitente? ¿Solo códigos, orden y presentación, o también agrupaciones, unidades, cantidades o ponderaciones?
+**Resuelta para la base contractual del piloto · 28/12/2026 · [D-168](./DECISION_LOG.md#d-168--certificación-contra-la-oferta-adjudicada).** El Owner confirmó que pueden cambiar tareas, precios y ponderaciones. Aprobó separar las partidas de la oferta adjudicada y conservar el presupuesto de obra para operar. Una sola fuente certificable por alcance, con correspondencias opcionales y continuidad de saldos.
 
-La respuesta define si alcanza una salida con el formato requerido o hace falta acordar cómo se relacionan las mediciones. Antes de decidir, comparar dos períodos aceptados de una misma obra según la [prueba propuesta en la auditoría](../08-architecture/platform-audit/2026-12-15-ag-06-flujos-obra-lebane.md#cierro-el-mes-y-tengo-que-presentar-el-certificado). Quedan sin definir reglas de reparto o valuación. Se mantienen D-003, D-116 y D-119.
+El Owner indicó aplicar el porcentaje económico del período al importe adjudicado de la partida. Las diferencias se muestran sin distribuir residuos. Se mantienen D-003, D-116 y D-119. Ver [implementación y criterios del piloto](../08-architecture/CLIENT_CERTIFICATION_BASIS_PROPOSAL.md).
+
+**Pendiente de ejemplos aceptados y criterio del Owner**
+
+- ¿Qué liquidación de acopio, descuentos e impuestos aplica frente al avance ordinario? Contrastar dos períodos consecutivos aceptados según la [prueba propuesta en la auditoría](../08-architecture/platform-audit/2026-12-15-ag-06-flujos-obra-lebane.md#cierro-el-mes-y-tengo-que-presentar-el-certificado). El fondo de reparo sigue en Q-023.
+- ¿Cómo reconocer los antecedentes de Oficina sin duplicar documentos, caja ni ingresos? ¿Qué fechas y supuestos usar para proyectar montos todavía sin factura? ¿Cómo reexpresar una partida ya medida si una adenda cambia sus unidades o su cómputo?
+
+El piloto conserva el historial y no altera cobros previos. Las respuestas pendientes requieren validación antes de registrar esos casos.
 
 ### Q-104 — Vinculación de WhatsApp para el asistente de Bloqer
 

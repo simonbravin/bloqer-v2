@@ -2,7 +2,7 @@
 
 ## Monto económico del período por ítem
 
-En producto el monto se calcula por **cantidad del período × precio unitario de venta** (snapshot del `CostItem` al armar la línea):
+Con presupuesto operativo se usa **cantidad del período × precio unitario de venta** del `CostItem` al armar la línea. Con [planilla contractual](#valuación-por-partida-contractual-d-168) se aplica el porcentaje económico sobre el total adjudicado de la partida.
 
 \[
 M_{item} = q_{período} \times PU_{venta}
@@ -59,3 +59,9 @@ Los recálculos se modelan como eventos explícitos: **`receivable.payment_statu
 
 ## Referencias
 - [`../02-modules/CERTIFICATIONS.md`](../02-modules/CERTIFICATIONS.md)
+
+## Valuación por partida contractual (D-168)
+
+El monto del período es el importe adjudicado de la partida multiplicado por el porcentaje económico confirmado del período y dividido por 100. Redondear dinero a dos decimales half-up al final (D-053). El porcentaje económico y el físico se conservan a cuatro decimales. La cantidad se obtiene del cómputo de la partida por la misma proporción. El precio unitario redondeado es informativo. La factura representa cada prestación contractual del período con su importe confirmado, conservando la referencia a la línea.
+
+Ejemplo de prueba. Una partida de 100,00 con cómputo 3 y porcentaje económico 50 % genera 50,00 y cantidad 1,5000, independientemente del físico. Validar saldos de porcentaje, cantidad y monto por código contractual y del contrato completo. Exponer diferencias con precio por cantidad y total distribuido. No asignar residuos, convertirlos en nuevos ítems ni inferir recuperos.

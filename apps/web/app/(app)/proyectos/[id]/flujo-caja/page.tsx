@@ -4,10 +4,7 @@ import { KpiStatGrid } from "@/components/ui/kpi-stat-grid";
 import { KpiStatCard } from "@/components/ui/kpi-stat-card";
 import { getCurrentUser } from "@/lib/auth";
 import {
-  getProjectCashFlowReport,
-  getProjectCashProjectionReport,
-  getProjectCashPositionProjection,
-  getProjectCashPositionProjectionContext,
+  getProjectCashFlowSnapshot,
   resolveProjectionAsOfDate,
   ServiceError,
 } from "@bloqer/services";
@@ -17,6 +14,7 @@ import {
   ProjectCashPositionProjectionPanel,
 } from "@/features/project-cash-flow";
 import { ReportExportActions } from "@/features/reports";
+import { UnbilledCertifications } from "@/features/finance/components/unbilled-certifications";
 import { ReportEmailSendDialog } from "@/features/reports/report-email-send-dialog";
 import { PageShell } from "@/components/layout/page-shell";
 import { ProjectPageHeader } from "@/components/layout/project-page-header";
@@ -106,21 +104,15 @@ export default async function FlujosDeCajaPage({ params, searchParams }: PagePro
   let positionResult;
 
   try {
-    [report, projection, positionResult] = await Promise.all([
-      getProjectCashFlowReport(
-        id,
-        { dateFrom: sp.dateFrom, dateTo: sp.dateTo, period, currency: sp.currency },
-        ctx,
-      ),
-      getProjectCashProjectionReport(id, projectionFilters, ctx),
+    ({ report, projection, positionResult } = await getProjectCashFlowSnapshot(
+      id,
+      { dateFrom: sp.dateFrom, dateTo: sp.dateTo, period, currency: sp.currency },
+      projectionFilters,
+      ctx,
       projectionActive
-        ? getProjectCashPositionProjection(
-            id,
-            { asOfDate: sp.projectionDate, currency: sp.currency, collectionDelayDays: sp.projectionCollectionDelayDays },
-            ctx,
-          )
-        : getProjectCashPositionProjectionContext(id, ctx),
-    ]);
+        ? { asOfDate: sp.projectionDate, currency: sp.currency, collectionDelayDays: sp.projectionCollectionDelayDays }
+        : undefined,
+    ));
   } catch (err) {
     if (err instanceof ServiceError && (err.code === "NOT_FOUND" || err.code === "FORBIDDEN")) notFound();
     if (err instanceof ServiceError && err.code === "FORBIDDEN") redirect(`/proyectos/${id}`);
@@ -169,6 +161,7 @@ export default async function FlujosDeCajaPage({ params, searchParams }: PagePro
         appliedAsOfDate={appliedProjectionDate}
         context={projectionContext}
       />
+      <UnbilledCertifications projection={projection.unbilled} />
 
       {cashCurrencies.length > 1 && (
         <div className="rounded-lg border border-yellow-200 bg-yellow-50 dark:bg-yellow-900/10 px-4 py-3 text-sm text-yellow-700 dark:text-yellow-400">

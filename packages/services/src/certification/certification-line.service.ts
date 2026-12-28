@@ -22,6 +22,7 @@ import {
   _recalcCertificationTotals,
 } from "./certification-calc.service";
 import { sortByWbsCode } from "../budget/wbs-code-rules";
+import { assertOperationalSource } from "./contract-basis";
 
 export type CertificationWbsHint = {
   id: string;
@@ -44,6 +45,7 @@ export async function listCertificationWbsHints(
 ): Promise<CertificationWbsHint[]> {
   await authorizeCertification(ctx, "VIEW");
   const cert = await requireCertificationAccess(certificationId, ctx);
+  assertOperationalSource(cert);
 
   const nodes = sortByWbsCode(
     await prisma.wbsNode.findMany({
@@ -74,6 +76,7 @@ export async function listCertificationWbsHints(
       : [];
   const previousByWbs = new Map<string, Prisma.Decimal>();
   for (const row of previousRows) {
+    if (!row.wbsNodeId) throw new ServiceError("CONFLICT", "Falta la partida operativa.");
     const prev = previousByWbs.get(row.wbsNodeId) ?? new Prisma.Decimal(0);
     previousByWbs.set(row.wbsNodeId, prev.plus(row.currentQty));
   }
@@ -100,6 +103,7 @@ export async function listCertificationWbsHints(
 
 async function _guardLine(certificationId: string, ctx: ServiceContext) {
   const cert = await requireCertificationAccess(certificationId, ctx);
+  assertOperationalSource(cert);
   assertCertificationStatusEditable(cert.status);
   await assertProjectAllowsOperationalMutation(cert.projectId, ctx);
   return cert;
@@ -209,7 +213,7 @@ export async function updateCertificationLine(
       const { previousQty, budgetQty } = await _validateCertificationMeasurement(
         tx,
         cert,
-        live.wbsNodeId,
+        live.wbsNodeId!,
         newCurrentQty,
         physicalPct,
       );
@@ -293,7 +297,7 @@ export async function refreshPreviousQty(certId: string, ctx: ServiceContext): P
         const { previousQty, budgetQty } = await _validateCertificationMeasurement(
           tx,
           cert,
-          line.wbsNodeId,
+          line.wbsNodeId!,
           line.currentQty,
           line.physicalPct,
         );

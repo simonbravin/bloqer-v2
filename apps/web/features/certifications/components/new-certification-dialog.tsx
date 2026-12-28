@@ -14,12 +14,14 @@ import {
 } from "@/components/ui/dialog";
 import { ListEmptyState } from "@/components/ui/list-empty-state";
 import { CertificationForm, type BudgetOption } from "./certification-form";
+import { ContractSheetDialog, type ContractSheetDialogProps } from "./contract-sheet-dialog";
 import type { CreateCertificationInput } from "@bloqer/validators";
 
 interface Props {
   projectId: string;
   budgets: BudgetOption[];
   defaultBudgetId?: string;
+  sheetSetup?: Pick<ContractSheetDialogProps, "options" | "onRead" | "onPreview" | "onPublish">;
   onSubmit: (data: CreateCertificationInput) => Promise<{ id: string } | { error: string }>;
   defaultOpen?: boolean;
   triggerLabel?: string;
@@ -29,6 +31,7 @@ export function NewCertificationDialog({
   projectId,
   budgets,
   defaultBudgetId,
+  sheetSetup,
   onSubmit,
   defaultOpen = false,
   triggerLabel = "Nueva certificación",
@@ -77,13 +80,13 @@ export function NewCertificationDialog({
       </DialogTrigger>
       <DialogContent
         closeButtonDisabled={pending}
-        className="max-h-[90vh] w-[calc(100vw-1.5rem)] overflow-y-auto sm:max-w-lg"
+        className="max-h-[90vh] w-[calc(100vw-1.5rem)] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-xl"
       >
         <DialogHeader>
           <DialogTitle>Nueva certificación</DialogTitle>
           <DialogDescription className="sr-only">
             {hasBudgets
-              ? "Indicá el período y notas para crear la certificación."
+              ? "Revisá la base de certificación y el período que vas a medir."
               : "Se necesita un presupuesto aprobado para crear una certificación."}
           </DialogDescription>
         </DialogHeader>
@@ -105,6 +108,20 @@ export function NewCertificationDialog({
             projectId={projectId}
             budgets={budgets}
             defaultBudgetId={defaultBudgetId}
+            renderSheetSetup={
+              sheetSetup?.options.canPublish
+                ? (budget) => (
+                    <ContractSheetDialog
+                      key={budget.id}
+                      {...sheetSetup}
+                      projectId={projectId}
+                      budgets={[budget]}
+                      defaultBudgetId={budget.id}
+                      forCertification
+                    />
+                  )
+                : undefined
+            }
             onSubmit={onSubmit}
             variant="plain"
             onCancel={closeDialog}

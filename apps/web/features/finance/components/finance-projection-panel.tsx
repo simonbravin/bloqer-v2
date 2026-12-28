@@ -1,5 +1,6 @@
 import Link from "next/link";
-import type { FinanceProjectionSummary } from "@bloqer/services";
+import type { ConsolidatedCashProjectionReport, FinanceProjectionSummary } from "@bloqer/services";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Table,
@@ -10,21 +11,73 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { TableScroll } from "@/components/ui/table-scroll";
+import { cn } from "@/lib/utils";
 import { formatMoneyAmount } from "@/lib/format-money";
+import { ConsolidatedCashProjection } from "./consolidated-cash-projection";
 
-export function FinanceProjectionPanel({ projection }: { projection: FinanceProjectionSummary }) {
+export type FinanceProjectionView = {
+  months?: string;
+  trend?: "economico" | "caja";
+  /** Undefined keeps the default office view. Null means a requested report is unavailable. */
+  consolidated?: ConsolidatedCashProjectionReport | null;
+};
+
+function ProjectionScope({ view }: { view: FinanceProjectionView }) {
+  const consolidated = view.consolidated !== undefined;
+  const params = new URLSearchParams();
+  if (view.months) params.set("months", view.months);
+  if (view.trend) params.set("trend", view.trend);
+  const office = params.size ? "/finanzas?" + params : "/finanzas";
+  params.set("proyeccion", "consolidada");
+  return (
+    <nav aria-label="Alcance de la proyección" className="flex flex-wrap rounded-lg border bg-muted/30 p-0.5">
+      {[
+        { label: "Pagos de Oficina", href: office, active: !consolidated },
+        { label: "Oficina y obras", href: "/finanzas?" + params, active: consolidated },
+      ].map(({ label, href, active }) => (
+        <Button
+          key={label}
+          asChild
+          variant="ghost"
+          size="sm"
+          className={cn("min-h-11 grow px-2 text-xs sm:px-3", active && "bg-background text-foreground shadow-sm")}
+        >
+          <Link href={href + "#proyeccion-liquidez"} aria-current={active ? "page" : undefined}
+            replace scroll={false} prefetch={false}>
+            {label}
+          </Link>
+        </Button>
+      ))}
+    </nav>
+  );
+}
+
+export function FinanceProjectionPanel({
+  projection,
+  view,
+}: {
+  projection: FinanceProjectionSummary;
+  view?: FinanceProjectionView;
+}) {
   const hasProjectionRows = projection.rows.length > 0;
+  const consolidated = view?.consolidated;
 
   return (
-    <Card className="rounded-xl border bg-card shadow-sm">
+    <Card id="proyeccion-liquidez" className="min-w-0 scroll-mt-20 rounded-xl border bg-card shadow-sm">
       <CardHeader className="border-b border-border/60 pb-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle className="text-base">Proyección de liquidez (90 días)</CardTitle>
-          <Link href={projection.href} className="text-sm underline underline-offset-2 text-muted-foreground">
-            Ver obligaciones
-          </Link>
+          {view ? <ProjectionScope view={view} /> : null}
         </div>
-        {projection.moduleWarnings.length > 0 ? (
+        {consolidated === undefined ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
+            <p>Caja de la organización menos pagos pendientes de Oficina.</p>
+            <Link href={projection.href} className="inline-flex min-h-11 items-center underline underline-offset-2">
+              Ver obligaciones
+            </Link>
+          </div>
+        ) : null}
+        {consolidated === undefined && projection.moduleWarnings.length > 0 ? (
           <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
             {projection.moduleWarnings.map((w) => (
               <li key={w}>{w}</li>
@@ -33,7 +86,9 @@ export function FinanceProjectionPanel({ projection }: { projection: FinanceProj
         ) : null}
       </CardHeader>
       <CardContent className="pt-4">
-        {hasProjectionRows ? (
+        {consolidated !== undefined ? (
+          <ConsolidatedCashProjection report={consolidated} />
+        ) : hasProjectionRows ? (
           <TableScroll>
             <Table>
               <TableHeader>

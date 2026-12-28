@@ -433,7 +433,19 @@ export async function updateProject(
         throw new ServiceError("CONFLICT", "No se puede cambiar el tipo de obra después de un presupuesto aprobado o cerrado (BR-PROJ-002)");
       }
     }
-    if (input.clientContactId && input.clientContactId !== existing.clientContactId) {
+    if (input.clientContactId !== undefined && input.clientContactId !== existing.clientContactId) {
+      // Publishing a contractual sheet takes the same project lock. On shared
+      // works the client must remain valid for every company's signed basis.
+      const sheet = await tx.contractSheet.findFirst({
+        where: { tenantId: ctx.tenantId, projectId: id },
+        select: { id: true },
+      });
+      if (sheet) {
+        throw new ServiceError(
+          "CONFLICT",
+          "No se puede cambiar el cliente de una obra con una planilla contractual publicada.",
+        );
+      }
       await _guardClientRole(input.clientContactId, ctx.tenantId, tx);
     }
     const changed = await tx.project.updateMany({
