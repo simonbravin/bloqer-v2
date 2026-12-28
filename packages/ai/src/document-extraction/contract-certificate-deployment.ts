@@ -1,22 +1,31 @@
 import { getBloqerAiEnv, isCertificationPreviewEnabled } from "../env";
 
-/** Check only the production provider catalog. Never log/request documents or send a key to a custom endpoint. */
+/** Builds validate configuration offline. Only explicit diagnostics may supply a catalog request. */
 export async function checkCertificateModel(
   env: NodeJS.ProcessEnv,
-  request: typeof fetch = fetch,
+  request?: typeof fetch,
 ): Promise<string> {
   if (env.VERCEL !== "1" || env.VERCEL_ENV !== "production") return "skipped";
   if (!isCertificationPreviewEnabled(env)) return "disabled";
   const config = getBloqerAiEnv(env);
   if (
     config.providerId !== "openai" ||
-    (config.baseUrl && config.baseUrl.replace(/\/$/, "") !== "https://api.openai.com/v1")
+    (env.BLOQER_AI_BASE_URL?.trim() && config.baseUrl?.replace(/\/$/, "") !== "https://api.openai.com/v1")
   ) {
     return "custom provider, check separately";
   }
   if (!config.openaiApiKey) return "missing configuration";
   const model = config.certificationModel ?? config.model;
-  if (!/^[a-zA-Z0-9_:.-]+$/.test(model) || model === "." || model === "..") return "invalid model";
+  for (const id of [config.model, model]) {
+    if (!/^[a-zA-Z0-9_:.-]+$/.test(id) || id === "." || id === "..") return "invalid model";
+  }
+  // A restricted key can read PDFs without api.model.read. Do not request wider access
+  // or make a billable inference at every deploy. Never log arbitrary environment values.
+  if (!request) {
+    return model === "gpt-6.1-terra" && model === config.model
+      ? "configured, base and certificates use gpt-6.1-terra (offline check)"
+      : "configured (offline check)";
+  }
   try {
     const response = await request(
       "https://api.openai.com/v1/models/" + encodeURIComponent(model),

@@ -22,6 +22,8 @@ test("certificate deployment check never contacts nonstandard endpoints or runs 
     { BLOQER_AI_ENABLED: "0" },
     { BLOQER_AI_CERTIFICATION_PREVIEW_ENABLED: "" },
     { OPENAI_API_KEY: "" },
+    { BLOQER_AI_BASE_URL: "not-a-url" },
+    { BLOQER_AI_MODEL: "../chat" },
     { BLOQER_AI_BASE_URL: "https://example.invalid/v1" },
     { BLOQER_AI_PROVIDER: "fake" },
     { BLOQER_AI_CERTIFICATION_MODEL: "../models" },
@@ -33,6 +35,21 @@ test("certificate deployment check never contacts nonstandard endpoints or runs 
     assert.doesNotMatch(result, /verified/);
   }
   assert.equal(calls, 0);
+});
+
+test("normal builds do not require catalog access and never claim inference was verified", async (t) => {
+  const network = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 403 }));
+  assert.equal(await checkCertificateModel(production), "configured (offline check)");
+  const common = { ...production, BLOQER_AI_MODEL: "gpt-6.1-terra" };
+  assert.equal(await checkCertificateModel(common), "configured (offline check)");
+  for (const override of ["", "gpt-6.1-terra"]) {
+    assert.equal(
+      await checkCertificateModel({ ...common, BLOQER_AI_CERTIFICATION_MODEL: override }),
+      "configured, base and certificates use gpt-6.1-terra (offline check)",
+    );
+  }
+  assert.equal(await checkCertificateModel({ ...common, OPENAI_API_KEY: "" }), "missing configuration");
+  assert.equal(network.mock.callCount(), 0);
 });
 
 test("certificate deployment check requests metadata only and suppresses vendor error details", async () => {

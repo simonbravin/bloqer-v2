@@ -25,7 +25,15 @@ describe("buildOpenAiChatCompletionsExtras", () => {
     assert.deepEqual(buildOpenAiChatCompletionsExtras("gpt-5.6-luna", false), {});
   });
 
-  it("does not force reasoning_effort for non-5.6 models with tools", () => {
+  it("only overrides effort on Terra for chat with tools, leaving PDF extraction unchanged", () => {
+    assert.deepEqual(buildOpenAiChatCompletionsExtras("gpt-6.1-terra", true), {
+      reasoning_effort: "none",
+    });
+    assert.deepEqual(buildOpenAiChatCompletionsExtras("gpt-6.1-terra", false), {});
+    assert.deepEqual(buildOpenAiChatCompletionsExtras("gpt-6.1-terra-other", true), {});
+  });
+
+  it("does not force reasoning_effort for other models with tools", () => {
     assert.deepEqual(buildOpenAiChatCompletionsExtras("gpt-4.1-mini", true), {});
     assert.deepEqual(buildOpenAiChatCompletionsExtras("gpt-5.4", true), {});
   });

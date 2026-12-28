@@ -126,7 +126,7 @@ function mapOpenAiToolCalls(
 }
 
 /**
- * GPT-5.6 on Chat Completions rejects function tools unless reasoning_effort is
+ * GPT-5.6 and GPT-6.1 Terra on Chat Completions reject function tools unless reasoning_effort is
  * explicitly "none" (otherwise use /v1/responses, which this adapter does not).
  * Must be explicit — do not rely on model defaults.
  */
@@ -135,7 +135,7 @@ export function buildOpenAiChatCompletionsExtras(
   hasTools: boolean,
 ): Record<string, unknown> {
   if (!hasTools) return {};
-  if (/^gpt-5\.6($|[-.])/i.test(model.trim())) {
+  if (/^gpt-5\.6($|[-.])/i.test(model.trim()) || /^gpt-6\.1-terra$/i.test(model.trim())) {
     return { reasoning_effort: "none" };
   }
   return {};
@@ -279,7 +279,7 @@ export function createOpenAiProvider(opts: OpenAiProviderOptions): AiProvider {
     async generateResponse(request: AiGenerateRequest): Promise<AiGenerateResponse> {
       try {
         const tools = toOpenAiTools(request.tools);
-        // SDK ReasoningEffort lags GPT-5.6 ("none" required with function tools on Chat Completions).
+        // Some models require explicit effort with function tools on Chat Completions.
         const body = {
           model: request.model,
           messages: toOpenAiMessages(request.system, request.messages),
