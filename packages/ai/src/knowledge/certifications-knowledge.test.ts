@@ -6,6 +6,16 @@ import { searchKnowledge } from "./search";
 describe("AG-08 certification guidance from the distributed index", () => {
   const cases = [
     {
+      name: "distinguishes a historical PDF review from saving the measurement",
+      query: "cómo cargar certificados anteriores con IA si solo tengo el PDF",
+      expected: /solo tenés el PDF[\s\S]*Medir[\s\S]*Guardar medición/i,
+    },
+    {
+      name: "finds per-file consent and quota guidance for scanned certificates",
+      query: "revisar PDF con IA certificado escaneado autorización cupo",
+      expected: /Autorizo enviar este PDF[\s\S]*Revisar PDF con IA[\s\S]*consume cupo/i,
+    },
+    {
       name: "finds the approved subcontract circuit before payment",
       query: "certificación subcontrato aprobar factura proveedor borrador emitir CxP",
       expected: /aprobar[\s\S]*factura[\s\S]*borrador[\s\S]*emitir[\s\S]*CxP/i,

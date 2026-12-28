@@ -1036,7 +1036,7 @@ export const CONCEPTS_REPORTS_ARTICLES: HelpArticle[] = [
       "Preguntá en lenguaje natural (ej. «¿Qué OC están pendientes?» o «¿Cómo creo una SC?»).",
       "Si estás dentro de una obra, el asistente usa ese contexto; si no, puede pedirte aclarar el proyecto.",
       "Usá los enlaces debajo de la respuesta para abrir pantallas respaldadas por los resultados autorizados de esa consulta.",
-      "Para revisar un certificado del cliente en PDF, abrí el borrador en Certificaciones de cliente → Medición contractual → Consultar PDF. Leer certificado usa la lectura local. Sólo Revisar PDF con IA envía el archivo completo al proveedor después de tu autorización para esa consulta.",
+      "Para revisar una certificación anterior, abrí el borrador del período en Certificaciones de cliente → Medición contractual → Consultar PDF. Leer certificado usa la lectura local. Revisar PDF con IA envía el archivo completo al proveedor con tu autorización. Guardá las partidas desde Importar acta XLSX o Medir.",
       "El asistente usa los últimos mensajes en memoria. Si cambia tu cuenta, organización, empresa, permisos u obra (también al entrar o salir de una obra), cancela la respuesta en curso y empieza una conversación limpia. Volvé a abrir el chat para preguntar. El historial se conserva al cambiar de sección dentro de la misma obra sin recargar la página. Al recargarla (por ejemplo, al aplicar una proyección de caja o recorrer el índice de entrega), el chat temporal se reinicia.",
       "En preguntas abiertas («¿cómo viene esta obra?») el asistente prioriza 3–5 insights con acciones y links; no enumera todos los KPIs.",
     ],
@@ -1066,6 +1066,7 @@ export const CONCEPTS_REPORTS_ARTICLES: HelpArticle[] = [
     relatedSlugs: [
       "solicitud-de-compra", "recibir-una-oc", "ingreso-documental-recuperable", "leer-comprobante-para-factura",
       "revisar-certificado-pdf",
+      "cargar-certificaciones-anteriores",
       "pagar-una-cuenta-por-pagar",
       "circuito-comprar-material-hasta-pagarlo",
       "errores-operativos-frecuentes",

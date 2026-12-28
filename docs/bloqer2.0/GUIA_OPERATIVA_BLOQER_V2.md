@@ -97,7 +97,7 @@ El botón es circular y compacto: muestra el ícono de destellos y despliega el 
 - Ofrecer **links internos** a pantallas (chips debajo de la respuesta); los href vienen de las tools del backend, no de URLs inventadas por el modelo.
 - En preguntas abiertas («¿cómo viene esta obra?», «qué debería preocuparme?») prioriza **pocos insights** con explicación, acciones sugeridas y links — no un inventario de todos los KPIs.
 
-La revisión opcional de un certificado en PDF se inicia desde el borrador de **Certificaciones de cliente → Medición contractual → Consultar PDF**. Allí podés elegir la lectura local o autorizar el envío del PDF al proveedor de IA para una consulta. Ver §11.1.
+Para revisar certificados anteriores con IA, abrí el borrador de cada período en **Certificaciones de cliente → Medición contractual → Consultar PDF**. Allí podés elegir la lectura local o autorizar una consulta con IA. La carga se hace desde el acta XLSX o con **Medir**. Ver [cómo cargar meses anteriores](#cargar-certificados-de-meses-anteriores).
 
 #### Consultar Compras y preparar borradores
 
@@ -1619,20 +1619,40 @@ Las fechas de un borrador contractual con mediciones quedan bloqueadas. Para cor
 
 #### Consultar un certificado en PDF
 
+Con **Presupuesto oficial**, elegí un certificado por vez. Necesitás consultar el contrato y editar las certificaciones de la obra. La revisión se hace dentro del borrador. Conservá el original a mano mientras trabajás.
+
 1. En el borrador de **Medición contractual**, abrí **Consultar PDF** y elegí **Certificado PDF** de hasta 3 MB. **Leer certificado** busca texto en el archivo dentro de Bloqer, sin enviarlo a un proveedor de IA.
 2. Para un escaneo o un formato difícil, si aparece **Lectura opcional con Bloqer AI**, podés consultar un PDF sin contraseña de hasta 100 páginas. La lectura admite hasta 100 partidas. El proveedor recibe el PDF completo con un nombre neutro. El contenido puede incluir firmas y datos personales. No se envían por separado la planilla ni el borrador de la obra.
 3. Si corresponde compartir el archivo, marcá **Autorizo enviar este PDF al proveedor de IA para una consulta** y pulsá **Revisar PDF con IA**. Cada consulta admitida requiere una autorización y consume cupo de IA.
 4. En **Lectura de IA para verificar** controlá **Período leído**, **Monto adjudicado** y **Bruto del certificado**. Revisá las páginas y los avisos. Bloqer contrasta localmente los códigos, la moneda, las fechas y la adjudicación. Por partida compara el anterior más el período con el acumulado leído y el porcentaje del período con el que guardaste en el borrador.
 5. Si aparece **Posible acopio**, se ocultan los porcentajes de avance ordinario. Revisá la liquidación y los recuperos por separado. Si la lectura es parcial, verificá las filas faltantes en el original.
 
-La consulta no guarda ni adjunta el PDF, no completa partidas y no modifica el borrador. Continuá con la medición manual o el acta XLSX después de contrastar el original. Si la IA está deshabilitada o sin cupo, la lectura local sigue disponible.
+Bloqer no guarda la consulta, no adjunta el PDF ni cambia el borrador. Al cambiar el archivo o modificar el borrador, revisá los datos vigentes. Una nueva consulta con IA requiere otra autorización. Si la IA está deshabilitada o sin cupo, podés usar la lectura local, el acta XLSX o la medición manual.
+
+| Qué ves en la lectura | Qué revisar antes de emitir |
+|---|---|
+| **Sin coincidencia contractual** o código repetido | Buscá el código en la página indicada y en la planilla vigente al cierre. Verificá los decimales del código. Por ejemplo, 13.1 y 13.10 pueden identificar dos partidas distintas. |
+| El porcentaje difiere del borrador | Revisá la columna del mes en el acta y el porcentaje guardado. Si hay un error, volvé a **Medición contractual → Editar** y pulsá **Guardar medición**. |
+| El acumulado difiere | Comprobá el anterior contra el último certificado vigente. Si falta un período, conciliá ese antecedente antes de continuar. |
+| Lectura parcial o sin partidas | Revisá las páginas y filas faltantes en el original. Un dato ausente no significa avance cero. |
+| **Posible acopio** | Mantené separados el acopio, sus recuperos y el avance ordinario. Consultá la liquidación con Administración antes de medir. |
 
 #### Cargar certificados de meses anteriores
+
+Con **Presupuesto oficial**, seguí este recorrido para cada certificado. En Ayuda buscá [Cargar certificaciones anteriores con acta o PDF](https://portal.bloqer.app/ayuda/cargar-certificaciones-anteriores).
 
 1. Antes de cargar, revisá los certificados de la obra y las facturas, cobranzas y movimientos ya registrados en la empresa. Si un ingreso figura en **Oficina**, conciliá el antecedente con Administración. Volver a registrarlo en el proyecto duplicaría el ingreso.
 2. Trabajá del período más antiguo al más reciente. Si el mismo XLSX reúne agosto, septiembre, octubre y noviembre, creá un borrador por período y compará el bloque del mes correspondiente. Emití cada certificado verificado antes de medir el siguiente. Otro borrador no aporta avance anterior.
 3. Tomá las fechas de los documentos originales. Por ejemplo, para una medición del 1 al 31 de agosto con certificado emitido el 3 de septiembre, conservá agosto como período y el 3 de septiembre como **Fecha de emisión del certificado**. Si la factura se emitió el 6 de septiembre y el pago entró el 10 de octubre, esas fechas corresponden a la factura y al cobro, respectivamente.
 4. Comprobá los cierres antes de registrar operaciones anteriores. Si el período está cerrado, consultá a Administración. No cambies la fecha para pasar el control. Para revisar el ejemplo, **Reportes → Certificaciones** agrupa la medición en agosto por fin de período. **Avances del proyecto** toma la emisión del certificado para el corte. La factura y la cobranza se reflejan según sus propias fechas.
+
+**Cómo medir y revisar cada mes**
+
+1. En **Nueva certificación**, cargá **Inicio del período** y **Fin del período**. Revisá la versión de **Planilla contractual** vigente al cierre y pulsá **Crear certificación**.
+2. **Si tenés el acta y el PDF**, primero usá **Importar acta XLSX**. Elegí el período, compará el anterior, completá el avance físico y guardá las partidas confirmadas. Después abrí **Consultar PDF** y seguí [la revisión con IA](#consultar-un-certificado-en-pdf). Así podrás comparar los porcentajes leídos con los que guardaste.
+3. **Si solo tenés el PDF**, revisalo en **Consultar PDF**. Anotá los códigos y avances verificados. Volvé a **Medir**, ingresá ambos porcentajes y pulsá **Guardar medición** por partida. El **% económico del período** y el **% físico del período** son independientes. Si falta el dato físico, consultá a la obra.
+4. **Controlá el importe**. Para una partida adjudicada por $ 100.000, con 20 % anterior y 30 % acumulado, el avance económico del período es 10 % y corresponden $ 10.000. Verificá el bruto del certificado contra **Totales del período**. El neto depositado puede incluir descuentos y corresponde a la conciliación del cobro.
+5. Corregí las diferencias antes de **Emitir certificación**. Verificá la **Fecha de emisión del certificado** y seguí §11.2. Elegí **Aprobar** únicamente si el cliente dio su conformidad. Al comenzar el período siguiente, verificá que su anterior coincida con el acumulado que acabás de emitir.
 
 ### 11.2 Procedimiento — Emitir y aprobar
 
