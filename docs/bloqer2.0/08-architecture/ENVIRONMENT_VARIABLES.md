@@ -96,7 +96,7 @@ Canonical parsing lives in [`packages/ai/src/env.ts`](../../../packages/ai/src/e
 | `OPENAI_API_KEY` | Server-only credential for the existing OpenAI provider. Presence alone does not prove that a request will succeed. |
 | `BLOQER_AI_MODEL` | Defaults to `gpt-4.1-mini`; changing it requires checking the document capabilities used by the existing provider. |
 | `BLOQER_AI_CERTIFICATION_PREVIEW_ENABLED` | Off by default. PDF consultation requires the global AI switch, production permission in production environments, a configured provider with vision and structured outputs, and explicit consent for the selected file. XLSX import and local PDF text reading remain independent. |
-| `BLOQER_AI_CERTIFICATION_MODEL` | Optional model override for certificate PDF requests only. Blank uses `BLOQER_AI_MODEL`. Validate PDF inputs and strict structured output in Chat Completions before activation. |
+| `BLOQER_AI_CERTIFICATION_MODEL` | Optional model override for certificate PDF requests only. Blank uses `BLOQER_AI_MODEL`. When enabled in Vercel production with standard OpenAI, the uncached AI build checks model visibility with a read-only metadata request. The diagnostic logs only a status, sends no files and does not block deployment if the provider is unavailable. Validate actual PDF extraction separately. |
 | `BLOQER_AI_BASE_URL` | Optional provider endpoint; absent or invalid uses the current provider default. Do not use it to route business documents to an unapproved service. |
 
 For these flags, `true`, `1`, `yes` and `on` are enabled (case-insensitive, trimmed). Do not set them globally just to run a pilot. Confirm the intended environment, DB, account and document corpus first; preserve the previous values for rollback.

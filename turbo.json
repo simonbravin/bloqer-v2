@@ -53,6 +53,10 @@
       "inputs": ["prisma/schema.prisma", "prisma/migrations/**"],
       "cache": false
     },
+    "@bloqer/ai#build": {
+      "cache": false,
+      "outputs": []
+    },
     "dev": {
       "cache": false,
       "persistent": true

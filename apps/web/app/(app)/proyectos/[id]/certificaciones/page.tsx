@@ -135,9 +135,11 @@ export default async function CertificacionesPage({ params, searchParams }: Page
     : !eligibleBudgets.length
       ? "Para certificar necesitás un presupuesto aprobado o cerrado."
       : [
-          options?.canPublish
-            ? "En «Nueva certificación» elegí la cotización de Bloqer o cargá el presupuesto oficial si cambian las partidas o los importes."
-            : "",
+          eligibleBudgets.every((b) => b.versions.length > 0)
+            ? "El presupuesto oficial ya está publicado. En «Nueva certificación» indicá el período para usar la versión que corresponde."
+            : options?.canPublish
+              ? "En «Nueva certificación» elegí la cotización de Bloqer o cargá el presupuesto oficial si cambian las partidas o los importes."
+              : "",
           "Empezá por el período más antiguo que quieras cargar.",
         ]
           .filter(Boolean)

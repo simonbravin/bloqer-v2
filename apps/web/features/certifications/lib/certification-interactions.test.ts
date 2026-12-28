@@ -457,6 +457,9 @@ test("sheet publishing follows the contract gate and live permission, preserving
     String(await empty()),
     /Nueva certificación.*cotización de Bloqer.*presupuesto oficial.*período más antiguo/,
   );
+  env.services.listBudgetsByProject = async () => [approved];
+  assert.match(String(await empty()), /presupuesto oficial ya está publicado/);
+  assert.doesNotMatch(String(await empty()), /elegí la cotización/);
   enabled = false;
   const operationalOnly = String(await empty());
   assert.doesNotMatch(operationalOnly, /presupuesto oficial/i);

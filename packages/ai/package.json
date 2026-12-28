@@ -10,6 +10,7 @@
     "./knowledge": "./src/knowledge/index.ts"
   },
   "scripts": {
+    "build": "tsx scripts/check-certification-deployment.ts",
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test \"src/**/*.test.ts\"",
     "index-docs": "tsx scripts/index-docs.ts",
