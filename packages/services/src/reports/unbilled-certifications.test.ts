@@ -87,6 +87,17 @@ test("approved work is grouped by currency; the draft is a link, never a second 
   assert.deepEqual(invoices.where, { documentKind: "INVOICE", status: "DRAFT" });
 });
 
+test("company and project billing queues exclude rounded zero totals and retain a real cent", async () => {
+  const { tx } = fixture(row(1, "USD", "0"), row(2, "ARS", "0.004"), row(3, "ARS", "0.01"));
+  for (const report of [
+    await readUnbilledCertifications(tx, ctx, gate),
+    await readUnbilledCertifications(tx, projectCtx, gate, { projectId: "project" }),
+  ]) {
+    assert.deepEqual(report?.currencies, [{ currency: "ARS", amount: "0.01", count: 1 }]);
+    assert.deepEqual(report?.items.map(item => item.certificationId), ["3"]);
+  }
+});
+
 test("a project role can see a scoped currency but cannot query company totals", async () => {
   const { tx, calls } = fixture();
   assert.equal(await readUnbilledCertifications(tx, projectCtx, gate), null);

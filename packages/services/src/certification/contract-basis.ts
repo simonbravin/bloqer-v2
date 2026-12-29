@@ -119,12 +119,15 @@ export async function contractHistory(tx: Db, scope: Scope, exceptId?: string) {
         projectId: scope.projectId,
         budgetId: scope.budgetId,
         contractSheet: { contractId: scope.contractId },
-        status: { in: ["ISSUED", "APPROVED"] },
         ...(exceptId ? { id: { not: exceptId } } : {}),
+        OR: [
+          { status: { in: ["ISSUED", "APPROVED"] } },
+          { status: { in: ["REJECTED", "CANCELLED"] }, issueDate: { not: null } },
+        ],
       },
     },
     select: {
-      certification: { select: { contractSheetId: true, periodEnd: true, updatedAt: true } },
+      certification: { select: { contractSheetId: true, status: true, periodEnd: true, updatedAt: true } },
       contractPeriodPct: true,
       currentQty: true,
       physicalPct: true,
@@ -138,9 +141,10 @@ export async function contractHistory(tx: Db, scope: Scope, exceptId?: string) {
     string,
     ReturnType<typeof emptyContractTotals> & { unit: string; quantity: Prisma.Decimal }
   >();
-  // A valid economic percentage can round to 0.0000 units on global items.
-  // Such a change is invisible in the draft's previousQty snapshot.
-  const zeroQtyChanges = new Map<string, Date>();
+  // A percentage can round to zero units. A replacement after a reversal can
+  // also preserve a nonzero rounded quantity while changing the economic basis.
+  const reviewChanges = new Map<string, Date>();
+  let latestPeriodEnd: Date | null = null;
   let amount = new Prisma.Decimal(0);
   for (const row of rows) {
     const item = row.contractItem;
@@ -154,6 +158,15 @@ export async function contractHistory(tx: Db, scope: Scope, exceptId?: string) {
         "CONFLICT",
         "La partida histórica no pertenece a la planilla del certificado.",
       );
+    const active = row.certification.status === "ISSUED" || row.certification.status === "APPROVED";
+    if (!active || (row.currentQty.isZero() && row.contractPeriodPct.gt(0))) {
+      const latest = reviewChanges.get(item.code);
+      if (!latest || latest < row.certification.updatedAt)
+        reviewChanges.set(item.code, row.certification.updatedAt);
+    }
+    if (!active) continue;
+    if (!latestPeriodEnd || latestPeriodEnd < row.certification.periodEnd)
+      latestPeriodEnd = row.certification.periodEnd;
     const prev = byCode.get(item.code) ?? {
       ...emptyContractTotals(),
       unit: item.unit,
@@ -165,22 +178,13 @@ export async function contractHistory(tx: Db, scope: Scope, exceptId?: string) {
     prev.pct = prev.pct.add(row.contractPeriodPct);
     prev.physical = prev.physical.add(row.physicalPct);
     prev.amount = prev.amount.add(row.periodAmount);
-    if (row.currentQty.isZero() && row.contractPeriodPct.gt(0)) {
-      const latest = zeroQtyChanges.get(item.code);
-      if (!latest || latest < row.certification.updatedAt)
-        zeroQtyChanges.set(item.code, row.certification.updatedAt);
-    }
     amount = amount.add(row.periodAmount);
     byCode.set(item.code, prev);
   }
   return {
     byCode,
-    zeroQtyChanges,
+    reviewChanges,
     amount,
-    latestPeriodEnd: rows.reduce<Date | null>(
-      (latest, r) =>
-        !latest || latest < r.certification.periodEnd ? r.certification.periodEnd : latest,
-      null,
-    ),
+    latestPeriodEnd,
   };
 }

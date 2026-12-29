@@ -368,7 +368,7 @@ En **Políticas → Notificaciones**, **Hora mínima del resumen** ofrece las ho
 | **Inbox** | `/notificaciones` — filtros Todas / No leídas / Leídas / Archivadas; **Marcar todas como leídas**; enlace **Configurar emails** → `/configuracion/notificaciones` (OA también: Políticas de notificaciones). |
 | **Notificaciones (email personal)** | `/configuracion/notificaciones` — toggles por categoría de correo ([D-114]). |
 | **Políticas de notificaciones** | `/configuracion/politicas#notificaciones` — alertas empresa, canal CxP, Email a dirección. |
-| **Alertas operativas** | `/notificaciones/alertas` — solo `OWNER`/`ADMIN`: AR vencida, AP vencida, stock negativo, certificaciones aprobadas sin factura, uploads pendientes, compras demoradas (SLA), OC entrega vencida, SC fecha requerida vencida, OC recibida sin factura + card **Última actividad**. Cron diario **12:00 UTC**, dedup 7 días por tipo/entidad/recipient. Cada alerta genera **campana**; el **email** respeta preferencias ([D-114]). Los emails se loguean como `OPERATIONAL_ALERT` y aparecen en `/notificaciones/emails?emailType=OPERATIONAL_ALERT`. |
+| **Alertas operativas** | `/notificaciones/alertas` — solo `OWNER`/`ADMIN`: AR vencida, AP vencida, stock negativo, certificaciones aprobadas con importe positivo sin factura, uploads pendientes, compras demoradas (SLA), OC entrega vencida, SC fecha requerida vencida, OC recibida sin factura + card **Última actividad**. Cron diario **12:00 UTC**, dedup 7 días por tipo/entidad/recipient. Cada alerta genera **campana**; el **email** respeta preferencias ([D-114]). Los emails se loguean como `OPERATIONAL_ALERT` y aparecen en `/notificaciones/emails?emailType=OPERATIONAL_ALERT`. |
 | **Emails enviados** | `/notificaciones/emails` — historial (NOTIFICATION, OPERATIONAL_ALERT, NOTIFICATION_DIGEST, REPORT_*). |
 
 **Quién las recibe**
@@ -1597,6 +1597,8 @@ Para mantener el registro y su número, usá **Cancelar certificación**. Si la 
 
 #### Cargar y consultar el presupuesto oficial
 
+Si cambiás el presupuesto, el contrato o la adenda después de elegir el Excel, seleccioná de nuevo el archivo y la hoja que correspondan a esa versión.
+
 1. En la cabecera de **Certificaciones de cliente**, elegí **Cargar presupuesto oficial**. Después de publicar, el botón se llama **Presupuesto oficial**. Verificá el contrato activo con el cliente de la obra, la empresa, la moneda y el monto adjudicado. Para publicar necesitás aprobación de Contratos como administrador o propietario, edición de Certificaciones y lectura de Presupuestos.
 2. Elegí **Presupuesto de la obra**, **Contrato de cliente** y **Versión contractual**. Para una adenda firmada con cambio de monto cargá la planilla completa actualizada. Conservá códigos, unidades y cantidades de partidas ya medidas. No vuelvas a sumar el adicional en el mismo alcance.
 3. Seleccioná **Archivo XLSX** de hasta 3 MB. Indicá **Nombre de la hoja** si hay varias. Pulsá **Revisar planilla** y contrastá códigos, importes, incidencias y diferencias de redondeo. **Vincular EDT** permite elegir una partida operativa comparable para sugerir avances. Podés dejarla **Sin vínculo**. El vínculo nunca reparte dinero.
@@ -1608,6 +1610,8 @@ Antes de publicar, verificá el cliente de la obra y las diferencias de redondeo
 
 #### Medir una planilla contractual
 
+La medición muestra hasta cuatro decimales en los porcentajes. **0,050 %** y **0.050 %** equivalen al mismo avance. Controlá la vista previa del acta. Si Excel usa un formato condicional ambiguo, pasá esa columna al formato de porcentaje estándar y verificá los valores antes de volver a importar.
+
 1. Abrí el borrador en `/proyectos/[id]/certificaciones/[certId]`. En **Medición contractual** elegí **Medir** o **Editar**. Comprobá el anterior y el saldo. **Usar sugerencia** requiere partes aprobados, acceso al Libro y un vínculo uno a uno con la misma unidad y cantidad. El tiempo transcurrido no genera mediciones.
 2. Indicá **% económico del período** y **% físico del período** de manera independiente. **Monto a certificar** aplica el porcentaje económico al total adjudicado de esa partida. Las diferencias de centavos se muestran sin distribuir. **Guardar medición** modifica sólo esa partida. Para retirarla del borrador usá **Quitar partida**.
 3. Para trabajar desde un acta, abrí **Importar acta XLSX**. Seleccioná el archivo de hasta 3 MB y, si tiene varias hojas, indicá **Hoja del libro**. Pulsá **Leer períodos**, elegí **Período del acta** y usá **Comparar acta**. Comprobá el mes, la columna y el anterior de cada partida. Si faltan antecedentes, conciliá los certificados previos antes de continuar.
@@ -1615,7 +1619,7 @@ Antes de publicar, verificá el cliente de la obra y las diferencias de redondeo
 
 5. Si tenés el certificado en PDF podés cotejarlo según el apartado siguiente. Cuando cierre la medición, continuá en el paso 3 de §11.2.
 
-Las fechas de un borrador contractual con mediciones quedan bloqueadas. Para corregirlas, quitá las partidas medidas del borrador, ajustá el período y volvé a medir. Si el borrador o los antecedentes cambian antes de emitir, actualizá el detalle y volvé a revisar la medición señalada.
+Las fechas de un borrador contractual con mediciones quedan bloqueadas. Para corregirlas, quitá las partidas medidas del borrador, ajustá el período y volvé a medir. Si se anula o reemplaza un certificado anterior, revisá el acumulado y volvé a guardar las partidas afectadas, incluso si la cantidad redondeada parece igual. Si hay varias mediciones desactualizadas, podés quitarlas de a una y volver a medirlas. Los avisos pendientes deben resolverse antes de emitir.
 
 #### Consultar un certificado en PDF
 
@@ -1674,7 +1678,7 @@ stateDiagram-v2
    - **Físico período** muestra el porcentaje guardado, incluso en certificados emitidos; **Avance real** muestra la referencia del libro. Son datos distintos y pueden diferir.
    - Si Libro de obra, Compras, Recepciones o Costos no están disponibles por permisos o módulos, la planilla muestra un aviso y la referencia omitida aparece como **—** o sin sugerencia. No equivale a avance cero. Las mediciones ya guardadas mantienen su propia lectura.
    - Cantidad y porcentaje admiten hasta cuatro decimales; los importes se muestran a dos. Las cantidades son no negativas: no hay un flujo habilitado de certificaciones negativas ni de rectificación física mediante una NC ([D-132]).
-   - **Ver libro y costos de referencia** despliega el detalle complementario. **Editar encabezado** abre período y notas sin cambiar de página. Si otro usuario cambió el certificado, recargá para revisar los valores vigentes.
+   - **Ver libro y costos de referencia** despliega el detalle complementario. **Editar encabezado** abre período y notas sin cambiar de página. Cada campo de notas admite hasta 2.000 caracteres. Si otra persona guardó cambios mientras editabas, recargá el detalle y revisá los datos antes de guardar o emitir. Si otro usuario cambió el certificado, recargá para revisar los valores vigentes.
 3. Validar techos: en obra **Pública y Privada** cantidad y físico acumulados no pueden superar 100%, considerando todos los certificados emitidos/aprobados de la partida. Se controla al guardar y al emitir. No cuentan borradores, rechazados ni cancelados. Una nota no permite exceder el techo; el alcance adicional se tramita por adenda.
 4. En **Totales del período** verificá el monto y la **Fecha de emisión del certificado**. Para un documento anterior usá su fecha original. No se admiten fechas futuras. Pulsá **Emitir certificación** para dejarlo en estado `ISSUED` e inmutable. La cuenta se elige al cobrar.
 5. Según respuesta del mandante: marcar **Aprobar** (`APPROVED`) o rechazar (`REJECTED`). Aprobar reconoce el avance y no elige caja, banco ni cuenta contable.
@@ -1683,7 +1687,7 @@ stateDiagram-v2
 
 ### 11.3 Procedimiento — De la certificación a la factura de venta
 
-Para iniciar una factura desde un certificado se necesitan los módulos y permisos de Certificaciones y Ventas. Si después se deshabilita Certificaciones, las facturas ya emitidas siguen su ciclo normal de cobro con los permisos de Ventas y Tesorería.
+Para iniciar una factura desde un certificado se necesitan los módulos y permisos de Certificaciones y Ventas y un importe positivo a dos decimales. Si el total redondea a cero, la medición se conserva y se muestra **Certificación aprobada sin importe para facturar**. No se genera un pendiente ni una alerta de facturación. Si después se deshabilita Certificaciones, las facturas ya emitidas siguen su ciclo normal de cobro con los permisos de Ventas y Tesorería.
 
 En la modalidad contractual cada renglón de factura conserva el importe del período como una prestación. Revisá los impuestos y la liquidación antes de emitir. Los redondeos del precio unitario informativo no se trasladan a la factura.
 
@@ -2177,12 +2181,13 @@ Si hay movimientos confirmados o conciliados con fecha futura, aparece **Saldo r
 
 #### Certificado por facturar
 
-En **Finanzas → Oficina y obras**, **Finanzas de obra → Panorama**, **Flujo de caja** y **Reportes → Caja** se muestra el total de certificaciones aprobadas sin factura emitida por moneda. Abrí **Ver pendientes de facturación** para consultar el certificado de cada obra o **Ver factura en borrador** para retomar la existente. Se muestran los pendientes actuales de todos los períodos, incluso cuando elegís un corte para la caja. El filtro de moneda de la obra sí se aplica.
+En **Finanzas → Oficina y obras**, **Finanzas de obra → Panorama**, **Flujo de caja** y **Reportes → Caja** se muestra el total de certificaciones aprobadas con importe positivo sin factura emitida por moneda. Abrí **Ver pendientes de facturación** para consultar el certificado de cada obra o **Ver factura en borrador** para retomar la existente. Se muestran los pendientes actuales de todos los períodos, incluso cuando elegís un corte para la caja. El filtro de moneda de la obra sí se aplica.
 
 | Situación | Dónde se refleja |
 |---|---|
 | Certificado en borrador, emitido sin aprobación, rechazado o anulado | Fuera del pendiente de facturación |
-| Aprobado sin factura o con factura en borrador | **Certificado por facturar** muestra su importe certificado, sin estimar impuestos ni vencimientos |
+| Aprobado con importe cero | Conserva la medición y queda fuera del pendiente de facturación |
+| Aprobado con importe positivo sin factura o con factura en borrador | **Certificado por facturar** muestra su importe certificado, sin estimar impuestos ni vencimientos |
 | Factura emitida | Sale de **Certificado por facturar**. Su saldo pasa a cuentas por cobrar y entra en la proyección si vence en el horizonte elegido |
 | Cobro parcial o total | Tesorería toma el importe cobrado. Solo queda como deuda el saldo sin cancelar |
 | Factura anulada | Si el certificado sigue aprobado y no tiene otra factura emitida, vuelve a figurar por facturar |

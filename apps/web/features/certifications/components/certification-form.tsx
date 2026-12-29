@@ -275,8 +275,15 @@ export function CertificationForm({
                 id="cert-notes"
                 rows={3}
                 placeholder="Observaciones o aclaraciones para el cliente..."
+                aria-invalid={Boolean(form.formState.errors.notes)}
+                aria-describedby={form.formState.errors.notes ? "cert-notes-error" : undefined}
                 {...form.register("notes")}
               />
+              {form.formState.errors.notes && (
+                <p id="cert-notes-error" role="alert" className="text-xs text-destructive">
+                  {form.formState.errors.notes.message}
+                </p>
+              )}
             </div>
 
             <div className="space-y-1.5">
@@ -285,8 +292,17 @@ export function CertificationForm({
                 id="cert-internal-notes"
                 rows={2}
                 placeholder="Notas internas (no visibles al cliente)..."
+                aria-invalid={Boolean(form.formState.errors.internalNotes)}
+                aria-describedby={
+                  form.formState.errors.internalNotes ? "cert-internal-notes-error" : undefined
+                }
                 {...form.register("internalNotes")}
               />
+              {form.formState.errors.internalNotes && (
+                <p id="cert-internal-notes-error" role="alert" className="text-xs text-destructive">
+                  {form.formState.errors.internalNotes.message}
+                </p>
+              )}
             </div>
 
             {serverError && (

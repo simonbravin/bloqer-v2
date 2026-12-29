@@ -11,6 +11,17 @@ import { foldSearchText } from "../../../lib/searchable-options";
 import * as attachmentLimits from "../../subcontracts/lib/create-attachment-limits";
 import * as domain from "@bloqer/domain";
 
+test("measurement rates preserve meaningful digits in the snapshot, including a zero-money period", () => {
+  assert.equal(formatMoney.formatMeasurementPct("0.0010"), "0,001%");
+  assert.equal(formatMoney.formatMeasurementPct("0.0001"), "0,0001%");
+  assert.equal(formatMoney.formatMeasurementPct("0.0500"), "0,05%");
+  assert.equal(formatMoney.formatMeasurementPct("99.9999"), "99,9999%");
+  assert.equal(formatMoney.formatMeasurementPct("100.0000"), "100%");
+  assert.equal(formatMoney.formatMeasurementPct("0.0000"), "0%");
+  assert.equal(formatMoney.formatMeasurementPct(null), "—");
+  assert.equal(formatMoney.formatRatePctWithSymbol("12.3456"), "12,35%");
+});
+
 type Element = { type: unknown; props: Record<string, unknown>; key?: string | number };
 const jsx = (type: unknown, props: Record<string, unknown>, key?: string | number): Element => ({
   type,
@@ -82,7 +93,7 @@ type ActionHook = {
   run(action: () => void | Promise<unknown>): Promise<void>;
   isBusy(): boolean;
 };
-function environment() {
+function environment(formErrors: Record<string, { message: string }> = {}) {
   const slots: unknown[] = [],
     transitions: Promise<unknown>[] = [],
     navigation: string[] = [],
@@ -90,6 +101,7 @@ function environment() {
   let index = 0,
     formValues: Record<string, unknown> | null = null;
   const react = {
+    Fragment: "fragment",
     useState(initial: unknown) {
       const position = index++;
       if (!(position in slots))
@@ -179,7 +191,7 @@ function environment() {
           setValue: (name: string, value: unknown) => {
             formValues![name] = value;
           },
-          formState: { errors: {} },
+          formState: { errors: formErrors },
           handleSubmit:
             (callback: (data: unknown) => unknown) =>
             (event: { preventDefault(): void; values?: Record<string, unknown> }) => {
@@ -625,6 +637,7 @@ for (const name of [
             name === "issueCertificationAction" ? "2026-11-06T12:34:56.789Z" : undefined,
           );
     if (name === "issueCertificationAction") {
+      assert.ok((await actions[name]!(ids.cert, ids.project, "2026-11-03")).error);
       assert.ok((await actions[name]!(ids.cert, ids.project, "2026-02-30")).error);
       assert.ok((await actions[name]!(ids.cert, ids.project, "2026-11-03", "stale")).error);
     }
@@ -649,14 +662,16 @@ for (const name of [
 }
 
 test("certificate header and measurement edits reject mismatched project without stale invalidation", async () => {
+  const revision = "2026-11-06T12:34:56.789Z";
   const env = actionEnvironment(),
     actions = load<Record<string, (...args: unknown[]) => Promise<Record<string, unknown>>>>(
       "../../../app/(app)/proyectos/[id]/certificaciones/actions.ts",
       env.dependencies,
     );
   assert.ok(
-    (await actions.updateCertificationAction!(ids.cert, ids.otherProject, { notes: "keep" })).error,
+    (await actions.updateCertificationAction!(ids.cert, ids.otherProject, revision, { notes: "keep" })).error,
   );
+  assert.ok((await actions.updateCertificationAction!(ids.cert, ids.project, "", { notes: "" })).error);
   assert.ok(
     (
       await actions.saveCertificationMeasurementAction!(ids.otherProject, {
@@ -668,9 +683,10 @@ test("certificate header and measurement edits reject mismatched project without
   assert.equal(env.writes.length, 0);
   assert.equal(env.invalidated.length, 0);
   assert.equal(
-    (await actions.updateCertificationAction!(ids.cert, ids.project, { notes: "" })).ok,
+    (await actions.updateCertificationAction!(ids.cert, ids.project, revision, { notes: "" })).ok,
     true,
   );
+  assert.equal(env.writes[0]!.args[3], revision);
   assert.ok(
     env.invalidated.includes(`/proyectos/${ids.project}/certificaciones/${ids.cert}/editar`),
   );
@@ -1259,7 +1275,18 @@ for (const amendment of [false, true]) {
                 clientName: "Client",
                 startDate: "2026-01-01",
                 baseAmount: "100.00",
-                addenda: [{ id: "amendment", afterAmount: "120.00", effectiveDate: "2026-02-01" }],
+                addenda: [
+                  { id: "amendment", afterAmount: "120.00", effectiveDate: "2026-02-01" },
+                  { id: "later", afterAmount: "120.00", effectiveDate: "2026-04-01" },
+                ],
+              },
+              {
+                id: ids.otherContract,
+                currency: "ARS",
+                clientName: "Other client",
+                startDate: "2026-01-01",
+                baseAmount: "100.00",
+                addenda: [],
               },
             ],
             sheets: amendment
@@ -1281,7 +1308,16 @@ for (const amendment of [false, true]) {
     const select = nodes(render()).find(
       (node) => node.props.id === (amendment ? "sheet-version" : "sheet-contract"),
     )!;
-    (select.props.onChange as (value: string) => void)(addendumId ?? ids.contract);
+    const choose = select.props.onChange as (value: string) => void;
+    const uploadKey = () =>
+      elements(render(), "fragment").find((section) =>
+        elements(section, "Input").some((input) => input.props.id === "sheet-file"),
+      )?.key;
+    choose(amendment ? "later" : ids.otherContract);
+    const otherKey = uploadKey();
+    assert.ok(otherKey);
+    choose(addendumId ?? ids.contract);
+    assert.notEqual(uploadKey(), otherKey, "remount XLSX and sheet name even for the same amount");
     submit(render(), { file });
     await env.settle();
     assert.equal(elements(render(), "Checkbox").length, 0);
@@ -1506,6 +1542,32 @@ test("draft cancellation uses confirmation without imposing a reason field", asy
 });
 
 for (const editing of [false, true]) {
+  test(`client certificate ${editing ? "edit" : "create"} shows accessible errors for both notes`, () => {
+    const errors = {
+      notes: { message: "Revisá la nota para el cliente." },
+      internalNotes: { message: "Revisá la nota interna." },
+    };
+    const env = environment(errors);
+    const name = editing ? "CertificationEditForm" : "CertificationForm";
+    const loaded = load<Record<string, (p: unknown) => Element>>(
+      `../components/certification-${editing ? "edit-form" : "form"}.tsx`,
+      env.dependencies,
+    );
+    const tree = env.render(() =>
+      loaded[name]!({
+        defaults: {},
+        budgets: [{ id: "budget", name: "Main", versionNumber: 1, status: "APPROVED" }],
+      }),
+    );
+    for (const [field, error] of Object.entries(errors)) {
+      const input = elements(tree, "Textarea").find((item) => item.props.name === field)!;
+      assert.equal(input.props["aria-invalid"], true);
+      const alert = elements(tree, "p").find((p) => p.props.id === input.props["aria-describedby"]);
+      assert.equal(alert?.props.role, "alert");
+      assert.equal(text(alert), error.message);
+    }
+  });
+
   test(`client certificate ${editing ? "editing" : "creation"} preserves data and pending state on transport failure`, async () => {
     const env = environment(),
       request = deferred<{ id: string }>(),
@@ -2401,6 +2463,7 @@ test("contract detail uses the authorized sheet only in draft and stored line am
     ...env.cert,
     status: "DRAFT",
     currency: "ARS",
+    totalAmount: "100.00",
     contractSheetId: "sheet",
     updatedAt: new Date("2026-11-19T01:59:59.000Z"),
     periodStart: "2026-11-01",
@@ -2463,6 +2526,13 @@ test("contract detail uses the authorized sheet only in draft and stored line am
   );
   assert.match(text(snapshot), /13\.10.*Cableado.*62,5%.*10%.*100,00/);
   assert.equal(elements(snapshot, "Button").length, 0);
+  cert.status = "APPROVED";
+  cert.totalAmount = "0.00";
+  const zero = await page();
+  assert.match(text(zero), /sin importe para facturar/);
+  assert.doesNotMatch(text(zero), /Crear borrador de factura|pendiente de facturación/);
+  cert.totalAmount = "0.01";
+  assert.match(text(await page()), /Crear borrador de factura/);
 });
 
 test("contract measurement keeps the suggestion optional, respects revision and saves both percentages once", async () => {
@@ -2694,7 +2764,7 @@ test("XLSX only applies an authorized physical suggestion on request and preserv
   const apply = () => eventButton(render(), "Usar sugerencia física");
   assert.doesNotMatch(text(render()), /Físico sugerido/);
   sheet.progressAvailable = true;
-  assert.match(text(render()), /Libro de obra · Físico sugerido 74,51%/);
+  assert.match(text(render()), /Libro de obra · Físico sugerido 74,5123%/);
   assert.equal(apply(), undefined);
   (elements(render(), "Checkbox")[0]!.props.onCheckedChange as (checked: boolean) => void)(true);
   assert.equal(elements(render(), "DecimalInput")[0]!.props.value, "");

@@ -338,7 +338,7 @@ describe(
             },
             ctx,
           ),
-        /cambió mientras medías/,
+        /La certificación cambió/,
       );
       await prisma.costItem.update({
         where: { wbsNodeId: itemId },

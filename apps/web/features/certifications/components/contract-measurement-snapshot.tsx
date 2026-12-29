@@ -9,7 +9,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { TableScroll } from "@/components/ui/table-scroll";
-import { formatMoneyAmount, formatQtyWithUnit, formatRatePctWithSymbol } from "@/lib/format-money";
+import { formatMoneyAmount, formatQtyWithUnit, formatMeasurementPct } from "@/lib/format-money";
 
 /** Historical certificates show the stored values, unaffected by later measurements or amendments. */
 export function ContractMeasurementSnapshot({
@@ -60,8 +60,8 @@ export function ContractMeasurementSnapshot({
                   </TableCell>
                   <TableCell>{formatQtyWithUnit(line.previousQty, line.wbsNode.unit)}</TableCell>
                   <TableCell>{formatQtyWithUnit(line.currentQty, line.wbsNode.unit)}</TableCell>
-                  <TableCell>{formatRatePctWithSymbol(line.contractPeriodPct)}</TableCell>
-                  <TableCell>{formatRatePctWithSymbol(line.physicalPct)}</TableCell>
+                  <TableCell>{formatMeasurementPct(line.contractPeriodPct)}</TableCell>
+                  <TableCell>{formatMeasurementPct(line.physicalPct)}</TableCell>
                   <TableCell className="font-medium">
                     {formatMoneyAmount(line.periodAmount)}
                   </TableCell>

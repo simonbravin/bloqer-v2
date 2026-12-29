@@ -143,14 +143,18 @@ export async function createCertificationAction(
 export async function updateCertificationAction(
   certId: string,
   projectId: string,
+  expectedRevision: string,
   data: UpdateCertificationInput,
 ): Promise<Ok | Err> {
   const ctx = await getCtx();
+  const revision = saveContractMeasurementSchema.shape.expectedRevision.safeParse(expectedRevision);
+  if (!revision.success)
+    return { error: "La versión del borrador no es válida. Recargá la página." };
   const parsed = updateCertificationSchema.safeParse(data);
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
   try {
     await assertCertificationPath(certId, projectId, ctx);
-    await updateCertification(certId, parsed.data, ctx);
+    await updateCertification(certId, parsed.data, ctx, revision.data);
     revalidateCertificationPaths(projectId, certId);
     return { ok: true };
   } catch (err) {
@@ -361,9 +365,7 @@ export async function issueCertificationAction(
 ) {
   const parsed = certificationIssueDateSchema.safeParse(issueDate);
   if (!parsed.success) return { error: "Fecha de emisión inválida" };
-  const revision = saveContractMeasurementSchema.shape.expectedRevision
-    .optional()
-    .safeParse(expectedRevision);
+  const revision = saveContractMeasurementSchema.shape.expectedRevision.safeParse(expectedRevision);
   if (!revision.success)
     return { error: "La versión del borrador no es válida. Recargá la página." };
   return lifecycleAction(id, projectId, (certId, ctx) =>

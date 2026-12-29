@@ -283,6 +283,7 @@ export async function updateCertification(
   id: string,
   input: UpdateCertificationInput,
   ctx: ServiceContext,
+  expectedRevision?: string,
 ): Promise<CertificationWithLines> {
   await authorizeCertification(ctx, "EDIT");
   const parsed = updateCertificationSchema.safeParse(input);
@@ -295,8 +296,12 @@ export async function updateCertification(
 
   const updated = await prisma.$transaction(
     async (tx) => {
-      await lockProjectForOperationalMutation(tx, cert.projectId, ctx);
-      const current = await _lockEditableCertification(tx, id, ctx);
+      const current = await _lockEditableCertification(
+        tx,
+        id,
+        ctx,
+        expectedRevision ?? cert.updatedAt.toISOString(),
+      );
       const currentStart = current.periodStart.toISOString().slice(0, 10);
       const currentEnd = current.periodEnd.toISOString().slice(0, 10);
       const nextStart = input.periodStart ?? currentStart;

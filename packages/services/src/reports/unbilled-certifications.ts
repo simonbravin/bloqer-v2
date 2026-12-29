@@ -103,6 +103,7 @@ export async function readUnbilledCertifications(
 
     const { currency } = budget;
     const amount = toMoneyDecimal(cert.totalAmount);
+    if (amount.lte(0)) continue;
     items.push({
       certificationId: cert.id,
       code: `CERT-${String(cert.number).padStart(3, "0")}`,

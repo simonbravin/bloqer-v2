@@ -8,6 +8,25 @@ import {
 import { DecimalInputDraft } from "./decimal-input-draft";
 
 describe("decimal editing preserves document precision", () => {
+  it("treats both separators as decimals in progress percentages without changing money or quantity", () => {
+    const editor = new DecimalInputDraft({ percentage: true });
+    for (const raw of ["0.050", "0,050", "0.050 %", "0,050%"]) {
+      assert.equal(editor.change(raw, 4), "0.0500");
+      assert.equal(editor.commit(raw, 4), "0.0500");
+      assert.equal(editor.commit(raw, 4), null);
+    }
+    assert.equal(editor.change("1.234", 4), "1.2340");
+    assert.equal(editor.commit("1.234", 4), "1.2340");
+    assert.equal(editor.change("0.050.000", 4), null);
+    assert.ok(editor.hasInvalidEdit("0.050.000"));
+    assert.equal(editor.commit("0.050.000", 4), null);
+    assert.equal(editor.change("", 4), "");
+    assert.equal(editor.commit("", 4), "");
+    const quantity = new DecimalInputDraft();
+    assert.equal(quantity.change("1.234", 4), null);
+    assert.equal(quantity.commit("1.234", 4), "1234.0000");
+  });
+
   it("opening and submitting a 4dp unit price does not persist the rounded display", () => {
     const editor = new DecimalInputDraft();
     const price = "8.2645";

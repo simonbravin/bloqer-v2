@@ -67,7 +67,7 @@ export {
   compareDecimal,
   divideDecimal,
 } from "./money";
-export { contractMeasurementAmount } from "./contract-measurement";
+export { contractMeasurementAmount, tryParseMeasurementPercentage } from "./contract-measurement";
 export {
   calcLineAmountsFromGrossInclusive,
   netUnitFromGrossInclusive,

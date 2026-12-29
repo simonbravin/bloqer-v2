@@ -21,7 +21,7 @@ import { TableScroll } from "@/components/ui/table-scroll";
 import {
   formatMoneyAmount,
   formatQtyFromString,
-  formatRatePctWithSymbol,
+  formatMeasurementPct,
 } from "@/lib/format-money";
 import { cn } from "@/lib/utils";
 import { buildMeasurementTree } from "../lib/measurement-tree";
@@ -32,7 +32,7 @@ interface Props {
   editable: boolean;
   onSave: (data: SaveCertificationMeasurementInput) => Promise<{ ok: true } | { error: string }>;
 }
-const pct = (value: string | null) => (value == null ? "—" : formatRatePctWithSymbol(value));
+const pct = (value: string | null) => (value == null ? "—" : formatMeasurementPct(value));
 
 export function CertificationMeasurementWorksheet({ sheet, editable, onSave }: Props) {
   const [activeId, setActiveId] = useState<string | null>(null);

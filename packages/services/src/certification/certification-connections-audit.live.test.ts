@@ -1040,6 +1040,89 @@ describe(
       assert.equal(sheet.rows[0]!.previousAmount, "120.00");
       assert.equal(sheet.rows[0]!.remainingAmount, "40.00");
     });
+    it("keeps a single pending cent in the evolution count on both bases", async () => {
+      const op = await scope({ companyId, price: "999.99" });
+      await approved(op);
+      const s = await contractualScope();
+      const { id: contractSheetId } = await publishContractSheet(
+        {
+          ...s.input,
+          items: [{ ...s.input.items[0]!, amount: "200.00", incidencePct: "100" }],
+        },
+        ctx,
+      );
+      const draft = await createCertification({ ...s.period, contractSheetId }, ctx);
+      const saved = await saveContractMeasurement(
+        await proposedMeasurement(draft.id, "99.995", "90"),
+        ctx,
+      );
+      await issueCertification(draft.id, ctx, date, saved.revision);
+      await approveCertification(draft.id, ctx);
+      for (const target of [s, op]) {
+        const report = await getCertificationEvolutionReport(target.project.id, {}, ctx);
+        assert.equal(report.type, "REPORT");
+        assert.equal(report.vsBudget[0]?.pendingCertify, "0.01");
+        assert.equal(report.pendingCount, 1);
+      }
+    });
+    it("does not create a zero invoice or projection, but keeps a cent billable", async () => {
+      const s = await contractualScope();
+      const { id: contractSheetId } = await publishContractSheet(s.input, ctx);
+      for (const [pct, expected] of [
+        ["0.0010", "0.00"],
+        ["0.0060", "0.01"],
+      ] as const) {
+        const draft = await createCertification({ ...s.period, contractSheetId }, ctx);
+        const saved = await saveContractMeasurement(
+          await proposedMeasurement(draft.id, pct, "1"),
+          ctx,
+        );
+        assert.equal(saved.totalAmount, expected);
+        await issueCertification(draft.id, ctx, date, saved.revision);
+        await approveCertification(draft.id, ctx);
+        const projection = await getProjectCashProjectionReport(
+          s.project.id,
+          { currency: "ARS" },
+          ctx,
+        );
+        assert.equal(
+          projection.unbilled?.items.some((row) => row.certificationId === draft.id),
+          expected === "0.01",
+        );
+        if (expected === "0.00") {
+          await assert.rejects(
+            () => createInvoiceFromCertification(fromInput(draft.id), ctx),
+            /mayor a cero/,
+          );
+          assert.equal(
+            await prisma.salesInvoice.count({ where: { certificationId: draft.id } }),
+            0,
+          );
+        } else {
+          const invoice = await createInvoiceFromCertification(fromInput(draft.id), ctx);
+          assert.equal(invoice.totalAmount, "0.01");
+        }
+      }
+    });
+    it("protects the reviewed header against stale notes in two open tabs", async () => {
+      const s = await scope({ companyId });
+      const draft = await createCertification(
+        {
+          projectId: s.project.id,
+          budgetId: s.budget.id,
+          periodStart: date,
+          periodEnd: date,
+        },
+        ctx,
+      );
+      const revision = draft.updatedAt.toISOString();
+      await updateCertification(draft.id, { notes: "Primera revisión" }, ctx, revision);
+      await assert.rejects(
+        () => updateCertification(draft.id, { notes: "Revisión obsoleta" }, ctx, revision),
+        conflict,
+      );
+      assert.equal((await getCertificationById(draft.id, ctx)).notes, "Primera revisión");
+    });
     it("locks measured contract dates and requires the reviewed revision when issuing", async () => {
       const s = await contractualScope();
       const { id: contractSheetId } = await publishContractSheet(s.input, ctx);
@@ -1149,6 +1232,101 @@ describe(
       const issued = await issueCertification(second.id, ctx, undefined, reviewed.revision);
       assert.equal(issued.totalAmount.toFixed(2), "4.00");
     });
+    it("lets the operator remove stale lines one by one without allowing stale issuance", async () => {
+      const s = await contractualScope();
+      const { id: contractSheetId } = await publishContractSheet(s.input, ctx);
+      const period = { ...s.period, contractSheetId };
+      const earlier = await createCertification(period, ctx);
+      const draft = await createCertification({ ...period, periodEnd: "2026-12-31" }, ctx);
+      async function measureBoth(certificationId: string) {
+        const sheet = await getContractMeasurementSheet(certificationId, ctx);
+        return saveContractMeasurement(
+          {
+            certificationId,
+            expectedRevision: sheet.revision,
+            rows: sheet.rows.map(({ contractItemId, previousPct }) => ({
+              contractItemId,
+              previousPct,
+              included: true as const,
+              periodPct: "10",
+              physicalPct: "10",
+            })),
+          },
+          ctx,
+        );
+      }
+      const original = await measureBoth(earlier.id);
+      const saved = await measureBoth(draft.id);
+      await issueCertification(earlier.id, ctx, date, original.revision);
+      await assert.rejects(() => issueCertification(draft.id, ctx, date, saved.revision), conflict);
+      const sheet = await getContractMeasurementSheet(draft.id, ctx);
+      const remove = (index: number, expectedRevision: string) =>
+        saveContractMeasurement(
+          {
+            certificationId: draft.id,
+            expectedRevision,
+            rows: [{ contractItemId: sheet.rows[index]!.contractItemId, included: false }],
+          },
+          ctx,
+        );
+      const partial = await remove(0, saved.revision);
+      assert.ok(partial.warnings.length);
+      await assert.rejects(
+        () => issueCertification(draft.id, ctx, date, partial.revision),
+        conflict,
+      );
+      const empty = await remove(1, partial.revision);
+      assert.equal(empty.totalAmount, "0.00");
+      const corrected = await measureBoth(draft.id);
+      await issueCertification(draft.id, ctx, date, corrected.revision);
+    });
+    for (const [priorPct, replacementPct] of [
+      ["0.0040", null],
+      ["10.0000", "10.0040"],
+    ] as const) {
+      it(`requires review after reversing ${priorPct}% even when the prior quantity stays the same`, async () => {
+        const s = await contractualScope(false, "100000.00");
+        const { id: contractSheetId } = await publishContractSheet(
+          {
+            ...s.input,
+            items: [
+              { ...s.input.items[0]!, quantity: "1", amount: "100000.00", incidencePct: "100" },
+            ],
+          },
+          ctx,
+        );
+        const prior = await createCertification({ ...s.period, contractSheetId }, ctx);
+        const first = await saveContractMeasurement(
+          await proposedMeasurement(prior.id, priorPct, "0"),
+          ctx,
+        );
+        await issueCertification(prior.id, ctx, date, first.revision);
+        const draft = await createCertification(
+          { ...s.period, contractSheetId, periodEnd: "2026-12-31" },
+          ctx,
+        );
+        const input = await proposedMeasurement(draft.id, "10", "5");
+        assert.equal(input.rows[0]?.previousPct, priorPct);
+        const saved = await saveContractMeasurement(input, ctx);
+        await cancelCertification(prior.id, ctx, "Revisión de antecedente sintético");
+        if (replacementPct) {
+          const next = await createCertification({ ...s.period, contractSheetId }, ctx);
+          const replacement = await saveContractMeasurement(
+            await proposedMeasurement(next.id, replacementPct, "0"),
+            ctx,
+          );
+          await issueCertification(next.id, ctx, date, replacement.revision);
+        }
+        await assert.rejects(
+          () => issueCertification(draft.id, ctx, date, saved.revision),
+          conflict,
+        );
+        const fresh = await proposedMeasurement(draft.id, "10", "5");
+        assert.equal(fresh.rows[0]?.previousPct, replacementPct ?? "0.0000");
+        const reviewed = await saveContractMeasurement(fresh, ctx);
+        await issueCertification(draft.id, ctx, date, reviewed.revision);
+      });
+    }
     it("preserves independent physical and contractual caps at save and rechecks overlapping drafts on issue", async () => {
       const s = await contractualScope();
       const { id: contractSheetId } = await publishContractSheet(s.input, ctx);

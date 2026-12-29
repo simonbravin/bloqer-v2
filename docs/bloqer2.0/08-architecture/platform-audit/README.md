@@ -6,6 +6,10 @@ Este registro permite retomar la auditoría global de Bloqer o revisar un área 
 
 **AG-00 a AG-13 publicadas.** [Publicación AG-13](./2026-11-05-ag-13-publication.md), PR #11 y Production `f3b76b37`. [AG-14 cerrada localmente](./2026-11-05-ag-14-cross-regression.md). La revisión integral de UX/UI queda pendiente.
 
+## AG-08 · Certificaciones y cobros del 28/12/2026
+
+[Auditoría previa al commit de certificaciones](./2026-12-28-ag-08-certificaciones.md) sobre `b4f6eb1f`. Se corrigieron diez defectos en la carga de porcentajes, el trabajo con borradores, la facturación y los reportes. Pasaron 352 pruebas locales, 81 de ellas con PostgreSQL descartable. Verificación visual local en escritorio y móvil emulado. Publicación pendiente al corte del informe.
+
 ## Identidad · gestión de acceso del 23/12/2026
 
 [Revisión previa al commit de Gestión de acceso](./2026-12-23-ag-01-gestion-acceso.md) sobre `236b1d56`. Incluye correo, restablecimiento, ingreso y acciones de auditoría. Seis correcciones medias y cuatro leves. Pasaron 1.074 pruebas locales. Sin publicación.

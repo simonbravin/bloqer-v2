@@ -43,12 +43,14 @@ export function formatUnitPriceFromString(raw: string): string {
   return formatDecimalArFromString(raw);
 }
 
+function compactRate(canonical: string): string {
+  return canonical.replace(/0+$/, "").replace(/\.$/, "").replace(".", ",");
+}
+
 /** IVA / desc. % / umbrales: 2 dp en UI, coma es-AR; recorta ceros (storage puede ser 4 dp). */
 export function formatRatePctFromString(raw: string): string {
   try {
-    const canonical = roundToDecimals(raw, DISPLAY_DECIMALS);
-    const trimmed = canonical.replace(/0+$/, "").replace(/\.$/, "");
-    return trimmed.replace(".", ",");
+    return compactRate(roundToDecimals(raw, DISPLAY_DECIMALS));
   } catch {
     return raw;
   }
@@ -97,6 +99,11 @@ export function formatRatePctDisplay(raw: string | null | undefined): string {
 export function formatRatePctWithSymbol(raw: string | null | undefined): string {
   const body = formatRatePctDisplay(raw);
   return body === "—" ? "—" : `${body}%`;
+}
+
+/** Show every significant measurement digit, even for advances below 0.005%. */
+export function formatMeasurementPct(raw: string | null | undefined): string {
+  return displayOrDash(raw, (value) => compactRate(roundRatePct(value)) + "%");
 }
 
 /** Tooltip/eje de chart: Recharts entrega number; el texto sale por el kernel. */

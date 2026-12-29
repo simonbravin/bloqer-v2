@@ -11,7 +11,7 @@ import { canViewCompanyAp } from "../ap/ap-access";
 import { canViewCompanyAr } from "../ar/ar-access";
 import { companyScopeFilter } from "../company-scope";
 import { canViewDocumentByLink, documentMatchesScope, documentScopeInProject, requireDocumentParent } from "../documents/document-link-scope";
-import { serializeMoneyDecimal, serializeQtyDecimal } from "../finance/money-decimal";
+import { isPositiveMoneyDecimal, serializeMoneyDecimal, serializeQtyDecimal } from "../finance/money-decimal";
 import { listNegativeStockBalancesForTenant } from "../inventory/stock-balance.service";
 import { hasOpenObligationBalance, isObligationOverdue } from "../finance/obligation-date";
 import { scheduledReportEmailCompanyScope } from "../scheduled-reports/scheduled-report-execution.service";
@@ -435,6 +435,7 @@ export async function runApprovedCertificationsWithoutInvoiceAlert(
       projectId: true,
       companyId: true,
       number: true,
+      totalAmount: true,
       salesInvoices: {
         where: { tenantId: ctx.tenantId, status: "ISSUED", documentKind: "INVOICE" },
         select: { companyId: true, projectId: true },
@@ -443,6 +444,7 @@ export async function runApprovedCertificationsWithoutInvoiceAlert(
   });
 
   for (const c of rows) {
+    if (!isPositiveMoneyDecimal(c.totalAmount)) continue;
     if (c.salesInvoices.some((invoice) => invoice.projectId === c.projectId &&
       (c.companyId === null || invoice.companyId === c.companyId))) continue;
     summary.checkedCount += 1;

@@ -30,6 +30,40 @@ test("certification periods are real calendar dates in ISO day format", () => {
     true,
   );
 });
+test("both ends of a certification period reject year zero on create and partial update", () => {
+  for (const field of ["periodStart", "periodEnd"]) {
+    const dates = { [field]: "0000-01-01" };
+    const created = createCertificationSchema.safeParse({
+      projectId: id,
+      budgetId: id,
+      periodStart: "2026-01-01",
+      periodEnd: "2026-01-31",
+      ...dates,
+    });
+    assert.ok(
+      created.error?.issues.some(
+        (issue) => issue.path[0] === field && /inválida/.test(issue.message),
+      ),
+    );
+    assert.equal(updateCertificationSchema.safeParse(dates).success, false);
+  }
+});
+test("client and internal notes allow 2000 characters with localized errors above the limit", () => {
+  const header = {
+    projectId: id,
+    budgetId: id,
+    periodStart: "2026-01-01",
+    periodEnd: "2026-01-31",
+  };
+  for (const field of ["notes", "internalNotes"]) {
+    for (const schema of [createCertificationSchema, updateCertificationSchema]) {
+      assert.equal(schema.safeParse({ ...header, [field]: "a".repeat(2000) }).success, true);
+      const result = schema.safeParse({ ...header, [field]: "a".repeat(2001) });
+      assert.equal(result.error?.issues[0]?.path[0], field);
+      assert.match(result.error!.issues[0]!.message, /2000 caracteres/);
+    }
+  }
+});
 test("certification rejects negative and nonfinite quantities and physical percentages", () => {
   for (const currentQty of [-1, NaN, Infinity, -Infinity]) {
     assert.equal(

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import {
   DISPLAY_DECIMALS,
@@ -18,6 +18,8 @@ type DecimalInputProps = Omit<React.ComponentProps<typeof Input>, "value" | "onC
   scale?: number;
   /** Editable/persisted precision, independent of display (unit prices/qty/%: 4). */
   precision?: number;
+  /** Bounded measurement percentages use either decimal separator, never digit grouping. */
+  percentage?: boolean;
 };
 
 const INVALID_DECIMAL = "Ingresá un número válido.";
@@ -76,6 +78,7 @@ export function DecimalInput({
   onValueChange,
   scale = DISPLAY_DECIMALS,
   precision = scale,
+  percentage = false,
   name,
   disabled,
   form: formId,
@@ -96,7 +99,7 @@ export function DecimalInput({
   draftRef.current = draft;
   const precisionRef = useRef(precision);
   precisionRef.current = precision;
-  const editRef = useRef(new DecimalInputDraft());
+  const editor = useMemo(() => new DecimalInputDraft({ percentage }), [percentage]);
   const onValueChangeRef = useRef(onValueChange);
   onValueChangeRef.current = onValueChange;
 
@@ -105,11 +108,11 @@ export function DecimalInput({
     previousValueRef.current = value;
     if (!focused && (!invalidDraft || valueChanged)) {
       setDraft(displayFromCanonical(value, scale));
-      editRef.current.reset();
+      editor.reset();
       visibleRef.current?.setCustomValidity("");
       setInvalidDraft(false);
     }
-  }, [value, scale, focused, invalidDraft]);
+  }, [value, scale, focused, invalidDraft, editor]);
 
   useEffect(() => {
     const input = visibleRef.current;
@@ -138,13 +141,13 @@ export function DecimalInput({
     // Formatting must never rewrite an untouched stored value on blur or submit.
     let rounded: string | null;
     try {
-      rounded = editRef.current.commit(raw, precisionRef.current);
+      rounded = editor.commit(raw, precisionRef.current);
     } catch {
       setValidity(true);
       return false;
     }
     if (rounded === null) {
-      const invalid = editRef.current.hasInvalidEdit(raw);
+      const invalid = editor.hasInvalidEdit(raw);
       setValidity(invalid);
       return !invalid;
     }
@@ -196,7 +199,9 @@ export function DecimalInput({
         aria-invalid={invalidDraft || rest["aria-invalid"]}
         aria-describedby={describedBy}
         className={cn("tabular-nums", className, invalidDraft && "border-destructive")}
-        value={focused || invalidDraft ? draft : displayFromCanonical(value, scale)}
+        value={
+          focused || invalidDraft ? draft : displayFromCanonical(value, percentage ? precision : scale)
+        }
         onFocus={(e) => {
           const input = e.currentTarget;
           const display = input.value;
@@ -227,8 +232,8 @@ export function DecimalInput({
           draftRef.current = next;
           setDraft(next);
           try {
-            const canonical = editRef.current.change(next, precisionRef.current);
-            setValidity(canonical === null && editRef.current.hasInvalidEdit(next));
+            const canonical = editor.change(next, precisionRef.current);
+            setValidity(canonical === null && editor.hasInvalidEdit(next));
             if (canonical != null) emitCanonical(canonical);
           } catch {
             setValidity(true);

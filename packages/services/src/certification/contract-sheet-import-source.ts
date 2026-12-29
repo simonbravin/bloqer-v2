@@ -6,6 +6,7 @@ import {
   normalizeDecimalString,
   parseUserDecimal,
   roundToDecimals,
+  tryParseMeasurementPercentage,
 } from "@bloqer/utils";
 import { DOCUMENT_INTAKE_MAX_BYTES, isBudgetDecimalWithinStorage } from "@bloqer/validators";
 import { ServiceError } from "../types";
@@ -130,16 +131,27 @@ export function decimalCell(cell?: XLSX.CellObject, percent = false): string | n
     value = normalizeDecimalString(cell.v);
     if (String(cell.z).includes("%")) {
       if (!percent) return null;
-      value = multiplyDecimal(value, "100");
+      // Only the positive section applies to a nonnegative measurement.
+      // Quoted/escaped signs are labels, not Excel's percentage multiplier.
+      const format = String(cell.z).replace(/"[^"]*"|\\.|[_*]./g, "");
+      if (/\[[<>=]/.test(format)) return null; // A conditional section can change the scale.
+      const signs = format.split(";", 1)[0]!.match(/%/g)?.length ?? 0;
+      if (signs > 1) return null;
+      if (signs === 1) value = multiplyDecimal(value, "100");
     }
   } else if (cell.t === "s") {
     const raw = label(cell);
-    if (raw.length > 48 || !(percent ? /^[\d.,]+\s*%?$/ : /^(?:ARS\s*|\$\s*)?[\d.,]+$/i).test(raw))
-      return null;
-    try {
-      value = parseUserDecimal(raw.replace(/^(?:ARS|\$)|%$/gi, ""));
-    } catch {
-      return null;
+    if (percent) {
+      const parsed = tryParseMeasurementPercentage(raw);
+      if (!parsed) return null;
+      value = parsed;
+    } else {
+      if (raw.length > 48 || !/^(?:ARS\s*|\$\s*)?[\d.,]+$/i.test(raw)) return null;
+      try {
+        value = parseUserDecimal(raw.replace(/^(?:ARS|\$)/i, ""));
+      } catch {
+        return null;
+      }
     }
   } else return null;
   if (compareDecimal(value, "0") < 0 || !isBudgetDecimalWithinStorage(value)) return null;

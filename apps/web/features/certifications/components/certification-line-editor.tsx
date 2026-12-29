@@ -28,7 +28,7 @@ import {
   compareQty,
   formatMoneyAmount,
   formatQtyFromString,
-  formatRatePctWithSymbol,
+  formatMeasurementPct,
   formatUnitPriceFromString,
   isNegativeQty,
 } from "@/lib/format-money";
@@ -154,7 +154,7 @@ export function CertificationLineEditor({
                     <TableCell className="text-right font-mono text-sm">{formatQtyFromString(line.budgetQty)}</TableCell>
                     <TableCell className="text-right font-mono text-sm text-muted-foreground">{formatQtyFromString(line.previousQty)}</TableCell>
                     <TableCell className="text-right font-mono text-sm font-medium">{formatQtyFromString(line.currentQty)}</TableCell>
-                    <TableCell className="text-right font-mono text-sm">{formatRatePctWithSymbol(line.physicalPct)}</TableCell>
+                    <TableCell className="text-right font-mono text-sm">{formatMeasurementPct(line.physicalPct)}</TableCell>
                     <TableCell className={cn("text-right font-mono text-sm font-semibold", isOverCert && "text-amber-600 dark:text-amber-400")}>
                       {formatQtyFromString(line.cumulativeQty)}
                       {isOverCert && (
@@ -360,6 +360,8 @@ function AddLineForm({
         <div className="space-y-1.5">
           <Label>% Físico (período)</Label>
           <DecimalInput
+            percentage
+            precision={4}
             value={physicalPct}
             onValueChange={setPhysicalPct}
             placeholder="0"
@@ -480,6 +482,8 @@ function EditLineForm({
         <div className="space-y-1.5">
           <Label>% Físico</Label>
           <DecimalInput
+            percentage
+            precision={4}
             value={physicalPct}
             onValueChange={setPhysicalPct}
             placeholder="0"

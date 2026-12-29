@@ -108,6 +108,30 @@ test("imports contractual items only, retaining code text, source row, group and
   });
 });
 
+test("literal percent signs in Excel formats do not scale a numeric measurement twice", () => {
+  for (const z of ['0.000"%"', "0.000\\%", '0.000"%";[Red]-0.000"%";0.000%']) {
+    const bytes = xlsx(measurements, (sheet) => {
+      sheet.F5 = { t: "n", v: 0, z };
+      sheet.G5 = { t: "n", v: 0.05, z };
+      sheet.H5 = { t: "n", v: 0.05, z };
+    });
+    const result = previewContractMeasurementXlsx(bytes, { blockStartColumn: "F" });
+    assert.equal(result.items[0]?.periodPct, "0.0500", z);
+    assert.equal(result.items[0]?.periodAmount, "0.03");
+  }
+});
+
+test("text percentages never interpret three fractional digits as thousands in a quote", () => {
+  const result = previewContractSheetXlsx(
+    xlsx(quote, (sheet) => {
+      sheet.F4 = { t: "s", v: "50.000 %" };
+      sheet.F5 = { t: "s", v: "50,000" };
+    }),
+  );
+  assert.deepEqual(result.errors, []);
+  assert.deepEqual(result.items.map((row) => row.incidencePct), ["50.0000", "50.0000"]);
+});
+
 test("flags distribution differences without creating a balancing item or overwriting the stated amount", () => {
   const result = previewContractSheetXlsx(
     xlsx(quote, (sheet) => {
@@ -129,6 +153,9 @@ test("rejects duplicate codes, invalid quantities, formula errors and incidence 
     ["D5", { t: "n", v: -1 }],
     ["G5", { t: "e", v: 7 }],
     ["F5", pct(1.1)],
+    ["F5", { t: "s", v: "0.050.000 %" }],
+    ["F5", { t: "s", v: "0,050.00 %" }],
+    ["F5", { t: "s", v: "100.001 %" }],
     ["G5", { t: "n", f: "'[Otro.xlsx]Hoja1'!A1", v: 50.01 }],
   ] as const) {
     const result = previewContractSheetXlsx(
@@ -235,6 +262,32 @@ function measurementReference() {
   }));
   return { blockStartColumn: "F", expectedAmount: "100.02", items };
 }
+
+test("text percentages keep their scale from XLSX to the reviewed measurement and its amount", () => {
+  const options = measurementReference();
+  const first = options.items[0]!;
+  first.previousPct = "0.0250";
+  for (const sep of [".", ","]) {
+    const bytes = xlsx(measurements, (sheet) => {
+      sheet.F5 = { t: "s", v: "0" + sep + "025" };
+      sheet.G5 = { t: "s", v: "0" + sep + "050%" };
+      sheet.H5 = { t: "s", v: "0" + sep + "075 %" };
+      sheet.I5 = { t: "s", v: "0" + sep + "025 %" };
+    });
+    const preview = previewContractMeasurementXlsx(bytes, { blockStartColumn: "F" });
+    assert.equal(preview.items[0]?.periodPct, "0.0500");
+    assert.equal(preview.items[0]?.periodAmount, "0.03");
+    assert.ok(!preview.warnings.some((w) => w.cell === "I5"));
+    const confirmed = reconcileContractMeasurementXlsx(bytes, {
+      ...options,
+      reviewed: [{ contractItemId: first.contractItemId, periodPct: "0.05", physicalPct: "0" }],
+    });
+    assert.deepEqual(confirmed.errors, []);
+    const proposed = confirmed.proposedRows[0];
+    assert.ok(proposed?.included);
+    assert.equal(proposed.periodPct, "0.0500");
+  }
+});
 
 test("reconciliation requires explicit item and physical confirmation and never deletes unselected draft lines", () => {
   const bytes = xlsx(measurements);

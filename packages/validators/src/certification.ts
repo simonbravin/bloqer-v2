@@ -24,22 +24,25 @@ export const certificationStatusSchema = z.enum([
   "CANCELLED",
 ]);
 
+function certificationDate(message: string) {
+  return z.string().date(message).refine((date) => !date.startsWith("0000-"), message);
+}
+
 /** Omission keeps existing callers on today's tenant date. A cleared or malformed date is invalid. */
-export const certificationIssueDateSchema = z
-  .string()
-  .date("Fecha de emisión inválida")
-  .refine((date) => !date.startsWith("0000-"), "Fecha de emisión inválida")
-  .optional();
+export const certificationIssueDateSchema = certificationDate("Fecha de emisión inválida").optional();
+const periodStart = certificationDate("Fecha de inicio inválida");
+const periodEnd = certificationDate("Fecha de fin inválida");
+const headerNote = z.string().max(2000, "Ingresá hasta 2000 caracteres.");
 
 export const createCertificationSchema = z
   .object({
     projectId: z.string().guid("Proyecto inválido"),
     budgetId: z.string().guid("Presupuesto inválido"),
     contractSheetId: z.string().guid("Planilla contractual inválida").optional(),
-    periodStart: z.string().date("Fecha de inicio inválida"),
-    periodEnd: z.string().date("Fecha de fin inválida"),
-    notes: z.string().max(2000).optional(),
-    internalNotes: z.string().max(2000).optional(),
+    periodStart,
+    periodEnd,
+    notes: headerNote.optional(),
+    internalNotes: headerNote.optional(),
   })
   .refine((v) => v.periodEnd >= v.periodStart, {
     message: "La fecha de fin del período no puede ser anterior al inicio",
@@ -48,10 +51,10 @@ export const createCertificationSchema = z
 
 export const updateCertificationSchema = z
   .object({
-    periodStart: z.string().date("Fecha de inicio inválida").optional(),
-    periodEnd: z.string().date("Fecha de fin inválida").optional(),
-    notes: z.string().max(2000).nullable().optional(),
-    internalNotes: z.string().max(2000).nullable().optional(),
+    periodStart: periodStart.optional(),
+    periodEnd: periodEnd.optional(),
+    notes: headerNote.nullable().optional(),
+    internalNotes: headerNote.nullable().optional(),
   })
   .refine((v) => v.periodStart == null || v.periodEnd == null || v.periodEnd >= v.periodStart, {
     message: "La fecha de fin del período no puede ser anterior al inicio",

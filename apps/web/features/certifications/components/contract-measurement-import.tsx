@@ -19,7 +19,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { compareQty, formatMoneyDisplay, formatRatePctWithSymbol as pct } from "@/lib/format-money";
+import { compareQty, formatMoneyDisplay, formatMeasurementPct as pct } from "@/lib/format-money";
 import { CertificateAiReview, type CertificateAiAction } from "./certificate-ai-review";
 
 export type ContractSheetView = Awaited<ReturnType<typeof getContractMeasurementSheet>>;
@@ -347,6 +347,7 @@ export function ContractMeasurementImport({
                                     key={physicalResets.get(id) ?? 0}
                                     id={"acta-" + id}
                                     aria-label={"Porcentaje físico " + code}
+                                    percentage
                                     disabled={pending}
                                     precision={4}
                                     value={selection.get(id) ?? ""}

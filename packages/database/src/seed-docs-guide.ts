@@ -1600,6 +1600,58 @@ async function seedSecondDemoProject(prisma: PrismaClient, ctx: SeedCtx): Promis
   });
 }
 
+/** Two selectable client contracts for the authenticated XLSX reset regression. */
+async function seedCertificationBrowserFixture(prisma: PrismaClient, ctx: SeedCtx): Promise<void> {
+  if (process.env.CI === "true") {
+    await assertBrowserFixtureDatabase(prisma);
+  } else {
+    if (process.env.BLOQER_AUDIT_TEST_DATABASE !== "bloqer_audit_contracts_local") return;
+    const [identity] = await prisma.$queryRaw<Array<{ local: boolean }>>`SELECT
+      current_database() = 'bloqer_audit_contracts_local' AND current_user = 'bloqer_ci'
+      AND inet_server_addr() = '127.0.0.1'::inet AND inet_server_port() = 55432 AS local`;
+    if (!identity?.local) throw new Error("Unexpected certification browser fixture database");
+  }
+  const projectId = DOCS_GUIDE_IDS.project2Id;
+  const scope = { projectId, tenantId: ctx.tenantId, companyId: ctx.companyId };
+  const budgetId = "a0000b83-0000-4000-8000-000000000001";
+  await prisma.$transaction(async (tx) => {
+    await tx.budget.upsert({
+      where: { id: budgetId },
+      update: {},
+      create: {
+        ...scope, id: budgetId, versionNumber: 1, name: "Presupuesto operativo Sur",
+        status: "APPROVED", currency: "ARS", totalSalePrice: "120.00", createdBy: ctx.docsUserId,
+      },
+    });
+    for (const [suffix, baseAmount] of [["01", "100.02"], ["02", "150.00"]] as const) {
+      const id = "a0000b83-0000-4000-8000-0000000001" + suffix;
+      const documentId = "a0000b83-0000-4000-8000-0000000002" + suffix;
+      const fileName = id + ".pdf";
+      const startDate = new Date("2026-06-" + suffix);
+      await tx.documentAttachment.upsert({
+        where: { id: documentId },
+        update: {},
+        create: {
+          ...scope, id: documentId, linkedEntityType: "CONTRACT", linkedEntityId: id,
+          fileName, originalFileName: fileName, mimeType: "application/pdf", sizeBytes: 9,
+          storageProvider: "R2", status: "ACTIVE", storageKey: "demo/" + fileName,
+          category: "CONTRACT", contentSha256: "a".repeat(64), uploadedBy: ctx.docsUserId,
+        },
+      });
+      await tx.contract.upsert({
+        where: { id },
+        update: {},
+        create: {
+          ...scope, id, clientContactId: ctx.clientId, baseAmount, currency: "ARS",
+          startDate, endDate: new Date("2027-06-01"), createdByUserId: ctx.docsUserId,
+          status: "ACTIVE", activatedAt: startDate, activatedByUserId: ctx.docsUserId,
+          originalDocumentId: documentId,
+        },
+      });
+    }
+  });
+}
+
 async function seedFieldPendingEntities(prisma: PrismaClient, ctx: SeedCtx): Promise<void> {
   const certQty = "8.0000";
   const unitSale = "4200.0000";
@@ -3059,6 +3111,7 @@ export async function seedDocsGuideDataset(prisma: PrismaClient): Promise<void> 
   await seedFieldReceivables(prisma, seedCtx);
   await seedJobsiteLog(prisma, seedCtx);
   await seedSecondDemoProject(prisma, seedCtx);
+  await seedCertificationBrowserFixture(prisma, seedCtx);
   await seedFieldPendingEntities(prisma, seedCtx);
   await seedDocsDeliveryIndexFixture(prisma, { ...seedCtx, projectId: DOCS_GUIDE_IDS.projectId, companyId: company.id });
   await seedTenantInvitation(prisma, seedCtx);

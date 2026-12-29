@@ -15,6 +15,7 @@ import { calendarPartsInTimeZone, formatCalendarDate } from "@bloqer/utils";
 import { suggestCertificationFromProgress } from "../certification/certification-measurement-pure";
 import { readCertificationMode } from "../certification/certification-mode";
 import {
+  isPositiveMoneyDecimal,
   serializeMoneyDecimal,
   serializeQtyDecimal,
   serializeRatePctDecimal,
@@ -935,7 +936,8 @@ export async function getProjectProgressReport(
         detail: "Emitida; resta la aprobación del cliente.",
         href: `/proyectos/${projectId}/certificaciones/${cert.id}`,
       });
-    if (access.ar && cert.status === "APPROVED" && !cert.salesInvoices.length)
+    if (access.ar && cert.status === "APPROVED" && !cert.salesInvoices.length &&
+        isPositiveMoneyDecimal(cert.totalAmount))
       pending.push({
         id: `invoice-${cert.id}`,
         kind: "INVOICE_PENDING",

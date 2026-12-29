@@ -1,12 +1,12 @@
 {
   "version": "2",
-  "generatedAt": "2026-12-28T23:53:47.281Z",
-  "sourceHash": "2a94b331ffc9a21525f3a843d84b5ba7840cee7d539a5ca92b05cca3c7167fae",
+  "generatedAt": "2026-12-29T02:12:17.462Z",
+  "sourceHash": "cac55bb6b4128420e1efb0ae739e199ef65f487b9b8374cd368501f36d28640c",
   "sources": [
     {
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
-      "sha256": "13671be7abf506611a9087e32234562aaba5dfa6933977ca0520fc927c9d9bf9",
-      "bytes": 369060
+      "sha256": "fc85f2182f1f54265ed4699c24b1070ccfece0d993521e7ad0d050820f048382",
+      "bytes": 370250
     },
     {
       "path": "docs/bloqer2.0/00-product/GLOSSARY.md",
@@ -574,7 +574,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "1. Configuración inicial de la empresa (nivel empresa)",
-      "text": "cida, stock negativo, certificaciones aprobadas sin factura, uploads pendientes, compras demoradas (SLA), OC entrega vencida, SC fecha requerida vencida, OC recibida sin factura + card **Última actividad**. Cron diario **12:00 UTC**, dedup 7 días por tipo/entidad/recipient. Cada alerta genera **campana**; el **email** respeta preferencias ([D-114]). Los emails se loguean como `OPERATIONAL_ALERT` y aparecen en `/notificaciones/emails?emailType=OPERATIONAL_ALERT`. |"
+      "text": "cida, stock negativo, certificaciones aprobadas con importe positivo sin factura, uploads pendientes, compras demoradas (SLA), OC entrega vencida, SC fecha requerida vencida, OC recibida sin factura + card **Última actividad**. Cron diario **12:00 UTC**, dedup 7 días por tipo/entidad/recipient. Cada alerta genera **campana**; el **email** respeta preferencias ([D-114]). Los emails se loguean como `OPERATIONAL_ALERT` y aparecen en `/notificaciones/emails?emailType=OPERATIONAL_ALERT`. |"
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#59",
@@ -2262,7 +2262,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "11. Certificaciones al cliente (nivel proyecto)",
-      "text": "#### Eliminar un borrador vacío\n\nAbrí la certificación y elegí **Eliminar borrador**. Solo administradores y propietarios pueden eliminar un borrador nunca emitido con importe cero, sin partidas, facturas ni documentos vinculados. Si tiene notas, leelas y marcá **Revisé las notas y acepto eliminarlas**. Confirmá **Eliminar borrador**. La eliminación es definitiva y queda registrada en Auditoría. Si era el único certificado, el próximo vuelve a ser **CERT-001**. Las demás certificaciones conservan su número.\n\nPara mantener el registro y su número, usá **Cancelar certificación**. Si la obra tenía únicamente borradores anteriores sin modalidad, volvé al listado para definirla cuando estén resueltos.\n\n#### Cargar y consultar el presupuesto oficial\n\n1. En la cabecera de **Certificaciones de cliente**, elegí **Cargar presupuesto oficial**. Después de publicar, el botón se llama **Presupuesto oficial**. Verificá el contrato activo con el cliente de la obra, la empresa, la moneda y el monto adjudicado. Para publicar necesitás aprobación de Contratos como administrador o propietario, edición de Certificaciones y lectura de Presupuestos.\n2. Elegí **Presupuesto de la obra**, **Contrato de cli"
+      "text": "#### Eliminar un borrador vacío\n\nAbrí la certificación y elegí **Eliminar borrador**. Solo administradores y propietarios pueden eliminar un borrador nunca emitido con importe cero, sin partidas, facturas ni documentos vinculados. Si tiene notas, leelas y marcá **Revisé las notas y acepto eliminarlas**. Confirmá **Eliminar borrador**. La eliminación es definitiva y queda registrada en Auditoría. Si era el único certificado, el próximo vuelve a ser **CERT-001**. Las demás certificaciones conservan su número.\n\nPara mantener el registro y su número, usá **Cancelar certificación**. Si la obra tenía únicamente borradores anteriores sin modalidad, volvé al listado para definirla cuando estén resueltos.\n\n#### Cargar y consultar el presupuesto oficial\n\nSi cambiás el presupuesto, el contrato o la adenda después de elegir el Excel, seleccioná de nuevo el archivo y la hoja que correspondan a esa versión.\n\n1. En la cabecera de **Certificaciones de cliente**, elegí **Cargar presupuesto oficial**. Después de publicar, el botón se llama **Presupuesto oficial**. Verificá el contrato activo con el cliente de la obra, la empresa, la moneda y el monto adjudicado. Para publicar necesitás aprobación de"
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#270",
@@ -2270,7 +2270,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "11. Certificaciones al cliente (nivel proyecto)",
-      "text": "ente** y **Versión contractual**. Para una adenda firmada con cambio de monto cargá la planilla completa actualizada. Conservá códigos, unidades y cantidades de partidas ya medidas. No vuelvas a sumar el adicional en el mismo alcance."
+      "text": " Contratos como administrador o propietario, edición de Certificaciones y lectura de Presupuestos.\n2. Elegí **Presupuesto de la obra**, **Contrato de cliente** y **Versión contractual**. Para una adenda firmada con cambio de monto cargá la planilla completa actualizada. Conservá códigos, unidades y cantidades de partidas ya medidas. No vuelvas a sumar el adicional en el mismo alcance."
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#271",
@@ -2294,7 +2294,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "11. Certificaciones al cliente (nivel proyecto)",
-      "text": "#### Medir una planilla contractual\n\n1. Abrí el borrador en `/proyectos/[id]/certificaciones/[certId]`. En **Medición contractual** elegí **Medir** o **Editar**. Comprobá el anterior y el saldo. **Usar sugerencia** requiere partes aprobados, acceso al Libro y un vínculo uno a uno con la misma unidad y cantidad. El tiempo transcurrido no genera mediciones.\n2. Indicá **% económico del período** y **% físico del período** de manera independiente. **Monto a certificar** aplica el porcentaje económico al total adjudicado de esa partida. Las diferencias de centavos se muestran sin distribuir. **Guardar medición** modifica sólo esa partida. Para retirarla del borrador usá **Quitar partida**.\n3. Para trabajar desde un acta, abrí **Importar acta XLSX**. Seleccioná el archivo de hasta 3 MB y, si tiene varias hojas, indicá **Hoja del libro**. Pulsá **Leer períodos**, elegí **Período del acta** y usá **Comparar acta**. Comprobá el mes, la columna y el anterior de cada partida. Si faltan antecedentes, conciliá los certificados previos antes de continuar.\n4. Elegí las filas con movimiento. Ingresá el físico a mano o pulsá **Usar sugerencia física** si hay datos compatibles del Libro de obra. Pod"
+      "text": "#### Medir una planilla contractual\n\nLa medición muestra hasta cuatro decimales en los porcentajes. **0,050 %** y **0.050 %** equivalen al mismo avance. Controlá la vista previa del acta. Si Excel usa un formato condicional ambiguo, pasá esa columna al formato de porcentaje estándar y verificá los valores antes de volver a importar.\n\n1. Abrí el borrador en `/proyectos/[id]/certificaciones/[certId]`. En **Medición contractual** elegí **Medir** o **Editar**. Comprobá el anterior y el saldo. **Usar sugerencia** requiere partes aprobados, acceso al Libro y un vínculo uno a uno con la misma unidad y cantidad. El tiempo transcurrido no genera mediciones.\n2. Indicá **% económico del período** y **% físico del período** de manera independiente. **Monto a certificar** aplica el porcentaje económico al total adjudicado de esa partida. Las diferencias de centavos se muestran sin distribuir. **Guardar medición** modifica sólo esa partida. Para retirarla del borrador usá **Quitar partida**.\n3. Para trabajar desde un acta, abrí **Importar acta XLSX**. Seleccioná el archivo de hasta 3 MB y, si tiene varias hojas, indicá **Hoja del libro**. Pulsá **Leer períodos**, elegí **Período del acta** y usá"
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#274",
@@ -2302,7 +2302,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "11. Certificaciones al cliente (nivel proyecto)",
-      "text": "és ajustar el valor sin modificar el porcentaje económico del acta. Pulsá **Revisar selección** y contrastá **Total seleccionado** con las partidas elegidas antes de **Guardar partidas confirmadas**. Las demás líneas del borrador se conservan. La lectura del XLSX es local en Bloqer."
+      "text": " **Comparar acta**. Comprobá el mes, la columna y el anterior de cada partida. Si faltan antecedentes, conciliá los certificados previos antes de continuar.\n4. Elegí las filas con movimiento. Ingresá el físico a mano o pulsá **Usar sugerencia física** si hay datos compatibles del Libro de obra. Podés ajustar el valor sin modificar el porcentaje económico del acta. Pulsá **Revisar selección** y contrastá **Total seleccionado** con las partidas elegidas antes de **Guardar partidas confirmadas**. Las demás líneas del borrador se conservan. La lectura del XLSX es local en Bloqer."
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#275",
@@ -2310,7 +2310,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "11. Certificaciones al cliente (nivel proyecto)",
-      "text": "5. Si tenés el certificado en PDF podés cotejarlo según el apartado siguiente. Cuando cierre la medición, continuá en el paso 3 de §11.2.\n\nLas fechas de un borrador contractual con mediciones quedan bloqueadas. Para corregirlas, quitá las partidas medidas del borrador, ajustá el período y volvé a medir. Si el borrador o los antecedentes cambian antes de emitir, actualizá el detalle y volvé a revisar la medición señalada.\n\n#### Consultar un certificado en PDF\n\nCon **Presupuesto oficial**, elegí un certificado por vez. Necesitás consultar el contrato y editar las certificaciones de la obra. La revisión se hace dentro del borrador. Conservá el original a mano mientras trabajás.\n\n1. En el borrador de **Medición contractual**, abrí **Consultar PDF** y elegí **Certificado PDF** de hasta 3 MB. **Leer certificado** busca texto en el archivo dentro de Bloqer, sin enviarlo a un proveedor de IA.\n2. Para un escaneo o un formato difícil, si aparece **Lectura opcional con Bloqer AI**, podés consultar un PDF sin contraseña de hasta 100 páginas. La lectura admite hasta 100 partidas. El proveedor recibe el PDF completo con un nombre neutro. El contenido puede incluir firmas y datos personales. No s"
+      "text": "5. Si tenés el certificado en PDF podés cotejarlo según el apartado siguiente. Cuando cierre la medición, continuá en el paso 3 de §11.2.\n\nLas fechas de un borrador contractual con mediciones quedan bloqueadas. Para corregirlas, quitá las partidas medidas del borrador, ajustá el período y volvé a medir. Si se anula o reemplaza un certificado anterior, revisá el acumulado y volvé a guardar las partidas afectadas, incluso si la cantidad redondeada parece igual. Si hay varias mediciones desactualizadas, podés quitarlas de a una y volver a medirlas. Los avisos pendientes deben resolverse antes de emitir.\n\n#### Consultar un certificado en PDF\n\nCon **Presupuesto oficial**, elegí un certificado por vez. Necesitás consultar el contrato y editar las certificaciones de la obra. La revisión se hace dentro del borrador. Conservá el original a mano mientras trabajás.\n\n1. En el borrador de **Medición contractual**, abrí **Consultar PDF** y elegí **Certificado PDF** de hasta 3 MB. **Leer certificado** busca texto en el archivo dentro de Bloqer, sin enviarlo a un proveedor de IA.\n2. Para un escaneo o un formato difícil, si aparece **Lectura opcional con Bloqer AI**, podés consultar un PDF sin cont"
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#276",
@@ -2318,7 +2318,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "11. Certificaciones al cliente (nivel proyecto)",
-      "text": "e envían por separado la planilla ni el borrador de la obra.\n3. Si corresponde compartir el archivo, marcá **Autorizo enviar este PDF al proveedor de IA para una consulta** y pulsá **Revisar PDF con IA**. Cada consulta admitida requiere una autorización y consume cupo de IA."
+      "text": "raseña de hasta 100 páginas. La lectura admite hasta 100 partidas. El proveedor recibe el PDF completo con un nombre neutro. El contenido puede incluir firmas y datos personales. No se envían por separado la planilla ni el borrador de la obra."
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#277",
@@ -2326,7 +2326,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "11. Certificaciones al cliente (nivel proyecto)",
-      "text": "4. En **Lectura de IA para verificar** controlá **Período leído**, **Monto adjudicado** y **Bruto del certificado**. Revisá las páginas y los avisos. Bloqer contrasta localmente los códigos, la moneda, las fechas y la adjudicación. Por partida compara el anterior más el período con el acumulado leído y el porcentaje del período con el que guardaste en el borrador.\n5. Si aparece **Posible acopio**, se ocultan los porcentajes de avance ordinario. Revisá la liquidación y los recuperos por separado. Si la lectura es parcial, verificá las filas faltantes en el original.\n\nBloqer no guarda la consulta, no adjunta el PDF ni cambia el borrador. Al cambiar el archivo o modificar el borrador, revisá los datos vigentes. Una nueva consulta con IA requiere otra autorización. Si la IA está deshabilitada o sin cupo, podés usar la lectura local, el acta XLSX o la medición manual.\n\n| Qué ves en la lectura | Qué revisar antes de emitir |\n|---|---|\n| **Sin coincidencia contractual** o código repetido | Buscá el código en la página indicada y en la planilla vigente al cierre. Verificá los decimales del código. Por ejemplo, 13.1 y 13.10 pueden identificar dos partidas distintas. |\n| El porcentaje difier"
+      "text": "3. Si corresponde compartir el archivo, marcá **Autorizo enviar este PDF al proveedor de IA para una consulta** y pulsá **Revisar PDF con IA**. Cada consulta admitida requiere una autorización y consume cupo de IA.\n4. En **Lectura de IA para verificar** controlá **Período leído**, **Monto adjudicado** y **Bruto del certificado**. Revisá las páginas y los avisos. Bloqer contrasta localmente los códigos, la moneda, las fechas y la adjudicación. Por partida compara el anterior más el período con el acumulado leído y el porcentaje del período con el que guardaste en el borrador.\n5. Si aparece **Posible acopio**, se ocultan los porcentajes de avance ordinario. Revisá la liquidación y los recuperos por separado. Si la lectura es parcial, verificá las filas faltantes en el original.\n\nBloqer no guarda la consulta, no adjunta el PDF ni cambia el borrador. Al cambiar el archivo o modificar el borrador, revisá los datos vigentes. Una nueva consulta con IA requiere otra autorización. Si la IA está deshabilitada o sin cupo, podés usar la lectura local, el acta XLSX o la medición manual.\n\n| Qué ves en la lectura | Qué revisar antes de emitir |\n|---|---|\n| **Sin coincidencia contractual** o códig"
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#278",
@@ -2334,7 +2334,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "11. Certificaciones al cliente (nivel proyecto)",
-      "text": "e del borrador | Revisá la columna del mes en el acta y el porcentaje guardado. Si hay un error, volvé a **Medición contractual → Editar** y pulsá **Guardar medición**. |\n| El acumulado difiere | Comprobá el anterior contra el último certificado vigente. Si falta un período, conciliá ese antecedente antes de continuar. |"
+      "text": "o repetido | Buscá el código en la página indicada y en la planilla vigente al cierre. Verificá los decimales del código. Por ejemplo, 13.1 y 13.10 pueden identificar dos partidas distintas. |\n| El porcentaje difiere del borrador | Revisá la columna del mes en el acta y el porcentaje guardado. Si hay un error, volvé a **Medición contractual → Editar** y pulsá **Guardar medición**. |"
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#279",
@@ -2342,7 +2342,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "11. Certificaciones al cliente (nivel proyecto)",
-      "text": "| Lectura parcial o sin partidas | Revisá las páginas y filas faltantes en el original. Un dato ausente no significa avance cero. |\n| **Posible acopio** | Mantené separados el acopio, sus recuperos y el avance ordinario. Consultá la liquidación con Administración antes de medir. |\n\n#### Cargar certificados de meses anteriores\n\nCon **Presupuesto oficial**, seguí este recorrido para cada certificado. En Ayuda buscá [Cargar certificaciones anteriores con acta o PDF](https://portal.bloqer.app/ayuda/cargar-certificaciones-anteriores).\n\n1. Antes de cargar, revisá los certificados de la obra y las facturas, cobranzas y movimientos ya registrados en la empresa. Si un ingreso figura en **Oficina**, conciliá el antecedente con Administración. Volver a registrarlo en el proyecto duplicaría el ingreso.\n2. Trabajá del período más antiguo al más reciente. Si el mismo XLSX reúne agosto, septiembre, octubre y noviembre, creá un borrador por período y compará el bloque del mes correspondiente. Emití cada certificado verificado antes de medir el siguiente. Otro borrador no aporta avance anterior.\n3. Tomá las fechas de los documentos originales. Por ejemplo, para una medición del 1 al 31 de agosto co"
+      "text": "| El acumulado difiere | Comprobá el anterior contra el último certificado vigente. Si falta un período, conciliá ese antecedente antes de continuar. |\n| Lectura parcial o sin partidas | Revisá las páginas y filas faltantes en el original. Un dato ausente no significa avance cero. |\n| **Posible acopio** | Mantené separados el acopio, sus recuperos y el avance ordinario. Consultá la liquidación con Administración antes de medir. |\n\n#### Cargar certificados de meses anteriores\n\nCon **Presupuesto oficial**, seguí este recorrido para cada certificado. En Ayuda buscá [Cargar certificaciones anteriores con acta o PDF](https://portal.bloqer.app/ayuda/cargar-certificaciones-anteriores).\n\n1. Antes de cargar, revisá los certificados de la obra y las facturas, cobranzas y movimientos ya registrados en la empresa. Si un ingreso figura en **Oficina**, conciliá el antecedente con Administración. Volver a registrarlo en el proyecto duplicaría el ingreso.\n2. Trabajá del período más antiguo al más reciente. Si el mismo XLSX reúne agosto, septiembre, octubre y noviembre, creá un borrador por período y compará el bloque del mes correspondiente. Emití cada certificado verificado antes de medir el sigu"
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#280",
@@ -2350,7 +2350,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "11. Certificaciones al cliente (nivel proyecto)",
-      "text": "n certificado emitido el 3 de septiembre, conservá agosto como período y el 3 de septiembre como **Fecha de emisión del certificado**. Si la factura se emitió el 6 de septiembre y el pago entró el 10 de octubre, esas fechas corresponden a la factura y al cobro, respectivamente."
+      "text": "iente. Otro borrador no aporta avance anterior.\n3. Tomá las fechas de los documentos originales. Por ejemplo, para una medición del 1 al 31 de agosto con certificado emitido el 3 de septiembre, conservá agosto como período y el 3 de septiembre como **Fecha de emisión del certificado**. Si la factura se emitió el 6 de septiembre y el pago entró el 10 de octubre, esas fechas corresponden a la factura y al cobro, respectivamente."
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#281",
@@ -2406,7 +2406,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "11. Certificaciones al cliente (nivel proyecto)",
-      "text": "- Cantidad y porcentaje admiten hasta cuatro decimales; los importes se muestran a dos. Las cantidades son no negativas: no hay un flujo habilitado de certificaciones negativas ni de rectificación física mediante una NC ([D-132]).\n   - **Ver libro y costos de referencia** despliega el detalle complementario. **Editar encabezado** abre período y notas sin cambiar de página. Si otro usuario cambió el certificado, recargá para revisar los valores vigentes.\n3. Validar techos: en obra **Pública y Privada** cantidad y físico acumulados no pueden superar 100%, considerando todos los certificados emitidos/aprobados de la partida. Se controla al guardar y al emitir. No cuentan borradores, rechazados ni cancelados. Una nota no permite exceder el techo; el alcance adicional se tramita por adenda.\n4. En **Totales del período** verificá el monto y la **Fecha de emisión del certificado**. Para un documento anterior usá su fecha original. No se admiten fechas futuras. Pulsá **Emitir certificación** para dejarlo en estado `ISSUED` e inmutable. La cuenta se elige al cobrar.\n5. Según respuesta del mandante: marcar **Aprobar** (`APPROVED`) o rechazar (`REJECTED`). Aprobar reconoce el avance y no elig"
+      "text": "- Cantidad y porcentaje admiten hasta cuatro decimales; los importes se muestran a dos. Las cantidades son no negativas: no hay un flujo habilitado de certificaciones negativas ni de rectificación física mediante una NC ([D-132]).\n   - **Ver libro y costos de referencia** despliega el detalle complementario. **Editar encabezado** abre período y notas sin cambiar de página. Cada campo de notas admite hasta 2.000 caracteres. Si otra persona guardó cambios mientras editabas, recargá el detalle y revisá los datos antes de guardar o emitir. Si otro usuario cambió el certificado, recargá para revisar los valores vigentes.\n3. Validar techos: en obra **Pública y Privada** cantidad y físico acumulados no pueden superar 100%, considerando todos los certificados emitidos/aprobados de la partida. Se controla al guardar y al emitir. No cuentan borradores, rechazados ni cancelados. Una nota no permite exceder el techo; el alcance adicional se tramita por adenda.\n4. En **Totales del período** verificá el monto y la **Fecha de emisión del certificado**. Para un documento anterior usá su fecha original. No se admiten fechas futuras. Pulsá **Emitir certificación** para dejarlo en estado `ISSUED` e i"
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#288",
@@ -2414,7 +2414,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "11. Certificaciones al cliente (nivel proyecto)",
-      "text": "e caja, banco ni cuenta contable.\n6. El detalle muestra el **recorrido** hasta la factura y la cobranza y una explicación desplegable **Cómo sigue hasta el cobro**. La deuda nace al emitir la factura (debe Clientes, haber Ingresos por obras, asiento en borrador). La caja se mueve al confirmar la cobranza, en la cuenta de tesorería elegida. Factura, CxC, cobranza y movimiento conservan el proyecto: cobrar en un banco de la empresa no convierte el ingreso de obra en ingreso corporativo."
+      "text": "nmutable. La cuenta se elige al cobrar.\n5. Según respuesta del mandante: marcar **Aprobar** (`APPROVED`) o rechazar (`REJECTED`). Aprobar reconoce el avance y no elige caja, banco ni cuenta contable."
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#289",
@@ -2422,7 +2422,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "11. Certificaciones al cliente (nivel proyecto)",
-      "text": "7. **Cancelar certificación** pide confirmación; si está **Emitida** o **Aprobada**, exige **Motivo**. En **Borrador** no hay motivo obligatorio. El sistema verifica los documentos vinculados antes de cancelar. Durante el guardado o la confirmación, esperá el resultado: el diálogo permanece abierto y los errores conservan los datos. Si falla la conexión, revisá el estado del documento antes de reintentar.\n\n### 11.3 Procedimiento — De la certificación a la factura de venta\n\nPara iniciar una factura desde un certificado se necesitan los módulos y permisos de Certificaciones y Ventas. Si después se deshabilita Certificaciones, las facturas ya emitidas siguen su ciclo normal de cobro con los permisos de Ventas y Tesorería.\n\nEn la modalidad contractual cada renglón de factura conserva el importe del período como una prestación. Revisá los impuestos y la liquidación antes de emitir. Los redondeos del precio unitario informativo no se trasladan a la factura.\n\n1. Con certificación `APPROVED`, en el detalle usar **Crear borrador de factura** (o ver factura ya vinculada). Los vínculos al certificado se crean desde este flujo; una venta manual no permite asignarlos. Si Cuentas por cobrar está"
+      "text": "6. El detalle muestra el **recorrido** hasta la factura y la cobranza y una explicación desplegable **Cómo sigue hasta el cobro**. La deuda nace al emitir la factura (debe Clientes, haber Ingresos por obras, asiento en borrador). La caja se mueve al confirmar la cobranza, en la cuenta de tesorería elegida. Factura, CxC, cobranza y movimiento conservan el proyecto: cobrar en un banco de la empresa no convierte el ingreso de obra en ingreso corporativo.\n7. **Cancelar certificación** pide confirmación; si está **Emitida** o **Aprobada**, exige **Motivo**. En **Borrador** no hay motivo obligatorio. El sistema verifica los documentos vinculados antes de cancelar. Durante el guardado o la confirmación, esperá el resultado: el diálogo permanece abierto y los errores conservan los datos. Si falla la conexión, revisá el estado del documento antes de reintentar.\n\n### 11.3 Procedimiento — De la certificación a la factura de venta\n\nPara iniciar una factura desde un certificado se necesitan los módulos y permisos de Certificaciones y Ventas y un importe positivo a dos decimales. Si el total redondea a cero, la medición se conserva y se muestra **Certificación aprobada sin importe para facturar*"
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#290",
@@ -2430,7 +2430,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "11. Certificaciones al cliente (nivel proyecto)",
-      "text": " deshabilitado, se puede consultar la medición pero no aparecen acciones de facturación.\n2. **Crear borrador de factura** conserva la moneda y los precios del certificado. Revisá la **Fecha de emisión** de la factura y su **Fecha de vencimiento**. En moneda extranjera, ingresá **Tipo de cambio · ARS por 1 [moneda]**. **Emitir** la factura genera la **cuenta por cobrar (Receivable)**. El borrador todavía no genera deuda."
+      "text": "*. No se genera un pendiente ni una alerta de facturación. Si después se deshabilita Certificaciones, las facturas ya emitidas siguen su ciclo normal de cobro con los permisos de Ventas y Tesorería.\n\nEn la modalidad contractual cada renglón de factura conserva el importe del período como una prestación. Revisá los impuestos y la liquidación antes de emitir. Los redondeos del precio unitario informativo no se trasladan a la factura."
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#291",
@@ -2438,7 +2438,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "11. Certificaciones al cliente (nivel proyecto)",
-      "text": "3. Desde **Cuentas por cobrar** del proyecto elegí **Cobrar**, la cuenta de la empresa y la **Fecha de cobro** en que ingresó el dinero. Si hubo pagos parciales, registrá cada uno por su monto y fecha, después de comprobar que no esté cargado.\n4. En el detalle del certificado consultá **Facturado**, **Cobrado**, **Notas de crédito** si las hay y **Saldo de la factura**. Las cobranzas indican fecha, cuenta e importe. El saldo corresponde a la factura original. Si hay notas de débito con deuda, el recorrido puede seguir abierto. El estado operativo del certificado se conserva.\n5. La emisión de factura es **manual**; aprobar la certificación **no** crea la factura sola.\n6. Al cobrar en moneda extranjera, elegí una cuenta de esa misma moneda e ingresá el tipo de cambio de **ese cobro**. El monto original, su equivalente en pesos y la imputación al proyecto se conservan; no se convierte dinero entre cuentas ni se calcula automáticamente diferencia de cambio.\n7. El recorrido distingue **Cobrar**, **Saldo pendiente**, **Sin saldo pendiente** y **Saldo no disponible**. Una NC aplicada puede dejarlo sin saldo sin haber cobrado efectivo; una ND vinculada puede mantener saldo pendiente aunque"
+      "text": "1. Con certificación `APPROVED`, en el detalle usar **Crear borrador de factura** (o ver factura ya vinculada). Los vínculos al certificado se crean desde este flujo; una venta manual no permite asignarlos. Si Cuentas por cobrar está deshabilitado, se puede consultar la medición pero no aparecen acciones de facturación.\n2. **Crear borrador de factura** conserva la moneda y los precios del certificado. Revisá la **Fecha de emisión** de la factura y su **Fecha de vencimiento**. En moneda extranjera, ingresá **Tipo de cambio · ARS por 1 [moneda]**. **Emitir** la factura genera la **cuenta por cobrar (Receivable)**. El borrador todavía no genera deuda.\n3. Desde **Cuentas por cobrar** del proyecto elegí **Cobrar**, la cuenta de la empresa y la **Fecha de cobro** en que ingresó el dinero. Si hubo pagos parciales, registrá cada uno por su monto y fecha, después de comprobar que no esté cargado.\n4. En el detalle del certificado consultá **Facturado**, **Cobrado**, **Notas de crédito** si las hay y **Saldo de la factura**. Las cobranzas indican fecha, cuenta e importe. El saldo corresponde a la factura original. Si hay notas de débito con deuda, el recorrido puede seguir abierto. El estado "
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#292",
@@ -2446,7 +2446,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "11. Certificaciones al cliente (nivel proyecto)",
-      "text": " la factura original esté saldada. Revisá la factura y **Notas vinculadas**. Un cobro parcial no demuestra que el recorrido esté terminado. Las referencias conservan su moneda original, sin conversiones implícitas. Una factura emitida queda congelada, también si otra persona intentaba editarla al mismo tiempo."
+      "text": "operativo del certificado se conserva.\n5. La emisión de factura es **manual**; aprobar la certificación **no** crea la factura sola.\n6. Al cobrar en moneda extranjera, elegí una cuenta de esa misma moneda e ingresá el tipo de cambio de **ese cobro**. El monto original, su equivalente en pesos y la imputación al proyecto se conservan; no se convierte dinero entre cuentas ni se calcula automáticamente diferencia de cambio."
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#293",
@@ -2454,7 +2454,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "11. Certificaciones al cliente (nivel proyecto)",
-      "text": "8. Si falta acceso o está deshabilitado AR, aparece **Facturación y cobranza no disponibles**: no confirma ausencia de factura ni de saldo. Si la factura se puede consultar pero no se puede comprobar su liquidación, aparece **Saldo no disponible**. Consultá Cuentas por cobrar o pedí acceso según corresponda.\n9. Al crear la factura, **Creando borrador…** bloquea un segundo envío y **Cancelar** mientras espera el resultado. Si falla, el formulario muestra el error y conserva los datos y el tipo de cambio. Si la conexión no permitió comprobar el resultado, revisá **Facturas emitidas** antes de repetir el alta.\n\n**Certificación, factura y cobro (D-072)**\n\n- La certificación (`APPROVED`) **no** acredita banco ni mueve caja; solo registra avance certificado.\n- **Emitir factura** abre la **cuenta por cobrar**; la **cobranza** elige la cuenta de tesorería y genera el ingreso (`INFLOW`).\n- Al emitir factura de obra con saldo pendiente, `OWNER`/`ADMIN`/`FINANCE`/`TREASURER` reciben aviso **Listo para cobrar**; un PM con permiso de cobro puede registrar la cobranza igual.\n\n![Bloqer — Certificar y cobrar: si esto, entonces aquello](./guides/assets/flujos/mapa-flujo-certificar-cobrar-si-no.png)"
+      "text": "7. El recorrido distingue **Cobrar**, **Saldo pendiente**, **Sin saldo pendiente** y **Saldo no disponible**. Una NC aplicada puede dejarlo sin saldo sin haber cobrado efectivo; una ND vinculada puede mantener saldo pendiente aunque la factura original esté saldada. Revisá la factura y **Notas vinculadas**. Un cobro parcial no demuestra que el recorrido esté terminado. Las referencias conservan su moneda original, sin conversiones implícitas. Una factura emitida queda congelada, también si otra persona intentaba editarla al mismo tiempo.\n8. Si falta acceso o está deshabilitado AR, aparece **Facturación y cobranza no disponibles**: no confirma ausencia de factura ni de saldo. Si la factura se puede consultar pero no se puede comprobar su liquidación, aparece **Saldo no disponible**. Consultá Cuentas por cobrar o pedí acceso según corresponda.\n9. Al crear la factura, **Creando borrador…** bloquea un segundo envío y **Cancelar** mientras espera el resultado. Si falla, el formulario muestra el error y conserva los datos y el tipo de cambio. Si la conexión no permitió comprobar el resultado, revisá **Facturas emitidas** antes de repetir el alta.\n\n**Certificación, factura y cobro (D-072)"
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#294",
@@ -2462,7 +2462,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "11. Certificaciones al cliente (nivel proyecto)",
-      "text": "\n\n*Caminito: aprobar la certificación no cobra. Pública y privada bloquean si se supera 100%. La caja se mueve recién al confirmar la cobranza.*\n\n![Bloqer — Certificar, facturar y cobrar](./guides/assets/laminas/mapa-certificar-cobrar.png)"
+      "text": "**\n\n- La certificación (`APPROVED`) **no** acredita banco ni mueve caja; solo registra avance certificado.\n- **Emitir factura** abre la **cuenta por cobrar**; la **cobranza** elige la cuenta de tesorería y genera el ingreso (`INFLOW`)."
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#295",
@@ -2470,7 +2470,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "11. Certificaciones al cliente (nivel proyecto)",
-      "text": "*Lámina: avance al cliente → factura de venta → CxC → cobranza.*\n\n<!-- capture:29 certificacion-cliente-approved -->\n![Bloqer — Certificación cliente APPROVED](./guides/assets/screenshots/29-certificacion-cliente-approved.png)\n\n*Certificación cliente APPROVED.*\n\n---"
+      "text": "- Al emitir factura de obra con saldo pendiente, `OWNER`/`ADMIN`/`FINANCE`/`TREASURER` reciben aviso **Listo para cobrar**; un PM con permiso de cobro puede registrar la cobranza igual.\n\n![Bloqer — Certificar y cobrar: si esto, entonces aquello](./guides/assets/flujos/mapa-flujo-certificar-cobrar-si-no.png)\n\n*Caminito: aprobar la certificación no cobra. Pública y privada bloquean si se supera 100%. La caja se mueve recién al confirmar la cobranza.*\n\n![Bloqer — Certificar, facturar y cobrar](./guides/assets/laminas/mapa-certificar-cobrar.png)\n\n*Lámina: avance al cliente → factura de venta → CxC → cobranza.*\n\n<!-- capture:29 certificacion-cliente-approved -->\n![Bloqer — Certificación cliente APPROVED](./guides/assets/screenshots/29-certificacion-cliente-approved.png)\n\n*Certificación cliente APPROVED.*\n\n---"
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#296",
@@ -3326,7 +3326,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "14. Finanzas corporativas, gastos generales e inventario (nivel empresa)",
-      "text": " sin factura emitida por moneda. Abrí **Ver pendientes de facturación** para consultar el certificado de cada obra o **Ver factura en borrador** para retomar la existente. Se muestran los pendientes actuales de todos los períodos, incluso cuando elegís un corte para la caja. El filtro de moneda de la obra sí se aplica."
+      "text": " con importe positivo sin factura emitida por moneda. Abrí **Ver pendientes de facturación** para consultar el certificado de cada obra o **Ver factura en borrador** para retomar la existente. Se muestran los pendientes actuales de todos los períodos, incluso cuando elegís un corte para la caja. El filtro de moneda de la obra sí se aplica."
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#403",
@@ -3334,7 +3334,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "14. Finanzas corporativas, gastos generales e inventario (nivel empresa)",
-      "text": "| Situación | Dónde se refleja |\n|---|---|\n| Certificado en borrador, emitido sin aprobación, rechazado o anulado | Fuera del pendiente de facturación |\n| Aprobado sin factura o con factura en borrador | **Certificado por facturar** muestra su importe certificado, sin estimar impuestos ni vencimientos |\n| Factura emitida | Sale de **Certificado por facturar**. Su saldo pasa a cuentas por cobrar y entra en la proyección si vence en el horizonte elegido |\n| Cobro parcial o total | Tesorería toma el importe cobrado. Solo queda como deuda el saldo sin cancelar |\n| Factura anulada | Si el certificado sigue aprobado y no tiene otra factura emitida, vuelve a figurar por facturar |\n\nEstos importes no se suman a la caja proyectada. Se requiere acceso a las obras, a Certificaciones y a Cuentas por cobrar. **Información no disponible** indica que no se pudo verificar el alcance o los registros. Antes de cargar antecedentes, contrastá las ventas y depósitos ya registrados en la empresa para evitar duplicarlos.\n\nLas facturas y cuentas por pagar **sin proyecto** requieren permisos de finanzas de empresa y respetan la empresa activa, también al abrir un documento desde un vínculo directo. Tener a"
+      "text": "| Situación | Dónde se refleja |\n|---|---|\n| Certificado en borrador, emitido sin aprobación, rechazado o anulado | Fuera del pendiente de facturación |\n| Aprobado con importe cero | Conserva la medición y queda fuera del pendiente de facturación |\n| Aprobado con importe positivo sin factura o con factura en borrador | **Certificado por facturar** muestra su importe certificado, sin estimar impuestos ni vencimientos |\n| Factura emitida | Sale de **Certificado por facturar**. Su saldo pasa a cuentas por cobrar y entra en la proyección si vence en el horizonte elegido |\n| Cobro parcial o total | Tesorería toma el importe cobrado. Solo queda como deuda el saldo sin cancelar |\n| Factura anulada | Si el certificado sigue aprobado y no tiene otra factura emitida, vuelve a figurar por facturar |\n\nEstos importes no se suman a la caja proyectada. Se requiere acceso a las obras, a Certificaciones y a Cuentas por cobrar. **Información no disponible** indica que no se pudo verificar el alcance o los registros. Antes de cargar antecedentes, contrastá las ventas y depósitos ya registrados en la empresa para evitar duplicarlos.\n\nLas facturas y cuentas por pagar **sin proyecto** requieren permisos"
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#404",
@@ -3342,7 +3342,7 @@
       "title": "Guía operativa — Bloqer v2",
       "path": "docs/bloqer2.0/GUIA_OPERATIVA_BLOQER_V2.md",
       "section": "14. Finanzas corporativas, gastos generales e inventario (nivel empresa)",
-      "text": "cceso financiero a una obra no habilita los documentos corporativos. Al editar líneas de facturas/gastos corporativos se conservan los importes guardados si cantidad, precio neto, IVA y descuento no cambian, igual que en obra. Cotizaciones y OC siguen perteneciendo a sus proyectos: no hay que duplicarlas como gasto general."
+      "text": " de finanzas de empresa y respetan la empresa activa, también al abrir un documento desde un vínculo directo. Tener acceso financiero a una obra no habilita los documentos corporativos. Al editar líneas de facturas/gastos corporativos se conservan los importes guardados si cantidad, precio neto, IVA y descuento no cambian, igual que en obra. Cotizaciones y OC siguen perteneciendo a sus proyectos: no hay que duplicarlas como gasto general."
     },
     {
       "id": "GUIA_OPERATIVA_BLOQER_V2.md#405",

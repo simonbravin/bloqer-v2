@@ -1,6 +1,5 @@
 import { Prisma, prisma } from "@bloqer/database";
 import { can } from "@bloqer/domain";
-import { compareDecimal } from "@bloqer/utils";
 import { companyScopeFilter } from "../company-scope";
 import { assertBudgetCostGraph } from "../budget/budget-cost-graph";
 import { readCertificationMode } from "../certification/certification-mode";
@@ -10,7 +9,7 @@ import { requireProjectAccess } from "../security/access";
 import { computeObligationBalanceDue } from "../finance/obligation-balance";
 import { hasOpenObligationBalance, isObligationOverdue } from "../finance/obligation-date";
 import { certificationInvoiceStatusSelect, deriveCertificationInvoiceStatus } from "../ar/certification-invoice-status";
-import { serializeMoneyDecimal } from "../finance/money-decimal";
+import { isPositiveMoneyDecimal, serializeMoneyDecimal } from "../finance/money-decimal";
 import { pickPrincipalContractualBudget } from "../budget/pick-principal-budget";
 import { sortByWbsCode } from "../budget/wbs-code-rules";
 import { assertTenantModuleEnabledWithGate, getTenantModuleGate } from "../tenant-modules/tenant-module.service";
@@ -488,7 +487,7 @@ export async function getCertificationEvolutionReport(
     );
   }
 
-  const pendingCount = vsBudget.filter((r) => compareDecimal(r.pendingCertify, basis ? "0" : "0.01") > 0).length;
+  const pendingCount = vsBudget.filter((row) => isPositiveMoneyDecimal(row.pendingCertify)).length;
 
   return {
     type: "REPORT",

@@ -57,7 +57,7 @@ export async function _lockEditableCertification(
   if (expectedRevision && cert.updatedAt.toISOString() !== expectedRevision) {
     throw new ServiceError(
       "CONFLICT",
-      "La certificación cambió mientras medías. Recargá la página para revisar los valores actuales.",
+      "La certificación cambió. Recargá la página para revisar los valores actuales.",
     );
   }
   return cert;

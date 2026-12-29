@@ -17,13 +17,13 @@ import {
   formatMoneyAmount,
   formatMoneyDisplay,
   formatQtyFromString,
-  formatRatePctWithSymbol,
+  formatMeasurementPct,
   formatUnitPriceFromString,
 } from "@/lib/format-money";
 import { cn } from "@/lib/utils";
 
 const SOURCE_LABEL = { PHYSICAL: "Avance físico", PURCHASED: "Compras", RECEIVED: "Recepciones" };
-const pct = (value: string | null) => (value == null ? "—" : formatRatePctWithSymbol(value));
+const pct = (value: string | null) => (value == null ? "—" : formatMeasurementPct(value));
 
 interface Props {
   sheet: CertificationMeasurementSheet;
@@ -191,6 +191,7 @@ export function CertificationMeasureForm({
           <DecimalInput
             key={physicalRevision}
             id="measurement-physical"
+            percentage
             precision={4}
             value={physicalPct}
             disabled={pending}

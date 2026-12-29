@@ -15,6 +15,7 @@ import type {
   UpdateSalesInvoiceInput,
 } from "@bloqer/validators";
 import { auditAr } from "./ar-audit";
+import { assertBillableCertificationAmount } from "./certification-money";
 import { formatSalesInvoiceCode } from "./receivables-field";
 import { arInvoiceParents, arReceivableParents, assertArInvoiceParents, assertArReceivableParents, arCancellationReason, assertArDateRange, parseArInput, stripArParents, assertArTransactionModules } from "./ar-integrity";
 import { _lockCertificationProject } from "../certification/certification-calc.service";
@@ -666,6 +667,7 @@ export async function createInvoiceFromCertification(
   if (cert.lines.length === 0) {
     throw new ServiceError("CONFLICT", "La certificación no tiene líneas para facturar");
   }
+  assertBillableCertificationAmount(cert.totalAmount);
 
   const companyId =
     cert.companyId ??
@@ -706,6 +708,7 @@ export async function createInvoiceFromCertification(
         const currentCert = await loadCertificationRecord(cert.id, ctx, tx);
         if (
           currentCert.updatedAt.getTime() !== cert.updatedAt.getTime() ||
+          !currentCert.totalAmount.equals(cert.totalAmount) ||
           currentCert.companyId !== cert.companyId ||
           currentCert.budget.companyId !== cert.budget.companyId ||
           currentCert.project.companyId !== cert.project.companyId ||
@@ -813,6 +816,7 @@ export async function createInvoiceFromCertification(
           },
         });
 
+        assertBillableCertificationAmount(createdInv.totalAmount);
         await auditAr(
           ctx,
           "sales_invoice.created_from_certification",

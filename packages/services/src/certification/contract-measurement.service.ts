@@ -214,9 +214,9 @@ export async function validateContractIssue(
     // At save time previousPct is checked for every submitted row. On issue,
     // also cover historical changes hidden by quantity rounding. Use the line
     // revision so that editing another line or the notes cannot clear the check.
-    const zeroQtyChange = history.zeroQtyChanges.get(item.code);
+    const reviewChange = history.reviewChanges.get(item.code);
     if (
-      (!existingHistory && zeroQtyChange && zeroQtyChange >= line.updatedAt) ||
+      (!existingHistory && reviewChange && reviewChange >= line.updatedAt) ||
       !line.previousQty.eq(values.previousQty) ||
       !line.cumulativeQty.eq(values.cumulativeQty) ||
       !line.currentQty.eq(values.currentQty) ||
@@ -351,7 +351,18 @@ export async function saveContractMeasurement(
       if (additions.length) await tx.certificationLine.createMany({ data: additions });
       await _recalcCertificationTotals(tx, certificationId, ctx.actorUserId);
       const updated = await loadCertificationRecord(certificationId, ctx, tx);
-      await validateContractIssue(tx, updated, history);
+      try {
+        await validateContractIssue(tx, updated, history);
+      } catch (error) {
+        // Two outdated lines otherwise prevent removing either one. Only a
+        // pure removal may leave a remaining line pending review. Every write
+        // of values and every issue still validates the entire certificate.
+        const onlyRemoved = removed.length > 0 && rows.every((row) => !row.included);
+        if (!onlyRemoved || !(error instanceof ServiceError) || error.code !== "CONFLICT") {
+          throw error;
+        }
+        warnings.push(error.message);
+      }
       const totalAmount = money(updated.totalAmount);
       await log(
         {

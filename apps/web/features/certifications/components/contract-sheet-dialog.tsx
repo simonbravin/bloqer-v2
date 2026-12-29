@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { Fragment, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import type { listContractSheetOptions, publishContractSheet } from "@bloqer/services";
 import { formatDbDate } from "@bloqer/utils";
@@ -338,7 +338,7 @@ export function ContractSheetDialog({
                   />
                 )}
               {options.canPublish && !version && contract && amount && (
-                <>
+                <Fragment key={target}>
                   <div className="self-center text-sm">
                     <p className="text-muted-foreground">
                       Monto contractual desde el{" "}
@@ -384,7 +384,7 @@ export function ContractSheetDialog({
                   >
                     Revisar planilla
                   </Button>
-                </>
+                </Fragment>
               )}
             </fieldset>
             {!contracts.length && (

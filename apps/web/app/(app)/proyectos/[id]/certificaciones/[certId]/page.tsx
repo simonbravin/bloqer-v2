@@ -1,5 +1,5 @@
 import { formatDate } from "@/lib/format";
-import { formatMoneyAmount } from "@/lib/format-money";
+import { formatMoneyAmount, isPositiveMoneyAmount } from "@/lib/format-money";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import {
@@ -104,6 +104,8 @@ export default async function CertificacionDetailPage({ params, searchParams }: 
   const canViewAr = moduleGate.isEnabled("AR") && can(current.tenantCtx.roles, "VIEW", "AR");
 
   const editable = canEditCert && cert.status === "DRAFT" && !blocked;
+  const pendingInvoice = cert.status === "APPROVED" && !existingInvoice;
+  const billable = pendingInvoice && isPositiveMoneyAmount(cert.totalAmount);
   const invoiceDraft = existingInvoice?.status === "DRAFT";
   const invoiceIssued = existingInvoice?.status === "ISSUED";
   const balance = canViewAr ? existingInvoice?.invoiceBalance : null;
@@ -154,10 +156,10 @@ export default async function CertificacionDetailPage({ params, searchParams }: 
                 notes: cert.notes ?? "",
                 internalNotes: cert.internalNotes ?? "",
               }}
-              onSubmit={updateCertificationAction.bind(null, certId, projectId)}
+              onSubmit={updateCertificationAction.bind(null, certId, projectId, cert.updatedAt.toISOString())}
             />
           )}
-          {canEditAr && cert.status === "APPROVED" && !existingInvoice && (
+          {canEditAr && billable && (
             <Button size="sm" asChild>
               <Link href={`/proyectos/${projectId}/facturas/nueva?certificationId=${certId}`}>
                 Crear borrador de factura
@@ -192,7 +194,7 @@ export default async function CertificacionDetailPage({ params, searchParams }: 
         </div>
       </div>
 
-      {canViewAr && cert.status === "APPROVED" && !existingInvoice && (
+      {canViewAr && billable && (
         <div className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-950 dark:border-blue-900 dark:bg-blue-950/20 dark:text-blue-100">
           <p className="font-medium">Certificación aprobada pendiente de facturación</p>
           <p className="mt-1 text-xs">
@@ -253,24 +255,28 @@ export default async function CertificacionDetailPage({ params, searchParams }: 
           .{deletion?.reason && <p className="mt-1">{deletion.reason}</p>}
         </div>
       )}
-      <CertificationFlowTrail
-        projectId={projectId}
-        status={cert.status}
-        hasLines={cert.lines.length > 0}
-        currency={cert.currency}
-        moneyVisible={canViewAr}
-        invoice={existingInvoice}
-        collections={collectionAccounts}
-      />
+      {canViewAr && pendingInvoice && !billable ? (
+        <p className="rounded-lg border bg-card px-4 py-3 text-sm">
+          Certificación aprobada sin importe para facturar. La medición se conserva.
+        </p>
+      ) : (
+        <CertificationFlowTrail
+          projectId={projectId}
+          status={cert.status}
+          hasLines={cert.lines.length > 0}
+          currency={cert.currency}
+          moneyVisible={canViewAr}
+          invoice={existingInvoice}
+          collections={collectionAccounts}
+        />
+      )}
 
       <div className="flex flex-col gap-4">
         <div className="w-full">
           <CertificationTotalsPanel
             status={cert.status}
             defaultIssueDate={cert.defaultIssueDate}
-            expectedRevision={
-              cert.contractSheetId && editable ? cert.updatedAt.toISOString() : undefined
-            }
+            expectedRevision={editable ? cert.updatedAt.toISOString() : undefined}
             currency={cert.currency}
             totalAmount={cert.totalAmount}
             canEdit={canEditCert}

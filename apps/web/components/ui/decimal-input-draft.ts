@@ -1,8 +1,10 @@
-import { roundToDecimals, tryParseUserDecimal } from "@bloqer/utils";
+import { roundToDecimals, tryParseMeasurementPercentage, tryParseUserDecimal } from "@bloqer/utils";
 
 /** Tracks actual edits, so display rounding cannot become a persisted change. */
 export class DecimalInputDraft {
   private edited = false;
+
+  constructor(private readonly options: { percentage?: boolean } = {}) {}
 
   change(raw: string, precision: number): string | null {
     this.edited = true;
@@ -17,15 +19,21 @@ export class DecimalInputDraft {
   }
 
   hasInvalidEdit(raw: string): boolean {
-    return this.edited && tryParseUserDecimal(raw, "commit") === null;
+    return this.edited && this.read(raw, "commit") === null;
   }
 
   reset(): void {
     this.edited = false;
   }
 
+  private read(raw: string, mode: "live" | "commit"): string | null {
+    return this.options.percentage
+      ? tryParseMeasurementPercentage(raw)
+      : tryParseUserDecimal(raw, mode);
+  }
+
   private parse(raw: string, precision: number, mode: "live" | "commit"): string | null {
-    const parsed = tryParseUserDecimal(raw, mode);
+    const parsed = this.read(raw, mode);
     if (parsed == null || parsed === "") return parsed;
     return roundToDecimals(parsed, precision);
   }

@@ -24,7 +24,7 @@ import {
   formatMoneyAmount,
   formatMoneyDisplay,
   formatQtyWithUnit,
-  formatRatePctWithSymbol as pct,
+  formatMeasurementPct as pct,
 } from "@/lib/format-money";
 import {
   ContractMeasurementImport,
@@ -372,6 +372,7 @@ function ManualMeasurement({
           <Label htmlFor="contract-economic">% económico del período</Label>
           <DecimalInput
             id="contract-economic"
+            percentage
             precision={4}
             value={period}
             disabled={pending}
@@ -382,6 +383,7 @@ function ManualMeasurement({
           <Label htmlFor="contract-physical">% físico del período</Label>
           <DecimalInput
             id="contract-physical"
+            percentage
             precision={4}
             value={physical}
             disabled={pending}

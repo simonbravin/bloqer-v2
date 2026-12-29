@@ -119,12 +119,40 @@ export function CertificationEditForm({
 
         <div className="space-y-1.5">
           <Label htmlFor="cert-edit-notes">Notas para el cliente</Label>
-          <Textarea id="cert-edit-notes" rows={3} {...form.register("notes")} />
+          <Textarea
+            id="cert-edit-notes"
+            rows={3}
+            aria-invalid={Boolean(form.formState.errors.notes)}
+            aria-describedby={form.formState.errors.notes ? "cert-edit-notes-error" : undefined}
+            {...form.register("notes")}
+          />
+          {form.formState.errors.notes && (
+            <p id="cert-edit-notes-error" role="alert" className="text-xs text-destructive">
+              {form.formState.errors.notes.message}
+            </p>
+          )}
         </div>
 
         <div className="space-y-1.5">
           <Label htmlFor="cert-edit-internal-notes">Notas internas</Label>
-          <Textarea id="cert-edit-internal-notes" rows={2} {...form.register("internalNotes")} />
+          <Textarea
+            id="cert-edit-internal-notes"
+            rows={2}
+            aria-invalid={Boolean(form.formState.errors.internalNotes)}
+            aria-describedby={
+              form.formState.errors.internalNotes ? "cert-edit-internal-notes-error" : undefined
+            }
+            {...form.register("internalNotes")}
+          />
+          {form.formState.errors.internalNotes && (
+            <p
+              id="cert-edit-internal-notes-error"
+              role="alert"
+              className="text-xs text-destructive"
+            >
+              {form.formState.errors.internalNotes.message}
+            </p>
+          )}
         </div>
 
         {serverError && (

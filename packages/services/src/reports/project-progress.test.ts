@@ -455,6 +455,19 @@ function contractualReportFixture() {
 }
 
 describe("contractual certification reports", () => {
+  it("excludes zero totals from billing tasks but keeps a one-cent approved certificate", async () => {
+    const { data } = contractualReportFixture();
+    const cert = data.certifications[0]!;
+    for (const amount of ["0.00", "0.01"]) {
+      cert.totalAmount = d(amount);
+      cert.lines[0]!.periodAmount = d(amount);
+      const report = await getProjectProgressReport("project", { dateTo: "2026-07-31" }, ctx);
+      assert.equal(report.type, "REPORT");
+      assert.equal(report.pending.some((p) => p.id === "invoice-cert"), amount === "0.01");
+      assert.equal(report.series.at(-1)?.certified, amount);
+    }
+  });
+
   it("R-012 preserves amounts across versions by textual code and uses the last signed change on the cut", async () => {
     contractualReportFixture();
     const early = await getCertificationEvolutionReport("project", { dateTo: "2026-07-31" }, ctx);

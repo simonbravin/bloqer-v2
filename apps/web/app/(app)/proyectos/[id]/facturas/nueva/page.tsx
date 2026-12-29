@@ -1,4 +1,5 @@
 import { formatDate } from "@/lib/format";
+import { isPositiveMoneyAmount } from "@/lib/format-money";
 import { notFound, redirect } from "next/navigation";
 import { CertificationInvoiceForm } from "@/features/sales-invoices";
 import type { CertSummary } from "@/features/sales-invoices";
@@ -78,6 +79,10 @@ export default async function NuevaFacturaPage({ params, searchParams }: PagePro
           </p>
         </PageShell>
       );
+    }
+
+    if (!isPositiveMoneyAmount(cert.totalAmount)) {
+      redirect(`/proyectos/${projectId}/certificaciones/${certificationId}`);
     }
 
     const certSummary: CertSummary = {
